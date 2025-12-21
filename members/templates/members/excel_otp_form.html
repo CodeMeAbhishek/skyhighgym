@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Excel Download Verification{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="card shadow mb-4">
+        <div class="card-header bg-primary text-white">
+            <h2 class="mb-0">Excel Download Verification</h2>
+        </div>
+        <div class="card-body">
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+            
+            <div class="alert alert-info">
+                <p><i class="fas fa-info-circle me-2"></i> A verification code has been sent to your administrator email. 
+                   Please enter the code below to access Excel download options.</p>
+            </div>
+            
+            <form method="post" action="{% url 'members:verify_otp_and_download_excel' %}">
+                {% csrf_token %}
+                
+                <div class="mb-3">
+                    <label for="otp" class="form-label">One-Time Password (OTP)</label>
+                    <input type="text" class="form-control" id="otp" name="otp" maxlength="6" required autofocus>
+                </div>
+                
+                <div class="d-grid gap-2">
+                    <button type="submit" class="btn btn-success">
+                        <i class="fas fa-check-circle me-2"></i> Verify
+                    </button>
+                    <a href="{% url 'members:dashboard' %}" class="btn btn-secondary">
+                        <i class="fas fa-arrow-left me-2"></i> Back to Dashboard
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

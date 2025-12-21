@@ -1,0 +1,162 @@
+{% extends 'base.html' %}
+
+{% block title %}Transfer Membership{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header bg-warning text-white">
+                    <h4 class="mb-0">
+                        <i class="fas fa-arrow-right me-2"></i>
+                        Transfer Membership
+                    </h4>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-warning" role="alert">
+                        <h5 class="alert-heading">Transfer Membership to Another Member</h5>
+                        <p>You are about to transfer the following membership:</p>
+                        <hr>
+                        <p class="mb-1"><strong>From Member:</strong> {{ member.name }} ({{ member.reg_no }})</p>
+                        <p class="mb-1"><strong>Type:</strong> 
+                            {% if membership.program_type == 'GP' or membership.membership_type == 'Gym' %}
+                                General Programme (GP) - Gym
+                            {% else %}
+                                Personal Programme (PP) - Personal Programme
+                            {% endif %}
+                        </p>
+                        <p class="mb-1"><strong>Plan:</strong> {{ membership.plan }}</p>
+                        <p class="mb-1"><strong>Current Period:</strong> {{ membership.start_date|date:"d-m-Y" }} to {{ membership.end_date|date:"d-m-Y" }}</p>
+                        {% with linked_payments=membership.payments.all %}
+                        {% if linked_payments %}
+                        <hr>
+                        <p class="mb-2"><strong>Linked Payments ({{ linked_payments|length }}) that will be transferred:</strong></p>
+                        <ul class="mb-2">
+                            {% for payment in linked_payments %}
+                            <li>
+                                ₹{{ payment.amount|floatformat:2 }} on {{ payment.payment_date|date:"d-m-Y" }} 
+                                ({{ payment.get_payment_type_display }})
+                            </li>
+                            {% endfor %}
+                        </ul>
+                        {% endif %}
+                        {% endwith %}
+                        <hr>
+                        <p class="mb-0"><strong>This will mark the current membership as "Expired - Transferred" and create a new membership for the selected member with the dates you specify.{% if membership.payments.all %} All linked payment(s) will also be transferred to the new member.{% endif %}</strong></p>
+                    </div>
+                    
+                    <form method="post" class="mt-3">
+                        {% csrf_token %}
+                        
+                        {% if form.non_field_errors %}
+                        <div class="alert alert-danger">
+                            {{ form.non_field_errors }}
+                        </div>
+                        {% endif %}
+                        
+                        <div class="mb-3">
+                            <label for="{{ form.target_member.id_for_label }}" class="form-label">
+                                {{ form.target_member.label }}
+                            </label>
+                            {{ form.target_member }}
+                            {% if form.target_member.errors %}
+                            <div class="text-danger small">
+                                {{ form.target_member.errors }}
+                            </div>
+                            {% endif %}
+                            {% if form.target_member.help_text %}
+                            <div class="form-text">{{ form.target_member.help_text }}</div>
+                            {% endif %}
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="{{ form.start_date.id_for_label }}" class="form-label">
+                                {{ form.start_date.label }}
+                            </label>
+                            {{ form.start_date }}
+                            {% if form.start_date.errors %}
+                            <div class="text-danger small">
+                                {{ form.start_date.errors }}
+                            </div>
+                            {% endif %}
+                            {% if form.start_date.help_text %}
+                            <div class="form-text">{{ form.start_date.help_text }}</div>
+                            {% endif %}
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="{{ form.end_date.id_for_label }}" class="form-label">
+                                {{ form.end_date.label }}
+                            </label>
+                            {{ form.end_date }}
+                            {% if form.end_date.errors %}
+                            <div class="text-danger small">
+                                {{ form.end_date.errors }}
+                            </div>
+                            {% endif %}
+                            {% if form.end_date.help_text %}
+                            <div class="form-text">{{ form.end_date.help_text }}</div>
+                            {% endif %}
+                        </div>
+                        
+                        <div class="d-flex gap-2">
+                            <button type="submit" class="btn btn-warning">
+                                <i class="fas fa-arrow-right me-1"></i>
+                                Transfer Membership
+                            </button>
+                            <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-secondary">
+                                <i class="fas fa-arrow-left me-1"></i>
+                                Cancel
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Make the member select searchable
+    const memberSelect = document.getElementById('id_target_member');
+    if (memberSelect) {
+        // Add search input above the select
+        const searchContainer = document.createElement('div');
+        searchContainer.className = 'mb-2';
+        const searchInput = document.createElement('input');
+        searchInput.type = 'text';
+        searchInput.className = 'form-control';
+        searchInput.placeholder = 'Type to search members by name or registration number...';
+        searchInput.id = 'member-search-input';
+        
+        // Store original options
+        const originalOptions = Array.from(memberSelect.options);
+        
+        searchInput.addEventListener('input', function(e) {
+            const searchTerm = e.target.value.toLowerCase().trim();
+            
+            // Clear current options (except the first empty one)
+            memberSelect.innerHTML = '';
+            if (originalOptions.length > 0 && originalOptions[0].value === '') {
+                memberSelect.appendChild(originalOptions[0].cloneNode(true));
+            }
+            
+            // Filter and add matching options
+            originalOptions.forEach(option => {
+                if (option.value === '') return; // Skip empty option
+                const text = option.text.toLowerCase();
+                if (text.includes(searchTerm)) {
+                    memberSelect.appendChild(option.cloneNode(true));
+                }
+            });
+        });
+        
+        memberSelect.parentNode.insertBefore(searchContainer, memberSelect);
+        searchContainer.appendChild(searchInput);
+    }
+});
+</script>
+{% endblock %}
+

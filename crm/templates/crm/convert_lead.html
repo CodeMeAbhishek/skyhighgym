@@ -1,0 +1,137 @@
+{% extends 'crm/base_crm.html' %}
+{% load static %}
+
+{% block title %}Convert Lead - CRM - Vision Fitness GYM{% endblock %}
+
+{% block crm_content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1><i class="fas fa-user-plus me-2"></i> Convert Lead to Member</h1>
+    <a href="{% url 'crm:lead_detail' lead.pk %}" class="btn btn-outline-secondary">
+        <i class="fas fa-arrow-left me-2"></i> Back to Lead
+    </a>
+</div>
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card lead-card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-info-circle me-2"></i> Lead Information</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <strong>Name:</strong> {{ lead.full_name }}<br>
+                        <strong>Phone:</strong> {{ lead.phone }}<br>
+                        <strong>Email:</strong> {{ lead.email|default:"Not provided" }}
+                    </div>
+                    <div class="col-md-6">
+                        <strong>Source:</strong> {{ lead.source.name }}<br>
+                        <strong>Status:</strong> {{ lead.status.name }}<br>
+                        <strong>Created:</strong> {{ lead.created_at|date:"M d, Y" }}
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card lead-card mt-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-user-plus me-2"></i> Create Member</h5>
+            </div>
+            <div class="card-body">
+                <form method="post">
+                    {% csrf_token %}
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="{{ form.member_name.id_for_label }}" class="form-label">
+                                    Member Name <span class="text-danger">*</span>
+                                </label>
+                                {{ form.member_name }}
+                                {% if form.member_name.errors %}
+                                    <div class="text-danger">{{ form.member_name.errors }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="{{ form.member_phone.id_for_label }}" class="form-label">
+                                    Member Phone <span class="text-danger">*</span>
+                                </label>
+                                {{ form.member_phone }}
+                                {% if form.member_phone.errors %}
+                                    <div class="text-danger">{{ form.member_phone.errors }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="{{ form.member_email.id_for_label }}" class="form-label">
+                                    Member Email
+                                </label>
+                                {{ form.member_email }}
+                                {% if form.member_email.errors %}
+                                    <div class="text-danger">{{ form.member_email.errors }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="{{ form.conversion_value.id_for_label }}" class="form-label">
+                                    Conversion Value
+                                </label>
+                                {{ form.conversion_value }}
+                                {% if form.conversion_value.errors %}
+                                    <div class="text-danger">{{ form.conversion_value.errors }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="col-md-12">
+                            <div class="mb-3">
+                                <label for="{{ form.conversion_notes.id_for_label }}" class="form-label">
+                                    Conversion Notes
+                                </label>
+                                {{ form.conversion_notes }}
+                                {% if form.conversion_notes.errors %}
+                                    <div class="text-danger">{{ form.conversion_notes.errors }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="d-flex justify-content-between">
+                        <a href="{% url 'crm:lead_detail' lead.pk %}" class="btn btn-secondary">
+                            <i class="fas fa-times me-2"></i> Cancel
+                        </a>
+                        <button type="submit" class="btn btn-success">
+                            <i class="fas fa-user-plus me-2"></i> Convert to Member
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card lead-card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-info-circle me-2"></i> Conversion Info</h5>
+            </div>
+            <div class="card-body">
+                <p>Converting this lead will:</p>
+                <ul>
+                    <li>Create a new member record</li>
+                    <li>Link the lead to the member</li>
+                    <li>Mark the lead as converted</li>
+                    <li>Record the conversion details</li>
+                </ul>
+                
+                <div class="alert alert-info">
+                    <i class="fas fa-lightbulb me-2"></i>
+                    <strong>Note:</strong> The member will be created with a new registration number (A-series).
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

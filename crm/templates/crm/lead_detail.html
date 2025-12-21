@@ -1,0 +1,413 @@
+{% extends 'crm/base_crm.html' %}
+{% load static %}
+
+{% block title %}{{ lead.full_name }} - Lead Details - CRM - Vision Fitness GYM{% endblock %}
+
+{% block crm_content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1><i class="fas fa-user me-2"></i> {{ lead.full_name }}</h1>
+        {% if lead.converted_to_member %}
+            <p class="text-muted mb-0">Registration ID: {{ lead.converted_to_member.reg_no }}</p>
+        {% else %}
+            <p class="text-muted mb-0">Lead ID: {{ lead.lead_id }}</p>
+        {% endif %}
+    </div>
+    <div>
+        {% if not lead.converted_to_member %}
+            <a href="{% url 'crm:lead_edit' lead.pk %}" class="btn btn-warning">
+                <i class="fas fa-edit me-2"></i> Edit Lead
+            </a>
+            <a href="{% url 'crm:convert_lead' lead.pk %}" class="btn btn-success">
+                <i class="fas fa-user-plus me-2"></i> Convert to Member
+            </a>
+        {% else %}
+            <a href="{% url 'members:member_detail' lead.converted_to_member.pk %}" class="btn btn-primary">
+                <i class="fas fa-eye me-2"></i> View Member Profile
+            </a>
+            <div class="text-center mt-2">
+                <span class="badge bg-success fs-6 mb-2">
+                    <i class="fas fa-check me-1"></i> Converted to Member
+                </span>
+                <br>
+                <small class="text-muted">
+                    <strong>Member:</strong> {{ lead.converted_to_member.name }}<br>
+                    <strong>Registration ID:</strong> {{ lead.converted_to_member.reg_no }}<br>
+                    <strong>Converted:</strong> {{ lead.converted_at|date:"M d, Y H:i" }}
+                </small>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row">
+    <!-- Lead Information -->
+    <div class="col-md-4">
+        <div class="card lead-card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-info-circle me-2"></i> Lead Information</h5>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <strong>Name:</strong><br>
+                    {{ lead.full_name }}
+                </div>
+                
+                <div class="mb-3">
+                    <strong>Contact:</strong><br>
+                    <i class="fas fa-phone me-1"></i> {{ lead.phone }}<br>
+                    {% if lead.alternate_phone %}
+                        <i class="fas fa-phone me-1"></i> {{ lead.alternate_phone }}<br>
+                    {% endif %}
+                    {% if lead.email %}
+                        <i class="fas fa-envelope me-1"></i> {{ lead.email }}
+                    {% endif %}
+                </div>
+                
+                {% if lead.gender or lead.age %}
+                <div class="mb-3">
+                    <strong>Personal Details:</strong><br>
+                    {% if lead.gender %}{{ lead.get_gender_display }}{% endif %}
+                    {% if lead.age %}, {{ lead.age }} years{% endif %}
+                </div>
+                {% endif %}
+                
+                {% if lead.address %}
+                <div class="mb-3">
+                    <strong>Address:</strong><br>
+                    {{ lead.address }}
+                    {% if lead.city %}, {{ lead.city }}{% endif %}
+                    {% if lead.pincode %}, {{ lead.pincode }}{% endif %}
+                </div>
+                {% endif %}
+                
+                <div class="mb-3">
+                    <strong>Source:</strong><br>
+                    <span class="badge bg-secondary">{{ lead.source.name }}</span>
+                </div>
+                
+                <div class="mb-3">
+                    <strong>Status:</strong><br>
+                    <span class="status-badge" style="background-color: {{ lead.status.color }}; color: white;">
+                        {{ lead.status.name }}
+                    </span>
+                </div>
+                
+                <div class="mb-3">
+                    <strong>Priority:</strong><br>
+                    <span class="lead-priority priority-{{ lead.priority|lower }}">
+                        {{ lead.get_priority_display }}
+                    </span>
+                </div>
+                
+                {% if lead.assigned_to %}
+                <div class="mb-3">
+                    <strong>Assigned To:</strong><br>
+                    {{ lead.assigned_to.username }}
+                </div>
+                {% endif %}
+                
+                <div class="mb-3">
+                    <strong>Created:</strong><br>
+                    {{ lead.created_at|date:"M d, Y H:i" }}
+                    <br><small class="text-muted">{{ lead.days_since_created }} days ago</small>
+                </div>
+                
+                {% if lead.last_contacted %}
+                <div class="mb-3">
+                    <strong>Last Contacted:</strong><br>
+                    {{ lead.last_contacted|date:"M d, Y H:i" }}
+                    {% if lead.days_since_last_contact %}
+                        <br><small class="text-muted">{{ lead.days_since_last_contact }} days ago</small>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        
+        <!-- Lead Details -->
+        {% if lead.interested_in or lead.budget_range or lead.preferred_time or lead.notes %}
+        <div class="card lead-card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-clipboard-list me-2"></i> Lead Details</h5>
+            </div>
+            <div class="card-body">
+                {% if lead.interested_in %}
+                <div class="mb-3">
+                    <strong>Interested In:</strong><br>
+                    {{ lead.interested_in }}
+                </div>
+                {% endif %}
+                
+                {% if lead.budget_range %}
+                <div class="mb-3">
+                    <strong>Budget Range:</strong><br>
+                    {{ lead.budget_range }}
+                </div>
+                {% endif %}
+                
+                {% if lead.preferred_time %}
+                <div class="mb-3">
+                    <strong>Preferred Time:</strong><br>
+                    {{ lead.preferred_time }}
+                </div>
+                {% endif %}
+                
+                {% if lead.notes %}
+                <div class="mb-3">
+                    <strong>Notes:</strong><br>
+                    {{ lead.notes|linebreaks }}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    
+    <!-- Main Content -->
+    <div class="col-md-8">
+        <!-- Quick Actions - Only show for non-converted leads -->
+        {% if not lead.converted_to_member %}
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <button class="btn btn-primary w-100" data-bs-toggle="modal" data-bs-target="#interactionModal">
+                    <i class="fas fa-comment me-2"></i> Add Interaction
+                </button>
+            </div>
+            <div class="col-md-3">
+                <button class="btn btn-warning w-100" data-bs-toggle="modal" data-bs-target="#taskModal">
+                    <i class="fas fa-tasks me-2"></i> Add Task
+                </button>
+            </div>
+            <div class="col-md-3">
+                <button class="btn btn-info w-100" data-bs-toggle="modal" data-bs-target="#followUpModal">
+                    <i class="fas fa-calendar me-2"></i> Schedule Follow-up
+                </button>
+            </div>
+            <div class="col-md-3">
+                <button class="btn btn-secondary w-100" data-bs-toggle="modal" data-bs-target="#noteModal">
+                    <i class="fas fa-sticky-note me-2"></i> Add Note
+                </button>
+            </div>
+        </div>
+        {% else %}
+        <!-- Conversion Information for converted leads -->
+        <div class="alert alert-success mb-4">
+            <h5><i class="fas fa-check-circle me-2"></i> Lead Successfully Converted</h5>
+            <p class="mb-0">This lead has been converted to a member. You can view the member details by clicking the link below.</p>
+            <a href="{% url 'members:member_detail' lead.converted_to_member.pk %}" class="btn btn-outline-success btn-sm mt-2">
+                <i class="fas fa-user me-1"></i> View Member Details
+            </a>
+        </div>
+        {% endif %}
+        
+        <!-- Interactions Timeline -->
+        <div class="card lead-card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-comments me-2"></i> Interactions</h5>
+            </div>
+            <div class="card-body">
+                {% if interactions %}
+                    <div class="interaction-timeline">
+                        {% for interaction in interactions %}
+                        <div class="interaction-item">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <h6 class="mb-1">{{ interaction.get_interaction_type_display }} - {{ interaction.subject }}</h6>
+                                    <p class="mb-1">{{ interaction.description }}</p>
+                                    {% if interaction.outcome %}
+                                        <p class="mb-1"><strong>Outcome:</strong> {{ interaction.outcome }}</p>
+                                    {% endif %}
+                                    {% if interaction.next_action %}
+                                        <p class="mb-1"><strong>Next Action:</strong> {{ interaction.next_action }}</p>
+                                    {% endif %}
+                                </div>
+                                <div class="text-end">
+                                    <small class="text-muted">{{ interaction.created_at|date:"M d, Y H:i" }}</small>
+                                    <br><small class="text-muted">by {{ interaction.created_by.username }}</small>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="text-muted">No interactions recorded yet.</p>
+                {% endif %}
+            </div>
+        </div>
+        
+        <!-- Tasks -->
+        <div class="card lead-card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-tasks me-2"></i> Tasks</h5>
+            </div>
+            <div class="card-body">
+                {% if tasks %}
+                    {% for task in tasks %}
+                    <div class="task-item {% if task.is_overdue %}task-overdue{% elif task.status == 'COMPLETED' %}task-completed{% endif %}">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <h6 class="mb-1">{{ task.title }}</h6>
+                                <p class="mb-1">{{ task.description }}</p>
+                                <small class="text-muted">
+                                    Assigned to: {{ task.assigned_to.username }} | 
+                                    Priority: {{ task.get_priority_display }} | 
+                                    Status: {{ task.get_status_display }}
+                                </small>
+                            </div>
+                            <div class="text-end">
+                                {% if task.due_date %}
+                                    <small class="text-muted">{{ task.due_date|date:"M d, Y H:i" }}</small>
+                                    {% if task.is_overdue %}
+                                        <br><small class="text-danger">Overdue</small>
+                                    {% endif %}
+                                {% endif %}
+                                {% if task.status != 'COMPLETED' and not lead.converted_to_member %}
+                                    <form method="post" action="{% url 'crm:complete_task' task.pk %}" class="d-inline">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-success">
+                                            <i class="fas fa-check"></i> Complete
+                                        </button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="text-muted">No tasks assigned yet.</p>
+                {% endif %}
+            </div>
+        </div>
+        
+        <!-- Follow-ups -->
+        <div class="card lead-card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-calendar-alt me-2"></i> Follow-ups</h5>
+            </div>
+            <div class="card-body">
+                {% if follow_ups %}
+                    {% for follow_up in follow_ups %}
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div>
+                            <strong>{{ follow_up.scheduled_date|date:"M d, Y H:i" }}</strong>
+                            {% if follow_up.notes %}
+                                <br><small class="text-muted">{{ follow_up.notes }}</small>
+                            {% endif %}
+                        </div>
+                        <div>
+                            {% if follow_up.completed %}
+                                <span class="badge bg-success">Completed</span>
+                            {% elif follow_up.is_due and not lead.converted_to_member %}
+                                <span class="badge bg-warning">Due</span>
+                                <form method="post" action="{% url 'crm:complete_follow_up' follow_up.pk %}" class="d-inline">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-success">
+                                        <i class="fas fa-check"></i> Complete
+                                    </button>
+                                </form>
+                            {% elif follow_up.is_due %}
+                                <span class="badge bg-warning">Due</span>
+                            {% else %}
+                                <span class="badge bg-info">Scheduled</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="text-muted">No follow-ups scheduled.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modals -->
+<!-- Interaction Modal -->
+<div class="modal fade" id="interactionModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add Interaction</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="{% url 'crm:add_interaction' lead.pk %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    {{ interaction_form.as_p }}
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Add Interaction</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Task Modal -->
+<div class="modal fade" id="taskModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add Task</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="{% url 'crm:add_task' lead.pk %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    {{ task_form.as_p }}
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Add Task</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Follow-up Modal -->
+<div class="modal fade" id="followUpModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Schedule Follow-up</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="{% url 'crm:add_follow_up' lead.pk %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    {{ follow_up_form.as_p }}
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Schedule Follow-up</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Note Modal -->
+<div class="modal fade" id="noteModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add Note</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="{% url 'crm:add_note' lead.pk %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    {{ note_form.as_p }}
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Add Note</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

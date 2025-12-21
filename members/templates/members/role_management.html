@@ -1,0 +1,685 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load members_extras %}
+
+{% block title %}Access Levels{% endblock %}
+
+{% block content %}
+{% has_permission request.user 'Role' 'manage' as can_manage_roles %}
+{% if can_manage_roles %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h1 class="h3 mb-0 text-gray-800">
+                    <i class="fas fa-user-shield text-primary me-2"></i>
+                    Access Levels
+                </h1>
+                <div class="btn-group">
+                    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createRoleModal">
+                        <i class="fas fa-plus me-1"></i> New Access Level
+                    </button>
+                    <a href="{% url 'members:user_roles' %}" class="btn btn-outline-info">
+                        <i class="fas fa-users me-1"></i> User Access
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Roles Table -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-list me-2"></i>Access Levels
+            </h6>
+        </div>
+        <div class="card-body">
+            {% if roles %}
+                <div class="table-responsive">
+                    <table class="table table-bordered" width="100%" cellspacing="0">
+                        <thead>
+                            <tr>
+                                <th>Access Level Name</th>
+                                <th>Description</th>
+                                <th>Status</th>
+                                <th>Created</th>
+                                <th>Created By</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for role in roles %}
+                            <tr>
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        <i class="fas fa-user-shield text-primary me-2"></i>
+                                        <strong>{{ role.name }}</strong>
+                                    </div>
+                                </td>
+                                <td>{{ role.description|truncatechars:50 }}</td>
+                                <td>
+                                    {% if role.is_active %}
+                                        <span class="badge badge-success">Active</span>
+                                    {% else %}
+                                        <span class="badge badge-secondary">Inactive</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ role.created_at|date:"d-m-Y" }}</td>
+                                <td>{{ role.created_by.username|default:"System" }}</td>
+                                <td>
+                                    <div class="btn-group" role="group">
+                                        <button class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#viewRoleModal{{ role.id }}">
+                                            <i class="fas fa-eye"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-warning" data-bs-toggle="modal" data-bs-target="#editRoleModal{{ role.id }}" data-role-permissions="{{ role.permissions|to_json }}">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        {% if not role.name == 'Admin' %}
+                                        <button class="btn btn-sm btn-outline-danger" onclick="confirmDeleteRole('{{ role.id }}', '{{ role.name }}')">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="text-center py-5">
+                    <i class="fas fa-user-shield fa-3x text-gray-300 mb-3"></i>
+                    <h5 class="text-gray-500">No roles found</h5>
+                    <p class="text-gray-400">Create your first role to get started.</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Create Role Modal -->
+<div class="modal fade" id="createRoleModal" tabindex="-1" aria-labelledby="createRoleModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="post">
+                {% csrf_token %}
+                <div class="modal-header">
+                    <h5 class="modal-title" id="createRoleModalLabel">
+                        <i class="fas fa-plus me-2"></i>Create Access Level
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="role_name" class="form-label">Access Level Name *</label>
+                                <input type="text" class="form-control" id="role_name" name="name" required>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="role_status" class="form-label">Status</label>
+                                <select class="form-select" id="role_status" name="is_active">
+                                    <option value="true" selected>Active</option>
+                                    <option value="false">Inactive</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="role_description" class="form-label">Description</label>
+                        <textarea class="form-control" id="role_description" name="description" rows="3"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">What this access level can do</label>
+                        <div class="permissions-grid">
+                            <div class="permission-section">
+                                <h6 class="permission-title">Members</h6>
+                                <div class="permission-checkboxes">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="member_view" id="member_view">
+                                        <label class="form-check-label" for="member_view">View member list (Members page)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="member_add" id="member_add">
+                                        <label class="form-check-label" for="member_add">Add a new member (Members page)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="member_change" id="member_change">
+                                        <label class="form-check-label" for="member_change">Edit member details (Member profile)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="member_delete" id="member_delete">
+                                        <label class="form-check-label" for="member_delete">Delete a member (Member profile)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="member_export" id="member_export">
+                                        <label class="form-check-label" for="member_export">Download member list (Dashboard)</label>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="permission-section">
+                                <h6 class="permission-title">Payments</h6>
+                                <div class="permission-checkboxes">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="payment_view" id="payment_view">
+                                        <label class="form-check-label" for="payment_view">View payment records (Member profile → Payment History)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="payment_add" id="payment_add">
+                                        <label class="form-check-label" for="payment_add">Add a new payment (Member profile → Add Payment)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="payment_change" id="payment_change">
+                                        <label class="form-check-label" for="payment_change">Edit a payment (Member profile → Payment History → Edit)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="payment_delete" id="payment_delete">
+                                        <label class="form-check-label" for="payment_delete">Delete a payment (Member profile → Payment History → Delete)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="payment_refund" id="payment_refund">
+                                        <label class="form-check-label" for="payment_refund">Process refunds (Member profile → Payment History → Refund)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="payment_invoice" id="payment_invoice">
+                                        <label class="form-check-label" for="payment_invoice">Generate invoices (Member profile → Payment History → Invoice)</label>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="permission-section">
+                                <h6 class="permission-title">Memberships</h6>
+                                <div class="permission-checkboxes">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="membership_view" id="membership_view">
+                                        <label class="form-check-label" for="membership_view">View memberships (Member profile → Membership History)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="membership_change" id="membership_change">
+                                        <label class="form-check-label" for="membership_change">Edit membership details (Member profile → Membership History → Edit)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="membership_delete" id="membership_delete">
+                                        <label class="form-check-label" for="membership_delete">Delete membership (Member profile → Membership History → Delete)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="membership_convert" id="membership_convert">
+                                        <label class="form-check-label" for="membership_convert">Convert membership (GP ↔ PP) (Member profile → Membership History → Convert)</label>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="permission-section">
+                                <h6 class="permission-title">Member Operations</h6>
+                                <div class="permission-checkboxes">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="member_renew" id="member_renew">
+                                        <label class="form-check-label" for="member_renew">Renew membership (Member profile → Renew Membership)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="member_edit_profile" id="member_edit_profile">
+                                        <label class="form-check-label" for="member_edit_profile">Edit member profile (Member profile → Edit Profile)</label>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="permission-section">
+                                <h6 class="permission-title">Security & Logs</h6>
+                                <div class="permission-checkboxes">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="audit_view" id="audit_view">
+                                        <label class="form-check-label" for="audit_view">View Activity Logs</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="role_manage" id="role_manage">
+                                        <label class="form-check-label" for="role_manage">Manage Access Levels</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="user_manage" id="user_manage">
+                                        <label class="form-check-label" for="user_manage">Assign User Access</label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Create Access Level</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- View Role Modals -->
+{% for role in roles %}
+<div class="modal fade" id="viewRoleModal{{ role.id }}" tabindex="-1" aria-labelledby="viewRoleModalLabel{{ role.id }}" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="viewRoleModalLabel{{ role.id }}">
+                    <i class="fas fa-eye me-2"></i>Access Level Details: {{ role.name }}
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6 class="font-weight-bold">Overview</h6>
+                        <table class="table table-sm">
+                            <tr>
+                                <td><strong>Access Level:</strong></td>
+                                <td>{{ role.name }}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Status:</strong></td>
+                                <td>
+                                    {% if role.is_active %}
+                                        <span class="badge badge-success">Active</span>
+                                    {% else %}
+                                        <span class="badge badge-secondary">Inactive</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><strong>Created:</strong></td>
+                                <td>{{ role.created_at|date:"d-m-Y H:i" }}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Created By:</strong></td>
+                                <td>{{ role.created_by.username|default:"System" }}</td>
+                            </tr>
+                        </table>
+                    </div>
+                    <div class="col-md-6">
+                        <h6 class="font-weight-bold">Description</h6>
+                        <p>{{ role.description|default:"No description provided." }}</p>
+                    </div>
+                </div>
+                <hr>
+                <h6 class="font-weight-bold">What this access level can do</h6>
+                <div class="permissions-display">
+                    <pre class="bg-light p-3 rounded"><code>{{ role.permissions|pprint }}</code></pre>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endfor %}
+
+<!-- Edit Role Modals -->
+{% for role in roles %}
+<div class="modal fade" id="editRoleModal{{ role.id }}" tabindex="-1" aria-labelledby="editRoleModalLabel{{ role.id }}" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="post">
+                {% csrf_token %}
+                <div class="modal-header">
+                    <h5 class="modal-title" id="editRoleModalLabel{{ role.id }}">
+                        <i class="fas fa-edit me-2"></i>Edit Access Level: {{ role.name }}
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="edit_role_name{{ role.id }}" class="form-label">Access Level Name *</label>
+                                <input type="text" class="form-control" id="edit_role_name{{ role.id }}" name="name" value="{{ role.name }}" required>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="edit_role_status{{ role.id }}" class="form-label">Status</label>
+                                <select class="form-select" id="edit_role_status{{ role.id }}" name="is_active">
+                                    <option value="true" {% if role.is_active %}selected{% endif %}>Active</option>
+                                    <option value="false" {% if not role.is_active %}selected{% endif %}>Inactive</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="edit_role_description{{ role.id }}" class="form-label">Description</label>
+                        <textarea class="form-control" id="edit_role_description{{ role.id }}" name="description" rows="3">{{ role.description }}</textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">What this access level can do</label>
+                        <div class="permissions-grid">
+                            <div class="permission-section">
+                                <h6 class="permission-title">Members</h6>
+                                <div class="permission-checkboxes">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="member_view" id="edit_member_view{{ role.id }}">
+                                        <label class="form-check-label" for="edit_member_view{{ role.id }}">View member list (Members page)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="member_add" id="edit_member_add{{ role.id }}">
+                                        <label class="form-check-label" for="edit_member_add{{ role.id }}">Add a new member (Members page)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="member_change" id="edit_member_change{{ role.id }}">
+                                        <label class="form-check-label" for="edit_member_change{{ role.id }}">Edit member details (Member profile)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="member_delete" id="edit_member_delete{{ role.id }}">
+                                        <label class="form-check-label" for="edit_member_delete{{ role.id }}">Delete a member (Member profile)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="member_export" id="edit_member_export{{ role.id }}">
+                                        <label class="form-check-label" for="edit_member_export{{ role.id }}">Download member list (Dashboard)</label>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="permission-section">
+                                <h6 class="permission-title">Payments</h6>
+                                <div class="permission-checkboxes">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="payment_view" id="edit_payment_view{{ role.id }}">
+                                        <label class="form-check-label" for="edit_payment_view{{ role.id }}">View payment records (Member profile → Payment History)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="payment_add" id="edit_payment_add{{ role.id }}">
+                                        <label class="form-check-label" for="edit_payment_add{{ role.id }}">Add a new payment (Member profile → Add Payment)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="payment_change" id="edit_payment_change{{ role.id }}">
+                                        <label class="form-check-label" for="edit_payment_change{{ role.id }}">Edit a payment (Member profile → Payment History → Edit)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="payment_delete" id="edit_payment_delete{{ role.id }}">
+                                        <label class="form-check-label" for="edit_payment_delete{{ role.id }}">Delete a payment (Member profile → Payment History → Delete)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="payment_refund" id="edit_payment_refund{{ role.id }}">
+                                        <label class="form-check-label" for="edit_payment_refund{{ role.id }}">Process refunds (Member profile → Payment History → Refund)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="payment_invoice" id="edit_payment_invoice{{ role.id }}">
+                                        <label class="form-check-label" for="edit_payment_invoice{{ role.id }}">Generate invoices (Member profile → Payment History → Invoice)</label>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="permission-section">
+                                <h6 class="permission-title">Memberships</h6>
+                                <div class="permission-checkboxes">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="membership_view" id="edit_membership_view{{ role.id }}">
+                                        <label class="form-check-label" for="edit_membership_view{{ role.id }}">View memberships (Member profile → Membership History)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="membership_change" id="edit_membership_change{{ role.id }}">
+                                        <label class="form-check-label" for="edit_membership_change{{ role.id }}">Edit membership details (Member profile → Membership History → Edit)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="membership_delete" id="edit_membership_delete{{ role.id }}">
+                                        <label class="form-check-label" for="edit_membership_delete{{ role.id }}">Delete membership (Member profile → Membership History → Delete)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="membership_convert" id="edit_membership_convert{{ role.id }}">
+                                        <label class="form-check-label" for="edit_membership_convert{{ role.id }}">Convert membership (GP ↔ PP) (Member profile → Membership History → Convert)</label>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="permission-section">
+                                <h6 class="permission-title">Member Operations</h6>
+                                <div class="permission-checkboxes">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="member_renew" id="edit_member_renew{{ role.id }}">
+                                        <label class="form-check-label" for="edit_member_renew{{ role.id }}">Renew membership (Member profile → Renew Membership)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="member_edit_profile" id="edit_member_edit_profile{{ role.id }}">
+                                        <label class="form-check-label" for="edit_member_edit_profile{{ role.id }}">Edit member profile (Member profile → Edit Profile)</label>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="permission-section">
+                                <h6 class="permission-title">Security & Logs</h6>
+                                <div class="permission-checkboxes">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="audit_view" id="edit_audit_view{{ role.id }}">
+                                        <label class="form-check-label" for="edit_audit_view{{ role.id }}">View Activity Logs</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="role_manage" id="edit_role_manage{{ role.id }}">
+                                        <label class="form-check-label" for="edit_role_manage{{ role.id }}">Manage Access Levels</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="user_manage" id="edit_user_manage{{ role.id }}">
+                                        <label class="form-check-label" for="edit_user_manage{{ role.id }}">Assign User Access</label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+
+<style>
+.permissions-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 1.5rem;
+    margin-top: 1rem;
+}
+
+.permission-section {
+    background: #f8f9fa;
+    border: 1px solid #e3e6f0;
+    border-radius: 8px;
+    padding: 1.5rem;
+}
+
+.permission-title {
+    color: #5a5c69;
+    font-weight: 600;
+    margin-bottom: 1rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 2px solid #e3e6f0;
+}
+
+.permission-checkboxes {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.permission-checkboxes .form-check {
+    margin-bottom: 0;
+}
+
+.permission-checkboxes .form-check-input {
+    margin-top: 0.25rem;
+}
+
+.permission-checkboxes .form-check-label {
+    font-size: 0.9rem;
+    color: #5a5c69;
+    cursor: pointer;
+}
+
+.permission-checkboxes .form-check-input:checked + .form-check-label {
+    color: #2c3e50;
+    font-weight: 500;
+}
+
+@media (max-width: 768px) {
+    .permissions-grid {
+        grid-template-columns: 1fr;
+        gap: 1rem;
+    }
+    
+    .permission-section {
+        padding: 1rem;
+    }
+}
+</style>
+
+<script>
+function confirmDeleteRole(roleId, roleName) {
+    if (confirm(`Are you sure you want to delete the access level "${roleName}"? This action cannot be undone.`)) {
+        // Add delete functionality here
+        console.log('Delete role:', roleId);
+    }
+}
+
+// Function to populate checkboxes based on role permissions
+function populateRolePermissions(roleId, permissions) {
+    console.log('populateRolePermissions called with:', roleId, permissions);
+    if (!permissions) return;
+    
+    // Clear all checkboxes first
+    const modal = document.getElementById(`editRoleModal${roleId}`);
+    const checkboxes = modal.querySelectorAll('input[type="checkbox"]');
+    checkboxes.forEach(checkbox => checkbox.checked = false);
+    
+    // Check boxes based on permissions
+    if (permissions.Member) {
+        console.log('Setting Member permissions:', permissions.Member);
+        if (permissions.Member.view) {
+            const checkbox = document.getElementById(`edit_member_view${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.Member.add) {
+            const checkbox = document.getElementById(`edit_member_add${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.Member.change) {
+            const checkbox = document.getElementById(`edit_member_change${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.Member.delete) {
+            const checkbox = document.getElementById(`edit_member_delete${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.Member.export) {
+            const checkbox = document.getElementById(`edit_member_export${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+    }
+    
+    if (permissions.PaymentHistory) {
+        console.log('Setting PaymentHistory permissions:', permissions.PaymentHistory);
+        if (permissions.PaymentHistory.view) {
+            const checkbox = document.getElementById(`edit_payment_view${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.PaymentHistory.add) {
+            const checkbox = document.getElementById(`edit_payment_add${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.PaymentHistory.change) {
+            const checkbox = document.getElementById(`edit_payment_change${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.PaymentHistory.delete) {
+            const checkbox = document.getElementById(`edit_payment_delete${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.PaymentHistory.refund) {
+            const checkbox = document.getElementById(`edit_payment_refund${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.PaymentHistory.invoice) {
+            const checkbox = document.getElementById(`edit_payment_invoice${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+    }
+    
+    if (permissions.MemberMembership) {
+        console.log('Setting MemberMembership permissions:', permissions.MemberMembership);
+        if (permissions.MemberMembership.view) {
+            const checkbox = document.getElementById(`edit_membership_view${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.MemberMembership.change) {
+            const checkbox = document.getElementById(`edit_membership_change${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.MemberMembership.delete) {
+            const checkbox = document.getElementById(`edit_membership_delete${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.MemberMembership.convert) {
+            const checkbox = document.getElementById(`edit_membership_convert${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+    }
+    
+    if (permissions.Member) {
+        if (permissions.Member.renew) {
+            const checkbox = document.getElementById(`edit_member_renew${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.Member.edit_profile) {
+            const checkbox = document.getElementById(`edit_member_edit_profile${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+    }
+    
+    if (permissions.AuditLog) {
+        console.log('Setting AuditLog permissions:', permissions.AuditLog);
+        if (permissions.AuditLog.view) {
+            const checkbox = document.getElementById(`edit_audit_view${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+    }
+    
+    if (permissions.Role && permissions.Role.manage) {
+        console.log('Setting Role manage permission');
+        const checkbox = document.getElementById(`edit_role_manage${roleId}`);
+        if (checkbox) checkbox.checked = true;
+    }
+    
+    if (permissions.UserRole && permissions.UserRole.manage) {
+        console.log('Setting UserRole manage permission');
+        const checkbox = document.getElementById(`edit_user_manage${roleId}`);
+        if (checkbox) checkbox.checked = true;
+    }
+}
+
+// Add event listeners to edit buttons
+document.addEventListener('DOMContentLoaded', function() {
+    // Add click handlers for edit buttons
+    const editButtons = document.querySelectorAll('[data-bs-target^="#editRoleModal"]');
+    editButtons.forEach(button => {
+        button.addEventListener('click', function() {
+            const roleId = this.getAttribute('data-bs-target').match(/\d+/)[0];
+            const roleData = this.getAttribute('data-role-permissions');
+            console.log('Role ID:', roleId);
+            console.log('Role Data:', roleData);
+            if (roleData) {
+                try {
+                    const permissions = JSON.parse(roleData);
+                    console.log('Parsed Permissions:', permissions);
+                    populateRolePermissions(roleId, permissions);
+                } catch (e) {
+                    console.error('Error parsing role permissions:', e);
+                }
+            }
+        });
+    });
+});
+</script>
+{% endif %}
+{% endblock %}

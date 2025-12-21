@@ -1,0 +1,4 @@
+# .pyinstaller-excludes
+# List files/folders to exclude from PyInstaller build
+# Exclude the SQLite database file
+db.sqlite3

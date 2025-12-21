@@ -1,0 +1,838 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}{% if object %}Edit Profile{% else %}Add Member{% endif %}{% endblock %}
+
+{% block content %}
+    <div class="card shadow mb-5">
+        <div class="card-header bg-primary text-white">
+            <h2 class="mb-0">{% if object %}Edit Profile: {{ object.name }}{% else %}Add New Member{% endif %}</h2>
+        </div>
+        <div class="card-body">
+            <form method="post" novalidate data-is-edit="{% if object %}true{% else %}false{% endif %}">
+                {% csrf_token %}
+
+                {% comment %} Display non-field errors, if any {% endcomment %}
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger" role="alert">
+                        {% for error in form.non_field_errors %}
+                            {{ error }}
+                        {% endfor %}
+                    </div>                {% endif %}
+                {% comment %} Registration numbers are now automatically generated in A-series format {% endcomment %}
+                {% if object %}
+                <div class="row mb-3">
+                    <div class="col-md-12">
+                        <div class="alert alert-info">
+                            <strong>Registration Number:</strong> {{ object.reg_no }}
+                            <div class="small text-muted">Registration numbers are automatically assigned in A-series format</div>
+                        </div>
+                        
+                        {% if object.memberships.all|length %}
+                        <div class="alert alert-info">
+                            <i class="fas fa-info-circle"></i> <strong>Note:</strong> This form is for editing personal information only. To edit membership details, use the "Edit Membership" button in the Membership History section.
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+                
+                {% if not object %}
+                {% comment %} Registration Number Series Selection - Only show for new members {% endcomment %}
+                <div class="card mb-4">
+                    <div class="card-header bg-light">
+                        <h5 class="mb-0"><i class="fas fa-hashtag me-2"></i>Registration Number Series</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="{{ form.reg_no_series.id_for_label }}" class="form-label">
+                                        {{ form.reg_no_series.label }} <span class="text-danger">*</span>
+                                    </label>
+                                    {{ form.reg_no_series }}
+                                    {% if form.reg_no_series.errors %}
+                                        <div class="text-danger small">
+                                            {% for error in form.reg_no_series.errors %}
+                                                {{ error }}
+                                            {% endfor %}
+                                        </div>
+                                    {% endif %}
+                                    <div class="form-text">
+                                        <i class="fas fa-info-circle me-1"></i>
+                                        Select the series for the registration number. The system will automatically assign the next available number in the selected series.
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                {% comment %} Program Selection - Only show for new members {% endcomment %}
+                <div class="card mb-4">
+                    <div class="card-header bg-light">
+                        <h5 class="mb-0"><i class="fas fa-dumbbell me-2"></i>Select Program Type</h5>
+                    </div>
+                    <div class="card-body">
+                        {% with selected_program=form.program_selection.value %}
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-check form-check-card">
+                                    <input class="form-check-input" type="radio" name="program_selection" id="id_program_selection_0" value="GP" {% if selected_program == 'GP' or not selected_program %}checked{% endif %}>
+                                    <label class="form-check-label w-100" for="id_program_selection_0">
+                                        <div class="card h-100 border-2">
+                                            <div class="card-body text-center">
+                                                <i class="fas fa-users fa-3x text-primary mb-3"></i>
+                                                <h6 class="card-title">General Programme</h6>
+                                                <p class="card-text small text-muted">Gym access and basic facilities</p>
+                                            </div>
+                                        </div>
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-check form-check-card">
+                                    <input class="form-check-input" type="radio" name="program_selection" id="id_program_selection_1" value="PP" {% if selected_program == 'PP' %}checked{% endif %}>
+                                    <label class="form-check-label w-100" for="id_program_selection_1">
+                                        <div class="card h-100 border-2">
+                                            <div class="card-body text-center">
+                                                <i class="fas fa-user-tie fa-3x text-success mb-3"></i>
+                                                <h6 class="card-title">Personal Programme</h6>
+                                                <p class="card-text small text-muted">One-on-one training sessions</p>
+                                            </div>
+                                        </div>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="form-text mt-3">
+                            <i class="fas fa-info-circle me-1"></i>
+                            Choose the type of membership program for this member.
+                        </div>
+                        {% endwith %}
+                    </div>
+                </div>
+                
+                <input type="hidden" name="add_pp" id="auto_add_pp" value="">
+                <input type="hidden" name="edit_pp" id="auto_edit_pp" value="">
+                {% endif %}
+
+                {% comment %} Basic member info - always show {% endcomment %}
+                <div class="card mb-4">
+                    <div class="card-header bg-light">
+                        <h5 class="mb-0"><i class="fas fa-user me-2"></i>Member Information</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="{{ form.name.id_for_label }}" class="form-label required-asterisk">
+                                        <i class="fas fa-user me-1"></i>{{ form.name.label }}
+                                    </label>
+                                    {{ form.name }}
+                                    {% if form.name.errors %}
+                                        <div class="invalid-feedback d-block">{% for error in form.name.errors %}{{ error }}{% endfor %}</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="{{ form.phone.id_for_label }}" class="form-label">
+                                        <i class="fas fa-phone me-1"></i>{{ form.phone.label }} <span class="text-muted">(optional)</span>
+                                    </label>
+                                    {{ form.phone }}
+                                    {% if form.phone.errors %}
+                                        <div class="invalid-feedback d-block">{% for error in form.phone.errors %}{{ error }}{% endfor %}</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="{{ form.email.id_for_label }}" class="form-label">
+                                        <i class="fas fa-envelope me-1"></i>{{ form.email.label }}
+                                    </label>
+                                    {{ form.email }}
+                                    {% if form.email.errors %}
+                                        <div class="invalid-feedback d-block">{% for error in form.email.errors %}{{ error }}{% endfor %}</div>
+                        {% endif %}
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="{{ form.dob.id_for_label }}" class="form-label">
+                                        <i class="fas fa-birthday-cake me-1"></i>{{ form.dob.label }}
+                                    </label>
+                                    {{ form.dob }}
+                                    {% if form.dob.errors %}
+                                        <div class="invalid-feedback d-block">{% for error in form.dob.errors %}{{ error }}{% endfor %}</div>
+                                    {% endif %}
+                                    <small class="form-text text-muted">Optional - Date of Birth</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {% if not object %}
+                {% comment %} GP Membership Fields - Only show for new members {% endcomment %}
+                <div class="card mb-4 gp-fields" style="display: none;">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0"><i class="fas fa-users me-2"></i>General Programme Details</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="id_membership_plan" class="form-label required-asterisk">
+                                        <i class="fas fa-calendar-alt me-1"></i>Plan
+                                    </label>
+                                    {% with plan_value=form.membership_plan.value %}
+                                    <select name="membership_plan" class="form-select" id="id_membership_plan">
+                                        <option value="1 Day" {% if plan_value == '1 Day' %}selected{% endif %}>1 Day</option>
+                                        <option value="Monthly" {% if plan_value == 'Monthly' or not plan_value %}selected{% endif %}>Monthly</option>
+                                        <option value="Quarterly" {% if plan_value == 'Quarterly' %}selected{% endif %}>Quarterly</option>
+                                        <option value="Annual" {% if plan_value == 'Annual' %}selected{% endif %}>Annual</option>
+                                        <option value="Custom" {% if plan_value == 'Custom' %}selected{% endif %}>Custom</option>
+                                    </select>
+                                    {% endwith %}
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3 gp-fields" id="months-duration-group" style="display: none;">
+                                    <label for="id_months_duration" class="form-label">
+                                        <i class="fas fa-clock me-1"></i>Months Duration
+                                    </label>
+                                    <input type="number" name="months_duration" class="form-control" id="id_months_duration" min="1" value="{{ form.months_duration.value|default_if_none:'' }}">
+                                    <div class="form-text">Number of months for the plan (only for Custom)</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="id_membership_start_date" class="form-label required-asterisk">
+                                        <i class="fas fa-play me-1"></i>Start Date
+                                    </label>
+                                    <input type="date" name="membership_start_date" class="form-control" id="id_membership_start_date" required value="{{ form.membership_start_date.value|default_if_none:'' }}" {% if form.membership_start_date.field.disabled %}disabled{% endif %}>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="id_membership_end_date" class="form-label">
+                                        <i class="fas fa-stop me-1"></i>End Date
+                                    </label>
+                                    <input type="date" name="membership_end_date" class="form-control" id="id_membership_end_date" value="{{ form.membership_end_date.value|default_if_none:'' }}" {% if form.membership_end_date.field.disabled %}disabled{% endif %}>
+                                    <div class="form-text">Can be edited manually or calculated automatically based on plan</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="id_amount" class="form-label required-asterisk">
+                                        <i class="fas fa-rupee-sign me-1"></i>Amount
+                                    </label>
+                                    <input type="number" name="amount" class="form-control" id="id_amount" step="0.01" required value="{{ form.amount.value|default_if_none:'' }}">
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="id_rem_amount" class="form-label">
+                                        <i class="fas fa-coins me-1"></i>Remaining Amount
+                                    </label>
+                                    <input type="number" name="rem_amount" class="form-control" id="id_rem_amount" step="0.01" value="{{ form.rem_amount.value|default_if_none:'' }}">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="id_payment_method" class="form-label required-asterisk">
+                                        <i class="fas fa-credit-card me-1"></i>Payment Method
+                                    </label>
+                                    {% with payment_method_value=form.payment_method.value %}
+                                    <select name="payment_method" class="form-select" id="id_payment_method" required>
+                                        <option value="" {% if not payment_method_value %}selected{% endif %}>Select Payment Method</option>
+                                        <option value="CASH" {% if payment_method_value == 'CASH' %}selected{% endif %}>Cash</option>
+                                        <option value="CARD" {% if payment_method_value == 'CARD' %}selected{% endif %}>Card</option>
+                                        <option value="UPI" {% if payment_method_value == 'UPI' %}selected{% endif %}>UPI</option>
+                                        <option value="BANK_TRANSFER" {% if payment_method_value == 'BANK_TRANSFER' %}selected{% endif %}>Bank Transfer</option>
+                                    </select>
+                                    {% endwith %}
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                            <div class="mb-3">
+                                    <label for="id_transaction_id" class="form-label">
+                                        <i class="fas fa-receipt me-1"></i>Transaction ID
+                                    </label>
+                                    <input type="text" name="transaction_id" class="form-control" id="id_transaction_id" placeholder="Optional transaction reference" value="{{ form.transaction_id.value|default_if_none:'' }}">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if not object %}
+                {% comment %} PP Membership Fields - Only show for new members {% endcomment %}
+                <div class="card mb-4 pp-fields" style="display: none;">
+                    <div class="card-header bg-success text-white">
+                        <h5 class="mb-0"><i class="fas fa-user-tie me-2"></i>Personal Programme Details</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="id_pp_plan" class="form-label required-asterisk">
+                                        <i class="fas fa-calendar-alt me-1"></i>PP Plan
+                                    </label>
+                                    {% with pp_plan_value=form.pp_plan.value %}
+                                    <select name="pp_plan" class="form-select" id="id_pp_plan">
+                                        <option value="" {% if not pp_plan_value %}selected{% endif %}>Select Plan</option>
+                                        <option value="1 Day" {% if pp_plan_value == '1 Day' %}selected{% endif %}>1 Day</option>
+                                        <option value="Monthly" {% if pp_plan_value == 'Monthly' %}selected{% endif %}>Monthly</option>
+                                        <option value="Quarterly" {% if pp_plan_value == 'Quarterly' %}selected{% endif %}>Quarterly</option>
+                                        <option value="Annual" {% if pp_plan_value == 'Annual' %}selected{% endif %}>Annual</option>
+                                        <option value="Custom" {% if pp_plan_value == 'Custom' %}selected{% endif %}>Custom</option>
+                                    </select>
+                                    {% endwith %}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="id_pp_start_date" class="form-label required-asterisk">
+                                        <i class="fas fa-play me-1"></i>PP Start Date
+                                    </label>
+                                    <input type="date" name="pp_start_date" class="form-control" id="id_pp_start_date" value="{{ form.pp_start_date.value|default_if_none:'' }}" {% if form.pp_start_date.field.disabled %}disabled{% endif %}>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                        <div class="mb-3">
+                                    <label for="id_pp_end_date" class="form-label">
+                                        <i class="fas fa-stop me-1"></i>PP End Date
+                                    </label>
+                                    <input type="date" name="pp_end_date" class="form-control" id="id_pp_end_date" value="{{ form.pp_end_date.value|default_if_none:'' }}" {% if form.pp_end_date.field.disabled %}disabled{% endif %}>
+                                    <div class="form-text">Can be edited manually or calculated automatically based on plan</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="id_pp_amount" class="form-label required-asterisk">
+                                        <i class="fas fa-rupee-sign me-1"></i>PP Amount
+                                    </label>
+                                    <input type="number" name="pp_amount" class="form-control" id="id_pp_amount" step="0.01" required value="{{ form.pp_amount.value|default_if_none:'' }}">
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                        <div class="mb-3">
+                                    <label for="id_pp_rem_amount" class="form-label">
+                                        <i class="fas fa-coins me-1"></i>PP Remaining Amount
+                                    </label>
+                                    <input type="number" name="pp_rem_amount" class="form-control" id="id_pp_rem_amount" step="0.01" value="{{ form.pp_rem_amount.value|default_if_none:'' }}">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="id_pp_payment_method" class="form-label required-asterisk">
+                                        <i class="fas fa-credit-card me-1"></i>PP Payment Method
+                                    </label>
+                                    {% with pp_payment_method_value=form.pp_payment_method.value %}
+                                    <select name="pp_payment_method" class="form-select" id="id_pp_payment_method" required>
+                                        <option value="" {% if not pp_payment_method_value %}selected{% endif %}>Select Payment Method</option>
+                                        <option value="CASH" {% if pp_payment_method_value == 'CASH' %}selected{% endif %}>Cash</option>
+                                        <option value="CARD" {% if pp_payment_method_value == 'CARD' %}selected{% endif %}>Card</option>
+                                        <option value="UPI" {% if pp_payment_method_value == 'UPI' %}selected{% endif %}>UPI</option>
+                                        <option value="BANK_TRANSFER" {% if pp_payment_method_value == 'BANK_TRANSFER' %}selected{% endif %}>Bank Transfer</option>
+                                    </select>
+                                    {% endwith %}
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                        <div class="mb-3">
+                                    <label for="id_pp_transaction_id" class="form-label">
+                                        <i class="fas fa-receipt me-1"></i>PP Transaction ID
+                                    </label>
+                                    <input type="text" name="pp_transaction_id" class="form-control" id="id_pp_transaction_id" placeholder="Optional transaction reference" value="{{ form.pp_transaction_id.value|default_if_none:'' }}">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if object %}
+                <div class="alert alert-info mt-3">
+                    <i class="fas fa-info-circle me-2"></i>
+                    <strong>Note:</strong> To edit membership details, please use the "Edit Membership" button in the Membership History section on the member detail page.
+                </div>
+                {% endif %}
+
+                <div class="d-flex justify-content-between align-items-center mt-4">
+                    <div>
+                        <button type="submit" class="btn btn-success btn-lg me-3">
+                            <i class="fas fa-save me-2"></i>
+                    {% if object %}Update Profile{% else %}Add Member{% endif %}
+                </button>
+                        <a href="{% if object %}{% url 'members:member_detail' object.pk %}{% else %}{% url 'members:member_list' %}{% endif %}" class="btn btn-outline-secondary btn-lg">
+                            <i class="fas fa-times me-2"></i>Cancel
+                        </a>
+                    </div>
+                    <div class="text-muted">
+                        <small><i class="fas fa-info-circle me-1"></i>Fields marked with * are required</small>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <style>
+        .form-check-card .form-check-input {
+            position: absolute;
+            opacity: 0;
+        }
+        
+        .form-check-card .form-check-input:checked + .form-check-label .card {
+            border-color: #0d6efd !important;
+            box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
+        }
+        
+        .form-check-card .form-check-input:checked + .form-check-label .card .card-body {
+            background-color: #f8f9fa;
+        }
+        
+        .form-check-card .form-check-label {
+            cursor: pointer;
+        }
+        
+        .form-check-card .form-check-label:hover .card {
+            border-color: #0d6efd;
+            transform: translateY(-2px);
+            transition: all 0.2s ease;
+        }
+        
+        .required-asterisk::after {
+            content: " *";
+            color: #dc3545;
+        }
+        
+        .card-header h5 {
+            font-weight: 700;
+            color: #212529;
+        }
+        
+        .card-header.bg-light h5 {
+            color: #495057;
+        }
+        
+        .card-header.bg-primary h5,
+        .card-header.bg-success h5 {
+            color: #ffffff;
+        }
+        
+        .form-label {
+            font-weight: 500;
+        }
+        
+        .btn-lg {
+            padding: 0.75rem 1.5rem;
+            font-weight: 500;
+        }
+        
+        .gp-fields, .pp-fields {
+            transition: all 0.3s ease;
+        }
+        
+        .form-control:focus, .form-select:focus {
+            border-color: #0d6efd;
+            box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
+        }
+    </style>
+
+    <script>
+    const formElement = document.querySelector('form');
+    const isEditMode = formElement && formElement.dataset.isEdit === 'true';
+
+    // Clear form data when navigating back to prevent pre-filled forms (only for new member form)
+    window.addEventListener('pageshow', function(event) {
+        if (isEditMode) {
+            return;
+        }
+        // Check if this is a back/forward navigation (not initial load)
+        if (event.persisted || (window.performance && window.performance.navigation.type === 2)) {
+            // Clear all form inputs
+            var form = formElement || document.querySelector('form');
+            if (form) {
+                // Clear all text inputs, selects, and textareas
+                var inputs = form.querySelectorAll('input[type="text"], input[type="email"], input[type="tel"], input[type="number"], input[type="date"], select, textarea');
+                inputs.forEach(function(input) {
+                    if (input.type !== 'hidden' && input.name !== 'csrfmiddlewaretoken') {
+                        input.value = '';
+                    }
+                });
+                
+                // Uncheck all radio buttons and checkboxes
+                var radios = form.querySelectorAll('input[type="radio"], input[type="checkbox"]');
+                radios.forEach(function(radio) {
+                    radio.checked = false;
+                });
+                
+                // Reset form to initial state
+                form.reset();
+                
+                // Re-trigger form initialization
+                setTimeout(function() {
+                    // Set default values for new member form
+                    var startDateInput = document.getElementById('id_membership_start_date');
+                    if (startDateInput && !startDateInput.value) {
+                        var today = new Date();
+                        startDateInput.value = today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate());
+                    }
+                    
+                    var planSelect = document.getElementById('id_membership_plan');
+                    if (planSelect && !planSelect.value) {
+                        planSelect.value = 'Monthly';
+                    }
+                    
+                    // Force program selection to GP by default
+                    var gpRadio = document.getElementById('id_program_selection_0');
+                    if (gpRadio) {
+                        gpRadio.checked = true;
+                    }
+                }, 100);
+            }
+        }
+    });
+
+    // Clear any pre-filled data on every page load (not just back navigation)
+    function clearFormData() {
+        if (isEditMode) {
+            return;
+        }
+        var form = formElement || document.querySelector('form');
+        if (form) {
+            // Clear all text inputs except CSRF token
+            var inputs = form.querySelectorAll('input[type=\"text\"], input[type=\"email\"], input[type=\"tel\"]');
+            inputs.forEach(function(input) {
+                if (input.name !== 'csrfmiddlewaretoken') {
+                    input.value = '';
+                }
+            });
+            
+            // Clear number inputs
+            var numberInputs = form.querySelectorAll('input[type=\"number\"]');
+            numberInputs.forEach(function(input) {
+                if (input.name !== 'csrfmiddlewaretoken') {
+                    input.value = '';
+                }
+            });
+            
+            // Reset selects to first option
+            var selects = form.querySelectorAll('select');
+            selects.forEach(function(select) {
+                if (select.name !== 'csrfmiddlewaretoken') {
+                    select.selectedIndex = 0;
+                }
+            });
+            
+            // Uncheck all radio buttons and checkboxes
+            var radios = form.querySelectorAll('input[type=\"radio\"], input[type=\"checkbox\"]');
+            radios.forEach(function(radio) {
+                radio.checked = false;
+            });
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        // Only run membership-related JavaScript for new members
+        {% if not object %}
+        if (!isEditMode) {
+            // Clear form data first for new member creation
+            clearFormData();
+        }
+        var planSelect = document.getElementById('id_membership_plan');
+        var monthsGroup = document.getElementById('months-duration-group');
+        var monthsInput = document.getElementById('id_months_duration');
+        var startDateInput = document.getElementById('id_membership_start_date');
+        var endDateInput = document.getElementById('id_membership_end_date');
+        var addPP = document.getElementById('id_add_pp');
+        var editPP = document.getElementById('id_edit_pp');
+        var ppFields = document.querySelectorAll('.pp-fields');
+        var gpFields = document.querySelectorAll('.gp-fields');
+        var programRadios = document.getElementsByName('program_selection');
+        // Hidden auto flags to avoid redundant questions on creation
+        var autoAddPP = document.getElementById('auto_add_pp');
+        var autoEditPP = document.getElementById('auto_edit_pp');
+        var ppPlanSelect = document.getElementById('id_pp_plan');
+        var ppStartDateInput = document.getElementById('id_pp_start_date');
+        var ppEndDateInput = document.getElementById('id_pp_end_date');
+
+        function toggleMonthsDuration() {
+            if (planSelect.value === 'Custom') {
+                monthsGroup.style.display = '';
+            } else {
+                monthsGroup.style.display = 'none';
+            }
+        }
+
+        function pad(n) { return n < 10 ? '0' + n : n; }
+
+        function addMonths(date, months) {
+            var d = new Date(date.getTime());
+            var day = d.getDate();
+            d.setMonth(d.getMonth() + months);
+            // Handle month overflow (e.g., Jan 31 + 1 month = Feb 28/29)
+            if (d.getDate() < day) {
+                d.setDate(0);
+            }
+            return d;
+        }
+
+        function updateEndDate() {
+            // We'll calculate even if readonly - the form still needs the value
+            // Only skip if we're updating an existing member with renewals (where fields are disabled)
+            
+            var plan = planSelect.value;
+            var startDateStr = startDateInput.value;
+            if (!startDateStr) return;
+            
+            
+            // HTML5 date inputs always use YYYY-MM-DD format for their value
+            var startDate = new Date(startDateStr + 'T00:00:00'); // Add time to avoid timezone issues
+            
+            if (isNaN(startDate.getTime())) {
+                // Fallback: try parsing manually if the direct parsing fails
+                var parts = startDateStr.split('-');
+                if (parts.length === 3) {
+                    // Assume YYYY-MM-DD format for HTML5 date inputs
+                    var yyyy = parseInt(parts[0]);
+                    var mm = parseInt(parts[1]);
+                    var dd = parseInt(parts[2]);
+                    startDate = new Date(yyyy, mm - 1, dd);
+                }
+            }
+            
+            if (isNaN(startDate.getTime())) return; // Invalid date
+            
+            var endDate;
+            if (plan === '1 Day') {
+                endDate = new Date(startDate.getTime());
+                endDate.setDate(endDate.getDate() + 1);
+            } else {
+                var months = 1;
+                if (plan === 'Monthly') months = 1;
+                else if (plan === 'Quarterly') months = 3;
+                else if (plan === 'Annual') months = 12;
+                else if (plan === 'Custom') months = parseInt(monthsInput.value) || 1;
+                endDate = addMonths(startDate, months);
+            }
+            endDateInput.value = endDate.getFullYear() + '-' + pad(endDate.getMonth() + 1) + '-' + pad(endDate.getDate());
+        }
+
+        function togglePPFields() {
+            var selectedProgram = null;
+            if (programRadios && programRadios.length) {
+                for (var i = 0; i < programRadios.length; i++) {
+                    if (programRadios[i].checked) { selectedProgram = programRadios[i].value; break; }
+                }
+            }
+            
+            var showPP = (selectedProgram === 'PP') || (addPP && addPP.checked) || (editPP && editPP.checked);
+            ppFields.forEach(function(field) {
+                field.style.display = showPP ? '' : 'none'; 
+            });
+            
+            // Set default PP values when PP is selected
+            if (selectedProgram === 'PP') {
+                // Set default PP start date to today if not set
+                if (ppStartDateInput && !ppStartDateInput.value) {
+                    var today = new Date();
+                    ppStartDateInput.value = today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate());
+                }
+                
+                // Set default PP plan if not set
+                if (ppPlanSelect && !ppPlanSelect.value) {
+                    ppPlanSelect.value = '1 Day';
+                }
+                
+                // Calculate PP end date
+                updatePPEndDate();
+            }
+            var showGP = (selectedProgram === 'GP');
+            gpFields.forEach(function(field) { 
+                field.style.display = showGP ? '' : 'none'; 
+            });
+            
+            // Set required attributes based on selected program
+            var ppPaymentMethod = document.getElementById('id_pp_payment_method');
+            var ppAmount = document.getElementById('id_pp_amount');
+            
+            if (ppPaymentMethod) {
+                if (selectedProgram === 'PP') {
+                    ppPaymentMethod.setAttribute('required', 'required');
+                } else {
+                    ppPaymentMethod.removeAttribute('required');
+                }
+            }
+            
+            if (ppAmount) {
+                if (selectedProgram === 'PP') {
+                    ppAmount.setAttribute('required', 'required');
+                } else {
+                    ppAmount.removeAttribute('required');
+                }
+            }
+            
+            // Set hidden flags so server knows the intent without extra checkboxes
+            if (!selectedProgram) {
+                if (autoAddPP) autoAddPP.value = '';
+                if (autoEditPP) autoEditPP.value = '';
+            } else if (selectedProgram === 'GP') {
+                if (autoAddPP) autoAddPP.value = '';
+                if (autoEditPP) autoEditPP.value = '';
+            } else if (selectedProgram === 'PP') {
+                if (autoAddPP) autoAddPP.value = 'on';
+                if (autoEditPP) autoEditPP.value = '';
+            }
+        }
+
+        function updatePPEndDate() {
+            var plan = ppPlanSelect ? ppPlanSelect.value : '';
+            var startDateStr = ppStartDateInput ? ppStartDateInput.value : '';
+            if (!plan || !startDateStr) return;
+            
+            // HTML5 date inputs always use YYYY-MM-DD format for their value
+            var startDate = new Date(startDateStr + 'T00:00:00'); // Add time to avoid timezone issues
+            
+            if (isNaN(startDate.getTime())) {
+                // Fallback: try parsing manually if the direct parsing fails
+                var parts = startDateStr.split('-');
+                if (parts.length === 3) {
+                    // Assume YYYY-MM-DD format for HTML5 date inputs
+                    var yyyy = parseInt(parts[0]);
+                    var mm = parseInt(parts[1]);
+                    var dd = parseInt(parts[2]);
+                    startDate = new Date(yyyy, mm - 1, dd);
+                }
+            }
+            
+            if (isNaN(startDate.getTime())) return; // Invalid date
+            
+            var endDate;
+            if (plan === '1 Day') {
+                endDate = new Date(startDate.getTime());
+                endDate.setDate(endDate.getDate() + 1);
+            } else {
+                var months = 1;
+                if (plan === 'Monthly') months = 1;
+                else if (plan === 'Quarterly') months = 3;
+                else if (plan === 'Annual') months = 12;
+                else if (plan === 'Custom') months = 1; // You can add a PP months input if needed
+                endDate = addMonths(startDate, months);
+            }
+            if (ppEndDateInput) {
+                ppEndDateInput.value = endDate.getFullYear() + '-' + pad(endDate.getMonth() + 1) + '-' + pad(endDate.getDate());
+            }
+        }
+
+        // Always ensure we have a start date for new forms
+        if (startDateInput) {
+            // For new members, set today's date as the default start date if it's empty
+            if (!startDateInput.value) {
+                var today = new Date();
+                startDateInput.value = today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate());
+            }
+            
+            // Make sure we have a default plan selected
+            if (planSelect && !planSelect.value) {
+                planSelect.value = 'Monthly'; // Set a default plan if none selected
+            }
+            
+            // Calculate end date automatically (user can still edit manually)
+            if (endDateInput) {
+                updateEndDate();
+            }
+        }
+
+        // Add event listeners for future changes
+        planSelect.addEventListener('change', function() {
+            toggleMonthsDuration();
+            updateEndDate();
+        });
+        
+        if (monthsInput) {
+            monthsInput.addEventListener('input', function() {
+                updateEndDate();
+            });
+        }
+        
+        if (startDateInput) {
+            startDateInput.addEventListener('change', function() {
+                updateEndDate();
+            });
+        }
+        
+        if (addPP) {
+            addPP.addEventListener('change', togglePPFields);
+            togglePPFields();
+        }
+        
+        if (editPP) {
+            editPP.addEventListener('change', togglePPFields);
+            togglePPFields();
+        }
+        
+        if (ppPlanSelect) ppPlanSelect.addEventListener('change', updatePPEndDate);
+        if (ppStartDateInput) ppStartDateInput.addEventListener('change', updatePPEndDate);
+        
+        // Add event listeners for program selection
+        if (programRadios && programRadios.length) {
+            for (var i = 0; i < programRadios.length; i++) {
+                programRadios[i].addEventListener('change', togglePPFields);
+            }
+        }
+        
+        // Initial setup
+        toggleMonthsDuration();
+        // Respect server default selection (initial 'GP'); just reflect UI
+        togglePPFields();
+        
+        // Force GP selection by default if no program is selected
+        var selectedProgram = null;
+        if (programRadios && programRadios.length) {
+            for (var i = 0; i < programRadios.length; i++) {
+                if (programRadios[i].checked) { 
+                    selectedProgram = programRadios[i].value; 
+                    break; 
+                }
+            }
+        }
+        
+        if (!selectedProgram) {
+            // Default to GP if no program is selected
+            var gpRadio = document.getElementById('id_program_selection_0');
+            if (gpRadio) {
+                gpRadio.checked = true;
+                togglePPFields(); // Re-trigger field visibility
+            }
+        }
+        
+        // Calculate end date with fallback attempts
+        updateEndDate();
+        
+        // Recalculate after a short delay to ensure all values are set
+        setTimeout(function() {
+            updateEndDate();
+        }, 100);
+        {% endif %}
+    });
+    </script>
+{% endblock %} 

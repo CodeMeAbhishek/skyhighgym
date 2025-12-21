@@ -1,0 +1,5 @@
+# Requirements for building the standalone executable
+# Install these in addition to the main requirements.txt
+
+PyInstaller>=6.0.0
+pyinstaller-hooks-contrib>=2024.0

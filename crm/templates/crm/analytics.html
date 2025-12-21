@@ -1,0 +1,433 @@
+{% extends 'crm/base_crm.html' %}
+{% load static %}
+
+{% block title %}CRM Analytics - Vision Fitness GYM{% endblock %}
+
+{% block extracss %}
+<style>
+.stats-card {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    border-radius: 15px;
+    padding: 25px;
+    color: white;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+    display: flex;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.stats-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 15px 40px rgba(0,0,0,0.2);
+}
+
+.stats-card.converted {
+    background: linear-gradient(135deg, #28a745, #20c997);
+}
+
+.stats-card.conversion {
+    background: linear-gradient(135deg, #ffc107, #fd7e14);
+}
+
+.stats-card.active {
+    background: linear-gradient(135deg, #dc3545, #e83e8c);
+}
+
+.stats-icon {
+    font-size: 2.5rem;
+    margin-right: 20px;
+    opacity: 0.8;
+}
+
+.stats-content h3 {
+    font-size: 2.5rem;
+    font-weight: bold;
+    margin: 0;
+    line-height: 1;
+}
+
+.stats-content p {
+    font-size: 1.1rem;
+    margin: 5px 0;
+    opacity: 0.9;
+}
+
+.stats-content small {
+    opacity: 0.7;
+    font-size: 0.9rem;
+}
+
+.lead-card {
+    border: none;
+    border-radius: 15px;
+    box-shadow: 0 5px 20px rgba(0,0,0,0.08);
+    transition: box-shadow 0.3s ease;
+}
+
+.lead-card:hover {
+    box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+}
+
+.lead-card .card-header {
+    background: linear-gradient(135deg, #f8f9fa, #e9ecef);
+    border-bottom: none;
+    border-radius: 15px 15px 0 0;
+    padding: 20px;
+}
+
+.lead-card .card-body {
+    padding: 25px;
+}
+
+.list-group-item {
+    border: none;
+    border-bottom: 1px solid #f0f0f0;
+    padding: 15px 0;
+}
+
+.list-group-item:last-child {
+    border-bottom: none;
+}
+
+.badge {
+    font-size: 0.8rem;
+    padding: 8px 12px;
+    border-radius: 20px;
+}
+
+.text-center.py-4 {
+    padding: 40px 20px;
+}
+
+.text-center.py-4 i {
+    color: #dee2e6;
+}
+</style>
+{% endblock %}
+
+{% block crm_content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1><i class="fas fa-chart-bar me-2"></i> CRM Analytics</h1>
+    <div>
+        <a href="{% url 'crm:lead_export' %}" class="btn btn-outline-success">
+            <i class="fas fa-download me-2"></i> Export Data
+        </a>
+    </div>
+</div>
+
+<!-- Date Range Filter -->
+<div class="card lead-card mb-4">
+    <div class="card-header">
+        <h5 class="mb-0"><i class="fas fa-filter me-2"></i> Filter by Date Range</h5>
+    </div>
+    <div class="card-body">
+        <form method="get" class="row g-3">
+            <div class="col-md-4">
+                <label for="date_from" class="form-label">From Date</label>
+                <input type="date" class="form-control" id="date_from" name="date_from" value="{{ date_from|date:'Y-m-d' }}">
+            </div>
+            <div class="col-md-4">
+                <label for="date_to" class="form-label">To Date</label>
+                <input type="date" class="form-control" id="date_to" name="date_to" value="{{ date_to|date:'Y-m-d' }}">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">&nbsp;</label>
+                <button type="submit" class="btn btn-primary d-block">
+                    <i class="fas fa-search me-2"></i> Apply Filter
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Key Metrics -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="stats-card">
+            <div class="stats-icon">
+                <i class="fas fa-users"></i>
+            </div>
+            <div class="stats-content">
+                <h3>{{ analytics.total_leads }}</h3>
+                <p>Total Leads</p>
+                <small class="text-muted">All time</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stats-card converted">
+            <div class="stats-icon">
+                <i class="fas fa-check-circle"></i>
+            </div>
+            <div class="stats-content">
+                <h3>{{ analytics.converted_leads }}</h3>
+                <p>Converted</p>
+                <small class="text-muted">Successfully converted</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stats-card conversion">
+            <div class="stats-icon">
+                <i class="fas fa-percentage"></i>
+            </div>
+            <div class="stats-content">
+                <h3>{{ analytics.conversion_rate }}%</h3>
+                <p>Conversion Rate</p>
+                <small class="text-muted">Success rate</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stats-card active">
+            <div class="stats-icon">
+                <i class="fas fa-clock"></i>
+            </div>
+            <div class="stats-content">
+                <h3>{{ analytics.active_leads }}</h3>
+                <p>Active Leads</p>
+                <small class="text-muted">Pending conversion</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Leads & Top Sources -->
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="card lead-card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-clock me-2"></i> Recent Leads</h5>
+            </div>
+            <div class="card-body">
+                {% if analytics.recent_leads %}
+                    <div class="list-group list-group-flush">
+                        {% for lead in analytics.recent_leads %}
+                        <div class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong>{{ lead.full_name }}</strong>
+                                <br><small class="text-muted">{{ lead.phone }} • {{ lead.created_at|date:"M d, Y" }}</small>
+                            </div>
+                            <div>
+                                {% if lead.converted_to_member %}
+                                    <span class="badge bg-success">Converted</span>
+                                {% else %}
+                                    <span class="badge bg-primary">{{ lead.status.name }}</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="text-muted">No recent leads found.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6">
+        <div class="card lead-card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-trophy me-2"></i> Top Lead Sources</h5>
+            </div>
+            <div class="card-body">
+                {% if analytics.top_sources %}
+                    <div class="list-group list-group-flush">
+                        {% for source in analytics.top_sources %}
+                        <div class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong>{{ source.source__name|default:"Unknown" }}</strong>
+                            </div>
+                            <div>
+                                <span class="badge bg-secondary">{{ source.count }} leads</span>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="text-muted">No source data available.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts -->
+<div class="row">
+    <div class="col-md-6">
+        <div class="card lead-card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-chart-pie me-2"></i> Leads by Status</h5>
+            </div>
+            <div class="card-body">
+                {% if analytics.leads_by_status %}
+                    <canvas id="statusChart" width="400" height="300"></canvas>
+                {% else %}
+                    <div class="text-center py-4">
+                        <i class="fas fa-chart-pie fa-3x text-muted mb-3"></i>
+                        <p class="text-muted">No status data available for the selected period.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6">
+        <div class="card lead-card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-chart-bar me-2"></i> Leads by Source</h5>
+            </div>
+            <div class="card-body">
+                {% if analytics.leads_by_source %}
+                    <canvas id="sourceChart" width="400" height="300"></canvas>
+                {% else %}
+                    <div class="text-center py-4">
+                        <i class="fas fa-chart-bar fa-3x text-muted mb-3"></i>
+                        <p class="text-muted">No source data available for the selected period.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Monthly Trends -->
+<div class="row">
+    <div class="col-md-12">
+        <div class="card lead-card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-chart-line me-2"></i> Monthly Lead Trends</h5>
+            </div>
+            <div class="card-body">
+                {% if analytics.leads_by_month %}
+                    <canvas id="monthlyChart" width="800" height="300"></canvas>
+                {% else %}
+                    <p class="text-muted">No data available for the selected period.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Daily Trends -->
+<div class="row mt-4">
+    <div class="col-md-12">
+        <div class="card lead-card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-chart-area me-2"></i> Daily Lead Trends</h5>
+            </div>
+            <div class="card-body">
+                {% if analytics.leads_by_day %}
+                    <canvas id="dailyChart" width="800" height="300"></canvas>
+                {% else %}
+                    <p class="text-muted">No data available for the selected period.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+// Status Chart
+{% if analytics.leads_by_status %}
+const statusCtx = document.getElementById('statusChart').getContext('2d');
+new Chart(statusCtx, {
+    type: 'doughnut',
+    data: {
+        labels: [{% for item in analytics.leads_by_status %}'{{ item.status__name }}'{% if not forloop.last %},{% endif %}{% endfor %}],
+        datasets: [{
+            data: [{% for item in analytics.leads_by_status %}{{ item.count }}{% if not forloop.last %},{% endif %}{% endfor %}],
+            backgroundColor: [
+                '#007bff', '#28a745', '#ffc107', '#dc3545', '#6c757d', '#17a2b8'
+            ]
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false
+    }
+});
+{% endif %}
+
+// Source Chart
+{% if analytics.leads_by_source %}
+const sourceCtx = document.getElementById('sourceChart').getContext('2d');
+new Chart(sourceCtx, {
+    type: 'bar',
+    data: {
+        labels: [{% for item in analytics.leads_by_source %}'{{ item.source__name }}'{% if not forloop.last %},{% endif %}{% endfor %}],
+        datasets: [{
+            label: 'Leads',
+            data: [{% for item in analytics.leads_by_source %}{{ item.count }}{% if not forloop.last %},{% endif %}{% endfor %}],
+            backgroundColor: '#007bff'
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+            y: {
+                beginAtZero: true
+            }
+        }
+    }
+});
+{% endif %}
+
+// Monthly Chart
+{% if analytics.leads_by_month %}
+const monthlyCtx = document.getElementById('monthlyChart').getContext('2d');
+new Chart(monthlyCtx, {
+    type: 'line',
+    data: {
+        labels: [{% for item in analytics.leads_by_month %}'{{ item.month|date:"M Y" }}'{% if not forloop.last %},{% endif %}{% endfor %}],
+        datasets: [{
+            label: 'Leads',
+            data: [{% for item in analytics.leads_by_month %}{{ item.count }}{% if not forloop.last %},{% endif %}{% endfor %}],
+            borderColor: '#007bff',
+            backgroundColor: 'rgba(0, 123, 255, 0.1)',
+            tension: 0.4
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+            y: {
+                beginAtZero: true
+            }
+        }
+    }
+});
+{% endif %}
+
+// Daily Chart
+{% if analytics.leads_by_day %}
+const dailyCtx = document.getElementById('dailyChart').getContext('2d');
+new Chart(dailyCtx, {
+    type: 'bar',
+    data: {
+        labels: [{% for item in analytics.leads_by_day %}'{{ item.day|date:"M d" }}'{% if not forloop.last %},{% endif %}{% endfor %}],
+        datasets: [{
+            label: 'Leads',
+            data: [{% for item in analytics.leads_by_day %}{{ item.count }}{% if not forloop.last %},{% endif %}{% endfor %}],
+            backgroundColor: '#28a745'
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+            y: {
+                beginAtZero: true
+            }
+        }
+    }
+});
+{% endif %}
+</script>
+{% endblock %}

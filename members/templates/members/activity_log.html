@@ -1,0 +1,269 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load members_extras %}
+
+{% block title %}Activity Logs{% endblock %}
+
+{% block content %}
+{% has_permission request.user 'ActivityLog' 'view' as can_view_activity_log %}
+{% if can_view_activity_log %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h1 class="h3 mb-0 text-gray-800">
+                    <i class="fas fa-user-clock text-primary me-2"></i>
+                    Activity Logs
+                </h1>
+                <a href="{% url 'members:audit_dashboard' %}" class="btn btn-outline-primary">
+                    <i class="fas fa-arrow-left me-1"></i> Back to Dashboard
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-filter me-2"></i>Filters
+            </h6>
+        </div>
+        <div class="card-body">
+            <form method="get" class="row g-3">
+                <div class="col-md-3">
+                    <label for="user" class="form-label">User</label>
+                    <select name="user" id="user" class="form-select">
+                        <option value="">All Users</option>
+                        {% for user in users %}
+                        <option value="{{ user }}" {% if filters.user == user %}selected{% endif %}>
+                            {{ user }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="action" class="form-label">Action</label>
+                    <select name="action" id="action" class="form-select">
+                        <option value="">All Actions</option>
+                        {% for action in actions %}
+                        <option value="{{ action }}" {% if filters.action == action %}selected{% endif %}>
+                            {{ action }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label for="date_from" class="form-label">From Date</label>
+                    <input type="date" name="date_from" id="date_from" class="form-control" value="{{ filters.date_from }}">
+                </div>
+                <div class="col-md-2">
+                    <label for="date_to" class="form-label">To Date</label>
+                    <input type="date" name="date_to" id="date_to" class="form-control" value="{{ filters.date_to }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">&nbsp;</label>
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-search me-1"></i> Filter
+                        </button>
+                        <a href="{% url 'members:activity_log' %}" class="btn btn-outline-secondary">
+                            <i class="fas fa-times me-1"></i> Clear
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Activity Logs -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-list me-2"></i>Activity Logs
+                <span class="badge badge-primary ms-2">{{ page_obj.paginator.count }} entries</span>
+            </h6>
+        </div>
+        <div class="card-body">
+            {% if page_obj %}
+                <div class="activity-timeline">
+                    {% for activity in page_obj %}
+                    <div class="activity-item">
+                        <div class="activity-timeline-marker">
+                            <i class="fas fa-circle text-primary"></i>
+                        </div>
+                        <div class="activity-content">
+                            <div class="activity-header">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div class="activity-user-info">
+                                        <div class="d-flex align-items-center">
+                                            <i class="fas fa-user-circle text-primary me-2"></i>
+                                            <strong>{{ activity.user.username }}</strong>
+                                        </div>
+                                        <div class="activity-action text-primary font-weight-bold">
+                                            {{ activity.action }}
+                                        </div>
+                                    </div>
+                                    <div class="activity-time text-muted">
+                                        <i class="fas fa-clock me-1"></i>
+                                        {{ activity.timestamp|date:"d-m-Y H:i" }}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="activity-description mt-2">
+                                <p class="mb-1">{{ activity.description }}</p>
+                                {% if activity.ip_address %}
+                                <small class="text-muted">
+                                    <i class="fas fa-globe me-1"></i>
+                                    IP: <code>{{ activity.ip_address }}</code>
+                                </small>
+                                {% endif %}
+                            </div>
+                            {% if activity.additional_data %}
+                            <div class="activity-additional mt-2">
+                                <button class="btn btn-sm btn-outline-info" data-bs-toggle="collapse" data-bs-target="#additionalData{{ activity.id }}" aria-expanded="false">
+                                    <i class="fas fa-info-circle me-1"></i> Additional Data
+                                </button>
+                                <div class="collapse mt-2" id="additionalData{{ activity.id }}">
+                                    <div class="card card-body bg-light">
+                                        <pre class="mb-0"><code>{{ activity.additional_data|pprint }}</code></pre>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+
+                <!-- Pagination -->
+                {% if page_obj.has_other_pages %}
+                <nav aria-label="Activity logs pagination" class="mt-4">
+                    <ul class="pagination justify-content-center">
+                        {% if page_obj.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page=1{% if request.GET.user %}&user={{ request.GET.user }}{% endif %}{% if request.GET.action %}&action={{ request.GET.action }}{% endif %}{% if request.GET.date_from %}&date_from={{ request.GET.date_from }}{% endif %}{% if request.GET.date_to %}&date_to={{ request.GET.date_to }}{% endif %}">First</a>
+                        </li>
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if request.GET.user %}&user={{ request.GET.user }}{% endif %}{% if request.GET.action %}&action={{ request.GET.action }}{% endif %}{% if request.GET.date_from %}&date_from={{ request.GET.date_from }}{% endif %}{% if request.GET.date_to %}&date_to={{ request.GET.date_to }}{% endif %}">Previous</a>
+                        </li>
+                        {% endif %}
+
+                        <li class="page-item active">
+                            <span class="page-link">
+                                Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                            </span>
+                        </li>
+
+                        {% if page_obj.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if request.GET.user %}&user={{ request.GET.user }}{% endif %}{% if request.GET.action %}&action={{ request.GET.action }}{% endif %}{% if request.GET.date_from %}&date_from={{ request.GET.date_from }}{% endif %}{% if request.GET.date_to %}&date_to={{ request.GET.date_to }}{% endif %}">Next</a>
+                        </li>
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if request.GET.user %}&user={{ request.GET.user }}{% endif %}{% if request.GET.action %}&action={{ request.GET.action }}{% endif %}{% if request.GET.date_from %}&date_from={{ request.GET.date_from }}{% endif %}{% if request.GET.date_to %}&date_to={{ request.GET.date_to }}{% endif %}">Last</a>
+                        </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+                {% endif %}
+            {% else %}
+                <div class="text-center py-5">
+                    <i class="fas fa-inbox fa-3x text-gray-300 mb-3"></i>
+                    <h5 class="text-gray-500">No activity logs found</h5>
+                    <p class="text-gray-400">Try adjusting your filters or check back later.</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<style>
+.activity-timeline {
+    position: relative;
+    padding-left: 30px;
+}
+
+.activity-timeline::before {
+    content: '';
+    position: absolute;
+    left: 15px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: #e3e6f0;
+}
+
+.activity-item {
+    position: relative;
+    margin-bottom: 2rem;
+    padding-left: 20px;
+}
+
+.activity-timeline-marker {
+    position: absolute;
+    left: -25px;
+    top: 5px;
+    width: 20px;
+    height: 20px;
+    background: white;
+    border: 3px solid #4e73df;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.activity-content {
+    background: #f8f9fc;
+    border: 1px solid #e3e6f0;
+    border-radius: 8px;
+    padding: 1rem;
+}
+
+.activity-header {
+    border-bottom: 1px solid #e3e6f0;
+    padding-bottom: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.activity-user-info {
+    flex: 1;
+}
+
+.activity-action {
+    font-size: 0.9rem;
+    margin-top: 0.25rem;
+}
+
+.activity-description {
+    color: #5a5c69;
+    font-size: 0.9rem;
+}
+
+.activity-additional {
+    margin-top: 0.5rem;
+}
+
+.activity-time {
+    font-size: 0.8rem;
+    white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+    .activity-timeline {
+        padding-left: 20px;
+    }
+    
+    .activity-timeline-marker {
+        left: -15px;
+        width: 15px;
+        height: 15px;
+    }
+    
+    .activity-content {
+        padding: 0.75rem;
+    }
+}
+</style>
+{% endif %}
+{% endblock %}

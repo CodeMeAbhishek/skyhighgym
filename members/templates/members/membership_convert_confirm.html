@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+
+{% block title %}Confirm Convert Membership{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header {% if target_type == 'PP' %}bg-info{% else %}bg-warning{% endif %} text-white">
+                    <h4 class="mb-0">
+                        <i class="fas fa-exchange-alt me-2"></i>
+                        Confirm Convert Membership
+                    </h4>
+                </div>
+                <div class="card-body">
+                    <div class="alert {% if target_type == 'PP' %}alert-info{% else %}alert-warning{% endif %}" role="alert">
+                        <h5 class="alert-heading">Convert Membership Type</h5>
+                        <p>You are about to convert the following membership:</p>
+                        <hr>
+                        <p class="mb-1"><strong>Member:</strong> {{ member.name }} ({{ member.reg_no }})</p>
+                        <p class="mb-1"><strong>Current Type:</strong> 
+                            {% if membership.program_type == 'GP' or membership.membership_type == 'Gym' %}
+                                General Programme (GP) - Gym
+                            {% else %}
+                                Personal Programme (PP) - Personal Programme
+                            {% endif %}
+                        </p>
+                        <p class="mb-1"><strong>Plan:</strong> {{ membership.plan }}</p>
+                        <p class="mb-1"><strong>Period:</strong> {{ membership.start_date|date:"d-m-Y" }} to {{ membership.end_date|date:"d-m-Y" }}</p>
+                        <hr>
+                        <p class="mb-1"><strong>New Type:</strong> 
+                            {% if target_type == 'PP' %}
+                                Personal Programme (PP) - Personal Programme
+                            {% else %}
+                                General Programme (GP) - Gym
+                            {% endif %}
+                        </p>
+                        {% with linked_payments=membership.payments.all %}
+                        {% if linked_payments %}
+                        <hr>
+                        <p class="mb-2"><strong>Linked Payments ({{ linked_payments|length }}) that will be updated:</strong></p>
+                        <ul class="mb-2">
+                            {% for payment in linked_payments %}
+                            <li>
+                                ₹{{ payment.amount|floatformat:2 }} on {{ payment.payment_date|date:"d-m-Y" }} 
+                                (Current: {{ payment.get_payment_type_display }})
+                                → (New: {% if target_type == 'PP' %}Personal Programme{% else %}Gym{% endif %})
+                            </li>
+                            {% endfor %}
+                        </ul>
+                        {% endif %}
+                        {% endwith %}
+                        <hr>
+                        <p class="mb-0"><strong>This will change the membership type from the current type to the new type. The dates and plan will remain unchanged.{% if membership.payments.all %} All linked payment(s) will also be updated to match the new membership type.{% endif %}</strong></p>
+                    </div>
+                    
+                    <form method="post" class="mt-3">
+                        {% csrf_token %}
+                        <div class="d-flex gap-2">
+                            <button type="submit" class="btn {% if target_type == 'PP' %}btn-info{% else %}btn-warning{% endif %}">
+                                <i class="fas fa-exchange-alt me-1"></i>
+                                Yes, Convert Membership
+                            </button>
+                            <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-secondary">
+                                <i class="fas fa-arrow-left me-1"></i>
+                                Cancel
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

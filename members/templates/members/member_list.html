@@ -1,0 +1,426 @@
+{% extends 'base.html' %}
+{% load dict_get %}
+{% load membership_tags %}
+{% load members_extras %}
+
+{% block title %}
+    {% if page_type == 'renewal' %}
+        Members Due for Renewal | Vision Fitness GYM
+    {% elif page_type == 'expired' %}
+        Expired Members | Vision Fitness GYM
+    {% elif page_type == 'active' %}
+        Active Members | Vision Fitness GYM
+    {% else %}  
+        Member List | Vision Fitness GYM
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+	<div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="mb-0">
+                {% if page_type == 'renewal' %}
+                    <i class="fas fa-clock text-warning me-2"></i>
+                    <span class="badge bg-warning text-dark me-2">Due for Renewal</span>
+                    Members Due for Renewal
+                {% elif page_type == 'expired' %}
+                    <i class="fas fa-exclamation-circle text-danger me-2"></i>
+                    <span class="badge bg-danger me-2">Expired</span>
+                    Expired Members
+                {% elif page_type == 'active' %}
+                    <i class="fas fa-check-circle text-success me-2"></i>
+                    <span class="badge bg-success me-2">Active</span>
+                    Active Members
+                {% else %}
+                    <i class="fas fa-users me-2"></i>
+                    Members Directory
+                {% endif %}
+            </h2>
+            <p class="text-muted mb-0 mt-1">
+                {% if members %}
+                    Showing {{ members|length }} member{{ members|length|pluralize }}
+                {% endif %}
+            </p>
+        </div>
+        <div>
+            {% if page_type %}
+                <a href="{% url 'members:member_list' %}" class="btn btn-outline-secondary me-2">
+                    <i class="fas fa-list"></i> Show All Members
+                </a>
+            {% endif %}
+            {% has_permission request.user 'Member' 'add' as can_add_member %}
+            {% if can_add_member %}
+            <a href="{% url 'members:member_add' %}" class="btn btn-primary" title="Add a new member">
+                <i class="fas fa-plus"></i> Add New Member
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">            <form method="get" class="row g-3" id="filterForm">
+                {% if filter.form.search %}
+                <div class="col-md-3">
+                    <label for="{{ filter.form.search.id_for_label }}" class="form-label">
+                        <i class="fas fa-search"></i> {{ filter.form.search.label }}
+                    </label>
+                    {{ filter.form.search }}
+                </div>
+                {% endif %}
+                {% if filter.form.name %}
+                <div class="col-md-3">
+                    <label for="{{ filter.form.name.id_for_label }}" class="form-label">
+                        <i class="fas fa-user"></i> {{ filter.form.name.label }}
+                    </label>
+                    {{ filter.form.name }}
+                </div>
+                {% endif %}
+                <div class="col-md-3">
+                    <label for="{{ filter.form.membership_plan.id_for_label }}" class="form-label">
+                        <i class="fas fa-tag"></i> {{ filter.form.membership_plan.label }}
+                    </label>
+                    {{ filter.form.membership_plan }}
+                </div>
+                <div class="col-md-3">
+                    <label for="{{ filter.form.reg_no_series.id_for_label }}" class="form-label">
+                        <i class="fas fa-hashtag"></i> {{ filter.form.reg_no_series.label }}
+                    </label>
+                    {{ filter.form.reg_no_series }}
+                </div>
+                {% if not page_type %}
+                <div class="col-md-3">
+                    <label for="{{ filter.form.program_type.id_for_label }}" class="form-label">
+                        <i class="fas fa-dumbbell"></i> {{ filter.form.program_type.label }}
+                    </label>
+                    {{ filter.form.program_type }}
+                </div>
+                {% endif %}
+                {% if page_type == 'renewal' %}
+                <div class="col-md-3">
+                    <label class="form-label">Renewal in (upcoming months)</label>
+                    <select name="months" class="form-select form-select-sm live-filter">
+                        {% for i in "123456789012"|make_list %}
+                            {% with month_val=forloop.counter|stringformat:"s" %}
+                                <option value="{{ month_val }}" 
+                                    {% if request.GET.months == month_val %}
+                                        selected
+                                    {% elif not request.GET.months and forloop.counter == 2 %}
+                                        selected
+                                    {% endif %}>
+                                    {{ forloop.counter }} month{{ forloop.counter|pluralize }}
+                                </option>
+                            {% endwith %}
+                        {% endfor %}
+                    </select>
+                </div>
+                {% endif %}                  {% comment %} Removed 'Expires in (months)' filter for active members page {% endcomment %}
+                  {% comment %} Removed 'Expired within (months)' filter for expired members page {% endcomment %}
+                <div class="col-md-3">
+                    <div class="form-check form-switch mb-2 d-flex align-items-center">
+                        {{ filter.form.birthday_today }}
+                        <label for="{{ filter.form.birthday_today.id_for_label }}" class="form-check-label ms-2">
+                            <i class="fas fa-birthday-cake text-danger me-1"></i> Birthday Today
+                        </label>
+                    </div>
+                </div>
+                <div class="col-md-3 d-flex align-items-end">
+                    <button type="submit" class="btn btn-info me-2" id="filterButton">
+                        <i class="fas fa-filter"></i> Filter
+                    </button>
+                    <a href="{% url clear_url %}" class="btn btn-outline-secondary" id="clearButton">
+                        <i class="fas fa-times"></i> Clear
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {% if members %}
+        <div class="card">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th><i class="fas fa-user me-1"></i> Name</th>
+                            <th><i class="fas fa-envelope me-1"></i> Contact</th>
+                            <th>Gym (GP) Status</th>
+                            <th>Gym Expires</th>
+                            <th>Personal Programme (PP) Status</th>
+                            <th>PP Expires</th>
+                            <th><i class="fas fa-cog me-1"></i> Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for member in members %}
+                            <tr>                                <td>
+                                    <div class="d-flex align-items-center">
+                                        <a href="{% url 'members:member_detail' member.pk %}" class="text-decoration-none flex-grow-1">
+                                            {{ member.name }}
+                                            <div class="small text-muted">{{ member.reg_no }}</div>
+                                             {{ member|renewal_count_badge|safe }}
+                                        </a>
+                                        {% if member.dob and member.dob.day == today.day and member.dob.month == today.month %}
+                                            {% if birthday_whatsapp_links|get_item:member.pk %}
+                                                <span class="badge bg-danger ms-2" 
+                                                      style="cursor: pointer;" 
+                                                      title="Click to send birthday wishes via WhatsApp! 🎉"
+                                                      onclick="openWhatsAppPopup('{{ birthday_whatsapp_links|get_item:member.pk }}'); return false;">
+                                                    <i class="fas fa-birthday-cake"></i> Birthday!
+                                                </span>
+                                            {% else %}
+                                                <span class="badge bg-danger ms-2" title="Birthday Today! 🎉">
+                                                    <i class="fas fa-birthday-cake"></i> Birthday!
+                                                </span>
+                                            {% endif %}
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td>
+                                    {% if member.phone %}
+                                        <a href="tel:{{ member.phone }}" class="text-decoration-none">
+                                            {{ member.phone }}
+                                        </a>
+                                    {% elif member.email %}
+                                        <a href="mailto:{{ member.email }}" class="text-decoration-none">
+                                            {{ member.email }}
+                                        </a>
+                                    {% else %}
+                                        <span class="text-muted">No contact info</span>
+                                    {% endif %}
+                                </td>
+                                {# Gym (GP) #}
+                                <td>
+                                    {{ member|get_gp_status_from_member|safe }}
+                                </td>
+                                <td>
+                                    {% with expiry_date=member|get_latest_gp_expiry_date %}
+                                        {% if expiry_date %}
+                                            {{ expiry_date|date:"d-m-Y" }}
+                                        {% else %}
+                                            N/A
+                                        {% endif %}
+                                    {% endwith %}
+                                </td>
+
+                                {# Personal Programme (PP) #}
+                                <td>
+                                    {# Use the new template tag function that prioritizes current PP status #}
+                                    {{ member|get_pp_status_from_member|safe }}
+                                </td>
+                                <td>
+                                    {% with expiry_date=member|get_latest_pp_expiry_date %}
+                                        {% if expiry_date %}
+                                            {{ expiry_date|date:"d-m-Y" }}
+                                        {% else %}
+                                            N/A
+                                        {% endif %}
+                                    {% endwith %}
+                                </td>
+                                <td>
+                                    <div class="btn-group">
+                                        {% has_permission request.user 'Member' 'change' as can_edit_member %}
+                                        {% if can_edit_member %}
+                                        <a href="{% url 'members:member_edit' member.pk %}" class="btn btn-sm btn-outline-primary" title="Edit Member"><i class="fas fa-edit"></i></a>
+                                        {% endif %}
+                                        {% has_permission request.user 'Member' 'delete' as can_delete_member %}
+                                        {% if can_delete_member %}
+                                        <a href="{% url 'members:member_delete' member.pk %}" class="btn btn-sm btn-outline-danger" title="Delete Member"><i class="fas fa-trash"></i></a>
+                                        {% endif %}
+                                        <a href="javascript:void(0)" 
+                                           {% if 'javascript:alert' in whatsapp_links|get_item:member.pk %}
+                                               class="btn btn-sm btn-outline-secondary"
+                                               title="Contact information issue"
+                                               onclick="alert('Contact information issue');"
+                                           {% else %}
+                                               class="btn btn-sm btn-outline-success"
+                                               onclick="openWhatsAppPopup('{{ whatsapp_links|get_item:member.pk }}'); return false;"
+                                               title="Open WhatsApp Web (click 'Use here' if prompted)"
+                                           {% endif %}>
+                                            <i class="fab fa-whatsapp"></i>
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {% if is_paginated %}            <nav aria-label="Page navigation" class="mt-4">
+                <ul class="pagination justify-content-center">
+                    {% if page_obj.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if filter_params %}&{{ filter_params }}{% endif %}{% if current_sort != 'name' %}&sort={{ current_sort }}{% endif %}">
+                                <i class="fas fa-chevron-left"></i>
+                            </a>
+                        </li>
+                    {% else %}
+                        <li class="page-item disabled">
+                            <span class="page-link">
+                                <i class="fas fa-chevron-left"></i>
+                            </span>
+                        </li>
+                    {% endif %}
+
+                    {% for i in paginator.page_range %}
+                        {% if i == 1 or i == 2 or i == paginator.num_pages or i == paginator.num_pages|add:"-1" %}
+                            {% if i == page_obj.number %}
+                                <li class="page-item active"><span class="page-link">{{ i }}</span></li>
+                            {% else %}
+                                <li class="page-item"><a class="page-link" href="?page={{ i }}&{{ filter_params }}{% if current_sort != 'name' %}&sort={{ current_sort }}{% endif %}">{{ i }}</a></li>
+                            {% endif %}
+                        {% elif i >= page_obj.number|add:"-2" and i <= page_obj.number|add:"2" %}
+                            {% if i == page_obj.number %}
+                                <li class="page-item active"><span class="page-link">{{ i }}</span></li>
+                            {% else %}
+                                <li class="page-item"><a class="page-link" href="?page={{ i }}&{{ filter_params }}{% if current_sort != 'name' %}&sort={{ current_sort }}{% endif %}">{{ i }}</a></li>
+                            {% endif %}
+                        {% elif i == 3 and page_obj.number > 5 %}
+                            <li class="page-item disabled"><span class="page-link">...</span></li>
+                        {% elif i == paginator.num_pages|add:"-2" and page_obj.number < paginator.num_pages|add:"-4" %}
+                            <li class="page-item disabled"><span class="page-link">...</span></li>
+                        {% endif %}
+                    {% endfor %}
+
+                    {% if page_obj.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ page_obj.next_page_number }}&{{ filter_params }}{% if current_sort != 'name' %}&sort={{ current_sort }}{% endif %}">
+                                <i class="fas fa-chevron-right"></i>
+                            </a>
+                        </li>
+                    {% else %}
+                        <li class="page-item disabled">
+                            <span class="page-link">
+                                <i class="fas fa-chevron-right"></i>
+                            </span>
+                        </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        {% endif %}
+    {% else %}
+        <div class="card">
+            <div class="card-body text-center py-5">
+                <i class="fas fa-users fa-3x text-muted mb-3"></i>
+                <h4>No Members Found</h4>
+                <p class="text-muted">No members match your filters.</p>
+                <div class="mt-3">
+                    <a href="{% url 'members:member_list' %}" class="btn btn-outline-primary me-2">
+                        <i class="fas fa-list"></i> Show All Members
+                    </a>
+                    <a href="{% url 'members:member_add' %}" class="btn btn-primary">
+                        <i class="fas fa-plus"></i> Add New Member
+                    </a>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+{% endblock %} 
+
+{% block extrajs %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // Get all the form elements that should trigger live filtering
+        const filterForm = document.getElementById('filterForm');
+        const nameInput = document.querySelector('input[name="name"]');
+        const searchInput = document.querySelector('input[name="search"]');
+        const planSelect = document.querySelector('select[name="membership_plan"]');
+        const monthsSelect = document.querySelector('select[name="months"]');
+        const regNoSeriesSelect = document.querySelector('select[name="reg_no_series"]'); // Added this line
+        const programTypeSelect = document.querySelector('select[name="program_type"]'); // Added this line
+        const filterButton = document.getElementById('filterButton'); // Added this line
+        
+        // Add event listeners to form elements
+        if (nameInput) {
+            // Remove automatic timer and only search on Enter key press
+            nameInput.addEventListener('keypress', function(event) {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    filterForm.submit();
+                }
+            });
+        }
+        
+        // Handle unified search field (search by Reg No., Name, or Contact)
+        if (searchInput) {
+            searchInput.addEventListener('keypress', function(event) {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    filterForm.submit();
+                }
+            });
+        }
+        
+        // For dropdowns, submit immediately on change
+        if (planSelect) {
+            planSelect.classList.add('live-filter'); // Add class for styling
+            planSelect.addEventListener('change', function() {
+                filterForm.submit();
+            });
+        }
+        
+        if (monthsSelect) {
+            monthsSelect.addEventListener('change', function() {
+                filterForm.submit();
+            });
+        }
+
+        if (regNoSeriesSelect) { // Added this block
+            regNoSeriesSelect.classList.add('live-filter'); 
+            regNoSeriesSelect.addEventListener('change', function() {
+                filterForm.submit();
+            });
+        }
+
+        if (programTypeSelect) { // Added this block
+            programTypeSelect.classList.add('live-filter'); 
+            programTypeSelect.addEventListener('change', function() {
+                filterForm.submit();
+            });
+        }
+        
+        // Style improvements for better UX
+        document.querySelectorAll('.live-filter').forEach(elem => {
+            elem.classList.add('border-primary');
+            elem.title = 'Changes will apply automatically';
+        });
+        
+        // Style the name input differently since it's not a live filter anymore
+        if (nameInput) {
+            nameInput.title = 'Press Enter to search';
+        }
+        
+        // Style the search input
+        if (searchInput) {
+            searchInput.title = 'Press Enter to search by Reg No., Name, or Contact';
+        }
+        
+        // Show the filter button since name input no longer auto-submits
+        if (filterButton) {
+            filterButton.style.display = 'inline-block';
+        }
+        
+        // Auto-submit form when birthday toggle is clicked
+        const birthdayToggle = document.getElementById('{{ filter.form.birthday_today.id_for_label }}');
+        if (birthdayToggle) {
+            birthdayToggle.addEventListener('change', function() {
+                document.getElementById('filterForm').submit();
+            });
+        }
+    });    function openWhatsAppPopup(url) {
+        // iPad Pro dimensions (11-inch model)
+        const popupWidth = 834;  // iPad Pro 11-inch width in pixels
+        const popupHeight = 1194; // iPad Pro 11-inch height in pixels
+        const left = Math.round((window.innerWidth - popupWidth) / 2);
+        const top = Math.round((window.innerHeight - popupHeight) / 2);
+        
+        // Open window with iPad Pro dimensions
+        const popup = window.open(
+            url, 
+            'WhatsAppReminder',
+            `width=${popupWidth},height=${popupHeight},left=${left},top=${top},resizable=yes,scrollbars=yes,status=yes`
+        );
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+{% load static %}
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vision Fitness GYM Invoice - {{ bill_no }}</title>
+    <style>
+        :root {
+            --vfg-blue: #0d6efd;
+        }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            font-size: 12px;
+            line-height: 1.4;
+            color: #333;
+            background: white;
+            -webkit-print-color-adjust: exact; /* Ensure colors render solid when printing */
+            print-color-adjust: exact;
+        }
+
+        .invoice-container {
+            max-width: 210mm; /* A5 width */
+            margin: 0 auto;
+            padding: 0;
+            background: white;
+            display: flex;
+            flex-direction: column;
+            min-height: 297mm; /* A4 height */
+            position: relative;
+        }
+
+        .invoice-single {
+            width: 100%;
+            height: 50%;
+            border: none;
+            padding: 8mm;
+            background: white;
+            page-break-inside: avoid;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .cut-line {
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: 50%;
+            height: 2px;
+            background: #ff0000;
+            border: 2px dashed #ff0000;
+            z-index: 1000;
+            transform: translateY(-1px);
+        }
+
+        .copy-label {
+            position: absolute;
+            font-size: 12px;
+            font-weight: bold;
+            color: #666;
+            background: #f8f9fa;
+            padding: 4px 8px;
+            border-radius: 4px;
+            border: 1px solid #ddd;
+        }
+
+        .copy-label.top {
+            top: 5mm;
+            left: 5mm;
+        }
+
+        .copy-label.bottom {
+            top: 50%;
+            left: 5mm;
+            margin-top: 5mm;
+        }
+
+        /* Header Styles */
+        .invoice-header {
+            border-top: 4px solid var(--vfg-blue);
+            border-bottom: 2px solid var(--vfg-blue);
+            padding: 15px 0;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .header-accent {
+            height: 6px;
+            width: 100%;
+            background: var(--vfg-blue);
+            margin: 0 0 8px 0;
+        }
+
+        .gym-logo {
+            height: 48px;
+            max-width: 100%;
+            object-fit: contain;
+            margin-bottom: 6px;
+        }
+
+        .gym-name {
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--vfg-blue);
+            margin-bottom: 8px;
+            letter-spacing: 1px;
+        }
+
+        .gym-address {
+            font-size: 11px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+
+        .gym-contact {
+            font-size: 11px;
+            color: #666;
+            font-weight: 500;
+        }
+
+        /* Invoice Details */
+        .invoice-details {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 15px;
+            padding: 10px;
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+        }
+
+        .client-info {
+            flex: 1;
+        }
+
+        .invoice-info {
+            flex: 1;
+            text-align: right;
+        }
+
+        .detail-row {
+            margin-bottom: 5px;
+        }
+
+        .detail-label {
+            font-weight: bold;
+            color: #495057;
+        }
+
+        .detail-value {
+            color: #212529;
+        }
+
+        /* Payment Mode - plain dark bold text (no color badge) */
+        .payment-mode {
+            display: inline-block;
+            padding: 0;
+            background: transparent;
+            color: #212529;
+            border-radius: 0;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: none;
+        }
+
+        /* Table Styles */
+        .invoice-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 15px;
+            border: 1px solid #dee2e6;
+        }
+
+        .invoice-table th {
+            background: var(--vfg-blue);
+            color: #ffffff;
+            padding: 8px 6px;
+            text-align: center;
+            font-weight: 700;
+            font-size: 11px;
+            border: 1px solid var(--vfg-blue);
+        }
+
+        .invoice-table td {
+            padding: 8px 6px;
+            border: 1px solid #bfc6cc; /* Darker border for better visibility */
+            text-align: center;
+            font-size: 11px;
+            color: #111; /* Dark text to avoid washed look */
+        }
+
+        .invoice-table td:first-child {
+            text-align: left;
+            padding-left: 10px;
+        }
+
+        .invoice-table td:last-child {
+            text-align: right;
+            padding-right: 10px;
+        }
+
+        /* Ensure strong contrast in print */
+        @media print {
+            * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            .invoice-table th {
+                background-color: var(--vfg-blue) !important;
+                color: #ffffff !important;
+                border-color: var(--vfg-blue) !important;
+            }
+            .invoice-table td {
+                color: #000 !important;
+                border-color: #9aa3aa !important;
+            }
+            .gym-name { color: var(--vfg-blue) !important; }
+        }
+
+        /* Summary Section */
+        .summary-section {
+            display: flex;
+            justify-content: flex-end;
+            margin-bottom: 15px;
+        }
+
+        .summary-box {
+            width: 200px;
+            border: 1px solid #dee2e6;
+            background: #f8f9fa;
+        }
+
+        .summary-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 6px 10px;
+            border-bottom: 1px solid #dee2e6;
+        }
+
+        .summary-row:last-child {
+            border-bottom: none;
+            background: var(--vfg-blue);
+            color: white;
+            font-weight: bold;
+        }
+
+        .summary-label {
+            font-size: 11px;
+        }
+
+        .summary-value {
+            font-size: 11px;
+            font-weight: 500;
+        }
+
+        /* Footer Section */
+        .invoice-footer {
+            margin-top: auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+        }
+
+        .thank-you {
+            text-align: center;
+            font-size: 14px;
+            font-weight: bold;
+            color: var(--vfg-blue);
+            font-style: italic;
+        }
+
+        .signature-section {
+            text-align: right;
+            width: 200px;
+        }
+
+        .signature-line {
+            border-bottom: 1px solid #333;
+            margin-bottom: 5px;
+            height: 20px;
+        }
+
+        .signature-label {
+            font-size: 10px;
+            color: #666;
+        }
+
+        /* Print Styles */
+        @media print {
+            body, html { margin: 0; padding: 0; height: 297mm; }
+
+            .invoice-container {
+                max-width: none;
+                margin: 0;
+                padding: 0;
+                display: flex;
+                flex-direction: column;
+                height: 296mm; /* slight safety to avoid overflow */
+                position: relative;
+                page-break-inside: avoid;
+                break-inside: avoid;
+            }
+
+            /* two exact halves minus a tiny allowance for the cut line */
+            .invoice-single {
+                width: 100%;
+                height: calc(148mm - 2mm); /* slight safety */
+                border: none;
+                padding: 7mm; /* tighten padding a bit during print */
+                background: white;
+                page-break-inside: avoid;
+                break-inside: avoid;
+                box-sizing: border-box;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+            }
+
+            .cut-line {
+                display: block;
+                position: absolute;
+                left: 0;
+                right: 0;
+                top: 148mm; /* adjusted to match half heights */
+                height: 2px;
+                background: #ff0000;
+                border: 2px dashed #ff0000;
+                z-index: 1000;
+                transform: translateY(-1px);
+            }
+
+            .copy-label { display: none; }
+            .print-button { display: none; }
+
+            /* Slightly tighten vertical spacings */
+            .invoice-header { margin-bottom: 10px; }
+            .invoice-details { margin-bottom: 10px; padding: 8px; }
+            .invoice-table { margin-bottom: 8px; }
+
+            @page { size: A4; margin: 0mm; }
+        }
+
+        /* Print Button */
+        .print-button {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: var(--vfg-blue);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            z-index: 1000;
+        }
+
+        .print-button:hover {
+            background: #0b5ed7;
+        }
+
+        /* Amount formatting */
+        .amount {
+            font-weight: bold;
+            color: #28a745;
+        }
+
+        .currency {
+            font-size: 10px;
+            color: #666;
+        }
+
+        /* Invoice Amount in Summary - Make it bold and prominent */
+        .summary-row:last-child .summary-value {
+            font-weight: bold;
+            font-size: 12px;
+            color: #000 !important;
+        }
+
+        /* Make the entire last summary row bold and prominent */
+        .summary-row:last-child {
+            background: var(--vfg-blue) !important;
+            color: white !important;
+            font-weight: bold !important;
+        }
+
+        .summary-row:last-child .summary-label {
+            font-weight: bold !important;
+            color: white !important;
+            font-size: 12px !important;
+        }
+
+        .summary-row:last-child .summary-value {
+            font-weight: bold !important;
+            color: white !important;
+            font-size: 12px !important;
+        }
+
+        /* Ensure summary box has solid background */
+        .summary-box {
+            background: #f8f9fa !important;
+            border: 2px solid #dee2e6 !important;
+        }
+
+        /* Print-specific styling for invoice amount */
+        @media print {
+            .summary-row:last-child {
+                background: #dc3545 !important;
+                color: white !important;
+                font-weight: bold !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+
+            .summary-row:last-child .summary-label {
+                font-weight: bold !important;
+                color: white !important;
+                font-size: 12px !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+
+            .summary-row:last-child .summary-value {
+                font-weight: bold !important;
+                color: white !important;
+                font-size: 12px !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+
+            .summary-box {
+                background: #f8f9fa !important;
+                border: 2px solid #dee2e6 !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+        }
+    </style>
+</head>
+<body>
+    <button class="print-button" onclick="window.print()">
+        <i class="fas fa-print"></i> Print Duplicate Invoice
+    </button>
+
+    <div class="invoice-container">
+        <!-- Cut Line -->
+        <div class="cut-line"></div>
+        
+        <!-- Copy Labels -->
+        <div class="copy-label top">GYM COPY</div>
+        <div class="copy-label bottom">CUSTOMER COPY</div>
+        
+        <!-- First Invoice (Top) -->
+        <div class="invoice-single">
+            <!-- Header -->
+            <div class="invoice-header">
+                <div class="header-accent"></div>
+                <img src="{% static 'img/VFG.jpg' %}" alt="Vision Fitness GYM" class="gym-logo">
+                <div class="gym-name">Vision Fitness GYM</div>
+                <div class="gym-address">13/B, Sushil Nagar Soc, Nizampura Rd, Pension Pura, Sardar Nagar, Nizampura, Vadodara, Gujarat 390002</div>
+                <div class="gym-contact">GSTIN: 24AARFD1965E1ZE | Contact: 078744 33563</div>
+            </div>
+
+        <!-- Invoice Details -->
+        <div class="invoice-details">
+            <div class="client-info">
+                <div class="detail-row">
+                    <span class="detail-label">Client Name:</span>
+                    <span class="detail-value"> {{ client_name }}</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Payment Mode:</span>
+                    <span class="payment-mode">{{ payment_mode }}</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Program:</span>
+                    <span class="detail-value">{{ program_label }}</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Particulars:</span>
+                    <span class="detail-value">{{ particulars }}</span>
+                </div>
+            </div>
+            <div class="invoice-info">
+                <div class="detail-row">
+                    <span class="detail-label">Bill No:</span>
+                    <span class="detail-value">{{ bill_no }}</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Period:</span>
+                    <span class="detail-value">{{ start_date }} to {{ end_date }}</span>
+                </div>
+                {% if duration_label %}
+                <div class="detail-row">
+                    <span class="detail-label">Duration:</span>
+                    <span class="detail-value">{{ duration_label }}</span>
+                </div>
+                {% endif %}
+                <div class="detail-row">
+                    <span class="detail-label">Date:</span>
+                    <span class="detail-value">{{ invoice_date }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Invoice Table -->
+        <table class="invoice-table">
+            <thead>
+                <tr>
+                    <th>Sr. No</th>
+                    <th>Particulars</th>
+                    <th>HSN Code</th>
+                    <th>Rate</th>
+                    <th>Amount</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>1</td>
+                    <td>{{ particulars }}</td>
+                    <td>-</td>
+                    <td>₹{{ rate }}</td>
+                    <td class="amount">₹{{ amount }}</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- Summary Box -->
+        <div class="summary-section">
+            <div class="summary-box">
+                {% if taxable_amount %}
+                <div class="summary-row">
+                    <span class="summary-label">Taxable Amount:</span>
+                    <span class="summary-value">₹{{ taxable_amount }}</span>
+                </div>
+                {% endif %}
+                {% if cgst %}
+                <div class="summary-row">
+                    <span class="summary-label">CGST (9%):</span>
+                    <span class="summary-value">₹{{ cgst }}</span>
+                </div>
+                {% endif %}
+                {% if sgst %}
+                <div class="summary-row">
+                    <span class="summary-label">SGST (9%):</span>
+                    <span class="summary-value">₹{{ sgst }}</span>
+                </div>
+                {% endif %}
+                {% if igst %}
+                <div class="summary-row">
+                    <span class="summary-label">IGST (18%):</span>
+                    <span class="summary-value">₹{{ igst }}</span>
+                </div>
+                {% endif %}
+                {% if round_off %}
+                <div class="summary-row">
+                    <span class="summary-label">Round Off:</span>
+                    <span class="summary-value">₹{{ round_off }}</span>
+                </div>
+                {% endif %}
+                <div class="summary-row">
+                    <span class="summary-label">Invoice Amount:</span>
+                    <span class="summary-value">₹{{ invoice_amount }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Refund Information -->
+        {% if is_refund and refund_info %}
+        <div style="margin-bottom: 15px; padding: 10px; background: #fff3cd; border: 2px solid #ffc107; border-radius: 4px;">
+            <strong style="color: #856404; font-size: 12px;">REFUND DETAILS:</strong>
+            <div style="margin-top: 8px; font-size: 11px; color: #856404;">
+                <div style="margin-bottom: 5px;">
+                    <strong>Original Payment Amount:</strong> ₹{{ refund_info.original_amount|floatformat:0 }}
+                </div>
+                <div style="margin-bottom: 8px; border-top: 1px solid #ffc107; padding-top: 5px;">
+                    <strong>Refund History:</strong>
+                    <table style="width: 100%; margin-top: 5px; border-collapse: collapse; font-size: 10px;">
+                        <thead>
+                            <tr style="background: #ffc107; color: #000;">
+                                <th style="padding: 4px; text-align: left; border: 1px solid #856404;">#</th>
+                                <th style="padding: 4px; text-align: left; border: 1px solid #856404;">Date</th>
+                                <th style="padding: 4px; text-align: right; border: 1px solid #856404;">Amount</th>
+                                <th style="padding: 4px; text-align: left; border: 1px solid #856404;">Notes</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for refund in refund_info.refund_details %}
+                            <tr style="{% if refund.is_current %}background: #fff3cd; font-weight: bold;{% else %}background: #f8f9fa;{% endif %}">
+                                <td style="padding: 3px; border: 1px solid #dee2e6;">{{ refund.number }}</td>
+                                <td style="padding: 3px; border: 1px solid #dee2e6;">{{ refund.date }}</td>
+                                <td style="padding: 3px; border: 1px solid #dee2e6; text-align: right;">₹{{ refund.amount|floatformat:0 }}</td>
+                                <td style="padding: 3px; border: 1px solid #dee2e6;">{{ refund.notes }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                        <tfoot>
+                            <tr style="background: #ffc107; font-weight: bold; color: #000;">
+                                <td colspan="2" style="padding: 4px; border: 1px solid #856404; text-align: right;">Total Refunded:</td>
+                                <td style="padding: 4px; border: 1px solid #856404; text-align: right;">₹{{ refund_info.total_refunded|floatformat:0 }}</td>
+                                <td style="padding: 4px; border: 1px solid #856404;"></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                <div style="margin-top: 8px; padding-top: 5px; border-top: 2px solid #856404; font-weight: bold; font-size: 12px;">
+                    <strong>Net Amount After Refunds:</strong> ₹{{ refund_info.net_amount|floatformat:0 }}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Remarks -->
+        {% if remarks %}
+        <div style="margin-bottom: 15px; padding: 8px; background: #f8f9fa; border-left: 4px solid var(--vfg-blue);">
+            <strong>Remarks:</strong> {{ remarks }}
+        </div>
+        {% endif %}
+
+        <!-- Footer -->
+        <div class="invoice-footer">
+            <div class="thank-you">
+                Thank You... Visit Again...
+            </div>
+            <div class="signature-section">
+                <div class="signature-line"></div>
+                <div class="signature-label">Authorized Signature</div>
+            </div>
+        </div>
+        </div>
+        
+        <!-- Second Invoice (Bottom) -->
+        <div class="invoice-single">
+            <!-- Header -->
+            <div class="invoice-header">
+                <div class="header-accent"></div>
+                <img src="{% static 'img/VFG.jpg' %}" alt="Vision Fitness GYM" class="gym-logo">
+                <div class="gym-name">Vision Fitness GYM</div>
+                <div class="gym-address">13/B, Sushil Nagar Soc, Nizampura Rd, Pension Pura, Sardar Nagar, Nizampura, Vadodara, Gujarat 390002</div>
+                <div class="gym-contact">GSTIN: 24AARFD1965E1ZE | Contact: 078744 33563</div>
+            </div>
+
+            <!-- Invoice Details -->
+            <div class="invoice-details">
+                <div class="client-info">
+                    <div class="detail-row">
+                        <span class="detail-label">Client Name:</span>
+                        <span class="detail-value"> {{ client_name }}</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-label">Payment Mode:</span>
+                        <span class="payment-mode">{{ payment_mode }}</span>
+                    </div>
+                <div class="detail-row">
+                    <span class="detail-label">Program:</span>
+                    <span class="detail-value">{{ program_label }}</span>
+                </div>
+                    <div class="detail-row">
+                        <span class="detail-label">Particulars:</span>
+                        <span class="detail-value">{{ particulars }}</span>
+                    </div>
+                </div>
+                <div class="invoice-info">
+                    <div class="detail-row">
+                        <span class="detail-label">Bill No:</span>
+                        <span class="detail-value">{{ bill_no }}</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-label">Period:</span>
+                        <span class="detail-value">{{ start_date }} to {{ end_date }}</span>
+                    </div>
+                {% if duration_label %}
+                <div class="detail-row">
+                    <span class="detail-label">Duration:</span>
+                    <span class="detail-value">{{ duration_label }}</span>
+                </div>
+                {% endif %}
+                    <div class="detail-row">
+                        <span class="detail-label">Date:</span>
+                        <span class="detail-value">{{ invoice_date }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Invoice Table -->
+            <table class="invoice-table">
+                <thead>
+                    <tr>
+                        <th>Sr. No</th>
+                        <th>Particulars</th>
+                        <th>HSN Code</th>
+                        <th>Rate</th>
+                        <th>Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>1</td>
+                        <td>{{ particulars }}</td>
+                        <td>-</td>
+                        <td>₹{{ rate }}</td>
+                        <td class="amount">₹{{ amount }}</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <!-- Summary Box -->
+            <div class="summary-section">
+                <div class="summary-box">
+                    {% if taxable_amount %}
+                    <div class="summary-row">
+                        <span class="summary-label">Taxable Amount:</span>
+                        <span class="summary-value">₹{{ taxable_amount }}</span>
+                    </div>
+                    {% endif %}
+                    {% if cgst %}
+                    <div class="summary-row">
+                        <span class="summary-label">CGST (9%):</span>
+                        <span class="summary-value">₹{{ cgst }}</span>
+                    </div>
+                    {% endif %}
+                    {% if sgst %}
+                    <div class="summary-row">
+                        <span class="summary-label">SGST (9%):</span>
+                        <span class="summary-value">₹{{ sgst }}</span>
+                    </div>
+                    {% endif %}
+                    {% if igst %}
+                    <div class="summary-row">
+                        <span class="summary-label">IGST (18%):</span>
+                        <span class="summary-value">₹{{ igst }}</span>
+                    </div>
+                    {% endif %}
+                    {% if round_off %}
+                    <div class="summary-row">
+                        <span class="summary-label">Round Off:</span>
+                        <span class="summary-value">₹{{ round_off }}</span>
+                    </div>
+                    {% endif %}
+                    <div class="summary-row">
+                        <span class="summary-label">Invoice Amount:</span>
+                        <span class="summary-value">₹{{ invoice_amount }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Refund Information -->
+            {% if is_refund and refund_info %}
+            <div style="margin-bottom: 15px; padding: 10px; background: #fff3cd; border: 2px solid #ffc107; border-radius: 4px;">
+                <strong style="color: #856404; font-size: 12px;">REFUND DETAILS:</strong>
+                <div style="margin-top: 8px; font-size: 11px; color: #856404;">
+                    <div style="margin-bottom: 5px;">
+                        <strong>Original Payment Amount:</strong> ₹{{ refund_info.original_amount|floatformat:0 }}
+                    </div>
+                    <div style="margin-bottom: 8px; border-top: 1px solid #ffc107; padding-top: 5px;">
+                        <strong>Refund History:</strong>
+                        <table style="width: 100%; margin-top: 5px; border-collapse: collapse; font-size: 10px;">
+                            <thead>
+                                <tr style="background: #ffc107; color: #000;">
+                                    <th style="padding: 4px; text-align: left; border: 1px solid #856404;">#</th>
+                                    <th style="padding: 4px; text-align: left; border: 1px solid #856404;">Date</th>
+                                    <th style="padding: 4px; text-align: right; border: 1px solid #856404;">Amount</th>
+                                    <th style="padding: 4px; text-align: left; border: 1px solid #856404;">Notes</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for refund in refund_info.refund_details %}
+                                <tr style="{% if refund.is_current %}background: #fff3cd; font-weight: bold;{% else %}background: #f8f9fa;{% endif %}">
+                                    <td style="padding: 3px; border: 1px solid #dee2e6;">{{ refund.number }}</td>
+                                    <td style="padding: 3px; border: 1px solid #dee2e6;">{{ refund.date }}</td>
+                                    <td style="padding: 3px; border: 1px solid #dee2e6; text-align: right;">₹{{ refund.amount|floatformat:0 }}</td>
+                                    <td style="padding: 3px; border: 1px solid #dee2e6;">{{ refund.notes }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                            <tfoot>
+                                <tr style="background: #ffc107; font-weight: bold; color: #000;">
+                                    <td colspan="2" style="padding: 4px; border: 1px solid #856404; text-align: right;">Total Refunded:</td>
+                                    <td style="padding: 4px; border: 1px solid #856404; text-align: right;">₹{{ refund_info.total_refunded|floatformat:0 }}</td>
+                                    <td style="padding: 4px; border: 1px solid #856404;"></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                    <div style="margin-top: 8px; padding-top: 5px; border-top: 2px solid #856404; font-weight: bold; font-size: 12px;">
+                        <strong>Net Amount After Refunds:</strong> ₹{{ refund_info.net_amount|floatformat:0 }}
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Remarks -->
+            {% if remarks %}
+            <div style="margin-bottom: 15px; padding: 8px; background: #f8f9fa; border-left: 4px solid var(--vfg-blue);">
+                <strong>Remarks:</strong> {{ remarks }}
+            </div>
+            {% endif %}
+
+            <!-- Footer -->
+            <div class="invoice-footer">
+                <div class="thank-you">
+                    Thank You... Visit Again...
+                </div>
+                <div class="signature-section">
+                    <div class="signature-line"></div>
+                    <div class="signature-label">Authorized Signature</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Font Awesome for print icon -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</body>
+</html>

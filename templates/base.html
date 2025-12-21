@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+{% load static %}
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Vision Fitness GYM{% endblock %}</title>
+    <!-- Favicon -->
+    <link rel="icon" type="image/x-icon" href="{% static 'favicon.ico' %}">
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+    <!-- Professional Notifications CSS -->
+    <link href="{% static 'notifications.css' %}" rel="stylesheet">
+    {% block extra_css %}{% endblock %}
+    <!-- Custom CSS -->
+    <style>
+        :root {
+            /* Primary Theme Colors */
+            --primary-dark: #2c3e50;    /* Dark blue/slate - Main theme color */
+            --primary-light: #34495e;    /* Lighter slate - Secondary theme color */
+            --accent-blue: #3498db;      /* Bright blue - Accent/Info */
+            --accent-green: #27ae60;     /* Professional green - Success */
+            --accent-orange: #f39c12;    /* Warm orange - Warning */
+            --accent-red: #e74c3c;       /* Professional red - Danger */
+            --text-light: #ecf0f1;       /* Light gray - Text on dark backgrounds */
+            --text-dark: #2c3e50;        /* Dark slate - Text on light backgrounds */
+            --border-color: #dee2e6;     /* Subtle border color */
+            --bg-light: #f8f9fa;         /* Light background */
+            --bg-lighter: #ffffff;       /* White background */
+        }
+        
+        body { 
+            padding-top: 80px; /* Adjusted for fixed navbar */
+            background-color: var(--bg-light);
+            color: var(--text-dark);
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+        
+        /* Style for readonly fields */
+        .readonly-field {
+            background-color: #f8f9fa !important;
+            border-color: #ced4da !important;
+            color: #6c757d !important;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+
+        .main-container {
+            flex: 1;
+        }
+
+        /* Navbar Styling */
+        .navbar {
+            background: var(--primary-dark) !important;
+            box-shadow: 0 2px 4px rgba(0,0,0,.1);
+        }
+
+        .navbar-brand {
+            font-weight: 700;
+            font-size: 1.5rem;
+            color: var(--text-light) !important;
+        }
+
+        .navbar-brand i {
+            color: var(--accent-orange);
+            margin-right: 8px;
+        }
+
+        .nav-link {
+            color: var(--text-light) !important;
+            font-weight: 500;
+            padding: 0.5rem 1rem !important;
+            transition: all 0.3s ease;
+        }
+
+        .nav-link:hover, .nav-link.active { /* Added .active for consistency */
+            color: var(--accent-blue) !important;
+        }
+
+        /* Card Styling */
+        .card {
+            border: none;
+            border-radius: 10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,.1);
+            background: var(--bg-lighter);
+            transition: transform 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+        }
+
+        .card-header {
+            background: var(--primary-dark);
+            color: var(--text-light);
+            border-bottom: none;
+            border-radius: 10px 10px 0 0 !important;
+        }
+
+        /* Table Styling */
+        .table {
+            background: var(--bg-lighter);
+            border-radius: 10px;
+            overflow: hidden; /* Ensures border-radius is respected by children */
+        }
+
+        .table thead th {
+            background-color: var(--primary-dark);
+            color: var(--text-light);
+            font-weight: 500;
+            border: none;
+        }
+
+        .table-hover tbody tr:hover {
+            background-color: rgba(52, 152, 219, 0.1);
+        }
+
+        /* Status Indicators */
+        .status-indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 5px;
+        }
+
+        .status-active { background-color: var(--accent-green); }
+        .status-expiring { background-color: var(--accent-orange); }
+        .status-expired { background-color: var(--accent-red); }
+
+        /* Button Styling */
+        .btn {
+            font-weight: 500;
+            padding: 0.5rem 1rem;
+            border-radius: 5px;
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary {
+            background-color: var(--accent-blue);
+            border-color: var(--accent-blue);
+        }
+
+        .btn-primary:hover {
+            background-color: #2980b9;
+            border-color: #2980b9;
+        }
+
+        .btn-success {
+            background-color: var(--accent-green);
+            border-color: var(--accent-green);
+        }
+
+        .btn-success:hover {
+            background-color: #219a52;
+            border-color: #219a52;
+        }
+
+        .btn-warning {
+            background-color: var(--accent-orange);
+            border-color: var(--accent-orange);
+        }
+         .btn-warning:hover {
+            background-color: #d4820f;
+            border-color: #d4820f;
+        }
+
+        .btn-danger {
+            background-color: var(--accent-red);
+            border-color: var(--accent-red);
+        }
+        .btn-danger:hover {
+            background-color: #c0392b;
+            border-color: #c0392b;
+        }
+
+        .btn-outline-light { /* Adjusted for better visibility on dark navbar */
+            color: var(--text-light);
+            border-color: var(--text-light);
+        }
+
+        .btn-outline-light:hover {
+            background-color: var(--text-light);
+            color: var(--primary-dark); /* Text color on hover */
+        }
+
+
+        /* Badge Styling */
+        .badge {
+            font-weight: 500;
+            padding: 0.5em 0.8em;
+        }
+
+        .badge.bg-primary { background-color: var(--accent-blue) !important; }
+        .badge.bg-success { background-color: var(--accent-green) !important; }
+        .badge.bg-warning { background-color: var(--accent-orange) !important; color: #000 !important; } /* Ensure text is readable */
+        .badge.bg-danger { background-color: var(--accent-red) !important; }
+
+        /* Required field asterisk */
+        .required-asterisk::after {
+            content: ' *';
+            color: #e74c3c;
+            font-weight: 700;
+        }
+
+        /* Form Styling */
+        .form-control, .form-select { /* Added .form-select */
+            border-radius: 5px;
+            border: 1px solid var(--border-color);
+        }
+
+        .form-control:focus, .form-select:focus {
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 0 0.2rem rgba(52, 152, 219, 0.25);
+        }
+
+        /* Footer Styling */
+        .footer {
+            background: var(--primary-dark);
+            color: var(--text-light);
+            padding: 1.5rem 0; /* Adjusted padding */
+            margin-top: auto; /* Pushes footer to bottom with flexbox */
+        }
+
+        /* Link Styling */
+        a {
+            color: var(--accent-blue);
+            text-decoration: none;
+        }
+
+        a:hover {
+            color: #2980b9;
+            text-decoration: none;
+        }
+
+        /* Alert Styling */
+        .alert {
+            border: none;
+            border-radius: 10px;
+        }
+
+        .alert-success {
+            background-color: rgba(39, 174, 96, 0.1);
+            color: var(--accent-green);
+            border-left: 5px solid var(--accent-green);
+        }
+
+        .alert-danger {
+            background-color: rgba(231, 76, 60, 0.1);
+            color: var(--accent-red);
+            border-left: 5px solid var(--accent-red);
+        }
+
+        .alert-warning {
+            background-color: rgba(243, 156, 18, 0.1);
+            color: var(--accent-orange);
+            border-left: 5px solid var(--accent-orange);
+        }
+
+        .alert-info {
+            background-color: rgba(52, 152, 219, 0.1);
+            color: var(--accent-blue);
+            border-left: 5px solid var(--accent-blue);
+        }
+        
+        /* Screenshot Prevention Styles - COMMENTED OUT TO ALLOW SCREENSHOTS
+        body {
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+        }
+        
+        Allow text selection in input fields only 
+        input, textarea, select {
+            -webkit-user-select: text;
+            -moz-user-select: text;
+            -ms-user-select: text;
+            user-select: text;
+        }
+        
+        Disable drag and drop 
+        img, a {
+            -webkit-user-drag: none;
+            -khtml-user-drag: none;
+            -moz-user-drag: none;
+            -o-user-drag: none;
+        }
+        
+        Watermark overlay for protection 
+        .security-watermark {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 999999;
+            opacity: 0.03;
+            background-image: repeating-linear-gradient(
+                45deg,
+                transparent,
+                transparent 100px,
+                rgba(255, 0, 0, 0.1) 100px,
+                rgba(255, 0, 0, 0.1) 200px
+            );
+        }
+        
+        Blur effect when screenshot detected 
+        body.screenshot-detected {
+            filter: blur(15px) !important;
+            opacity: 0.2 !important;
+            transition: all 0.3s ease;
+        }
+        
+        Warning overlay 
+        #screenshot-warning {
+            animation: pulse 1s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: translate(-50%, -50%) scale(1); }
+            50% { transform: translate(-50%, -50%) scale(1.05); }
+        }
+        
+        Prevent context menu on images 
+        img {
+            pointer-events: none;
+        }
+        
+        Disable developer tools detection 
+        .devtools-detector {
+            display: none !important;
+        }
+        */
+    </style>
+</head>
+<body>
+    <!-- Security Watermark Overlay - COMMENTED OUT TO ALLOW SCREENSHOTS -->
+    <!-- <div class="security-watermark"></div> -->
+    <!-- Bootstrap Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark fixed-top">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="{% if user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'landing_page' %}{% endif %}">
+                <img src="{% static 'img/VFG.jpg' %}" alt="Vision Fitness GYM" style="height: 60px; width: 60px; margin-right: 8px; object-fit: contain; border-radius: 4px;"> VFG
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                    {% if user.is_authenticated %}
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match.view_name == 'members:member_list' %}active{% endif %}" href="{% url 'members:member_list' %}">
+                                <i class="fas fa-users"></i> Members
+                            </a>
+                        </li>
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle {% if 'crm' in request.resolver_match.view_name %}active{% endif %}" href="#" id="crmMenu" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                <i class="fas fa-users-cog"></i> CRM
+                            </a>
+                            <ul class="dropdown-menu" aria-labelledby="crmMenu">
+                                <li><a class="dropdown-item" href="{% url 'crm:dashboard' %}"><i class="fas fa-tachometer-alt me-2"></i>CRM Dashboard</a></li>
+                                <li><a class="dropdown-item" href="{% url 'crm:lead_list' %}"><i class="fas fa-users me-2"></i>All Leads</a></li>
+                                <li><a class="dropdown-item" href="{% url 'crm:lead_add' %}"><i class="fas fa-plus me-2"></i>Add Lead</a></li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li><a class="dropdown-item" href="{% url 'crm:analytics' %}"><i class="fas fa-chart-bar me-2"></i>Analytics</a></li>
+                                <li><a class="dropdown-item" href="{% url 'crm:settings' %}"><i class="fas fa-cog me-2"></i>CRM Settings</a></li>
+                            </ul>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match.view_name == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}">
+                                <i class="fas fa-chart-line"></i> Dashboard
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match.view_name == 'members:active_members' %}active{% endif %}" href="{% url 'members:active_members' %}">
+                                <i class="fas fa-check-circle"></i>
+                                <span class="badge bg-success">Active</span>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match.view_name == 'members:renewal_members' %}active{% endif %}" href="{% url 'members:renewal_members' %}">
+                                <i class="fas fa-clock"></i>
+                                <span class="badge bg-warning text-dark">Renewal</span>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match.view_name == 'members:expired_members' %}active{% endif %}" href="{% url 'members:expired_members' %}">
+                                <i class="fas fa-exclamation-circle"></i>
+                                <span class="badge bg-danger">Expired</span>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match.view_name == 'members:incomplete_info_members' %}active{% endif %}" href="{% url 'members:incomplete_info_members' %}">
+                                <i class="fas fa-money-bill"></i>
+                                <span class="badge bg-warning text-dark">Dues</span>
+                            </a>
+                        </li>
+                        {% load members_extras %}
+                        {% if user|has_audit_permission %}
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle {% if 'audit' in request.resolver_match.view_name %}active{% endif %}" href="#" id="auditMenu" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                <i class="fas fa-shield-alt"></i> Audit & Security
+                            </a>
+                            <ul class="dropdown-menu" aria-labelledby="auditMenu">
+                                {% has_permission user 'AuditLog' 'view' as can_view_audit %}
+                                {% if can_view_audit %}
+                                <li><a class="dropdown-item" href="{% url 'members:audit_dashboard' %}"><i class="fas fa-chart-line me-2"></i>Audit Dashboard</a></li>
+                                <li><a class="dropdown-item" href="{% url 'members:audit_log' %}"><i class="fas fa-clipboard-list me-2"></i>Audit Logs</a></li>
+                                <li><a class="dropdown-item" href="{% url 'members:activity_log' %}"><i class="fas fa-user-clock me-2"></i>Activity Logs</a></li>
+                                {% endif %}
+                                {% has_permission user 'Role' 'manage' as can_manage_roles %}
+                                {% if can_manage_roles %}
+                                <li><hr class="dropdown-divider"></li>
+                                <li><a class="dropdown-item" href="{% url 'members:role_management' %}"><i class="fas fa-user-shield me-2"></i>Role Management</a></li>
+                                <li><a class="dropdown-item" href="{% url 'members:user_roles' %}"><i class="fas fa-users me-2"></i>User Roles</a></li>
+                                {% endif %}
+                            </ul>
+                        </li>
+                        {% endif %}
+                        
+                    {% endif %}
+                </ul>
+                <ul class="navbar-nav ms-auto">
+                    {% if user.is_authenticated %}
+                         <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle" href="#" id="userMenu" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                <i class="fas fa-user-circle"></i> {{ user.username|truncatechars:15 }}
+                            </a>
+                            <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userMenu">
+                                <li><span class="dropdown-item-text"><i class="fas fa-user"></i> {{ user.username }}</span></li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li>
+                                    <form action="{% url 'logout' %}" method="post" class="px-2">
+                                        {% csrf_token %}
+                                        <button type="submit" class="dropdown-item">
+                                            <i class="fas fa-sign-out-alt"></i> Logout
+                                        </button>
+                                    </form>
+                                </li>
+                            </ul>
+                        </li>
+                    {% else %}
+                        <li class="nav-item">
+                            <a href="{% url 'custom_login' %}?next={{ request.path }}" class="btn btn-outline-light">
+                                <i class="fas fa-sign-in-alt"></i> Login
+                            </a>
+                        </li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4 main-container">
+        <!-- Professional Notification System -->
+        {% include 'notifications.html' %}
+
+        <main>
+            {% block content %}
+            {% endblock %}
+        </main>
+    </div>
+
+    <footer class="footer">
+        <div class="container">
+            <div class="row">
+                <div class="col-md-6 text-center text-md-start mb-3 mb-md-0">
+                    <h5><i class="fas fa-dumbbell"></i> Vision Fitness GYM</h5>
+                    <p class="mb-0">Empowering your fitness journey</p>
+                </div>
+                <div class="col-md-6 text-center text-md-end">
+                    <div class="footer-content">
+                        <div>
+                            Design, Developed, Maintained by <strong>Macwin Productions</strong>
+                        </div>
+                        <div style="margin-top: 10px;">
+                            Contact - 
+                            <a href="mailto:macwinproductions@gmail.com" class="text-primary">
+                                <span style="color: var(--accent-blue); font-weight: 500;"></span>
+                                    <i class="fas fa-envelope" style="color: #fff; text-shadow: 1px 1px 4px #222;"></i>
+                                    <span style="color: #fff; text-shadow: 1px 1px 4px #222; font-weight: 500;">macwinproductions@gmail.com</span>
+                                </span>
+                            </a>
+                        </div>
+                        <div style="margin-top: 10px;">
+                            &copy; {% now "Y" %} Vision Fitness GYM. All rights reserved.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </footer>
+    
+    <!-- Bootstrap Bundle with Popper -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- htmx for lightweight interactivity -->
+    <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+    <!-- Professional Notifications JS -->
+    <script src="{% static 'notifications.js' %}"></script>
+    <!-- CRM Pipeline Drag & Drop removed -->
+    <script>
+      document.addEventListener('DOMContentLoaded', function () {
+        var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
+        tooltipTriggerList.forEach(function (tooltipTriggerEl) {
+          new bootstrap.Tooltip(tooltipTriggerEl)
+        })
+      });
+      
+      /* ===== SCREENSHOT PREVENTION - COMMENTED OUT TO ALLOW SCREENSHOTS =====
+      
+      // Disable right-click context menu
+      document.addEventListener('contextmenu', function(e) {
+        e.preventDefault();
+        return false;
+      }, false);
+      
+      // Disable keyboard shortcuts for screenshots and developer tools
+      document.addEventListener('keydown', function(e) {
+        // Disable PrintScreen
+        if (e.key === 'PrintScreen') {
+          e.preventDefault();
+          return false;
+        }
+        
+        // Disable F12 (Developer Tools)
+        if (e.key === 'F12') {
+          e.preventDefault();
+          return false;
+        }
+        
+        // Disable Ctrl+Shift+I (Developer Tools)
+        if (e.ctrlKey && e.shiftKey && e.key === 'I') {
+          e.preventDefault();
+          return false;
+        }
+        
+        // Disable Ctrl+Shift+J (Console)
+        if (e.ctrlKey && e.shiftKey && e.key === 'J') {
+          e.preventDefault();
+          return false;
+        }
+        
+        // Disable Ctrl+Shift+C (Inspect Element)
+        if (e.ctrlKey && e.shiftKey && e.key === 'C') {
+          e.preventDefault();
+          return false;
+        }
+        
+        // Disable Ctrl+U (View Source)
+        if (e.ctrlKey && e.key === 'U') {
+          e.preventDefault();
+          return false;
+        }
+        
+        // Disable Ctrl+S (Save Page)
+        if (e.ctrlKey && e.key === 'S') {
+          e.preventDefault();
+          return false;
+        }
+        
+        // Disable Ctrl+P (Print)
+        if (e.ctrlKey && e.key === 'P') {
+          e.preventDefault();
+          return false;
+        }
+        
+        // Disable Ctrl+Shift+P (Command Palette in DevTools)
+        if (e.ctrlKey && e.shiftKey && e.key === 'P') {
+          e.preventDefault();
+          return false;
+        }
+        
+        // Disable Windows key combinations
+        if (e.metaKey && e.shiftKey) {
+          e.preventDefault();
+          return false;
+        }
+      }, false);
+      
+      // Disable text selection (except in input fields)
+      document.addEventListener('selectstart', function(e) {
+        if (e.target.tagName !== 'INPUT' && 
+            e.target.tagName !== 'TEXTAREA' && 
+            e.target.tagName !== 'SELECT' &&
+            !e.target.isContentEditable) {
+          e.preventDefault();
+          return false;
+        }
+      }, false);
+      
+      // Disable drag and drop
+      document.addEventListener('dragstart', function(e) {
+        e.preventDefault();
+        return false;
+      }, false);
+      
+      // Disable copy/paste on protected elements
+      document.addEventListener('copy', function(e) {
+        if (!e.target.closest('input') && 
+            !e.target.closest('textarea') && 
+            !e.target.closest('[contenteditable="true"]')) {
+          e.clipboardData.setData('text/plain', '');
+          e.preventDefault();
+          return false;
+        }
+      }, false);
+      
+      // Aggressive screenshot detection and prevention
+      let screenshotWarningShown = false;
+      let blurActive = false;
+      
+      // Blur all content when screenshot might be happening
+      function blurAllContent() {
+        if (!blurActive) {
+          blurActive = true;
+          document.body.style.filter = 'blur(10px)';
+          document.body.style.opacity = '0.3';
+          // Show warning overlay
+          const warning = document.createElement('div');
+          warning.id = 'screenshot-warning';
+          warning.style.cssText = `
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(231, 76, 60, 0.95);
+            color: white;
+            padding: 30px 50px;
+            border-radius: 10px;
+            z-index: 9999999;
+            font-size: 24px;
+            font-weight: bold;
+            text-align: center;
+            box-shadow: 0 0 50px rgba(0,0,0,0.8);
+          `;
+          warning.innerHTML = '⚠️ SCREENSHOT DETECTED ⚠️<br><small style="font-size: 14px;">This action has been logged</small>';
+          document.body.appendChild(warning);
+          
+          // Restore after delay
+          setTimeout(function() {
+            document.body.style.filter = '';
+            document.body.style.opacity = '';
+            if (document.getElementById('screenshot-warning')) {
+              document.getElementById('screenshot-warning').remove();
+            }
+            blurActive = false;
+          }, 2000);
+        }
+      }
+      
+      // Detect window focus/blur (happens with Win+Shift+S)
+      let blurTimeout;
+      window.addEventListener('blur', function() {
+        // Windows Snipping Tool causes window blur
+        // Immediately blur content when window loses focus
+        clearTimeout(blurTimeout);
+        blurTimeout = setTimeout(function() {
+          // Check if still blurred and visible (not tab switch)
+          if (!document.hasFocus() && document.visibilityState === 'visible') {
+            blurAllContent();
+            screenshotAttempts++;
+            // Log the attempt
+            console.warn('⚠️ Possible screenshot detected via window blur');
+          }
+        }, 50); // Shorter timeout for faster detection
+      });
+      
+      // Also check on focus regained (after screenshot might have been taken)
+      window.addEventListener('focus', function() {
+        clearTimeout(blurTimeout);
+        // If we just regained focus after a blur, might have been screenshot
+        setTimeout(function() {
+          if (document.hasFocus()) {
+            // Content will auto-restore after 2 seconds from blurAllContent
+          }
+        }, 100);
+      });
+      
+      // More aggressive visibility change detection
+      document.addEventListener('visibilitychange', function() {
+        if (document.visibilityState === 'hidden') {
+          // Page is being hidden (might be screenshot)
+          console.warn('⚠️ Page visibility changed - possible screenshot attempt');
+          blurAllContent();
+        } else {
+          // Page became visible again
+          setTimeout(function() {
+            if (!document.hasFocus()) {
+              blurAllContent();
+            }
+          }, 500);
+        }
+      });
+      
+      // Detect if developer tools are opened
+      let devtools = {open: false};
+      setInterval(function() {
+        if (window.outerHeight - window.innerHeight > 200 || 
+            window.outerWidth - window.innerWidth > 200) {
+          if (!devtools.open) {
+            devtools.open = true;
+            blurAllContent();
+            console.warn('⚠️ Developer tools detected');
+          }
+        } else {
+          devtools.open = false;
+        }
+      }, 500);
+      
+      // Monitor window size changes (Snipping Tool changes window focus)
+      let lastFocusTime = Date.now();
+      window.addEventListener('focus', function() {
+        lastFocusTime = Date.now();
+      });
+      
+      setInterval(function() {
+        const timeSinceFocus = Date.now() - lastFocusTime;
+        // If window lost focus but is still visible, might be screenshot
+        if (!document.hasFocus() && document.visibilityState === 'visible' && timeSinceFocus > 1000) {
+          if (!blurActive) {
+            blurAllContent();
+          }
+        }
+      }, 1000);
+      
+      // Prevent screenshot via canvas
+      const originalToBlob = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function() {
+        blurAllContent();
+        return null;
+      };
+      
+      // Block clipboard access during potential screenshot
+      let clipboardBlocked = false;
+      window.addEventListener('blur', function() {
+        clipboardBlocked = true;
+        navigator.clipboard.writeText('').catch(function() {});
+        setTimeout(function() {
+          clipboardBlocked = false;
+        }, 2000);
+      });
+      
+      // Log screenshot attempts
+      let screenshotAttempts = 0;
+      
+      // More aggressive keyboard blocking including Windows key
+      document.addEventListener('keydown', function(e) {
+        // Detect Windows key (Meta key on Windows)
+        if (e.key === 'Meta' || e.key === 'OSLeft' || e.key === 'OSRight' || e.metaKey) {
+          // Windows key pressed - likely screenshot shortcut
+          blurAllContent();
+          screenshotAttempts++;
+          console.warn('⚠️ Windows key detected - possible screenshot attempt');
+        }
+        
+        // Detect Shift+S combinations (Win+Shift+S is Snipping Tool)
+        if (e.shiftKey && e.key === 'S' && (e.metaKey || e.ctrlKey)) {
+          blurAllContent();
+          screenshotAttempts++;
+          console.warn('⚠️ Shift+S detected - possible screenshot attempt');
+        }
+        
+        // Detect all Shift combinations that might be screenshot
+        if (e.shiftKey && (e.metaKey || e.ctrlKey)) {
+          blurAllContent();
+        }
+        
+        if (e.key === 'PrintScreen' || 
+            (e.ctrlKey && e.key === 's') || 
+            (e.metaKey && e.shiftKey && e.key === '4')) {
+          screenshotAttempts++;
+          blurAllContent();
+          console.warn('⚠️ Screenshot attempt detected:', screenshotAttempts);
+        }
+      }, true); // Use capture phase for better detection
+      
+      // Add additional protection: Cover sensitive areas periodically
+      let protectionCheckInterval = setInterval(function() {
+        // Check if window is in background or lost focus
+        if (document.hidden || !document.hasFocus()) {
+          // Don't blur immediately, but log
+          console.log('Window state changed');
+        }
+      }, 500);
+      */
+      
+    </script>
+    
+    {% block extrajs %}{% endblock %}
+</body>
+</html>

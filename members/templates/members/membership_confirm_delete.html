@@ -1,0 +1,64 @@
+{% extends 'base.html' %}
+
+{% block title %}Confirm Delete Membership{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header bg-danger text-white">
+                    <h4 class="mb-0">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        Confirm Delete Membership
+                    </h4>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-danger" role="alert">
+                        <h5 class="alert-heading">Warning: This action cannot be undone!</h5>
+                        <p>You are about to permanently delete the following membership and all related information:</p>
+                        <hr>
+                        <p class="mb-1"><strong>Member:</strong> {{ member.name }} ({{ member.reg_no }})</p>
+                        <p class="mb-1"><strong>Membership Type:</strong> {{ membership.membership_type }} - {{ membership.program_type }}</p>
+                        <p class="mb-1"><strong>Plan:</strong> {{ membership.plan }}</p>
+                        <p class="mb-1"><strong>Period:</strong> {{ membership.start_date|date:"d-m-Y" }} to {{ membership.end_date|date:"d-m-Y" }}</p>
+                        {% if payment_count > 0 %}
+                        <hr>
+                        <p class="mb-2"><strong>Related Payments ({{ payment_count }}):</strong></p>
+                        <ul class="mb-2">
+                            {% for payment in related_payments %}
+                            <li>
+                                ₹{{ payment.amount|floatformat:2 }} on {{ payment.payment_date|date:"d-m-Y" }} 
+                                ({{ payment.get_payment_method_display|default:"N/A" }})
+                                {% if payment.transaction_id %}
+                                    - Transaction ID: {{ payment.transaction_id }}
+                                {% endif %}
+                            </li>
+                            {% endfor %}
+                        </ul>
+                        <p class="mb-1 text-warning"><strong>⚠️ All {{ payment_count }} payment record(s) linked to this membership will also be permanently deleted.</strong></p>
+                        {% endif %}
+                        <hr>
+                        <p class="mb-0"><strong>This will permanently delete this membership record{% if payment_count > 0 %} and all {{ payment_count }} related payment(s){% endif %} and cannot be undone.</strong></p>
+                    </div>
+                    
+                    <form method="post" class="mt-3">
+                        {% csrf_token %}
+                        <div class="d-flex gap-2">
+                            <button type="submit" class="btn btn-danger">
+                                <i class="fas fa-trash me-1"></i>
+                                Yes, Delete Membership
+                            </button>
+                            <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-secondary">
+                                <i class="fas fa-arrow-left me-1"></i>
+                                Cancel
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

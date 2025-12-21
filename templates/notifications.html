@@ -1,0 +1,23 @@
+<div id="notification-container" class="notification-container">
+    {% if messages %}
+        {% for message in messages %}
+            <div class="notification notification-{{ message.tags|default:'info' }} notification-slide-in" role="alert" data-auto-dismiss="true">
+                <div class="notification-content">
+                    <div class="notification-icon">
+                        {% if message.tags == 'success' %}
+                            <i class="fas fa-check-circle"></i>
+                        {% elif message.tags == 'error' %}
+                            <i class="fas fa-exclamation-circle"></i>
+                        {% elif message.tags == 'warning' %}
+                            <i class="fas fa-exclamation-triangle"></i>
+                        {% else %}
+                            <i class="fas fa-info-circle"></i>
+                        {% endif %}
+                    </div>
+                    <div class="notification-message">{{ message }}</div>
+                </div>
+                <div class="notification-progress-bar"></div>
+            </div>
+        {% endfor %}
+    {% endif %}
+</div>

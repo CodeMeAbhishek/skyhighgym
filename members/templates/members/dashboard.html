@@ -1,0 +1,629 @@
+{% extends 'base.html' %}
+{% load members_extras %}
+
+{% block title %}Admin Dashboard{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Card enhancements */
+    .card {
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    
+    .card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.175) !important;
+    }
+    
+    /* Border left accents */
+    .border-left-primary {
+        border-left: 0.25rem solid var(--bs-primary) !important;
+    }
+    
+    .border-left-success {
+        border-left: 0.25rem solid var(--bs-success) !important;
+    }
+    
+    .border-left-info {
+        border-left: 0.25rem solid var(--bs-info) !important;
+    }
+    
+    .border-left-warning {
+        border-left: 0.25rem solid var(--bs-warning) !important;
+    }
+    
+    /* Stats cards */
+    .stat-card-icon {
+        opacity: 0.25;
+        font-size: 2rem;
+    }
+    
+    /* Table enhancements */
+    .table-dashboard thead th {
+        border-top: none;
+        border-bottom-width: 1px;
+        font-weight: 500;
+        text-transform: uppercase;
+        font-size: 0.8rem;
+        letter-spacing: 0.05rem;
+    }
+    
+    /* List group enhancements */
+    .list-group-item-action:hover {
+        background-color: rgba(0, 0, 0, 0.03);
+    }
+    
+    /* Badge enhancements */
+    .badge {
+        font-weight: 500;
+        letter-spacing: 0.5px;
+        padding: 0.35rem 0.65rem;
+    }
+
+    /* Scrollable content styling */
+    .scrollable-content {
+        max-height: 220px;
+        overflow-y: auto;
+    }
+
+    .scrollable-content::-webkit-scrollbar {
+        width: 6px;
+    }
+
+    .scrollable-content::-webkit-scrollbar-track {
+        background: #f1f1f1;
+    }
+
+    .scrollable-content::-webkit-scrollbar-thumb {
+        background: #c1c1c1;
+        border-radius: 3px;
+    }
+
+    .scrollable-content::-webkit-scrollbar-thumb:hover {
+        background: #a8a8a8;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Main Dashboard Header with Quick Stats -->
+<div class="d-sm-flex align-items-center justify-content-between mb-4">
+    <h1 class="h3 mb-0 text-gray-800">
+        <i class="fas fa-tachometer-alt me-2"></i>
+        Dashboard Overview
+    </h1>
+    <div class="d-flex">
+        <a href="{% url 'members:member_list' %}" class="btn btn-sm btn-primary shadow-sm me-2">
+            <i class="fas fa-users me-1"></i>
+            View All Members
+        </a>
+        {% has_permission request.user 'Member' 'export' as can_export_members %}
+        {% if can_export_members %}
+        <a href="#" id="downloadExcelBtn" class="btn btn-sm btn-success shadow-sm">
+            <i class="fas fa-file-excel me-1"></i>
+            Download Member Data
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Key Metrics Cards Row -->
+<div class="row">
+    <!-- Total Members Card -->
+    <div class="col-md-3 mb-3">
+        <div class="card border-0 shadow h-100">
+            <div class="card-header bg-primary py-3">
+                <h6 class="m-0 font-weight-bold text-white">
+                    <i class="fas fa-users me-2"></i>
+                    Total Members
+                </h6>
+            </div>
+            <div class="card-body bg-primary bg-gradient text-white">
+                <div class="d-flex align-items-center justify-content-between">
+                    <h3 class="display-4 fw-bold mb-0">{{ total_members }}</h3>
+                    <i class="fas fa-users fa-2x opacity-25"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Total Renewals Card -->
+    <div class="col-md-3 mb-3">
+        <div class="card border-0 shadow h-100">
+            <div class="card-header bg-success py-3">
+                <h6 class="m-0 font-weight-bold text-white">
+                    <i class="fas fa-sync-alt me-2"></i>
+                    Total Renewals
+                </h6>
+            </div>
+            <div class="card-body bg-success bg-gradient text-white">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <h3 class="display-4 fw-bold mb-0">{{ total_renewals }}</h3>
+                        <p class="mb-0">
+                            <i class="fas fa-chart-line me-1"></i>
+                            Avg. {{ avg_renewals }} per member
+                        </p>
+                    </div>
+                    <i class="fas fa-sync-alt fa-2x opacity-25"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Expiring Soon Card -->
+    <div class="col-md-3 mb-3">
+        <div class="card border-0 shadow h-100">
+            <div class="card-header bg-warning py-3">
+                <h6 class="m-0 font-weight-bold text-white">
+                    <i class="fas fa-clock me-2"></i>
+                    Expiring Soon (Next 7 Days)
+                </h6>
+            </div>
+            <div class="card-body pt-0 px-0">
+                <div class="scrollable-content">
+                    {% if expiring_soon_members %}
+                        <div class="list-group list-group-flush">
+                            {% for member in expiring_soon_members %}
+                                <div class="list-group-item list-group-item-action d-flex justify-content-between align-items-center border-start-0 border-end-0">
+                                    <div>
+                                        <i class="fas fa-user text-warning me-2"></i>
+                                        <a href="{% url 'members:member_detail' member.pk %}" class="text-decoration-none fw-medium">{{ member.name }}</a>
+                                    </div>
+                                    <span class="badge bg-warning">
+                                        <i class="fas fa-calendar-alt me-1"></i>
+                                        {% with latest_m=member.memberships.all|dictsortreversed:"end_date"|first %}{{ latest_m.end_date|date:"d-m-Y" }}{% endwith %}
+                                    </span>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="text-center py-4">
+                            <i class="fas fa-check-circle text-success fa-2x mb-2"></i>
+                            <p class="text-muted mb-0">No members expiring soon</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Recently Added Card -->
+    <div class="col-md-3 mb-3">
+        <div class="card border-0 shadow h-100">
+            <div class="card-header bg-info py-3">
+                <h6 class="m-0 font-weight-bold text-white">
+                    <i class="fas fa-user-plus me-2"></i>
+                    Recently Added (Last 7 Days)
+                </h6>
+            </div>
+            <div class="card-body pt-0 px-0">
+                <div class="scrollable-content">
+                    {% if recently_added_members %}
+                        <div class="list-group list-group-flush">
+                            {% for member in recently_added_members %}
+                                <div class="list-group-item list-group-item-action d-flex justify-content-between align-items-center border-start-0 border-end-0">
+                                    <div>
+                                        <i class="fas fa-user text-info me-2"></i>
+                                        <a href="{% url 'members:member_detail' member.pk %}" class="text-decoration-none fw-medium">{{ member.name }}</a>
+                                    </div>
+                                    <span class="badge bg-info">
+                                        <i class="fas fa-calendar-plus me-1"></i>
+                                        {% with latest_m=member.memberships.all|dictsortreversed:"start_date"|first %}{{ latest_m.start_date|date:"d-m-Y" }}{% endwith %}
+                                    </span>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="text-center py-4">
+                            <i class="fas fa-info-circle text-info fa-2x mb-2"></i>
+                            <p class="text-muted mb-0">No members added recently</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Analytics Section Header -->
+<div class="d-sm-flex align-items-center justify-content-between mt-5 mb-4">
+    <h1 class="h3 mb-0 text-gray-800">
+        <i class="fas fa-chart-line me-2"></i>
+        Analytics Dashboard
+    </h1>
+</div>
+
+<!-- Payment and Renewal Analysis Section -->
+<div class="row">
+    <!-- Monthly Payments -->
+    <div class="col-md-6 mb-3">
+        <div class="card border-0 shadow h-100">
+            <div class="card-header bg-success py-3">
+                <h6 class="m-0 font-weight-bold text-white">
+                    <i class="fas fa-money-bill-wave me-2"></i>
+                    Monthly Payment Activity
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>
+                                    <i class="fas fa-calendar-alt me-1"></i>
+                                    Month
+                                </th>
+                                <th>
+                                    <i class="fas fa-hashtag me-1"></i>
+                                    Number of Payments
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in monthly_payments %}
+                                <tr>
+                                    <td>{{ item.month|date:"F Y" }}</td>
+                                    <td>
+                                        <span class="badge" style="background: #27ae60;">
+                                            {{ item.count }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="2" class="text-muted text-center">
+                                        <i class="fas fa-info-circle me-2"></i>
+                                        No payment data available
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Recent Payments -->
+    <div class="col-md-6 mb-3">
+        <div class="card border-0 shadow h-100">
+            <div class="card-header bg-info py-3">
+                <h6 class="m-0 font-weight-bold text-white">
+                    <i class="fas fa-receipt me-2"></i>
+                    Recent Payments
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>
+                                    <i class="fas fa-user me-1"></i>
+                                    Member
+                                </th>
+                                <th>
+                                    <i class="fas fa-calendar-check me-1"></i>
+                                    Date
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for payment in recent_payments %}
+                                <tr>
+                                    <td>
+                                        <i class="fas fa-user me-1"></i>
+                                        <a href="{% url 'members:member_detail' payment.member.pk %}">
+                                            {{ payment.member.name }}
+                                        </a>
+                                    </td>
+                                    <td>
+                                        <span class="badge" style="background: #3498db;">
+                                            <i class="fas fa-calendar-alt me-1"></i>
+                                            {{ payment.payment_date|date:"d-m-Y" }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="2" class="text-muted text-center">
+                                        <i class="fas fa-info-circle me-2"></i>
+                                        No recent payments
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if is_admin %}
+<!-- Income Analytics (Monthly Revenue Chart) -->
+<div class="row">
+    <div class="col-md-12 mb-3">
+        <div class="card border-0 shadow h-100">
+            <div class="card-header bg-dark py-3">
+                <h6 class="m-0 font-weight-bold text-white">
+                    <i class="fas fa-chart-line me-2"></i>
+                    Income Analytics (Monthly Revenue)
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="w-100" style="max-height:360px;">
+                    <canvas id="revenueChart" height="120"></canvas>
+                </div>
+                <div id="revenueEmptyState" class="text-center py-4" style="display:none;">
+                    <i class="fas fa-info-circle me-2"></i>
+                    <span class="text-muted">No revenue data available</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+<!-- Renewal Analysis Section -->
+<div class="row">
+    <!-- Renewal Distribution -->
+    <div class="col-md-6 mb-3">
+        <div class="card border-0 shadow h-100">
+            <div class="card-header bg-primary py-3">
+                <h6 class="m-0 font-weight-bold text-white">
+                    <i class="fas fa-chart-pie me-2"></i>
+                    Renewal Distribution
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>
+                                    <i class="fas fa-sync-alt me-1"></i>
+                                    Renewals
+                                </th>
+                                <th>
+                                    <i class="fas fa-users me-1"></i>
+                                    Members
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in renewal_distribution %}
+                                <tr>
+                                    <td>
+                                        <span class="badge" style="background: #2c3e50;">
+                                            {{ item.renewals }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-secondary">
+                                            {{ item.total }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="2" class="text-muted text-center">
+                                        <i class="fas fa-info-circle me-2"></i>
+                                        No renewal data available
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Recent Memberships (Renewals) -->
+    <div class="col-md-6 mb-3">
+        <div class="card border-0 shadow h-100">
+            <div class="card-header bg-success py-3">
+                <h6 class="m-0 font-weight-bold text-white">
+                    <i class="fas fa-sync me-2"></i>
+                    Recent Memberships
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>
+                                    <i class="fas fa-user me-1"></i>
+                                    Member
+                                </th>
+                                <th>
+                                    <i class="fas fa-calendar-check me-1"></i>
+                                    Date
+                                </th>
+                                <th>
+                                    <i class="fas fa-tag me-1"></i>
+                                    Plan
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for renewal in recent_renewals %}
+                                <tr>
+                                    <td>
+                                        <i class="fas fa-user me-1"></i>
+                                        <a href="{% url 'members:member_detail' renewal.member.pk %}">
+                                            {{ renewal.member.name }}
+                                        </a>
+                                    </td>
+                                    <td>
+                                        <span class="badge" style="background: #27ae60;">
+                                            <i class="fas fa-calendar-alt me-1"></i>
+                                            {{ renewal.start_date|date:"d-m-Y" }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-primary">
+                                            <i class="fas fa-tag me-1"></i>
+                                            {{ renewal.plan }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="3" class="text-muted text-center">
+                                        <i class="fas fa-info-circle me-2"></i>
+                                        No recent memberships
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- System Settings Header -->
+<div class="d-sm-flex align-items-center justify-content-between mt-5 mb-4">
+    <h1 class="h3 mb-0 text-gray-800">
+        <i class="fas fa-cog me-2"></i>
+        System Settings
+    </h1>
+</div>
+
+<!-- Backup Settings Display -->
+<div class="card border-0 shadow mb-4">
+    <div class="card-header bg-secondary py-2">
+        <h6 class="m-0 font-weight-bold text-white d-flex align-items-center">
+            <i class="fas fa-envelope-open-text me-2"></i>
+            Email Backup
+        </h6>
+    </div>
+    <div class="card-body py-4 d-flex justify-content-center align-items-center" style="min-height:200px;">
+        <div class="d-flex flex-column flex-md-row align-items-center justify-content-center gap-3 w-100" style="gap: 2.5rem;">
+            <form action="{% url 'members:trigger_email_backup' %}" method="post" class="mb-0 d-flex flex-column align-items-center">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-success btn-lg px-4" style="min-width:210px;">
+                    <i class="fas fa-paper-plane me-1"></i>
+                    Send Backup Now
+                </button>
+                <div class="mt-2 text-center">
+                    <small class="text-xs text-uppercase text-muted d-block" style="font-size: 0.9rem; letter-spacing:0.5px;">Last Sent</small>
+                    <span class="text-gray-800 fw-semibold" style="font-size: 1rem; letter-spacing: 0.5px;">
+                        {% if backup_settings and backup_settings.last_backup_sent %}
+                            {{ backup_settings.last_backup_sent|date:"d-m-Y H:i" }}
+                        {% else %}
+                            <span class="text-secondary">Never</span>
+                        {% endif %}
+                    </span>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Add floating action button for adding new member -->
+<div class="position-fixed bottom-0 end-0 p-3" style="z-index: 5">
+    <a href="{% url 'members:member_add' %}" class="btn btn-primary btn-lg rounded-circle shadow">
+        <i class="fas fa-plus"></i>
+    </a>
+</div>
+
+<!-- Custom JavaScript for Dashboard -->
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Initialize tooltips
+    var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
+    var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
+        return new bootstrap.Tooltip(tooltipTriggerEl)
+    });
+  
+  // ===== Income Analytics (Monthly Revenue) =====
+  {% if is_admin %}
+  (function(){
+      try {
+          // Load Chart.js if not present
+          function initChart(){
+              const raw = {{ revenue_monthly_data|safe }};
+              const data = Array.isArray(raw) ? raw : [];
+              if (!data.length){
+                  document.getElementById('revenueEmptyState').style.display='';
+                  const canvas = document.getElementById('revenueChart');
+                  if (canvas) canvas.style.display='none';
+                  return;
+              }
+              // Build last 12 months timeline (including months with zero revenue)
+              const now = new Date();
+              const timeline = [];
+              for (let i = 11; i >= 0; i--) {
+                  const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+                  const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`;
+                  timeline.push({ key, label: d.toLocaleString('en-GB', { month:'short', year:'numeric'}) });
+              }
+              const dict = Object.create(null);
+              for (const row of data){
+                  try{
+                      const d = new Date(row.month);
+                      const k = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`;
+                      dict[k] = Number(row.total_amount || 0);
+                  }catch(e){}
+              }
+              const labels = timeline.map(t => t.label);
+              const values = timeline.map(t => dict[t.key] || 0);
+              const ctx = document.getElementById('revenueChart').getContext('2d');
+              new Chart(ctx, {
+                  type: 'line',
+                  data: {
+                      labels: labels,
+                      datasets: [{
+                          label: 'Revenue (₹)',
+                          data: values,
+                          borderColor: '#27ae60',
+                          backgroundColor: 'rgba(39,174,96,0.15)',
+                          tension: 0.25,
+                          fill: true,
+                          pointRadius: 3
+                      }]
+                  },
+                  options: {
+                      responsive: true,
+                      maintainAspectRatio: false,
+                      plugins: { 
+                          legend: { display: false }
+                      },
+                      scales: {
+                          x: { grid: { display: false } },
+                          y: { grid: { color: 'rgba(0,0,0,0.05)' }, beginAtZero: true }
+                      }
+                  }
+              });
+          }
+          if (typeof Chart === 'undefined'){
+              const s = document.createElement('script');
+              s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js';
+              s.onload = initChart; document.body.appendChild(s);
+          } else { initChart(); }
+      } catch (e){
+          console.warn('Revenue chart error', e);
+          const el = document.getElementById('revenueEmptyState');
+          if (el) el.style.display='';
+      }
+  })();
+  {% endif %}
+    
+    // Add click handler for the download button
+    const downloadExcelBtn = document.getElementById('downloadExcelBtn');
+    if (downloadExcelBtn) {
+        downloadExcelBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            window.location.href = "{% url 'members:download_excel' %}";
+        });
+    }
+    
+    // Add any additional dashboard initialization code here
+});
+</script>
+{% endblock %}

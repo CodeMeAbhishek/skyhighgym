@@ -1,0 +1,133 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Notification System Demo{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+    <div class="row">
+        <div class="col-md-8 mx-auto">
+            <div class="card shadow">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0">
+                        <i class="fas fa-bell me-2"></i>Notification System Demo
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted mb-4">
+                        Click the buttons below to test the notification system. 
+                        Notifications will auto-dismiss after 4-5 seconds.
+                    </p>
+
+                    <div class="row g-2">
+                        <!-- Success -->
+                        <div class="col-md-6">
+                            <button onclick="notifySuccess('✓ This is a success notification!')" 
+                                    class="btn btn-success w-100">
+                                <i class="fas fa-check-circle me-2"></i>Success Notification
+                            </button>
+                        </div>
+
+                        <!-- Error -->
+                        <div class="col-md-6">
+                            <button onclick="notifyError('✗ This is an error notification!')" 
+                                    class="btn btn-danger w-100">
+                                <i class="fas fa-exclamation-circle me-2"></i>Error Notification
+                            </button>
+                        </div>
+
+                        <!-- Warning -->
+                        <div class="col-md-6">
+                            <button onclick="notifyWarning('⚠ This is a warning notification!')" 
+                                    class="btn btn-warning w-100">
+                                <i class="fas fa-exclamation-triangle me-2"></i>Warning Notification
+                            </button>
+                        </div>
+
+                        <!-- Info -->
+                        <div class="col-md-6">
+                            <button onclick="notifyInfo('ℹ This is an info notification!')" 
+                                    class="btn btn-info w-100">
+                                <i class="fas fa-info-circle me-2"></i>Info Notification
+                            </button>
+                        </div>
+
+                        <!-- Multiple -->
+                        <div class="col-md-12">
+                            <button onclick="multipleNotifications()" 
+                                    class="btn btn-primary w-100">
+                                <i class="fas fa-stream me-2"></i>Multiple Notifications (Stacked)
+                            </button>
+                        </div>
+
+                        <!-- Custom Messages -->
+                        <div class="col-md-12">
+                            <button onclick="customMessages()" 
+                                    class="btn btn-secondary w-100">
+                                <i class="fas fa-palette me-2"></i>Custom Messages
+                            </button>
+                        </div>
+                    </div>
+
+                    <hr class="my-4">
+
+                    <div class="alert alert-info">
+                        <h6 class="alert-heading">
+                            <i class="fas fa-lightbulb me-2"></i>Features
+                        </h6>
+                        <ul class="mb-0 small">
+                            <li>Auto-dismisses after 4-5 seconds</li>
+                            <li>Smooth slide-in/slide-out animations</li>
+                            <li>Progress bar showing time until dismissal</li>
+                            <li>Color-coded by message type</li>
+                            <li>No close button needed</li>
+                            <li>Multiple notifications can be stacked</li>
+                            <li>Fully responsive design</li>
+                            <li>Accessible to screen readers</li>
+                        </ul>
+                    </div>
+
+                    <div class="alert alert-success">
+                        <h6 class="alert-heading">
+                            <i class="fas fa-code me-2"></i>Usage in Code
+                        </h6>
+                        <p class="mb-0 small font-monospace">
+                            notifySuccess('Message');<br>
+                            notifyError('Message');<br>
+                            notifyWarning('Message');<br>
+                            notifyInfo('Message');
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function multipleNotifications() {
+    notifySuccess('✓ Member created successfully!');
+    setTimeout(() => {
+        notifyInfo('ℹ Email notification sent');
+    }, 500);
+    setTimeout(() => {
+        notifyWarning('⚠ Membership expires in 7 days');
+    }, 1000);
+}
+
+function customMessages() {
+    const messages = [
+        { text: '✓ Payment processed', type: 'success' },
+        { text: '✓ Receipt sent to email', type: 'success' },
+        { text: '⚠ Low inventory warning', type: 'warning' },
+        { text: 'ℹ New member registered', type: 'info' }
+    ];
+    
+    messages.forEach((msg, index) => {
+        setTimeout(() => {
+            addNotification(msg.text, msg.type);
+        }, index * 600);
+    });
+}
+</script>
+{% endblock %}

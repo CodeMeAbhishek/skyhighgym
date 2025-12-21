@@ -1,0 +1,283 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load members_extras %}
+
+{% block title %}Activity Logs{% endblock %}
+
+{% block content %}
+{% has_permission request.user 'AuditLog' 'view' as can_view_audit_log %}
+{% if can_view_audit_log %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h1 class="h3 mb-0 text-gray-800">
+                    <i class="fas fa-clipboard-list text-primary me-2"></i>
+                    Activity Logs
+                </h1>
+                <a href="{% url 'members:audit_dashboard' %}" class="btn btn-outline-primary">
+                    <i class="fas fa-arrow-left me-1"></i> Back to Dashboard
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-filter me-2"></i>Filters
+            </h6>
+        </div>
+        <div class="card-body">
+            <form method="get" class="row g-3">
+                <div class="col-md-2">
+                    <label for="action" class="form-label">Action</label>
+                    <select name="action" id="action" class="form-select">
+                        <option value="">All Actions</option>
+                        {% for action_code, action_name in actions %}
+                        <option value="{{ action_code }}" {% if filters.action == action_code %}selected{% endif %}>
+                            {{ action_name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label for="model" class="form-label">Model</label>
+                    <select name="model" id="model" class="form-select">
+                        <option value="">All Models</option>
+                        {% for model in models %}
+                        <option value="{{ model }}" {% if filters.model == model %}selected{% endif %}>
+                            {{ model }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label for="user" class="form-label">User</label>
+                    <select name="user" id="user" class="form-select">
+                        <option value="">All Users</option>
+                        {% for user in users %}
+                        <option value="{{ user }}" {% if filters.user == user %}selected{% endif %}>
+                            {{ user }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label for="date_from" class="form-label">From Date</label>
+                    <input type="date" name="date_from" id="date_from" class="form-control" value="{{ filters.date_from }}">
+                </div>
+                <div class="col-md-2">
+                    <label for="date_to" class="form-label">To Date</label>
+                    <input type="date" name="date_to" id="date_to" class="form-control" value="{{ filters.date_to }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">&nbsp;</label>
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-search me-1"></i> Filter
+                        </button>
+                        <a href="{% url 'members:audit_log' %}" class="btn btn-outline-secondary">
+                            <i class="fas fa-times me-1"></i> Clear
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Activity Logs Table -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-list me-2"></i>Activity Logs
+                <span class="badge badge-primary ms-2">{{ page_obj.paginator.count }} entries</span>
+            </h6>
+        </div>
+        <div class="card-body">
+            {% if page_obj %}
+                <div class="table-responsive">
+                    <table class="table table-bordered" width="100%" cellspacing="0">
+                        <thead>
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>Action</th>
+                                <th>Model</th>
+                                <th>Object ID</th>
+                                <th>User</th>
+                                <th>IP Address</th>
+                                <th>Details</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for audit in page_obj %}
+                            <tr>
+                                <td>
+                                    <div class="text-sm">{{ audit.changed_at|date:"d-m-Y" }}</div>
+                                    <div class="text-xs text-gray-500">{{ audit.changed_at|time:"H:i:s" }}</div>
+                                </td>
+                                <td>
+                                    <span class="badge badge-{% if audit.action == 'CREATE' %}success{% elif audit.action == 'UPDATE' %}info{% elif audit.action == 'DELETE' %}danger{% elif audit.action == 'VIEW' %}secondary{% else %}warning{% endif %}">
+                                        {{ audit.action }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="font-weight-bold">{{ audit.model_name }}</span>
+                                </td>
+                                <td>
+                                    <code>{{ audit.object_id }}</code>
+                                </td>
+                                <td>
+                                    {% if audit.changed_by %}
+                                        <div class="d-flex align-items-center">
+                                            <i class="fas fa-user-circle text-primary me-2"></i>
+                                            <span>{{ audit.changed_by.username }}</span>
+                                        </div>
+                                    {% else %}
+                                        <span class="text-gray-500">System</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if audit.ip_address %}
+                                        <code class="text-sm">{{ audit.ip_address }}</code>
+                                    {% else %}
+                                        <span class="text-gray-500">-</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#auditModal{{ audit.id }}">
+                                        <i class="fas fa-eye me-1"></i> View
+                                    </button>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Pagination -->
+                {% if page_obj.has_other_pages %}
+                <nav aria-label="Activity logs pagination">
+                    <ul class="pagination justify-content-center">
+                        {% if page_obj.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page=1{% if request.GET.action %}&action={{ request.GET.action }}{% endif %}{% if request.GET.model %}&model={{ request.GET.model }}{% endif %}{% if request.GET.user %}&user={{ request.GET.user }}{% endif %}{% if request.GET.date_from %}&date_from={{ request.GET.date_from }}{% endif %}{% if request.GET.date_to %}&date_to={{ request.GET.date_to }}{% endif %}">First</a>
+                        </li>
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if request.GET.action %}&action={{ request.GET.action }}{% endif %}{% if request.GET.model %}&model={{ request.GET.model }}{% endif %}{% if request.GET.user %}&user={{ request.GET.user }}{% endif %}{% if request.GET.date_from %}&date_from={{ request.GET.date_from }}{% endif %}{% if request.GET.date_to %}&date_to={{ request.GET.date_to }}{% endif %}">Previous</a>
+                        </li>
+                        {% endif %}
+
+                        <li class="page-item active">
+                            <span class="page-link">
+                                Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                            </span>
+                        </li>
+
+                        {% if page_obj.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if request.GET.action %}&action={{ request.GET.action }}{% endif %}{% if request.GET.model %}&model={{ request.GET.model }}{% endif %}{% if request.GET.user %}&user={{ request.GET.user }}{% endif %}{% if request.GET.date_from %}&date_from={{ request.GET.date_from }}{% endif %}{% if request.GET.date_to %}&date_to={{ request.GET.date_to }}{% endif %}">Next</a>
+                        </li>
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if request.GET.action %}&action={{ request.GET.action }}{% endif %}{% if request.GET.model %}&model={{ request.GET.model }}{% endif %}{% if request.GET.user %}&user={{ request.GET.user }}{% endif %}{% if request.GET.date_from %}&date_from={{ request.GET.date_from }}{% endif %}{% if request.GET.date_to %}&date_to={{ request.GET.date_to }}{% endif %}">Last</a>
+                        </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+                {% endif %}
+            {% else %}
+                <div class="text-center py-5">
+                    <i class="fas fa-inbox fa-3x text-gray-300 mb-3"></i>
+                    <h5 class="text-gray-500">No activity logs found</h5>
+                    <p class="text-gray-400">Try adjusting your filters or check back later.</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Log Detail Modals -->
+{% for audit in page_obj %}
+<div class="modal fade" id="auditModal{{ audit.id }}" tabindex="-1" aria-labelledby="auditModalLabel{{ audit.id }}" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="auditModalLabel{{ audit.id }}">
+                    <i class="fas fa-info-circle me-2"></i>Log Details
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6 class="font-weight-bold">Basic Information</h6>
+                        <table class="table table-sm">
+                            <tr>
+                                <td><strong>Action:</strong></td>
+                                <td><span class="badge badge-{% if audit.action == 'CREATE' %}success{% elif audit.action == 'UPDATE' %}info{% elif audit.action == 'DELETE' %}danger{% else %}secondary{% endif %}">{{ audit.action }}</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Model:</strong></td>
+                                <td>{{ audit.model_name }}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Object ID:</strong></td>
+                                <td><code>{{ audit.object_id }}</code></td>
+                            </tr>
+                            <tr>
+                                <td><strong>User:</strong></td>
+                                <td>{{ audit.changed_by.username|default:"System" }}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Timestamp:</strong></td>
+                                <td>{{ audit.changed_at|date:"d-m-Y H:i:s" }}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>IP Address:</strong></td>
+                                <td><code>{{ audit.ip_address|default:"-" }}</code></td>
+                            </tr>
+                        </table>
+                    </div>
+                    <div class="col-md-6">
+                        <h6 class="font-weight-bold">Additional Information</h6>
+                        {% if audit.reason %}
+                        <p><strong>Reason:</strong> {{ audit.reason }}</p>
+                        {% endif %}
+                        {% if audit.session_key %}
+                        <p><strong>Session:</strong> <code>{{ audit.session_key }}</code></p>
+                        {% endif %}
+                        {% if audit.user_agent %}
+                        <p><strong>User Agent:</strong> <small class="text-muted">{{ audit.user_agent|truncatechars:50 }}</small></p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if audit.before_data or audit.after_data %}
+                <hr>
+                <h6 class="font-weight-bold">Data Changes</h6>
+                <div class="row">
+                    {% if audit.before_data %}
+                    <div class="col-md-6">
+                        <h6 class="text-danger">Before</h6>
+                        <pre class="bg-light p-3 rounded"><code>{{ audit.before_data|pprint }}</code></pre>
+                    </div>
+                    {% endif %}
+                    {% if audit.after_data %}
+                    <div class="col-md-6">
+                        <h6 class="text-success">After</h6>
+                        <pre class="bg-light p-3 rounded"><code>{{ audit.after_data|pprint }}</code></pre>
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}

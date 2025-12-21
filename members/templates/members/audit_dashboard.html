@@ -1,0 +1,310 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Audit Dashboard{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h1 class="h3 mb-0 text-gray-800">
+                    <i class="fas fa-shield-alt text-primary me-2"></i>
+                    Audit Dashboard
+                </h1>
+                <div class="btn-group">
+                    <a href="{% url 'members:audit_log' %}" class="btn btn-outline-primary">
+                        <i class="fas fa-list me-1"></i> View All Logs
+                    </a>
+                    <a href="{% url 'members:activity_log' %}" class="btn btn-outline-info">
+                        <i class="fas fa-user-clock me-1"></i> Activity Log
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Statistics Cards -->
+    <div class="row mb-4">
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-primary shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                                Total Audit Entries
+                            </div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                {{ audit_stats.total_audits|default:0 }}
+                            </div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-clipboard-list fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-success shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-success text-uppercase mb-1">
+                                Today's Activities
+                            </div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                {{ audit_stats.today_audits|default:0 }}
+                            </div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-calendar-day fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-info shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-info text-uppercase mb-1">
+                                This Week
+                            </div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                {{ audit_stats.week_audits|default:0 }}
+                            </div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-calendar-week fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-warning shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">
+                                Active Users
+                            </div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                {{ audit_stats.top_users|length|default:0 }}
+                            </div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-users fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Recent Audit Logs -->
+        <div class="col-lg-8">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3 d-flex flex-row align-items-center justify-content-between">
+                    <h6 class="m-0 font-weight-bold text-primary">
+                        <i class="fas fa-history me-2"></i>Recent Audit Logs
+                    </h6>
+                    <a href="{% url 'members:audit_log' %}" class="btn btn-sm btn-primary">View All</a>
+                </div>
+                <div class="card-body">
+                    {% if recent_audits %}
+                        <div class="table-responsive">
+                            <table class="table table-bordered" width="100%" cellspacing="0">
+                                <thead>
+                                    <tr>
+                                        <th>Action</th>
+                                        <th>Model</th>
+                                        <th>Object ID</th>
+                                        <th>User</th>
+                                        <th>Time</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for audit in recent_audits %}
+                                    <tr>
+                                        <td>
+                                            <span class="badge badge-{% if audit.action == 'CREATE' %}success{% elif audit.action == 'UPDATE' %}info{% elif audit.action == 'DELETE' %}danger{% else %}secondary{% endif %}">
+                                                {{ audit.action }}
+                                            </span>
+                                        </td>
+                                        <td>{{ audit.model_name }}</td>
+                                        <td>{{ audit.object_id }}</td>
+                                        <td>{{ audit.changed_by.username|default:"System" }}</td>
+                                        <td>{{ audit.changed_at|date:"d-m-Y H:i" }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <div class="text-center py-4">
+                            <i class="fas fa-inbox fa-3x text-gray-300 mb-3"></i>
+                            <p class="text-gray-500">No audit logs found.</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Activities -->
+        <div class="col-lg-4">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3 d-flex flex-row align-items-center justify-content-between">
+                    <h6 class="m-0 font-weight-bold text-primary">
+                        <i class="fas fa-user-clock me-2"></i>Recent Activities
+                    </h6>
+                    <a href="{% url 'members:activity_log' %}" class="btn btn-sm btn-primary">View All</a>
+                </div>
+                <div class="card-body">
+                    {% if recent_activities %}
+                        <div class="activity-feed">
+                            {% for activity in recent_activities %}
+                            <div class="activity-item mb-3">
+                                <div class="d-flex align-items-start">
+                                    <div class="activity-icon me-3">
+                                        <i class="fas fa-user-circle text-primary"></i>
+                                    </div>
+                                    <div class="activity-content">
+                                        <div class="activity-user font-weight-bold">
+                                            {{ activity.user.username }}
+                                        </div>
+                                        <div class="activity-action text-sm">
+                                            {{ activity.action }}
+                                        </div>
+                                        <div class="activity-time text-xs text-gray-500">
+                                            {{ activity.timestamp|timesince }} ago
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="text-center py-4">
+                            <i class="fas fa-clock fa-2x text-gray-300 mb-3"></i>
+                            <p class="text-gray-500">No recent activities.</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Actions and Users -->
+    <div class="row">
+        <div class="col-lg-6">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">
+                        <i class="fas fa-chart-bar me-2"></i>Top Actions
+                    </h6>
+                </div>
+                <div class="card-body">
+                    {% if audit_stats.top_actions %}
+                        {% for action in audit_stats.top_actions %}
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="font-weight-bold">{{ action.action }}</span>
+                            <span class="badge badge-primary">{{ action.count }}</span>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <p class="text-gray-500">No action data available.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">
+                        <i class="fas fa-users me-2"></i>Most Active Users
+                    </h6>
+                </div>
+                <div class="card-body">
+                    {% if audit_stats.top_users %}
+                        {% for user in audit_stats.top_users %}
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="font-weight-bold">{{ user.changed_by__username }}</span>
+                            <span class="badge badge-info">{{ user.count }}</span>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <p class="text-gray-500">No user data available.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.activity-feed {
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.activity-item {
+    border-bottom: 1px solid #e3e6f0;
+    padding-bottom: 1rem;
+}
+
+.activity-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.activity-icon {
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f8f9fc;
+    border-radius: 50%;
+}
+
+.activity-content {
+    flex: 1;
+}
+
+.activity-user {
+    color: #5a5c69;
+    font-size: 0.875rem;
+}
+
+.activity-action {
+    color: #858796;
+    font-size: 0.8rem;
+}
+
+.activity-time {
+    font-size: 0.75rem;
+}
+
+.badge {
+    display:inline-block;
+    padding:0.35em 0.65em;
+    font-size:0.75em;
+    font-weight:600;
+    color:#fff;
+    border-radius:0.35rem;
+    vertical-align:baseline;
+}
+.badge-success { background-color: #28a745 !important; color: #fff !important; }
+.badge-info { background-color: #17a2b8 !important; color: #fff !important; }
+.badge-danger { background-color: #dc3545 !important; color: #fff !important; }
+.badge-secondary { background-color: #6c757d !important; color: #fff !important; }
+</style>
+{% endblock %}

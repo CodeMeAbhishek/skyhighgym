@@ -1,0 +1,24 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"type": "shell",
+			"label": "Build Secure Release (Encrypt DB + Package EXE)",
+			"command": "python build_secure.py",
+			"group": "build"
+		},
+		{
+			"type": "shell",
+			"label": "Encrypt Release DB",
+			"command": "python encrypt_release_db.py",
+			"dependsOn": ["Build Secure Release (Encrypt DB + Package EXE)"],
+			"group": "build"
+		},
+		{
+			"type": "shell",
+			"label": "Decrypt Release DB for Admin",
+			"command": "python decrypt_release_db.py",
+			"group": "build"
+		}
+	]
+}

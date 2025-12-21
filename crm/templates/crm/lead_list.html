@@ -1,0 +1,367 @@
+{% extends 'crm/base_crm.html' %}
+{% load static %}
+
+{% block title %}Leads - CRM - Vision Fitness GYM{% endblock %}
+
+{% block extracss %}
+<style>
+.lead-card {
+    border: none;
+    border-radius: 15px;
+    box-shadow: 0 5px 20px rgba(0,0,0,0.08);
+    transition: box-shadow 0.3s ease;
+    margin-bottom: 20px;
+}
+
+.lead-card:hover {
+    box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+}
+
+.lead-card .card-header {
+    background: linear-gradient(135deg, #f8f9fa, #e9ecef);
+    border-bottom: none;
+    border-radius: 15px 15px 0 0;
+    padding: 20px;
+}
+
+.lead-card .card-body {
+    padding: 25px;
+}
+
+.stats-card {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    border-radius: 15px;
+    padding: 25px;
+    color: white;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+    text-align: center;
+    margin-bottom: 20px;
+}
+
+.stats-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 15px 40px rgba(0,0,0,0.2);
+}
+
+.stats-card h3 {
+    font-size: 2.5rem;
+    font-weight: bold;
+    margin: 0;
+    line-height: 1;
+}
+
+.stats-card p {
+    font-size: 1.1rem;
+    margin: 5px 0;
+    opacity: 0.9;
+}
+
+.table {
+    border-radius: 15px;
+    overflow: hidden;
+    box-shadow: 0 5px 20px rgba(0,0,0,0.08);
+}
+
+.table thead th {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border: none;
+    padding: 20px 15px;
+    font-weight: 600;
+}
+
+.table tbody td {
+    padding: 15px;
+    border-bottom: 1px solid #f0f0f0;
+    vertical-align: middle;
+}
+
+.table tbody tr:hover {
+    background-color: #f8f9fa;
+}
+
+.status-badge {
+    padding: 8px 16px;
+    border-radius: 20px;
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: white;
+    text-align: center;
+    display: inline-block;
+    min-width: 80px;
+}
+
+.lead-priority {
+    padding: 6px 12px;
+    border-radius: 15px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    text-transform: uppercase;
+}
+
+.priority-low {
+    background-color: #d4edda;
+    color: #155724;
+}
+
+.priority-medium {
+    background-color: #fff3cd;
+    color: #856404;
+}
+
+.priority-high {
+    background-color: #f8d7da;
+    color: #721c24;
+}
+
+.priority-urgent {
+    background-color: #dc3545;
+    color: white;
+}
+
+.btn-group .btn {
+    border-radius: 8px;
+    margin: 0 2px;
+    transition: all 0.3s ease;
+}
+
+.btn-group .btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+}
+
+.badge {
+    font-size: 0.8rem;
+    padding: 8px 12px;
+    border-radius: 20px;
+}
+
+.text-success {
+    color: #28a745 !important;
+    font-weight: 600;
+}
+</style>
+{% endblock %}
+
+{% block crm_content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1><i class="fas fa-users me-2"></i> All Leads</h1>
+    <a href="{% url 'crm:lead_add' %}" class="btn btn-primary">
+        <i class="fas fa-plus me-2"></i> Add New Lead
+    </a>
+</div>
+
+<!-- Search and Filters -->
+<div class="card lead-card mb-4">
+    <div class="card-header">
+        <h5 class="mb-0"><i class="fas fa-search me-2"></i> Search & Filter Leads</h5>
+    </div>
+    <div class="card-body">
+        <form method="get" class="row g-3">
+            <div class="col-md-3">
+                {{ search_form.search }}
+            </div>
+            <div class="col-md-2">
+                {{ search_form.status }}
+            </div>
+            <div class="col-md-2">
+                {{ search_form.source }}
+            </div>
+            <div class="col-md-2">
+                {{ search_form.priority }}
+            </div>
+            <div class="col-md-2">
+                {{ search_form.assigned_to }}
+            </div>
+            <div class="col-md-1">
+                <button type="submit" class="btn btn-primary w-100">
+                    <i class="fas fa-search"></i>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Quick Stats -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card lead-card text-center">
+            <div class="card-body">
+                <h3 class="text-primary">{{ total_leads }}</h3>
+                <p class="mb-0">Total Leads</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card lead-card text-center">
+            <div class="card-body">
+                <h3 class="text-success">{{ new_leads }}</h3>
+                <p class="mb-0">New Leads</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card lead-card text-center">
+            <div class="card-body">
+                <h3 class="text-warning">{{ converted_leads }}</h3>
+                <p class="mb-0">Converted</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card lead-card text-center">
+            <div class="card-body">
+                <h3 class="text-danger">{{ stale_leads }}</h3>
+                <p class="mb-0">Stale Leads</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Leads Table -->
+<div class="card lead-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0"><i class="fas fa-list me-2"></i> Leads List</h5>
+        <div>
+            <a href="{% url 'crm:lead_export' %}" class="btn btn-outline-success btn-sm">
+                <i class="fas fa-download me-2"></i> Export
+            </a>
+        </div>
+    </div>
+    <div class="card-body">
+        {% if leads %}
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>Lead ID</th>
+                            <th>Name</th>
+                            <th>Contact</th>
+                            <th>Source</th>
+                            <th>Status</th>
+                            <th>Priority</th>
+                            <th>Assigned To</th>
+                            <th>Created</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for lead in leads %}
+                        <tr>
+                            <td>
+                                {% if lead.converted_to_member %}
+                                    <strong>{{ lead.converted_to_member.reg_no }}</strong>
+                                    <br><small class="text-success">Converted</small>
+                                {% else %}
+                                    <strong>{{ lead.lead_id }}</strong>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div>
+                                    <strong>{{ lead.full_name }}</strong>
+                                    {% if lead.gender %}
+                                        <br><small class="text-muted">{{ lead.get_gender_display }}, {{ lead.age }} years</small>
+                                    {% endif %}
+                                </div>
+                            </td>
+                            <td>
+                                <div>
+                                    <i class="fas fa-phone me-1"></i> {{ lead.phone }}
+                                    {% if lead.email %}
+                                        <br><i class="fas fa-envelope me-1"></i> {{ lead.email }}
+                                    {% endif %}
+                                </div>
+                            </td>
+                            <td>
+                                <span class="badge bg-secondary">{{ lead.source.name }}</span>
+                            </td>
+                            <td>
+                                <span class="status-badge" style="background-color: {{ lead.status.color }}; color: white;">
+                                    {{ lead.status.name }}
+                                </span>
+                            </td>
+                            <td>
+                                <span class="lead-priority priority-{{ lead.priority|lower }}">
+                                    {{ lead.get_priority_display }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if lead.assigned_to %}
+                                    {{ lead.assigned_to.username }}
+                                {% else %}
+                                    <span class="text-muted">Unassigned</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {{ lead.created_at|date:"M d, Y" }}
+                                <br><small class="text-muted">{{ lead.days_since_created }} days ago</small>
+                            </td>
+                            <td>
+                                <div class="btn-group" role="group">
+                                    {% if lead.converted_to_member %}
+                                        <a href="{% url 'members:member_detail' lead.converted_to_member.pk %}" class="btn btn-sm btn-outline-primary" title="View Member Profile">
+                                            <i class="fas fa-eye"></i>
+                                        </a>
+                                    {% else %}
+                                        <a href="{% url 'crm:lead_detail' lead.pk %}" class="btn btn-sm btn-outline-primary" title="View Details">
+                                            <i class="fas fa-eye"></i>
+                                        </a>
+                                        <a href="{% url 'crm:lead_edit' lead.pk %}" class="btn btn-sm btn-outline-warning" title="Edit">
+                                            <i class="fas fa-edit"></i>
+                                        </a>
+                                        <a href="{% url 'crm:convert_lead' lead.pk %}" class="btn btn-sm btn-outline-success" title="Convert to Member">
+                                            <i class="fas fa-user-plus"></i>
+                                        </a>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            
+            <!-- Pagination -->
+            {% if is_paginated %}
+                <nav aria-label="Leads pagination">
+                    <ul class="pagination justify-content-center">
+                        {% if page_obj.has_previous %}
+                            <li class="page-item">
+                                <a class="page-link" href="?page=1{% if request.GET.search %}&search={{ request.GET.search }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}{% if request.GET.source %}&source={{ request.GET.source }}{% endif %}{% if request.GET.priority %}&priority={{ request.GET.priority }}{% endif %}{% if request.GET.assigned_to %}&assigned_to={{ request.GET.assigned_to }}{% endif %}">First</a>
+                            </li>
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if request.GET.search %}&search={{ request.GET.search }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}{% if request.GET.source %}&source={{ request.GET.source }}{% endif %}{% if request.GET.priority %}&priority={{ request.GET.priority }}{% endif %}{% if request.GET.assigned_to %}&assigned_to={{ request.GET.assigned_to }}{% endif %}">Previous</a>
+                            </li>
+                        {% endif %}
+                        
+                        <li class="page-item active">
+                            <span class="page-link">
+                                Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                            </span>
+                        </li>
+                        
+                        {% if page_obj.has_next %}
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if request.GET.search %}&search={{ request.GET.search }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}{% if request.GET.source %}&source={{ request.GET.source }}{% endif %}{% if request.GET.priority %}&priority={{ request.GET.priority }}{% endif %}{% if request.GET.assigned_to %}&assigned_to={{ request.GET.assigned_to }}{% endif %}">Next</a>
+                            </li>
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if request.GET.search %}&search={{ request.GET.search }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}{% if request.GET.source %}&source={{ request.GET.source }}{% endif %}{% if request.GET.priority %}&priority={{ request.GET.priority }}{% endif %}{% if request.GET.assigned_to %}&assigned_to={{ request.GET.assigned_to }}{% endif %}">Last</a>
+                            </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+            {% endif %}
+        {% else %}
+            <div class="text-center py-5">
+                <i class="fas fa-users fa-3x text-muted mb-3"></i>
+                <h4 class="text-muted">No leads found</h4>
+                <p class="text-muted">Start by adding your first lead or adjust your search criteria.</p>
+                <a href="{% url 'crm:lead_add' %}" class="btn btn-primary">
+                    <i class="fas fa-plus me-2"></i> Add New Lead
+                </a>
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

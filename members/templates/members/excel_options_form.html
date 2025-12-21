@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Excel Download Options{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2 class="mb-4">
+        <i class="fas fa-file-excel me-2" style="color: var(--accent-green);"></i>
+        Excel Download Options
+    </h2>
+
+    {% if messages %}
+        <div class="mb-4">
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags }} shadow-sm">
+                    <i class="fas fa-{{ message.tags|yesno:'check-circle,exclamation-circle,info-circle' }} me-2"></i>
+                    {{ message }}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <div class="card shadow mb-4">
+        <div class="card-header" style="background: var(--primary-dark); color: var(--text-light);">
+            <div class="d-flex align-items-center">
+                <i class="fas fa-cog me-2"></i>
+                <h5 class="mb-0">Configure Export Options</h5>
+            </div>
+        </div>
+        <div class="card-body">
+            <form method="post" action="{% url 'members:download_excel_with_options' %}">
+                {% csrf_token %}
+                
+                <div class="alert alert-info shadow-sm">
+                    <div class="d-flex">
+                        <div class="me-3">
+                            <i class="fas fa-sort-numeric-up fa-2x"></i>
+                        </div>
+                        <div>
+                            <h5 class="alert-heading mb-2">Data Scope & Sorting</h5>
+                            <p class="mb-0">The Excel file will include all members, renewals, and personal programme details, categorized into respective sheets. Members within their sheets will be sorted by REG NO.</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card mb-4 border" style="border-color: var(--border-color);">
+                    <div class="card-header" style="background: var(--accent-blue); color: white;">
+                        <div class="d-flex align-items-center">
+                            <i class="fas fa-money-bill-wave me-2"></i>
+                            <h5 class="mb-0">Payment Information Options</h5>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" value="true" id="include_payment_info" name="include_payment_info" checked>
+                            <label class="form-check-label" for="include_payment_info">
+                                <i class="fas fa-credit-card me-2" style="color: var(--accent-green);"></i>
+                                Include Payment Information
+                            </label>
+                            <small class="form-text text-muted d-block ms-4">
+                                If checked, payment details (date, amount, remaining amount, type, notes) will be added to relevant sheets, and a separate 'Payment History' sheet will be included.
+                            </small>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-grid gap-2">
+                    <button type="submit" class="btn btn-success btn-lg">
+                        <i class="fas fa-download me-2"></i> Generate & Download Excel
+                    </button>
+                    <a href="{% url 'members:dashboard' %}" class="btn btn-secondary">
+                        <i class="fas fa-arrow-left me-2"></i> Back to Dashboard
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
