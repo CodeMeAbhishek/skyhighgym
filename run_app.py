@@ -351,6 +351,20 @@ def register_windows_console_handler():
         except Exception as e:
             logging.warning(f"Could not register Windows console handler: {e}")
 
+def _pause_on_exit(message: str | None = None, seconds: int = 30):
+    """Keep the console visible when the frozen EXE fails."""
+    if message:
+        print(message)
+    if not getattr(sys, 'frozen', False):
+        return
+    print(f"\nWindow will stay open for {seconds} seconds (or press Ctrl+C)...")
+    print("Also check app.log next to VisionFitnessGYM.exe for details.")
+    try:
+        time.sleep(seconds)
+    except KeyboardInterrupt:
+        pass
+
+
 def main():
     global _original_db_path, _temp_db_path, _db_password, _re_encryption_completed
     
@@ -449,6 +463,7 @@ def main():
                 else:
                     logging.error("Failed to decrypt database. Incorrect password or corrupted file.")
                     show_message_gui("Error", "Failed to decrypt database. Please check your password and try again.")
+                    _pause_on_exit("Error: Failed to decrypt database.")
                     return
         except Exception as e:
             logging.error(f"Error handling database encryption: {str(e)}")
@@ -479,23 +494,25 @@ def main():
         logging.error(f"Failed to import Django modules: {e}")
         logging.error("This might be due to DJANGO_SETTINGS_MODULE not being set correctly or issues with sys.path.")
         if is_frozen:
-            print(f"Error: Failed to import Django modules: {e}. Check logs for details.")
-            time.sleep(10)
+            _pause_on_exit(f"Error: Failed to import Django modules: {e}. Check app.log for details.")
         sys.exit(1)
     except Exception as e:
         logging.error(f"An error occurred during Django setup: {e}")
         # This could catch errors within settings.py if it's found but has issues
         if is_frozen:
-            print(f"Error: An error occurred during Django setup: {e}. Check logs for details.")
-            time.sleep(10)
+            _pause_on_exit(f"Error: An error occurred during Django setup: {e}. Check app.log for details.")
         sys.exit(1)
 
 
     if not os.path.exists(db_path):
         logging.warning(f"Database file not found (path masked for security). The application will not start.")
-        print(f"Error: Database file not found in the application directory. Please ensure it exists.")
         if is_frozen:
-            time.sleep(10)
+            _pause_on_exit(
+                "Error: Database file (db.sqlite3) not found next to VisionFitnessGYM.exe.\n"
+                "Run the full dist/VisionFitnessGYM folder, not the .exe alone."
+            )
+        else:
+            print("Error: Database file not found in the application directory. Please ensure it exists.")
         sys.exit(1)
     else:
         logging.info(f"Database file found (path masked for security).")
@@ -511,35 +528,13 @@ def main():
             logging.error(f"Error running migrations: {e}")
     else:
         logging.info("Skipping migrations for frozen executable (already completed during build)")
-    
-    # Diagnostic block for gym_manager.wsgi - Comment out if causing issues
-    # try:
-    #     logging.info("Attempting to directly import gym_manager.wsgi...")
-    #     import gym_manager.wsgi
-    #     logging.info("Successfully imported gym_manager.wsgi.")
-    #     if hasattr(gym_manager.wsgi, 'application'):
-    #         logging.info("gym_manager.wsgi has 'application' attribute.")
-    #     else:
-    #         logging.warning("gym_manager.wsgi does NOT have 'application' attribute.")
-    # except ImportError as e:
-    #     logging.error(f"Failed to directly import gym_manager.wsgi: {e}")
-    #     import traceback
-    #     logging.error(traceback.format_exc())
-    #     if is_frozen:
-    #         print(f"Error: Critical import failure for gym_manager.wsgi: {e}. Check app.log for traceback.")
-    #         time.sleep(15)
-    #     sys.exit(1)
-    # except Exception as e:
-    #     logging.error(f"An unexpected error occurred during gym_manager.wsgi import test: {e}")
-    #     import traceback
-    #     logging.error(traceback.format_exc())
-    #     if is_frozen:
-    #         print(f"Error: Unexpected issue during gym_manager.wsgi import test: {e}. Check app.log.")
-    #         time.sleep(15)
-    #     sys.exit(1)
+
+    # NOTE: Do NOT call django.setup() here before the WSGI server starts.
+    # A failed/partial setup leaves apps.loading=True and the next setup()
+    # raises RuntimeError: populate() isn't reentrant (EXE fails to bind :8000).
 
     server_port = 8000
-    local_hostname = "visionfitness"  # Updated hostname for Vision Fitness GYM
+    local_hostname = getattr(settings, "GYM_HOSTNAME", os.environ.get("GYM_HOSTNAME", "visionfitness"))
 
     if not os.environ.get('_PYIBoot_SPLASH_PID'):
         # For the frozen EXE, open HTTP. For local dev (not frozen), it depends on how you run it.
@@ -591,6 +586,14 @@ def main():
                 logging.warning(f"Could not clear sessions on startup: {e}")
                 import traceback
                 logging.warning(traceback.format_exc())
+
+            # In-app daily CRM reminders (after Django is fully ready)
+            try:
+                from crm.utils.notify import maybe_run_daily_task_reminders
+                reminder_result = maybe_run_daily_task_reminders()
+                logging.info(f"CRM daily reminders check: {reminder_result.get('reason') or reminder_result}")
+            except Exception as e:
+                logging.warning(f"CRM daily reminders check skipped: {e}")
             
             # Create and start the WSGI server
             try:
@@ -616,10 +619,20 @@ def main():
                 re_encrypt_database()
         except Exception as e:
             logging.error(f"Error starting server in EXE mode: {e}", exc_info=True)
-            print(f"Error: Failed to start server: {e}. Check app.log for details.")
-            time.sleep(10)
+            _pause_on_exit(f"Error: Failed to start server: {e}. Check app.log for details.")
             sys.exit(1)
     else:  # Not frozen (local development)
+        # Safe here: local source tree has members/crm packages on disk.
+        try:
+            import django
+            if not django.apps.apps.ready:
+                django.setup()
+            from crm.utils.notify import maybe_run_daily_task_reminders
+            reminder_result = maybe_run_daily_task_reminders()
+            logging.info(f"CRM daily reminders check: {reminder_result.get('reason') or reminder_result}")
+        except Exception as e:
+            logging.warning(f"CRM daily reminders check skipped: {e}")
+
         # Determine if a specific Django management command was provided by the user.
         # A command is assumed if sys.argv[1] exists and doesn't start with '-' (i.e., isn't an option).
         management_command_specified = len(sys.argv) > 1 and not sys.argv[1].startswith('-')
@@ -661,6 +674,16 @@ if __name__ == "__main__":
             logging.getLogger().addHandler(file_handler)
             logging.getLogger().setLevel(logging.INFO)
             # Also keep console output for immediate feedback if possible
+            stream_handler = logging.StreamHandler(sys.stdout)
+            stream_handler.setFormatter(logging.Formatter('%(asctime)s - %(levelname)s - %(message)s'))
+            logging.getLogger().addHandler(stream_handler)
             print(f"Logging to {log_file_path}")
 
-        main()
+        try:
+            main()
+        except SystemExit:
+            raise
+        except Exception as e:
+            logging.error(f"Unhandled startup error: {e}", exc_info=True)
+            _pause_on_exit(f"Unhandled error: {e}")
+            sys.exit(1)

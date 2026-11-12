@@ -21,16 +21,20 @@ from .forms import (
     LeadForm, LeadInteractionForm, LeadTaskForm, LeadFollowUpForm,
     CRMNoteForm, LeadSearchForm, LeadConversionForm, CRMSettingsForm
 )
+from .user_choices import assignable_users_queryset
+from .utils.notify import notify_lead_assigned, notify_lead_received, notify_task_assigned
 from members.models import Member
 from members.audit_utils import log_audit, log_activity
+from .permissions import LeadPermissionMixin, require_lead_permission
 
 
-class LeadListView(LoginRequiredMixin, ListView):
+class LeadListView(LoginRequiredMixin, LeadPermissionMixin, ListView):
     """List view for leads with filtering and search"""
     model = Lead
     template_name = 'crm/lead_list.html'
     context_object_name = 'leads'
     paginate_by = 20
+    lead_permission = 'view'
     
     def get_queryset(self):
         queryset = Lead.objects.select_related('source', 'status', 'assigned_to').order_by('-created_at')
@@ -78,7 +82,7 @@ class LeadListView(LoginRequiredMixin, ListView):
         context['search_form'] = LeadSearchForm(self.request.GET)
         context['lead_sources'] = LeadSource.objects.filter(is_active=True)
         context['lead_statuses'] = LeadStatus.objects.all()
-        context['users'] = User.objects.filter(is_active=True)
+        context['users'] = assignable_users_queryset()
         
         # Add filter counts
         context['total_leads'] = Lead.objects.count()
@@ -91,7 +95,7 @@ class LeadListView(LoginRequiredMixin, ListView):
         return context
 
 
-class LeadDetailView(LoginRequiredMixin, DetailView):
+class LeadDetailView(LoginRequiredMixin, LeadPermissionMixin, DetailView):
     """Detail view for individual leads"""
     model = Lead
     template_name = 'crm/lead_detail.html'
@@ -116,7 +120,8 @@ class LeadDetailView(LoginRequiredMixin, DetailView):
         return context
 
 
-class LeadCreateView(LoginRequiredMixin, CreateView):
+class LeadCreateView(LoginRequiredMixin, LeadPermissionMixin, CreateView):
+    lead_permission = 'add'
     """Create new lead"""
     model = Lead
     form_class = LeadForm
@@ -155,6 +160,14 @@ class LeadCreateView(LoginRequiredMixin, CreateView):
             description=f'Created new lead: {self.object.full_name} ({self.object.lead_id})',
             request=self.request
         )
+
+        # CRM notifications (non-blocking)
+        try:
+            if self.object.assigned_to_id:
+                notify_lead_assigned(self.object, self.object.assigned_to)
+            notify_lead_received(self.object)
+        except Exception:
+            messages.warning(self.request, 'Lead saved, but notification email could not be sent.')
         
         return response
     
@@ -162,7 +175,8 @@ class LeadCreateView(LoginRequiredMixin, CreateView):
         return reverse('crm:lead_detail', kwargs={'pk': self.object.pk})
 
 
-class LeadUpdateView(LoginRequiredMixin, UpdateView):
+class LeadUpdateView(LoginRequiredMixin, LeadPermissionMixin, UpdateView):
+    lead_permission = 'change'
     """Update existing lead"""
     model = Lead
     form_class = LeadForm
@@ -215,6 +229,14 @@ class LeadUpdateView(LoginRequiredMixin, UpdateView):
             description=f'Updated lead: {self.object.full_name} ({self.object.lead_id})',
             request=self.request
         )
+
+        # Notify new assignee when assignment changes (non-blocking)
+        try:
+            new_assignee_id = self.object.assigned_to_id
+            if new_assignee_id and new_assignee_id != before_data.get('assigned_to_id'):
+                notify_lead_assigned(self.object, self.object.assigned_to)
+        except Exception:
+            messages.warning(self.request, 'Lead updated, but assignment notification could not be sent.')
         
         return response
     
@@ -222,7 +244,8 @@ class LeadUpdateView(LoginRequiredMixin, UpdateView):
         return reverse('crm:lead_detail', kwargs={'pk': self.object.pk})
 
 
-class LeadDeleteView(LoginRequiredMixin, DeleteView):
+class LeadDeleteView(LoginRequiredMixin, LeadPermissionMixin, DeleteView):
+    lead_permission = 'delete'
     """Delete lead"""
     model = Lead
     template_name = 'crm/lead_confirm_delete.html'
@@ -273,6 +296,7 @@ class LeadDeleteView(LoginRequiredMixin, DeleteView):
 @login_required
 def lead_dashboard(request):
     """CRM Dashboard with analytics and overview"""
+    require_lead_permission(request.user, 'view')
     today = timezone.now().date()
     week_ago = today - timedelta(days=7)
     month_ago = today - timedelta(days=30)
@@ -348,6 +372,7 @@ def lead_dashboard(request):
 
 @login_required
 def add_interaction(request, lead_id):
+    require_lead_permission(request.user, 'change')
     """Add interaction to a lead"""
     lead = get_object_or_404(Lead, pk=lead_id)
     
@@ -401,6 +426,7 @@ def add_interaction(request, lead_id):
 
 @login_required
 def add_task(request, lead_id):
+    require_lead_permission(request.user, 'change')
     """Add task to a lead"""
     lead = get_object_or_404(Lead, pk=lead_id)
     
@@ -439,6 +465,11 @@ def add_task(request, lead_id):
                 description=f'Created task "{task.title}" for lead: {lead.full_name}',
                 request=request
             )
+
+            try:
+                notify_task_assigned(task)
+            except Exception:
+                messages.warning(request, 'Task created, but notification email could not be sent.')
             
             messages.success(request, 'Task created successfully!')
         else:
@@ -451,6 +482,7 @@ def add_task(request, lead_id):
 
 @login_required
 def add_follow_up(request, lead_id):
+    require_lead_permission(request.user, 'change')
     """Schedule follow-up for a lead"""
     lead = get_object_or_404(Lead, pk=lead_id)
     
@@ -498,6 +530,7 @@ def add_follow_up(request, lead_id):
 
 @login_required
 def add_note(request, lead_id):
+    require_lead_permission(request.user, 'change')
     """Add note to a lead"""
     lead = get_object_or_404(Lead, pk=lead_id)
     
@@ -544,6 +577,7 @@ def add_note(request, lead_id):
 
 @login_required
 def convert_lead(request, lead_id):
+    require_lead_permission(request.user, 'change')
     """Convert lead to member - redirect to member creation form with pre-filled data"""
     lead = get_object_or_404(Lead, pk=lead_id)
     
@@ -601,6 +635,7 @@ def convert_lead(request, lead_id):
 
 @login_required
 def complete_task(request, task_id):
+    require_lead_permission(request.user, 'change')
     """Mark task as completed"""
     task = get_object_or_404(LeadTask, pk=task_id)
     
@@ -645,6 +680,7 @@ def complete_task(request, task_id):
 
 @login_required
 def complete_follow_up(request, follow_up_id):
+    require_lead_permission(request.user, 'change')
     """Mark follow-up as completed"""
     follow_up = get_object_or_404(LeadFollowUp, pk=follow_up_id)
     
@@ -697,6 +733,7 @@ def complete_follow_up(request, follow_up_id):
 @login_required
 def crm_settings(request):
     """CRM settings management"""
+    require_lead_permission(request.user, 'manage')
     settings = CRMSettings.get_settings()
     
     if request.method == 'POST':
@@ -713,6 +750,7 @@ def crm_settings(request):
 
 @login_required
 def lead_analytics(request):
+    require_lead_permission(request.user, 'view')
     """Lead analytics and reporting"""
     # Date range filters
     date_from = request.GET.get('date_from', (timezone.now().date() - timedelta(days=30)).strftime('%Y-%m-%d'))
@@ -781,6 +819,7 @@ def lead_analytics(request):
 @login_required
 def lead_export(request):
     """Export leads to Excel"""
+    require_lead_permission(request.user, 'export')
     from openpyxl import Workbook
     from django.http import HttpResponse
     

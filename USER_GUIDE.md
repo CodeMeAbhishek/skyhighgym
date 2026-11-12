@@ -11,6 +11,8 @@ Gym Management Software is an all-in-one platform designed to simplify and autom
 **About MacWin Productions**  
 MacWin Productions specializes in robust, user-friendly business applications for the fitness industry, committed to reliable and secure software solutions with proactive customer support.
 
+**Client build: Vision Fitness GYM (VFG)
+
 **System Requirements & Supported Platforms**
 - **Operating System:** Windows 7 or later
 - **Memory:** Minimum 4 GB RAM (8 GB recommended)
@@ -22,16 +24,24 @@ MacWin Productions specializes in robust, user-friendly business applications fo
 
 ## **2. Getting Started**
 
-**Login Process**
-- Open the application by double-clicking `VisionFitnessGYM.exe`.
-- The app launches in your browser at [visionfitness:8000/](visionfitness:8000/)
-- Enter your username, password, and select your role ("Admin" or "Staff") on the secure login page.
+**Forgot username / password**
+- From the login page, use “Forgot username or password?”
+- Username reminder is emailed to the registered address.
+- Password reset requires OTP on the account email, then a new password.
+
+**My Profile**
+- Open the user menu → My Profile.
+- Username, email, name, and password can be updated.
+- Every change is verified by OTP sent to the admin verification email (`EXCEL_OTP_EMAIL` / `ADMIN_EMAIL`), for staff and superuser alike.
+- Superusers can also change the Excel export password from Profile (saved into `.env`).
 
 **Initial Setup Guide**
-- Log in as Admin.
-- Navigate to **System Settings** to personalize your gym name and logo.
-- Define membership plans and pricing (Monthly, Quarterly, Annual, Custom, etc.).
-- Configure email (SMTP) settings for reminders and notifications.
+1. Copy `env.sample` to `.env` and fill SMTP, Excel password, and developer password.
+2. Run migrations, then `python manage.py setup_users`.
+3. Configure **two** SMTP accounts in `.env`:
+   - **System/developer** (`EMAIL_HOST_*` or Resend/Brevo on web): login OTPs, login alerts, Excel OTPs, cloud backups
+   - **Client** (`CLIENT_EMAIL_*` on desk; same Resend/Brevo API on web): invoices, plans, bulk BCC
+4. Set `GYM_GSTIN` in `.env` when the client provides it.
 
 **Dashboard Overview & Navigation**
 - The left/main navigation includes: Members, CRM, Dashboard, Renewals, Expired Members, Reports, Audit Logs, Roles & Permissions, and more.
@@ -122,16 +132,16 @@ MacWin Productions specializes in robust, user-friendly business applications fo
 
 **OTP Login Security**
 - OTP-based verification for admin and certain sensitive export/download actions.
-- OTPs sent to admin email(s) for secure workflows.
+- OTPs sent to configured emails (see `.env`: `EXCEL_OTP_EMAIL`, account emails).
 
 **Cloud Backup & Restore**
-- Manual or automatic backup of database and configuration files ([db.sqlite3], [.env]).
-- Backups can be securely emailed (with password protection).
+- Manual or automatic backup of database and configuration files (`db.sqlite3`, `.env`).
+- Backups emailed to `BACKUP_EMAIL` (password-protected with `EXCEL_PASSWORD`).
 
 **Data Safety & Privacy**
-- Password/encrypted database support via SQLCipher.
+- Password/encrypted database support via SQLCipher / Fernet packaging.
 - Staff roles and permissions strictly enforced.
-- Sensitive configuration (.env) and backup guidelines included.
+- Developer account (`DEVELOPER_EMAIL`) does not trigger login alert emails.
 
 ---
 
@@ -162,9 +172,9 @@ MacWin Productions specializes in robust, user-friendly business applications fo
 ## **11. Troubleshooting & FAQs**
 
 **Common Issues & Solutions:**
-- **Cannot Login:** Check credentials and account status; use "Createsuperuser" if setting up for the first time.
+- **Cannot Login:** Complete first-time setup if prompted; check credentials and account status; re-run `setup_users` if needed.
 - **Upload Errors:** Verify file format (.xlsx expected for Excel), confirm data columns.
-- **Email Not Delivering:** Configure SMTP, use App Password for Gmail.
+- **Email Not Delivering:** Configure client SMTP in `.env` (Gmail App Password recommended).
 - **App Not Starting:** Check for port conflicts or misconfigured `.env`.
 - **Missing Data:** Restore from backed up database (`db.sqlite3`).
 
@@ -184,16 +194,13 @@ MacWin Productions specializes in robust, user-friendly business applications fo
 
 ## **13. Version & Update History**
 
-- **Current Version:** 1.0  
-- **Build Path:** `C:\Clients\VFG\Vision Fitness GYM`
-- **Release Date:** (see `README.txt` build metadata)
-- **Latest Changes:**  
-  - Initial release  
-  - GDPR-compliant privacy  
-  - Enhanced reporting  
-  - Role and permission management  
-  - CRM and lead pipeline  
-  - Automated email and WhatsApp reminders
+- **Current Version: 2.0 (VFG white-label / advanced)
+- **Build Path: `C:\Clients\VFG-SAMA\Vision Fitness GYM 2.0`
+- **Latest Changes:**
+  - Rebranded for Vision Fitness GYM (VFG)
+  - Env-driven brand, SMTP, Excel password, and notification emails
+  - First-time username/password setup for Admin & Staff
+  - Developer login alerts skipped
 
 ---
 

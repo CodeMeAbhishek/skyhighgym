@@ -1,0 +1,5 @@
+Vision Fitness GYM — desk app
+Hostname: visionfitness (hosts: 127.0.0.1 visionfitness)
+Logins from v1 DB: admin / staff / macwinadmin@1812
+Client invoice email: visionfitness0605@gmail.com (set CLIENT_EMAIL_HOST_PASSWORD app password)
+GSTIN: 24AARFD1965E1ZE

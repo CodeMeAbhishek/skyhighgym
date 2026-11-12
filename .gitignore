@@ -1,0 +1,61 @@
+# Secrets / local config
+.env
+.env.*
+render.env
+!.env.example
+!env.sample
+
+# Databases & backups
+*.sqlite3
+*.sqlite3.*
+*.db
+*.bak
+db.sqlite3*
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+dist/
+build/
+*.egg
+.venv/
+.venv32/
+venv/
+env/
+
+# PyInstaller
+*.manifest
+*.spec.bak
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# App runtime / temp
+tmp/
+temp/
+*.log
+*.enc
+
+# Large data / local working files
+Data Cleaning/
+*.xlsx
+!docs/**/*.xlsx
+desk_snapshot.json
+*_snapshot.json
+
+# Packaged release (rebuild with: python build_exe.py)
+dist/
+build/
+
+# Collected static noise
+staticfiles/**/*.gz
+

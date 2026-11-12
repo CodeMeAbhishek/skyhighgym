@@ -12,24 +12,48 @@ from .models import Role, UserRole, PermissionMatrix
 def get_user_roles(user):
     """
     Get all active roles for a user.
-    
-    Args:
-        user: User instance
-        
-    Returns:
-        QuerySet: Active roles for the user
+
+    Results are cached on the user for the request lifetime so template
+    ``has_permission`` tags (often called dozens of times) do not re-hit Postgres.
     """
     if not user.is_authenticated:
         return Role.objects.none()
-    
-    return Role.objects.filter(
-        userrole__user=user,
-        userrole__is_active=True,
-        is_active=True
-    ).filter(
-        models.Q(userrole__expires_at__isnull=True) | 
-        models.Q(userrole__expires_at__gt=timezone.now())
+
+    cached = getattr(user, '_vfg_roles_cache', None)
+    if cached is not None:
+        return cached
+
+    roles = list(
+        Role.objects.filter(
+            userrole__user=user,
+            userrole__is_active=True,
+            is_active=True,
+        )
+        .filter(
+            models.Q(userrole__expires_at__isnull=True)
+            | models.Q(userrole__expires_at__gt=timezone.now())
+        )
+        .distinct()
     )
+    user._vfg_roles_cache = roles
+    return roles
+
+
+# Actions stored as PermissionMatrix.can_* columns
+MATRIX_ACTIONS = frozenset({'view', 'add', 'change', 'delete', 'export', 'audit'})
+# Granular UI checkboxes; if the key is missing on older roles, fall back to parent action
+EXTENDED_FALLBACK = {
+    'renew': 'change',
+    'edit_profile': 'change',
+    'refund': 'change',
+    'invoice': 'view',
+    'convert': 'change',
+    'manage': 'change',
+    'generate': 'add',
+    'email': 'view',
+    'bulk_email': 'export',
+    'mark': 'change',
+}
 
 
 def has_model_permission(user, model, action):
@@ -39,46 +63,90 @@ def has_model_permission(user, model, action):
     Args:
         user: User instance
         model: Model class or model name
-        action: Permission to check ('view', 'add', 'change', 'delete', 'export', 'audit')
+        action: Permission to check ('view', 'add', 'change', 'delete', 'export',
+                'audit', 'renew', 'edit_profile', 'refund', 'invoice', 'convert', 'manage')
         
     Returns:
         bool: True if user has permission
     """
     if not user.is_authenticated:
         return False
-    
-    # Superusers have all permissions
-    if user.is_superuser:
-        return True
-    
+
     # Get model name
     if isinstance(model, type) and issubclass(model, models.Model):
         model_name = model.__name__
     else:
         model_name = str(model)
-    
-    # Get user roles
+
+    # Per-request memo — Members list calls this many times in the template loop
+    perm_cache = getattr(user, '_vfg_perm_cache', None)
+    if perm_cache is None:
+        perm_cache = {}
+        user._vfg_perm_cache = perm_cache
+    cache_key = (model_name, action)
+    if cache_key in perm_cache:
+        return perm_cache[cache_key]
+
+    def _store(value: bool) -> bool:
+        perm_cache[cache_key] = value
+        return value
+
+    # Gym Admin superusers keep full access. Developer accounts always use Access Levels.
+    if user.is_superuser:
+        try:
+            from gym_manager.brand import is_developer_account
+            if not is_developer_account(user):
+                return _store(True)
+        except Exception:
+            return _store(True)
+
+    # Get user roles (list, request-cached)
     user_roles = get_user_roles(user)
-    if not user_roles.exists():
-        return False
-    
-    # Check permission matrix
+    if not user_roles:
+        return _store(False)
+
+    allowed_by_json = False
+    denied_explicitly = False
+    for role in user_roles:
+        perms = (role.permissions or {}).get(model_name) or {}
+        if action in perms:
+            if perms.get(action):
+                allowed_by_json = True
+            else:
+                denied_explicitly = True
+        elif action in EXTENDED_FALLBACK and EXTENDED_FALLBACK[action] in perms:
+            if perms.get(EXTENDED_FALLBACK[action]):
+                allowed_by_json = True
+
+    if allowed_by_json:
+        return _store(True)
+    # Explicit checkbox False must win over PermissionMatrix leftovers
+    if denied_explicitly:
+        return _store(False)
+
     permission_matrix = PermissionMatrix.objects.filter(
         role__in=user_roles,
-        model_name=model_name
+        model_name=model_name,
     )
-    
-    # Preferred: use PermissionMatrix rows when present
-    if permission_matrix.exists():
-        permission_field = f"can_{action}"
-        return permission_matrix.filter(**{permission_field: True}).exists()
-    
-    # Fallback: aggregate from Role.permissions JSON when matrix rows are absent
-    for role in user_roles:
-        perms = (role.permissions or {}).get(model_name, {})
-        if perms.get(action, False):
-            return True
-    return False
+
+    if permission_matrix.exists() and action in MATRIX_ACTIONS:
+        return _store(permission_matrix.filter(**{f'can_{action}': True}).exists())
+
+    # Role/UserRole "manage" is stored as can_change on the matrix
+    if permission_matrix.exists() and action == 'manage':
+        return _store(permission_matrix.filter(can_change=True).exists())
+
+    # Legacy roles: no granular JSON key → inherit from matrix parent (unless explicitly denied)
+    if (
+        permission_matrix.exists()
+        and action in EXTENDED_FALLBACK
+        and not denied_explicitly
+    ):
+        parent = EXTENDED_FALLBACK[action]
+        if parent in MATRIX_ACTIONS:
+            return _store(permission_matrix.filter(**{f'can_{parent}': True}).exists())
+
+    return _store(False)
 
 
 def has_field_permission(user, model, field, action):
@@ -96,9 +164,15 @@ def has_field_permission(user, model, field, action):
     """
     if not user.is_authenticated:
         return False
-    
+
+    # Gym Admin superusers keep full access. Developer accounts use Access Levels.
     if user.is_superuser:
-        return True
+        try:
+            from gym_manager.brand import is_developer_account
+            if not is_developer_account(user):
+                return True
+        except Exception:
+            return True
     
     # Get model name
     if isinstance(model, type) and issubclass(model, models.Model):
@@ -106,15 +180,15 @@ def has_field_permission(user, model, field, action):
     else:
         model_name = str(model)
     
-    # Get user roles
+    # Get user roles (list, request-cached)
     user_roles = get_user_roles(user)
-    if not user_roles.exists():
+    if not user_roles:
         return False
-    
+
     # Check field-level permissions
     permission_matrix = PermissionMatrix.objects.filter(
         role__in=user_roles,
-        model_name=model_name
+        model_name=model_name,
     )
     
     for matrix in permission_matrix:
@@ -140,9 +214,15 @@ def has_data_permission(user, obj, action):
     """
     if not user.is_authenticated:
         return False
-    
+
+    # Gym Admin superusers keep full access. Developer accounts use Access Levels.
     if user.is_superuser:
-        return True
+        try:
+            from gym_manager.brand import is_developer_account
+            if not is_developer_account(user):
+                return True
+        except Exception:
+            return True
     
     # Check basic model permission first
     if not has_model_permission(user, obj.__class__, action):
@@ -190,13 +270,21 @@ def get_user_permissions(user):
     """
     if not user.is_authenticated:
         return {}
-    
+
+    # Gym Admin superusers keep full access. Developer accounts report role permissions.
     if user.is_superuser:
-        # Superusers have all permissions
-        return {
-            'is_superuser': True,
-            'permissions': {}
-        }
+        try:
+            from gym_manager.brand import is_developer_account
+            if not is_developer_account(user):
+                return {
+                    'is_superuser': True,
+                    'permissions': {}
+                }
+        except Exception:
+            return {
+                'is_superuser': True,
+                'permissions': {}
+            }
     
     user_roles = get_user_roles(user)
     permissions = {}
@@ -225,9 +313,26 @@ def create_default_roles():
             'name': 'Admin',
             'description': 'Full system access',
             'permissions': {
-                'Member': {'view': True, 'add': True, 'change': True, 'delete': True, 'export': True, 'audit': True},
-                'PaymentHistory': {'view': True, 'add': True, 'change': True, 'delete': True, 'export': True, 'audit': True},
-                'MemberMembership': {'view': True, 'add': True, 'change': True, 'delete': True, 'export': True, 'audit': True},
+                'Member': {
+                    'view': True, 'add': True, 'change': True, 'delete': True, 'export': True,
+                    'audit': True, 'renew': True, 'edit_profile': True, 'bulk_email': True,
+                },
+                'PaymentHistory': {
+                    'view': True, 'add': True, 'change': True, 'delete': True, 'export': True,
+                    'audit': True, 'refund': True, 'invoice': True,
+                },
+                'MemberMembership': {
+                    'view': True, 'add': True, 'change': True, 'delete': True, 'export': True,
+                    'audit': True, 'convert': True,
+                },
+                'MemberPlan': {
+                    'view': True, 'add': True, 'change': True, 'delete': True, 'export': True,
+                    'generate': True, 'email': True,
+                },
+                'Lead': {
+                    'view': True, 'add': True, 'change': True, 'delete': True, 'export': True,
+                    'manage': True,
+                },
                 'AuditLog': {'view': True, 'export': True},
                 'ActivityLog': {'view': True, 'export': True},
                 'Role': {'manage': True},
@@ -238,22 +343,61 @@ def create_default_roles():
             'name': 'Staff',
             'description': 'Staff access with limited permissions',
             'permissions': {
-                'Member': {'view': True, 'add': True, 'change': True, 'delete': False, 'export': True, 'audit': False},
-                'PaymentHistory': {'view': True, 'add': True, 'change': True, 'delete': False, 'export': True, 'audit': False},
-                'MemberMembership': {'view': True, 'add': True, 'change': True, 'delete': False, 'export': True, 'audit': False},
+                'Member': {
+                    'view': True, 'add': True, 'change': True, 'delete': False, 'export': True,
+                    'audit': False, 'renew': True, 'edit_profile': True, 'bulk_email': True,
+                },
+                'PaymentHistory': {
+                    'view': True, 'add': True, 'change': True, 'delete': False, 'export': True,
+                    'audit': False, 'refund': False, 'invoice': True,
+                },
+                'MemberMembership': {
+                    'view': True, 'add': True, 'change': True, 'delete': False, 'export': True,
+                    'audit': False, 'convert': False,
+                },
+                'MemberPlan': {
+                    'view': True, 'add': True, 'change': False, 'delete': False, 'export': True,
+                    'generate': True, 'email': True,
+                },
+                'Lead': {
+                    'view': True, 'add': True, 'change': True, 'delete': False, 'export': True,
+                    'manage': False,
+                },
+                'ActivityLog': {'view': False},
+                'AuditLog': {'view': False},
+                'Role': {'manage': False},
+                'UserRole': {'manage': False},
             }
         },
         {
             'name': 'Viewer',
             'description': 'Read-only access',
             'permissions': {
-                'Member': {'view': True, 'add': False, 'change': False, 'delete': False, 'export': False, 'audit': False},
-                'PaymentHistory': {'view': True, 'add': False, 'change': False, 'delete': False, 'export': False, 'audit': False},
-                'MemberMembership': {'view': True, 'add': False, 'change': False, 'delete': False, 'export': False, 'audit': False},
+                'Member': {
+                    'view': True, 'add': False, 'change': False, 'delete': False, 'export': False,
+                    'audit': False, 'renew': False, 'edit_profile': False, 'bulk_email': False,
+                },
+                'PaymentHistory': {
+                    'view': True, 'add': False, 'change': False, 'delete': False, 'export': False,
+                    'audit': False, 'refund': False, 'invoice': False,
+                },
+                'MemberMembership': {
+                    'view': True, 'add': False, 'change': False, 'delete': False, 'export': False,
+                    'audit': False, 'convert': False,
+                },
+                'MemberPlan': {
+                    'view': True, 'add': False, 'change': False, 'delete': False, 'export': False,
+                    'generate': False, 'email': False,
+                },
+                'Lead': {
+                    'view': True, 'add': False, 'change': False, 'delete': False, 'export': False,
+                    'manage': False,
+                },
             }
         }
     ]
     
+    created_roles = []
     for role_data in roles_data:
         role, created = Role.objects.get_or_create(
             name=role_data['name'],
@@ -263,9 +407,299 @@ def create_default_roles():
             }
         )
         if created:
-            print(f"Created role: {role.name}")
-        else:
-            print(f"Role already exists: {role.name}")
+            created_roles.append(role.name)
+    return created_roles
+
+
+def ensure_permission_matrices():
+    """Create PermissionMatrix rows for Admin / Staff / Viewer if missing."""
+    admin_role = Role.objects.get(name='Admin')
+    staff_role = Role.objects.get(name='Staff')
+    viewer_role = Role.objects.get(name='Viewer')
+
+    permission_data = [
+        {
+            'role': admin_role,
+            'model_name': 'Member',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': True,
+            'can_export': True, 'can_audit': True
+        },
+        {
+            'role': admin_role,
+            'model_name': 'PaymentHistory',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': True,
+            'can_export': True, 'can_audit': True
+        },
+        {
+            'role': admin_role,
+            'model_name': 'MemberMembership',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': True,
+            'can_export': True, 'can_audit': True
+        },
+        {
+            'role': admin_role,
+            'model_name': 'MemberPlan',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': True,
+            'can_export': True, 'can_audit': True
+        },
+        {
+            'role': admin_role,
+            'model_name': 'Lead',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': True,
+            'can_export': True, 'can_audit': True
+        },
+        {
+            'role': admin_role,
+            'model_name': 'AttendanceRecord',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': True,
+            'can_export': True, 'can_audit': False
+        },
+        {
+            'role': staff_role,
+            'model_name': 'Member',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': False,
+            'can_export': True, 'can_audit': False
+        },
+        {
+            'role': staff_role,
+            'model_name': 'PaymentHistory',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': False,
+            'can_export': True, 'can_audit': False
+        },
+        {
+            'role': staff_role,
+            'model_name': 'MemberMembership',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': False,
+            'can_export': True, 'can_audit': False
+        },
+        {
+            'role': staff_role,
+            'model_name': 'MemberPlan',
+            'can_view': True, 'can_add': True, 'can_change': False, 'can_delete': False,
+            'can_export': True, 'can_audit': False
+        },
+        {
+            'role': staff_role,
+            'model_name': 'Lead',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': False,
+            'can_export': True, 'can_audit': False
+        },
+        {
+            'role': staff_role,
+            'model_name': 'AttendanceRecord',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': False,
+            'can_export': True, 'can_audit': False
+        },
+        {
+            'role': viewer_role,
+            'model_name': 'Member',
+            'can_view': True, 'can_add': False, 'can_change': False, 'can_delete': False,
+            'can_export': False, 'can_audit': False
+        },
+        {
+            'role': viewer_role,
+            'model_name': 'PaymentHistory',
+            'can_view': True, 'can_add': False, 'can_change': False, 'can_delete': False,
+            'can_export': False, 'can_audit': False
+        },
+        {
+            'role': viewer_role,
+            'model_name': 'MemberMembership',
+            'can_view': True, 'can_add': False, 'can_change': False, 'can_delete': False,
+            'can_export': False, 'can_audit': False
+        },
+        {
+            'role': viewer_role,
+            'model_name': 'MemberPlan',
+            'can_view': True, 'can_add': False, 'can_change': False, 'can_delete': False,
+            'can_export': False, 'can_audit': False
+        },
+        {
+            'role': viewer_role,
+            'model_name': 'Lead',
+            'can_view': True, 'can_add': False, 'can_change': False, 'can_delete': False,
+            'can_export': False, 'can_audit': False
+        },
+        {
+            'role': viewer_role,
+            'model_name': 'AttendanceRecord',
+            'can_view': True, 'can_add': False, 'can_change': False, 'can_delete': False,
+            'can_export': False, 'can_audit': False
+        },
+    ]
+
+    created = 0
+    for perm_data in permission_data:
+        _, was_created = PermissionMatrix.objects.get_or_create(
+            role=perm_data['role'],
+            model_name=perm_data['model_name'],
+            defaults=perm_data,
+        )
+        if was_created:
+            created += 1
+    return created
+
+
+def ensure_member_plan_role_permissions() -> int:
+    """Patch existing Admin/Staff/Viewer roles with MemberPlan permissions if missing."""
+    desired = {
+        'Admin': {
+            'view': True, 'add': True, 'change': True, 'delete': True, 'export': True,
+            'generate': True, 'email': True,
+        },
+        'Staff': {
+            'view': True, 'add': True, 'change': False, 'delete': False, 'export': True,
+            'generate': True, 'email': True,
+        },
+        'Viewer': {
+            'view': True, 'add': False, 'change': False, 'delete': False, 'export': False,
+            'generate': False, 'email': False,
+        },
+    }
+    updated = 0
+    for role_name, plan_perms in desired.items():
+        role = Role.objects.filter(name=role_name).first()
+        if not role:
+            continue
+        perms = dict(role.permissions or {})
+        existing = perms.get('MemberPlan') or {}
+        merged = dict(plan_perms)
+        merged.update(existing)
+        for key, value in plan_perms.items():
+            if value and not existing.get(key):
+                merged[key] = True
+        if existing == merged and 'MemberPlan' in perms:
+            continue
+        perms['MemberPlan'] = merged
+        role.permissions = perms
+        role.save(update_fields=['permissions'])
+        updated += 1
+    return updated
+
+
+def ensure_member_bulk_email_role_permissions() -> int:
+    """Patch Admin/Staff/Viewer Member.bulk_email if the key is missing."""
+    desired = {
+        'Admin': True,
+        'Staff': True,
+        'Viewer': False,
+    }
+    updated = 0
+    for role_name, allow in desired.items():
+        role = Role.objects.filter(name=role_name).first()
+        if not role:
+            continue
+        perms = dict(role.permissions or {})
+        member_perms = dict(perms.get('Member') or {})
+        if 'bulk_email' in member_perms:
+            continue
+        member_perms['bulk_email'] = allow
+        # If Staff/Admin already have export, keep bulk_email True even when desired is True
+        if allow is False and member_perms.get('export'):
+            # Viewer: export is False; leave as False
+            pass
+        perms['Member'] = member_perms
+        role.permissions = perms
+        role.save(update_fields=['permissions'])
+        updated += 1
+    return updated
+
+
+def ensure_lead_role_permissions() -> int:
+    """Patch existing Admin/Staff/Viewer roles with Lead (CRM) permissions if missing."""
+    desired = {
+        'Admin': {
+            'view': True, 'add': True, 'change': True, 'delete': True, 'export': True, 'manage': True,
+        },
+        'Staff': {
+            'view': True, 'add': True, 'change': True, 'delete': False, 'export': True, 'manage': False,
+        },
+        'Viewer': {
+            'view': True, 'add': False, 'change': False, 'delete': False, 'export': False, 'manage': False,
+        },
+    }
+    updated = 0
+    for role_name, lead_perms in desired.items():
+        role = Role.objects.filter(name=role_name).first()
+        if not role:
+            continue
+        perms = dict(role.permissions or {})
+        if 'Lead' in perms and isinstance(perms['Lead'], dict) and 'view' in perms['Lead']:
+            continue
+        perms['Lead'] = dict(lead_perms)
+        role.permissions = perms
+        role.save(update_fields=['permissions'])
+        updated += 1
+        # Keep matrix in sync for new Lead rows
+        matrix, _ = PermissionMatrix.objects.get_or_create(role=role, model_name='Lead')
+        matrix.can_view = bool(lead_perms.get('view'))
+        matrix.can_add = bool(lead_perms.get('add'))
+        matrix.can_change = bool(lead_perms.get('change')) or bool(lead_perms.get('manage'))
+        matrix.can_delete = bool(lead_perms.get('delete'))
+        matrix.can_export = bool(lead_perms.get('export'))
+        matrix.save()
+    return updated
+
+
+def ensure_default_roles(*, assign_users: bool = True) -> dict:
+    """
+    Idempotent bootstrap: default Access Levels + matrices + basic assignments.
+    Safe after DB reset / migrate / setup_users.
+    """
+    from django.contrib.auth.models import User
+
+    from members.models import UserProfile
+
+    result = {'roles_created': [], 'matrices_created': 0, 'assignments': 0}
+
+    result['roles_created'] = create_default_roles()
+
+    try:
+        result['matrices_created'] = ensure_permission_matrices()
+    except Role.DoesNotExist:
+        result['roles_created'] = create_default_roles()
+        result['matrices_created'] = ensure_permission_matrices()
+
+    ensure_member_plan_role_permissions()
+    ensure_member_bulk_email_role_permissions()
+    ensure_lead_role_permissions()
+
+    if not assign_users:
+        return result
+
+    from gym_manager.brand import is_developer_account
+
+    # Assign Access Levels to all active users (including developers — no permission bypass)
+    for user in User.objects.filter(is_active=True):
+        try:
+            profile = getattr(user, 'profile', None)
+            if profile is None:
+                profile = UserProfile.objects.filter(user=user).first()
+
+            if is_developer_account(user):
+                # Superuser developers → Admin level; Staff-login developers → Staff level
+                role_name = 'Admin' if user.is_superuser else 'Staff'
+                _, created = assign_role_to_user(user, role_name)
+                if created:
+                    result['assignments'] += 1
+                continue
+
+            if user.is_superuser or (profile and profile.account_type == UserProfile.ACCOUNT_ADMIN):
+                _, created = assign_role_to_user(user, 'Admin')
+                if created:
+                    result['assignments'] += 1
+            elif profile and profile.account_type == UserProfile.ACCOUNT_STAFF:
+                _, created = assign_role_to_user(user, 'Staff')
+                if created:
+                    result['assignments'] += 1
+            elif user.is_staff and not user.is_superuser:
+                _, created = assign_role_to_user(user, 'Staff')
+                if created:
+                    result['assignments'] += 1
+        except Exception:
+            continue
+
+    return result
 
 
 def assign_role_to_user(user, role_name, assigned_by=None, expires_at=None):

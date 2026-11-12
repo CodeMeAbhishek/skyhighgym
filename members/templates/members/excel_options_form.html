@@ -29,7 +29,12 @@
             </div>
         </div>
         <div class="card-body">
-            <form method="post" action="{% url 'members:download_excel_with_options' %}">
+            <form method="post"
+                  action="{% url 'members:download_excel_with_options' %}"
+                  class="js-busy-on-download"
+                  data-busy-status="#excelDownloadStatus"
+                  data-busy-message="Generating Excel… this can take a minute with all members and payments."
+                  data-busy-done="Download started. Check your browser downloads.">
                 {% csrf_token %}
                 
                 <div class="alert alert-info shadow-sm">
@@ -39,7 +44,7 @@
                         </div>
                         <div>
                             <h5 class="alert-heading mb-2">Data Scope & Sorting</h5>
-                            <p class="mb-0">The Excel file will include all members, renewals, and personal programme details, categorized into respective sheets. Members within their sheets will be sorted by REG NO.</p>
+                            <p class="mb-0">The Excel file will include all members, renewals, personal programme details, <strong>body profiles</strong>, <strong>member fitness plans</strong>, and <strong>attendance</strong> (Present / Absent). Members within their sheets will be sorted by REG NO.</p>
                         </div>
                     </div>
                 </div>
@@ -65,8 +70,12 @@
                     </div>
                 </div>
 
+                <div id="excelDownloadStatus" class="alert d-none mb-3" role="status" aria-live="polite"></div>
+
                 <div class="d-grid gap-2">
-                    <button type="submit" class="btn btn-success btn-lg">
+                    <button type="submit"
+                            class="btn btn-success btn-lg"
+                            data-loading-text="Generating Excel…">
                         <i class="fas fa-download me-2"></i> Generate & Download Excel
                     </button>
                     <a href="{% url 'members:dashboard' %}" class="btn btn-secondary">
@@ -77,4 +86,38 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+(function () {
+  var form = document.querySelector('form.js-busy-on-download');
+  if (!form) return;
+  var btn = form.querySelector('button[type="submit"]');
+  var statusEl = document.getElementById('excelDownloadStatus');
+  if (!btn) return;
+
+  function showBusy() {
+    if (btn.dataset.loading === '1') return;
+    if (window.vfgSetBusy) {
+      window.vfgSetBusy(btn, btn.getAttribute('data-loading-text') || 'Generating Excel…');
+    } else {
+      btn.dataset.loading = '1';
+      btn.dataset.originalHtml = btn.innerHTML;
+      btn.classList.add('is-loading');
+      btn.setAttribute('aria-busy', 'true');
+      btn.innerHTML = '<span class="btn-spinner" aria-hidden="true"><\/span>Generating Excel…';
+      setTimeout(function () { if (btn.dataset.loading === '1') btn.disabled = true; }, 0);
+    }
+    if (statusEl) {
+      statusEl.classList.remove('d-none', 'alert-success');
+      statusEl.classList.add('alert-info');
+      statusEl.textContent = form.getAttribute('data-busy-message') || 'Generating Excel…';
+    }
+  }
+
+  btn.addEventListener('click', showBusy);
+  form.addEventListener('submit', showBusy);
+})();
+</script>
 {% endblock %}

@@ -1,7 +1,46 @@
 {% extends 'base.html' %}
 {% load static %}
+{% load members_extras %}
 
 {% block title %}{% if object %}Edit Profile{% else %}Add Member{% endif %}{% endblock %}
+
+{% block extra_css %}
+{% if not object %}
+<link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet">
+<style>
+  .ts-wrapper.form-select { padding: 0; height: auto; min-height: calc(1.5em + 0.75rem + 2px); }
+  .ts-control { min-height: calc(1.5em + 0.75rem + 2px); }
+  /* Member info card must stack above GP/PP so Tom Select menu is not covered */
+  .member-info-card {
+    position: relative;
+    z-index: 5;
+    overflow: visible;
+  }
+  .member-info-card .card-body,
+  .member-info-card .row,
+  .member-info-card .col-md-6,
+  .referred-by-field {
+    overflow: visible;
+  }
+  .referred-by-field .ts-wrapper {
+    position: relative;
+    z-index: 6;
+  }
+  .referred-by-field .ts-wrapper.dropdown-active,
+  .referred-by-field .ts-wrapper.focus {
+    z-index: 1060;
+  }
+  .referred-by-field .ts-dropdown {
+    z-index: 1060 !important;
+  }
+  .gp-fields.card,
+  .pp-fields.card {
+    position: relative;
+    z-index: 1;
+  }
+</style>
+{% endif %}
+{% endblock %}
 
 {% block content %}
     <div class="card shadow mb-5">
@@ -9,7 +48,7 @@
             <h2 class="mb-0">{% if object %}Edit Profile: {{ object.name }}{% else %}Add New Member{% endif %}</h2>
         </div>
         <div class="card-body">
-            <form method="post" novalidate data-is-edit="{% if object %}true{% else %}false{% endif %}">
+            <form method="post" novalidate enctype="multipart/form-data" class="js-busy-on-submit" data-is-edit="{% if object %}true{% else %}false{% endif %}">
                 {% csrf_token %}
 
                 {% comment %} Display non-field errors, if any {% endcomment %}
@@ -118,7 +157,7 @@
                 {% endif %}
 
                 {% comment %} Basic member info - always show {% endcomment %}
-                <div class="card mb-4">
+                <div class="card mb-4 member-info-card">
                     <div class="card-header bg-light">
                         <h5 class="mb-0"><i class="fas fa-user me-2"></i>Member Information</h5>
                     </div>
@@ -154,11 +193,40 @@
                                         <i class="fas fa-envelope me-1"></i>{{ form.email.label }}
                                     </label>
                                     {{ form.email }}
+                                    <div id="member-email-status" class="form-text mt-1" aria-live="polite"></div>
+                                    {% if member_email_otp_enabled %}
+                                    <div id="member-email-otp-panel" class="mt-2 p-2 border rounded bg-light" style="display:none;">
+                                        <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                                            <button type="button" class="btn btn-sm btn-outline-primary" id="btn-send-member-email-otp">
+                                                <i class="fas fa-paper-plane me-1"></i>Send code
+                                            </button>
+                                            <span class="small text-muted">We email a short code to this address (from your gym invoice email).</span>
+                                        </div>
+                                        <div class="input-group input-group-sm" style="max-width: 280px;">
+                                            <input type="text" class="form-control" id="member-email-otp-input" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code">
+                                            <button type="button" class="btn btn-primary" id="btn-verify-member-email-otp">Confirm</button>
+                                        </div>
+                                    </div>
+                                    {% endif %}
                                     {% if form.email.errors %}
                                         <div class="invalid-feedback d-block">{% for error in form.email.errors %}{{ error }}{% endfor %}</div>
                         {% endif %}
                                 </div>
                             </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="{{ form.gender.id_for_label }}" class="form-label">
+                                        <i class="fas fa-venus-mars me-1"></i>{{ form.gender.label }} <span class="text-muted">(optional)</span>
+                                    </label>
+                                    {{ form.gender }}
+                                    {% if form.gender.errors %}
+                                        <div class="invalid-feedback d-block">{% for error in form.gender.errors %}{{ error }}{% endfor %}</div>
+                                    {% endif %}
+                                    <small class="form-text text-muted">Optional — Male, Female, Other, or Prefer not to say</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
                             <div class="col-md-6">
                                 <div class="mb-3">
                                     <label for="{{ form.dob.id_for_label }}" class="form-label">
@@ -172,6 +240,97 @@
                                 </div>
                             </div>
                         </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="{{ form.aadhaar_number.id_for_label }}" class="form-label">
+                                        <i class="fas fa-id-card me-1"></i>{{ form.aadhaar_number.label }} <span class="text-muted">(optional)</span>
+                                    </label>
+                                    {{ form.aadhaar_number }}
+                                    {% if form.aadhaar_number.errors %}
+                                        <div class="invalid-feedback d-block">{% for error in form.aadhaar_number.errors %}{{ error }}{% endfor %}</div>
+                                    {% endif %}
+                                    <small class="form-text text-muted">Optional - 12-digit Aadhaar number</small>
+                                </div>
+                            </div>
+                        </div>
+                        {% if not object and form.referred_by %}
+                        <div class="row">
+                            <div class="col-12">
+                                <div class="mb-3 referred-by-field">
+                                    <label for="{{ form.referred_by.id_for_label }}" class="form-label">
+                                        <i class="fas fa-user-friends me-1"></i>{{ form.referred_by.label }} <span class="text-muted">(optional)</span>
+                                    </label>
+                                    {{ form.referred_by }}
+                                    {% if form.referred_by.errors %}
+                                        <div class="invalid-feedback d-block">{% for error in form.referred_by.errors %}{{ error }}{% endfor %}</div>
+                                    {% endif %}
+                                    {% if form.referred_by.help_text %}
+                                    <small class="form-text text-muted">{{ form.referred_by.help_text }}</small>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        {% if form.photo %}
+                        <div class="row">
+                            <div class="col-12">
+                                <div class="mb-3 border rounded p-3" id="member-photo-block">
+                                    <label class="form-label">
+                                        <i class="fas fa-camera me-1"></i>Member photo <span class="text-muted">(optional)</span>
+                                    </label>
+                                    <div class="row g-3 align-items-start">
+                                        <div class="col-md-5">
+                                            <div class="bg-light border rounded d-flex align-items-center justify-content-center overflow-hidden" style="min-height: 200px;">
+                                                {% with photo_src=object|member_photo_url:400 %}
+                                                {% if photo_src %}
+                                                <img id="photo-preview" alt="Preview" src="{{ photo_src }}"
+                                                     style="max-width: 100%; max-height: 240px; object-fit: cover;">
+                                                <span id="photo-placeholder" class="text-muted small d-none">No photo yet</span>
+                                                {% else %}
+                                                <img id="photo-preview" alt="Preview" class="d-none" src=""
+                                                     style="max-width: 100%; max-height: 240px; object-fit: cover;">
+                                                <span id="photo-placeholder" class="text-muted small">No photo yet</span>
+                                                {% endif %}
+                                                {% endwith %}
+                                                <video id="photo-webcam" class="d-none w-100" playsinline autoplay muted style="max-height: 240px; object-fit: cover;"></video>
+                                            </div>
+                                            <canvas id="photo-canvas" class="d-none"></canvas>
+                                        </div>
+                                        <div class="col-md-7">
+                                            <div class="d-flex flex-wrap gap-2 mb-2">
+                                                <button type="button" class="btn btn-outline-primary btn-sm" id="btn-start-webcam">
+                                                    <i class="fas fa-video me-1"></i>Start camera
+                                                </button>
+                                                <button type="button" class="btn btn-primary btn-sm d-none" id="btn-capture-photo">
+                                                    <i class="fas fa-camera me-1"></i>Capture
+                                                </button>
+                                                <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="btn-stop-webcam">
+                                                    Stop camera
+                                                </button>
+                                            </div>
+                                            <label for="id_photo" class="form-label small mb-1">Or upload a file</label>
+                                            {{ form.photo }}
+                                            {{ form.photo_data }}
+                                            {{ form.clear_photo }}
+                                            <div class="mt-2">
+                                                <button type="button" class="btn btn-outline-danger btn-sm" id="btn-clear-photo">
+                                                    Clear photo
+                                                </button>
+                                            </div>
+                                            <small class="form-text text-muted d-block mt-2">
+                                                Webcam or file. Stored on Cloudinary only (path saved in the database).
+                                            </small>
+                                            {% if form.photo.errors %}
+                                            <div class="invalid-feedback d-block">{{ form.photo.errors|striptags }}</div>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        {% endif %}
                     </div>
                 </div>
 
@@ -301,6 +460,15 @@
                                     {% endwith %}
                                 </div>
                             </div>
+                            <div class="col-md-6">
+                                <div class="mb-3" id="pp-months-duration-group" style="display: none;">
+                                    <label for="id_pp_months_duration" class="form-label">
+                                        <i class="fas fa-clock me-1"></i>Months Duration
+                                    </label>
+                                    <input type="number" name="pp_months_duration" class="form-control" id="id_pp_months_duration" min="1" value="{{ form.pp_months_duration.value|default_if_none:'' }}">
+                                    <div class="form-text">Number of months for the plan (only for Custom)</div>
+                                </div>
+                            </div>
                         </div>
                         <div class="row">
                             <div class="col-md-6">
@@ -378,7 +546,8 @@
 
                 <div class="d-flex justify-content-between align-items-center mt-4">
                     <div>
-                        <button type="submit" class="btn btn-success btn-lg me-3">
+                        <button type="submit" class="btn btn-success btn-lg me-3"
+                                data-loading-text="{% if object %}Saving…{% else %}Adding member…{% endif %}">
                             <i class="fas fa-save me-2"></i>
                     {% if object %}Update Profile{% else %}Add Member{% endif %}
                 </button>
@@ -448,7 +617,7 @@
         }
         
         .gp-fields, .pp-fields {
-            transition: all 0.3s ease;
+            transition: opacity 0.3s ease;
         }
         
         .form-control:focus, .form-select:focus {
@@ -456,6 +625,11 @@
             box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
         }
     </style>
+
+    
+    {% if not object %}
+    <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
+    {% endif %}
 
     <script>
     const formElement = document.querySelector('form');
@@ -572,14 +746,24 @@
         var autoAddPP = document.getElementById('auto_add_pp');
         var autoEditPP = document.getElementById('auto_edit_pp');
         var ppPlanSelect = document.getElementById('id_pp_plan');
+        var ppMonthsGroup = document.getElementById('pp-months-duration-group');
+        var ppMonthsInput = document.getElementById('id_pp_months_duration');
         var ppStartDateInput = document.getElementById('id_pp_start_date');
         var ppEndDateInput = document.getElementById('id_pp_end_date');
 
         function toggleMonthsDuration() {
-            if (planSelect.value === 'Custom') {
-                monthsGroup.style.display = '';
+            if (planSelect && planSelect.value === 'Custom') {
+                if (monthsGroup) monthsGroup.style.display = '';
             } else {
-                monthsGroup.style.display = 'none';
+                if (monthsGroup) monthsGroup.style.display = 'none';
+            }
+        }
+
+        function togglePPMonthsDuration() {
+            if (ppPlanSelect && ppPlanSelect.value === 'Custom') {
+                if (ppMonthsGroup) ppMonthsGroup.style.display = '';
+            } else {
+                if (ppMonthsGroup) ppMonthsGroup.style.display = 'none';
             }
         }
 
@@ -666,11 +850,14 @@
                 // Calculate PP end date
                 updatePPEndDate();
             }
+            togglePPMonthsDuration();
             var showGP = (selectedProgram === 'GP');
             gpFields.forEach(function(field) { 
                 field.style.display = showGP ? '' : 'none'; 
             });
-            
+            if (showGP) {
+                toggleMonthsDuration();
+            }            
             // Set required attributes based on selected program
             var ppPaymentMethod = document.getElementById('id_pp_payment_method');
             var ppAmount = document.getElementById('id_pp_amount');
@@ -735,7 +922,7 @@
                 if (plan === 'Monthly') months = 1;
                 else if (plan === 'Quarterly') months = 3;
                 else if (plan === 'Annual') months = 12;
-                else if (plan === 'Custom') months = 1; // You can add a PP months input if needed
+                else if (plan === 'Custom') months = parseInt(ppMonthsInput && ppMonthsInput.value ? ppMonthsInput.value : 1) || 1;
                 endDate = addMonths(startDate, months);
             }
             if (ppEndDateInput) {
@@ -790,8 +977,19 @@
             togglePPFields();
         }
         
-        if (ppPlanSelect) ppPlanSelect.addEventListener('change', updatePPEndDate);
+        if (ppPlanSelect) {
+            ppPlanSelect.addEventListener('change', function() {
+                togglePPMonthsDuration();
+                updatePPEndDate();
+            });
+        }
+        if (ppMonthsInput) {
+            ppMonthsInput.addEventListener('input', function() {
+                updatePPEndDate();
+            });
+        }
         if (ppStartDateInput) ppStartDateInput.addEventListener('change', updatePPEndDate);
+        togglePPMonthsDuration();
         
         // Add event listeners for program selection
         if (programRadios && programRadios.length) {
@@ -833,6 +1031,301 @@
             updateEndDate();
         }, 100);
         {% endif %}
+
+        {% if not object %}
+        var referredSelect = document.getElementById('id_referred_by');
+        if (referredSelect && typeof TomSelect !== 'undefined' && !referredSelect.tomselect) {
+            new TomSelect(referredSelect, {
+                allowEmptyOption: true,
+                create: false,
+                maxOptions: null,
+                placeholder: 'Search name, phone, email, or reg no...',
+                sortField: { field: 'text', direction: 'asc' },
+                plugins: ['clear_button'],
+            });
+        }
+        {% endif %}
+
+        (function initMemberPhoto() {
+            var block = document.getElementById('member-photo-block');
+            if (!block) return;
+
+            var preview = document.getElementById('photo-preview');
+            var placeholder = document.getElementById('photo-placeholder');
+            var video = document.getElementById('photo-webcam');
+            var canvas = document.getElementById('photo-canvas');
+            var fileInput = document.getElementById('id_photo');
+            var dataInput = document.getElementById('id_photo_data');
+            var clearInput = document.getElementById('id_clear_photo');
+            var btnStart = document.getElementById('btn-start-webcam');
+            var btnCapture = document.getElementById('btn-capture-photo');
+            var btnStop = document.getElementById('btn-stop-webcam');
+            var btnClear = document.getElementById('btn-clear-photo');
+            var stream = null;
+
+            function showPreview(url) {
+                if (!preview) return;
+                preview.src = url || '';
+                preview.classList.toggle('d-none', !url);
+                if (placeholder) placeholder.classList.toggle('d-none', !!url);
+                if (video) video.classList.add('d-none');
+            }
+
+            function stopWebcam() {
+                if (stream) {
+                    stream.getTracks().forEach(function(t) { t.stop(); });
+                    stream = null;
+                }
+                if (video) {
+                    video.srcObject = null;
+                    video.classList.add('d-none');
+                }
+                if (btnCapture) btnCapture.classList.add('d-none');
+                if (btnStop) btnStop.classList.add('d-none');
+                if (btnStart) btnStart.classList.remove('d-none');
+                if (preview && preview.src && !preview.classList.contains('d-none')) {
+                    preview.classList.remove('d-none');
+                    if (placeholder) placeholder.classList.add('d-none');
+                } else if (placeholder && (!preview || !preview.src || preview.classList.contains('d-none'))) {
+                    placeholder.classList.remove('d-none');
+                }
+            }
+
+            if (btnStart) {
+                btnStart.addEventListener('click', function() {
+                    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                        alert('Camera is not supported in this browser.');
+                        return;
+                    }
+                    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false })
+                        .then(function(s) {
+                            stream = s;
+                            video.srcObject = s;
+                            video.classList.remove('d-none');
+                            preview.classList.add('d-none');
+                            if (placeholder) placeholder.classList.add('d-none');
+                            btnStart.classList.add('d-none');
+                            btnCapture.classList.remove('d-none');
+                            btnStop.classList.remove('d-none');
+                        })
+                        .catch(function() {
+                            alert('Could not access the camera. Check permissions or use file upload.');
+                        });
+                });
+            }
+
+            if (btnCapture) {
+                btnCapture.addEventListener('click', function() {
+                    if (!stream || !video.videoWidth) return;
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    canvas.getContext('2d').drawImage(video, 0, 0);
+                    var dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+                    if (dataInput) dataInput.value = dataUrl;
+                    if (clearInput) clearInput.value = '';
+                    if (fileInput) fileInput.value = '';
+                    showPreview(dataUrl);
+                    stopWebcam();
+                    showPreview(dataUrl);
+                });
+            }
+
+            if (btnStop) {
+                btnStop.addEventListener('click', stopWebcam);
+            }
+
+            if (fileInput) {
+                fileInput.addEventListener('change', function() {
+                    var file = fileInput.files && fileInput.files[0];
+                    if (!file) return;
+                    if (dataInput) dataInput.value = '';
+                    if (clearInput) clearInput.value = '';
+                    stopWebcam();
+                    var reader = new FileReader();
+                    reader.onload = function(e) { showPreview(e.target.result); };
+                    reader.readAsDataURL(file);
+                });
+            }
+
+            if (btnClear) {
+                btnClear.addEventListener('click', function() {
+                    stopWebcam();
+                    if (fileInput) fileInput.value = '';
+                    if (dataInput) dataInput.value = '';
+                    if (clearInput) clearInput.value = '1';
+                    showPreview('');
+                    if (placeholder) placeholder.classList.remove('d-none');
+                });
+            }
+
+            window.addEventListener('beforeunload', stopWebcam);
+            var form = block.closest('form');
+            if (form) {
+                form.addEventListener('submit', stopWebcam);
+            }
+        })();
     });
+
+    (function() {
+        var emailInput = document.getElementById('id_email');
+        var statusEl = document.getElementById('member-email-status');
+        if (!emailInput || !statusEl) return;
+
+        var otpEnabled = {{ member_email_otp_enabled|yesno:"true,false" }};
+        var initiallyVerified = {{ member_email_verified|yesno:"true,false" }};
+        var otpPanel = document.getElementById('member-email-otp-panel');
+        var sendBtn = document.getElementById('btn-send-member-email-otp');
+        var verifyBtn = document.getElementById('btn-verify-member-email-otp');
+        var otpInput = document.getElementById('member-email-otp-input');
+        var timer = null;
+        var lastChecked = '';
+        var otpVerified = initiallyVerified;
+
+        function csrfToken() {
+            var el = document.querySelector('[name=csrfmiddlewaretoken]');
+            return el ? el.value : '';
+        }
+
+        function setStatus(text, kind) {
+            statusEl.textContent = text || '';
+            statusEl.className = 'form-text mt-1';
+            if (kind === 'ok') statusEl.classList.add('text-success');
+            else if (kind === 'bad') statusEl.classList.add('text-danger');
+            else if (kind === 'warn') statusEl.classList.add('text-warning');
+            else statusEl.classList.add('text-muted');
+        }
+
+        function syncOtpPanel(show) {
+            if (!otpPanel) return;
+            otpPanel.style.display = show ? 'block' : 'none';
+        }
+
+        function runCheck() {
+            var email = (emailInput.value || '').trim();
+            if (!email) {
+                lastChecked = '';
+                otpVerified = false;
+                setStatus('', '');
+                syncOtpPanel(false);
+                return;
+            }
+            if (email === lastChecked && statusEl.textContent) return;
+            lastChecked = email;
+            setStatus('Checking email…', 'muted');
+
+            fetch('{% url "members:validate_member_email" %}?email=' + encodeURIComponent(email), {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin'
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (!data.ok) {
+                    otpVerified = false;
+                    setStatus(data.message || 'Invalid email', 'bad');
+                    syncOtpPanel(false);
+                    return;
+                }
+                otpVerified = !!data.otp_verified;
+                if (otpEnabled) {
+                    syncOtpPanel(true);
+                    if (otpVerified) {
+                        setStatus('Email confirmed — the member received the code.', 'ok');
+                    } else if (initiallyVerified && email.toLowerCase() === (emailInput.defaultValue || '').trim().toLowerCase()) {
+                        otpVerified = true;
+                        setStatus('This email was already confirmed for this member.', 'ok');
+                        syncOtpPanel(false);
+                    } else {
+                        setStatus(
+                            'Looks valid, but that does not prove the inbox is real. Send a code to confirm.',
+                            'warn'
+                        );
+                    }
+                } else {
+                    syncOtpPanel(false);
+                    setStatus(
+                        'Looks valid, but that does not prove the inbox is real. Turn on email confirmation in Security Settings if you need proof.',
+                        'warn'
+                    );
+                }
+            })
+            .catch(function() {
+                setStatus('Could not check email right now.', 'warn');
+            });
+        }
+
+        emailInput.addEventListener('input', function() {
+            otpVerified = false;
+            clearTimeout(timer);
+            timer = setTimeout(runCheck, 450);
+        });
+        emailInput.addEventListener('blur', runCheck);
+
+        if (sendBtn) {
+            sendBtn.addEventListener('click', function() {
+                var email = (emailInput.value || '').trim();
+                if (!email) {
+                    setStatus('Enter an email first.', 'bad');
+                    return;
+                }
+                sendBtn.disabled = true;
+                var body = new URLSearchParams();
+                body.set('email', email);
+                fetch('{% url "members:send_member_email_otp" %}', {
+                    method: 'POST',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRFToken': csrfToken(),
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    credentials: 'same-origin',
+                    body: body.toString()
+                })
+                .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, d: d }; }); })
+                .then(function(res) {
+                    setStatus(res.d.message || (res.ok ? 'Code sent.' : 'Could not send the code.'), res.ok ? 'ok' : 'bad');
+                })
+                .catch(function() { setStatus('Could not send the code.', 'bad'); })
+                .finally(function() { sendBtn.disabled = false; });
+            });
+        }
+
+        if (verifyBtn && otpInput) {
+            verifyBtn.addEventListener('click', function() {
+                var email = (emailInput.value || '').trim();
+                var otp = (otpInput.value || '').trim();
+                if (!otp) {
+                    setStatus('Enter the code from the email.', 'bad');
+                    return;
+                }
+                verifyBtn.disabled = true;
+                var body = new URLSearchParams();
+                body.set('email', email);
+                body.set('otp', otp);
+                fetch('{% url "members:verify_member_email_otp" %}', {
+                    method: 'POST',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRFToken': csrfToken(),
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    credentials: 'same-origin',
+                    body: body.toString()
+                })
+                .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, d: d }; }); })
+                .then(function(res) {
+                    otpVerified = !!(res.ok && res.d.otp_verified);
+                    setStatus(res.d.message || (res.ok ? 'Email confirmed.' : 'Could not confirm the code.'), res.ok ? 'ok' : 'bad');
+                    if (otpVerified) syncOtpPanel(false);
+                })
+                .catch(function() { setStatus('Could not confirm the code.', 'bad'); })
+                .finally(function() { verifyBtn.disabled = false; });
+            });
+        }
+
+        if ((emailInput.value || '').trim()) {
+            runCheck();
+        }
+    })();
     </script>
 {% endblock %} 
+

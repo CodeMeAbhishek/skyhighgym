@@ -1,0 +1,167 @@
+{% extends 'base.html' %}
+{% load members_extras %}
+
+{% block title %}Generate Plan — {{ member.name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+        <h2 class="mb-1">Member Plan Generator</h2>
+        <p class="text-muted mb-0">{{ member.reg_no }} — {{ member.name }}</p>
+    </div>
+    <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-outline-secondary">Back to member</a>
+</div>
+
+{% if plan_error %}
+<div class="alert alert-danger" role="alert">
+    <strong>Could not generate plan.</strong> {{ plan_error.message }}
+</div>
+{% endif %}
+
+{% if not online %}
+<div class="alert alert-warning" role="alert">
+    <strong>Offline.</strong> Viewing saved plans works offline. Generating a new plan needs an internet connection.
+</div>
+{% elif not plan_api_configured %}
+<div class="alert alert-warning" role="alert">
+    <strong>Plan generation is not configured.</strong> Contact the developer to enable AI plan generation, then restart the app.
+</div>
+{% else %}
+<div class="alert alert-success py-2" role="status">
+    Online — ready to generate
+</div>
+{% endif %}
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="border rounded p-3">
+            <h4 class="h5 mb-3">Body &amp; goals</h4>
+            {% if can_generate %}
+            <form method="post" id="plan-generate-form" data-busy-text="Generating plan…">
+                {% csrf_token %}
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                {% endif %}
+                <div class="row g-3">
+                    {% for field in form %}
+                    <div class="{% if field.name == 'injuries_notes' %}col-12{% else %}col-md-4{% endif %}">
+                        <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
+                        {{ field }}
+                        {% if field.errors %}
+                        <div class="invalid-feedback d-block">{% for error in field.errors %}{{ error }}{% endfor %}</div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="mt-3 d-flex flex-wrap gap-2 align-items-center">
+                    <button type="submit" class="btn btn-primary" id="btn-generate-plan"
+                            {% if not online or not plan_api_configured %}disabled{% endif %}>
+                        <span class="btn-label">Generate plan</span>
+                        <span class="spinner-border spinner-border-sm d-none ms-1" role="status" aria-hidden="true"></span>
+                    </button>
+                    <span class="text-muted small">Internet required. Local calories/macros are calculated first.</span>
+                </div>
+            </form>
+            {% else %}
+            <p class="text-muted mb-0">You can view saved plans but cannot generate new ones.</p>
+            {% endif %}
+        </div>
+
+        {% if recent_plans %}
+        <div class="mt-4">
+            <h4 class="h5">Saved plans</h4>
+            <ul class="list-group">
+                {% for p in recent_plans %}
+                <li class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <span>{{ p.created_at|date:"d M Y H:i" }} — {{ p.calories }} kcal{% if p.emailed_at %} · emailed{% endif %}</span>
+                    <span class="d-flex gap-1">
+                        <a href="{% url 'members:member_plan_detail' member.pk p.pk %}" class="btn btn-sm btn-outline-primary">Open</a>
+                        {% has_permission request.user 'MemberPlan' 'export' as can_export_plan_list %}
+                        {% if can_export_plan_list %}
+                        <a href="{% url 'members:member_plan_pdf' member.pk p.pk %}"
+                           class="btn btn-sm btn-outline-dark js-busy-on-download"
+                           data-loading-text="Preparing PDF…">PDF</a>
+                        <a href="{% url 'members:member_plan_docx' member.pk p.pk %}"
+                           class="btn btn-sm btn-outline-dark js-busy-on-download"
+                           data-loading-text="Preparing Word…">Word</a>
+                        {% endif %}
+                    </span>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="col-lg-5">
+        <div class="border rounded p-3 mb-3">
+            <h4 class="h5">Health targets</h4>
+            {% if health_preview %}
+            <dl class="row mb-0 small">
+                <dt class="col-6">BMR<br><span class="fw-normal text-muted">Basal Metabolic Rate</span></dt>
+                <dd class="col-6">{{ health_preview.bmr }} kcal/day</dd>
+                <dt class="col-6">TDEE<br><span class="fw-normal text-muted">Total Daily Energy Expenditure</span></dt>
+                <dd class="col-6">{{ health_preview.tdee }} kcal/day</dd>
+                <dt class="col-6">Goal calories</dt><dd class="col-6">{{ health_preview.calories }} kcal/day</dd>
+                <dt class="col-6">Protein</dt><dd class="col-6">{{ health_preview.protein_g }} g</dd>
+                <dt class="col-6">Carbs<br><span class="fw-normal text-muted">Carbohydrates</span></dt>
+                <dd class="col-6">{{ health_preview.carbs_g }} g</dd>
+                <dt class="col-6">Fat</dt><dd class="col-6">{{ health_preview.fat_g }} g</dd>
+            </dl>
+            <p class="small text-muted mt-2 mb-0">{{ health_preview.goal_calorie_label }} · activity ×{{ health_preview.activity_factor }}</p>
+            {% else %}
+            <p class="text-muted small mb-0">Fill the form (or use a saved profile) to preview BMR (Basal Metabolic Rate), TDEE (Total Daily Energy Expenditure), and macros.</p>
+            {% endif %}
+        </div>
+
+        <details class="border rounded p-3 mb-3">
+            <summary class="fw-semibold">How we calculated this</summary>
+            <div class="small mt-2">
+                <p class="mb-2"><strong>BMR — Basal Metabolic Rate</strong> (Mifflin–St Jeor)<br>
+                    Calories your body burns at rest.<br>
+                    Men: <code>10×w + 6.25×h − 5×age + 5</code><br>
+                    Women: <code>10×w + 6.25×h − 5×age − 161</code>
+                    {% if health_preview %}<br>This member: <code>{{ health_preview.bmr_formula_display }} = {{ health_preview.bmr }}</code>{% endif %}
+                </p>
+                <p class="mb-2"><strong>TDEE — Total Daily Energy Expenditure</strong><br>
+                    Estimated daily calories including activity = BMR × activity factor
+                    (1.2 / 1.375 / 1.55 / 1.725 / 1.9)
+                    {% if health_preview %}<br>Selected: <code>{{ health_preview.tdee_formula_display }} = {{ health_preview.tdee }}</code>{% endif %}
+                </p>
+                <p class="mb-2"><strong>Goal calories</strong> ≈ −15% / 0% / +10% from TDEE (estimate).</p>
+                <p class="mb-2"><strong>Protein</strong> 1.6–2.2 g/kg (ISSN — International Society of Sports Nutrition, 2017); app uses ~{{ health_preview.protein_g_per_kg|default:"1.8" }} g/kg here.</p>
+                <p class="mb-0"><strong>Fat</strong> ~25% of calories; <strong>carbs (carbohydrates)</strong> fill the remainder (app default).</p>
+            </div>
+        </details>
+
+        <details class="border rounded p-3">
+            <summary class="fw-semibold">Sources</summary>
+            <ul class="small mt-2 mb-2">
+                {% for s in sources %}
+                <li class="mb-2">
+                    <strong>{{ s.title }}</strong><br>{{ s.citation }}
+                    {% if s.url %}<br><a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">Open source</a>{% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            <p class="small text-muted mb-0">{{ disclaimer }}</p>
+        </details>
+    </div>
+</div>
+
+<script>
+(function () {
+  var form = document.getElementById('plan-generate-form');
+  if (!form) return;
+  form.addEventListener('submit', function () {
+    var btn = document.getElementById('btn-generate-plan');
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    var label = btn.querySelector('.btn-label');
+    var spin = btn.querySelector('.spinner-border');
+    if (label) label.textContent = form.getAttribute('data-busy-text') || 'Generating…';
+    if (spin) spin.classList.remove('d-none');
+  });
+})();
+</script>
+{% endblock %}

@@ -267,6 +267,11 @@ class CRMSettings(models.Model):
     stale_lead_days = models.IntegerField(default=7)
     email_notifications = models.BooleanField(default=True)
     task_reminders = models.BooleanField(default=True)
+    last_task_reminder_sent = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text='Last time daily CRM task/follow-up reminder digests were sent from the app',
+    )
     
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

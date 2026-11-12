@@ -1,0 +1,130 @@
+{% extends 'base.html' %}
+{% block title %}My Profile | {{ gym.short_name }}{% endblock %}
+{% block content %}
+<div class="container" style="max-width: 640px; margin-top: 30px;">
+    <h2 class="mb-2">My Profile</h2>
+    <p class="text-muted mb-4">
+        Changes require OTP verification sent to the admin verification email
+        (not your personal inbox), for every user including staff.
+    </p>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
+    <form method="post" class="card p-4 shadow-sm" autocomplete="off">
+        {% csrf_token %}
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label" for="username">Username</label>
+                <input type="text" class="form-control" id="username" name="username" value="{{ form_username }}" required minlength="3" maxlength="150">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="email">Email</label>
+                <input type="email" class="form-control" id="email" name="email" value="{{ form_email }}">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="first_name">First name</label>
+                <input type="text" class="form-control" id="first_name" name="first_name" value="{{ form_first_name }}">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="last_name">Last name</label>
+                <input type="text" class="form-control" id="last_name" name="last_name" value="{{ form_last_name }}">
+            </div>
+        </div>
+
+        <hr class="my-4">
+        <h5>Change password <span class="text-muted fw-normal small">(optional)</span></h5>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label" for="password">New password</label>
+                <div class="input-group">
+                    <input type="password" class="form-control" id="password" name="password" minlength="8">
+                    <button type="button" class="btn btn-outline-secondary password-toggle" data-target="password" tabindex="-1" aria-label="Show password">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="password_confirm">Confirm password</label>
+                <div class="input-group">
+                    <input type="password" class="form-control" id="password_confirm" name="password_confirm" minlength="8">
+                    <button type="button" class="btn btn-outline-secondary password-toggle" data-target="password_confirm" tabindex="-1" aria-label="Show password">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        {% if is_superuser %}
+        <hr class="my-4">
+        <h5>Excel export password</h5>
+        <p class="small text-muted mb-2">
+            Used to encrypt Excel downloads / backups.
+            {% if excel_password_set %}A password is currently set.{% else %}No password is set yet.{% endif %}
+            Leave blank to keep the current value.
+        </p>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label" for="excel_password">New Excel password</label>
+                <div class="input-group">
+                    <input type="password" class="form-control" id="excel_password" name="excel_password" minlength="4">
+                    <button type="button" class="btn btn-outline-secondary password-toggle" data-target="excel_password" tabindex="-1" aria-label="Show password">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="excel_password_confirm">Confirm Excel password</label>
+                <div class="input-group">
+                    <input type="password" class="form-control" id="excel_password_confirm" name="excel_password_confirm" minlength="4">
+                    <button type="button" class="btn btn-outline-secondary password-toggle" data-target="excel_password_confirm" tabindex="-1" aria-label="Show password">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="mt-4 d-grid gap-2">
+            <button type="submit" class="btn btn-primary">Request change (send OTP)</button>
+            <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+
+    {% if can_manage_security %}
+    <div class="card p-4 shadow-sm mt-4">
+        <h5 class="mb-2"><i class="fas fa-lock me-2"></i>Security</h5>
+        <p class="small text-muted mb-3">
+            Member forms always check that an email looks valid.
+            Turn on confirmation codes below if you want to prove the member can open that inbox
+            (recommended for Gmail and similar). Codes are sent from your gym invoice email.
+        </p>
+        <form method="post" action="{% url 'members:security_settings' %}">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{% url 'user_profile' %}">
+            <div class="form-check form-switch mb-3">
+                <input
+                    class="form-check-input"
+                    type="checkbox"
+                    role="switch"
+                    id="profile_member_email_otp_enabled"
+                    name="member_email_otp_enabled"
+                    value="1"
+                    {% if member_email_otp_enabled %}checked{% endif %}
+                >
+                <label class="form-check-label" for="profile_member_email_otp_enabled">
+                    Require email confirmation code before saving member emails
+                </label>
+            </div>
+            <button type="submit" class="btn btn-outline-primary btn-sm">
+                <i class="fas fa-save me-1"></i>Save security option
+            </button>
+            <a href="{% url 'members:security_settings' %}" class="btn btn-link btn-sm">More security settings</a>
+        </form>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

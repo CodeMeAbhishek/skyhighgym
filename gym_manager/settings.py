@@ -111,8 +111,24 @@ if not DEBUG:
     # SECURE_BROWSER_XSS_FILTER, SECURE_CONTENT_TYPE_NOSNIFF, X_FRAME_OPTIONS
     # are already set to True by default for non-DEBUG above this block.
 
+# --- Brand / gym identity (env-driven for white-label deployments) ---
+GYM_NAME = os.environ.get('GYM_NAME', 'Vision Fitness GYM')
+GYM_SHORT_NAME = os.environ.get('GYM_SHORT_NAME', 'VFG')
+GYM_HOSTNAME = os.environ.get('GYM_HOSTNAME', 'visionfitness')
+GYM_LOGO_STATIC = os.environ.get('GYM_LOGO_STATIC', 'img/VFG.jpg')
+GYM_SIGNATURE_STATIC = os.environ.get('GYM_SIGNATURE_STATIC', 'img/authorized_signature.png')
+GYM_ADDRESS = os.environ.get(
+    'GYM_ADDRESS',
+    '5th Floor, Ashapura Square, Nizampura Rd, nr. Ghelani Petrol Pump, Pension Pura, Sardar Nagar, Nizampura, Vadodara, Gujarat 390002',
+)
+GYM_GSTIN = os.environ.get('GYM_GSTIN', '24AARFD1965E1ZE')
+GYM_CONTACT = os.environ.get('GYM_CONTACT', '078744 33563')
+GYM_TAGLINE = os.environ.get('GYM_TAGLINE', 'Empowering your fitness journey')
+GYM_ACCENT_COLOR = os.environ.get('GYM_ACCENT_COLOR', '#FFC107')
+EXE_NAME = os.environ.get('EXE_NAME', 'VisionFitnessGYM')
+
 # ALLOWED_HOSTS configuration
-ALLOWED_HOSTS = ['visionfitness', '127.0.0.1', 'gymlocalserver'] # Updated for Vision Fitness GYM
+ALLOWED_HOSTS = [GYM_HOSTNAME, '127.0.0.1', 'localhost', 'gymlocalserver']
 
 # RENDER_EXTERNAL_HOSTNAME is already handled for ALLOWED_HOSTS
 # by the existing logic below, which is fine.
@@ -121,13 +137,22 @@ if IS_ON_RENDER: # Check IS_ON_RENDER instead of getenv again
     if render_hostname:
         ALLOWED_HOSTS.append(render_hostname)
 
+# Comma-separated extra hosts (custom domains, e.g. app.visionfitnessgym.in)
+_extra_hosts = os.environ.get('EXTRA_ALLOWED_HOSTS', '').strip()
+if _extra_hosts:
+    ALLOWED_HOSTS.extend([h.strip() for h in _extra_hosts.split(',') if h.strip()])
+# Also trust HTTPS origins for those hosts when CSRF list does not already include them
+_extra_csrf_from_hosts = [
+    f'https://{h.strip()}' for h in _extra_hosts.split(',') if h.strip()
+] if _extra_hosts else []
+
 # The following block regarding extending ALLOWED_HOSTS if DEBUG or setting to ['*']
 # might be redundant or could be simplified given the above, but let's keep it for now
 # to minimize changes, as the primary goal is fixing SECURE_SSL_REDIRECT.
 if DEBUG:
     # This ensures localhost and 127.0.0.1 are always there in DEBUG, even if RENDER_EXTERNAL_HOSTNAME was also added.
     # Duplicates are fine in ALLOWED_HOSTS.
-    ALLOWED_HOSTS.extend(['visionfitness', '127.0.0.1']) # Updated for Vision Fitness GYM
+    ALLOWED_HOSTS.extend([GYM_HOSTNAME, '127.0.0.1', 'localhost'])
 else:
     # In production (not DEBUG), ensure we have at least one host.
     # If ALLOWED_HOSTS ended up empty (e.g. not on Render and initial list was empty), default to ['*'].
@@ -145,8 +170,8 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     # 'whitenoise.runserver_nostatic', # Removed - not strictly needed, might conflict
     'django.contrib.staticfiles',
-    'members',
-    'crm',  # CRM app - Django will auto-discover CrmConfig and load signals
+    'members.apps.MembersConfig',
+    'crm.apps.CrmConfig',  # CRM — seeds sources/statuses on migrate
     'django_filters',
     'django_extensions',
     'sslserver',  # Added for HTTPS in development
@@ -161,7 +186,21 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    # Phase 0: set PERF_LOG=True briefly to log "PERF METHOD path → status | ms | N SQL"
+    'gym_manager.middleware.perf_log.PerfLogMiddleware',
 ]
+
+# Set PERF_LOG=True on Render briefly to expose X-VFG-Query-Count / X-VFG-Time-Ms.
+PERF_LOG = os.environ.get('PERF_LOG', '').strip().lower() in ('1', 'true', 'yes', 'on')
+
+# LocMem is enough on Render Free (single worker); short TTLs for dashboard / backup banner.
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'LOCATION': 'visionfitness-default',
+        'TIMEOUT': 120,
+    }
+}
 
 ROOT_URLCONF = 'gym_manager.urls'
 
@@ -176,6 +215,8 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'gym_manager.context_processors.gym_brand',
+                'gym_manager.context_processors.backup_status',
             ],
         },
     },
@@ -190,12 +231,21 @@ WSGI_APPLICATION = 'gym_manager.wsgi.application'
 DATABASE_URL = os.environ.get('DATABASE_URL')
 TEMP_DB_PATH = os.environ.get('TEMP_DB_PATH')
 APP_DB_PATH = os.environ.get('APP_DB_PATH')
+# Desk → cloud copy: set VisionFitnessGYM_FORCE_SQLITE=1 so dumpdata reads local db.sqlite3
+# even when .env has DATABASE_URL for Supabase.
+if os.environ.get('VisionFitnessGYM_FORCE_SQLITE', '').strip().lower() in ('1', 'true', 'yes', 'on'):
+    DATABASE_URL = None
 
 if DATABASE_URL:
+    # Supabase / managed Postgres (web). EXE and local leave DATABASE_URL unset → SQLite.
+    # Prefer Supabase *Session pooler* URI on Render (IPv4). SSL required by default.
+    _db_ssl = os.environ.get('DATABASE_SSL_REQUIRE', 'True').strip().lower() in (
+        '1', 'true', 'yes', 'on',
+    )
     DATABASES = {
         'default': dj_database_url.config(
-            conn_max_age=600, # Optional: connection pooling
-            ssl_require=True # Render PostgreSQL requires SSL
+            conn_max_age=int(os.environ.get('DB_CONN_MAX_AGE', '600')),
+            ssl_require=_db_ssl,
         )
     }
 else:    # Check if we should use a temporary decrypted database
@@ -297,14 +347,41 @@ if (BASE_DIR / 'static').exists():
 # Re-assert STATIC_URL before conditional storage setting
 STATIC_URL = 'static/'
 
-# Add WhiteNoise configuration for static file storage
-# STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage' # Default in Debug
-if not DEBUG:
+# Add WhiteNoise configuration for static file storage.
+# Root cause of EXE 500 on login: ManifestStaticFilesStorage requires staticfiles.json
+# entries for every {% static %} path. Build-time collectstatic often ran with DEBUG=True
+# (no manifest), while the frozen EXE forces DEBUG=False (manifest required) → ValueError.
+# Desktop/packaged builds always use CompressedStaticFilesStorage (no hashed-manifest).
+_USE_EXE_STATIC = getattr(sys, 'frozen', False) or os.environ.get('VisionFitnessGYM_PACKAGING') == '1'
+if _USE_EXE_STATIC:
+    STATICFILES_STORAGE = 'whitenoise.storage.CompressedStaticFilesStorage'
+elif not DEBUG:
     STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+# Never hard-crash page renders over a missing static path
+WHITENOISE_MANIFEST_STRICT = False
 
-# Media files (User uploaded content) - REMOVED
-# MEDIA_URL = '/media/'
-# MEDIA_ROOT = BASE_DIR / 'media'
+# Media files (generic uploads if any; member photos are Cloudinary-only)
+MEDIA_URL = '/media/'
+_media_base = None
+if APP_DB_PATH:
+    _media_base = Path(APP_DB_PATH).resolve().parent / 'media'
+elif TEMP_DB_PATH:
+    _media_base = Path(TEMP_DB_PATH).resolve().parent / 'media'
+else:
+    _media_base = BASE_DIR / 'media'
+MEDIA_ROOT = _media_base
+
+# Cloudinary — required for member photo storage (DB stores public_id; UI uses signed URLs).
+# Prefer CLOUDINARY_URL. Format: cloudinary://API_KEY:API_SECRET@CLOUD_NAME
+# (If someone pastes "CLOUDINARY_URL=cloudinary://..." into the Value box, strip the prefix.)
+_cloudinary_url_raw = (os.environ.get('CLOUDINARY_URL', '') or '').strip()
+if _cloudinary_url_raw.upper().startswith('CLOUDINARY_URL='):
+    _cloudinary_url_raw = _cloudinary_url_raw.split('=', 1)[1].strip()
+CLOUDINARY_URL = _cloudinary_url_raw
+CLOUDINARY_CLOUD_NAME = os.environ.get('CLOUDINARY_CLOUD_NAME', '').strip()
+CLOUDINARY_API_KEY = os.environ.get('CLOUDINARY_API_KEY', '').strip()
+CLOUDINARY_API_SECRET = os.environ.get('CLOUDINARY_API_SECRET', '').strip()
+CLOUDINARY_FOLDER = os.environ.get('CLOUDINARY_FOLDER', 'vfg-gym/members/photos').strip() or 'vfg-gym/members/photos'
 
 
 # Default primary key field type
@@ -313,48 +390,165 @@ if not DEBUG:
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Email Settings
-# EMAIL_HOST_USER is hardcoded in software for consistency
-# EMAIL_HOST_PASSWORD is loaded from environment for security
+# ---------------------------------------------------------------------------
+# SYSTEM / DEVELOPER (default Django EMAIL_* or Anymail HTTPS):
+#   login OTPs, login alerts, Excel OTPs, cloud backups, account-setup OTPs
+# CLIENT (CLIENT_EMAIL_* SMTP locally, or same HTTPS API on web):
+#   invoices, member plans, bulk BCC, member email OTP
+# Render Free blocks SMTP — set BREVO_API_KEY or RESEND_API_KEY for all mail.
+# ---------------------------------------------------------------------------
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-# Pack defaults into the application so builds work out-of-the-box.
-# Only EMAIL_HOST_PASSWORD is read from the environment.
-EMAIL_HOST = 'smtp.gmail.com'
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
-# Hardcoded email username - update this if the sender address changes
-EMAIL_HOST_USER = 'macwinproductions@gmail.com'
-EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')  # password only from env
-DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
-EMAIL_TIMEOUT = 20
+EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
+EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True') == 'True'
+# Developer/system sender (MacWin) — used for OTPs, alerts, backups
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', os.environ.get('DEVELOPER_EMAIL', 'macwinproductions@gmail.com'))
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or '')
+# Shorter timeout on Render so blocked SMTP fails fast (avoids worker hang → 502)
+_default_email_timeout = '8' if IS_ON_RENDER else '20'
+EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', _default_email_timeout))
+
+# Client SMTP — used on desk/EXE when no API key; ignored for send path when API is on
+CLIENT_EMAIL_HOST = os.environ.get('CLIENT_EMAIL_HOST', 'smtp.gmail.com')
+CLIENT_EMAIL_PORT = int(os.environ.get('CLIENT_EMAIL_PORT', '587'))
+CLIENT_EMAIL_USE_TLS = os.environ.get('CLIENT_EMAIL_USE_TLS', 'True') == 'True'
+CLIENT_EMAIL_HOST_USER = os.environ.get('CLIENT_EMAIL_HOST_USER', os.environ.get('STAFF_EMAIL', 'visionfitness0605@gmail.com'))
+CLIENT_EMAIL_HOST_PASSWORD = os.environ.get('CLIENT_EMAIL_HOST_PASSWORD', '')
+CLIENT_DEFAULT_FROM_EMAIL = os.environ.get(
+    'CLIENT_DEFAULT_FROM_EMAIL',
+    CLIENT_EMAIL_HOST_USER or '',
+)
+
+# Render Free blocks outbound SMTP (25/465/587). Use HTTPS email APIs instead when set.
+# EXE / local keep SMTP above when these keys are empty.
+BREVO_API_KEY = os.environ.get('BREVO_API_KEY', '').strip()
+RESEND_API_KEY = os.environ.get('RESEND_API_KEY', '').strip()
+RESEND_FROM_EMAIL = os.environ.get('RESEND_FROM_EMAIL', '').strip()
+ANYMAIL = {}
+EMAIL_API_CONFIGURED = False
+if BREVO_API_KEY:
+    INSTALLED_APPS = list(INSTALLED_APPS) + ['anymail']
+    EMAIL_BACKEND = 'anymail.backends.brevo.EmailBackend'
+    ANYMAIL = {
+        'BREVO_API_KEY': BREVO_API_KEY,
+        # Anymail default is 30s — same as Gunicorn default → worker timeout/502.
+        'REQUESTS_TIMEOUT': EMAIL_TIMEOUT,
+    }
+    EMAIL_API_CONFIGURED = True
+elif RESEND_API_KEY:
+    INSTALLED_APPS = list(INSTALLED_APPS) + ['anymail']
+    EMAIL_BACKEND = 'anymail.backends.resend.EmailBackend'
+    ANYMAIL = {
+        'RESEND_API_KEY': RESEND_API_KEY,
+        'REQUESTS_TIMEOUT': EMAIL_TIMEOUT,
+    }
+    EMAIL_API_CONFIGURED = True
+    # Resend requires From: on a verified domain (not @gmail.com).
+    if RESEND_FROM_EMAIL:
+        DEFAULT_FROM_EMAIL = RESEND_FROM_EMAIL
+
+# From address for invoices/plans on web (verified domain). Falls back to RESEND_FROM_EMAIL.
+CLIENT_API_FROM_EMAIL = (
+    os.environ.get('CLIENT_API_FROM_EMAIL', '').strip()
+    or RESEND_FROM_EMAIL
+    or (DEFAULT_FROM_EMAIL if EMAIL_API_CONFIGURED else '')
+)
+
+# Resend webhook signing secret (whsec_...) for bounce/failure alerts to gym Gmail.
+# Dashboard → Webhooks → endpoint → Signing Secret.
+RESEND_WEBHOOK_SECRET = os.environ.get('RESEND_WEBHOOK_SECRET', '').strip()
+
+# Login OTP email: True on desk/EXE; on Render Free without Brevo/Resend, password-only
+# (SMTP is blocked). Set LOGIN_OTP_VIA_EMAIL=True|False to override.
+_login_otp_flag = os.environ.get('LOGIN_OTP_VIA_EMAIL', '').strip().lower()
+if _login_otp_flag in ('0', 'false', 'no', 'off'):
+    LOGIN_OTP_VIA_EMAIL = False
+elif _login_otp_flag in ('1', 'true', 'yes', 'on'):
+    LOGIN_OTP_VIA_EMAIL = True
+else:
+    LOGIN_OTP_VIA_EMAIL = (not IS_ON_RENDER) or EMAIL_API_CONFIGURED
+
+# AI plan generator
+GROQ_API_KEY = os.environ.get('GROQ_API_KEY', '')
+GROQ_MODEL = os.environ.get('GROQ_MODEL', 'openai/gpt-oss-120b')
+GROQ_TIMEOUT_SECONDS = int(os.environ.get('GROQ_TIMEOUT_SECONDS', '60'))
+
+
+# Notification / role emails (recipients — not SMTP credentials)
+ADMIN_EMAIL = os.environ.get('ADMIN_EMAIL', 'Anshsharma0605@gmail.com')
+STAFF_EMAIL = os.environ.get('STAFF_EMAIL', 'visionfitness0605@gmail.com')
+DEVELOPER_EMAIL = os.environ.get('DEVELOPER_EMAIL', 'macwinproductions@gmail.com')
+LOGIN_NOTIFY_EMAIL = os.environ.get('LOGIN_NOTIFY_EMAIL', ADMIN_EMAIL)
+EXCEL_OTP_EMAIL = os.environ.get('EXCEL_OTP_EMAIL', ADMIN_EMAIL)
+BACKUP_EMAIL = os.environ.get('BACKUP_EMAIL', ADMIN_EMAIL)
+SKIP_LOGIN_NOTIFY_USERNAMES = os.environ.get(
+    'SKIP_LOGIN_NOTIFY_USERNAMES',
+    'macwinadmin,macwinadmin@1812',
+)
+
+# Developer bootstrap credentials (used by setup_users)
+DEVELOPER_USERNAME = os.environ.get('DEVELOPER_USERNAME', 'macwinadmin')
+DEVELOPER_PASSWORD = os.environ.get('DEVELOPER_PASSWORD', '')
+# Optional second developer login (same password as DEVELOPER_PASSWORD)
+DEVELOPER_ALT_USERNAME = os.environ.get('DEVELOPER_ALT_USERNAME', 'macwinadmin@1812')
+# Developer staff login (is_staff only — use Login as Staff; not superuser)
+DEVELOPER_STAFF_USERNAME = os.environ.get('DEVELOPER_STAFF_USERNAME', 'macwinstaff')
+DEVELOPER_STAFF_PASSWORD = os.environ.get('DEVELOPER_STAFF_PASSWORD', '')
 
 # Diagnostic: log whether email looks configured (but never print secrets)
 try:
-    _email_configured = bool(EMAIL_HOST_USER and EMAIL_HOST_PASSWORD)
-    # Mask email for security - only show first char before @ and first char of domain
-    if '@' in EMAIL_HOST_USER:
-        local_part, domain = EMAIL_HOST_USER.split('@', 1)
-        domain_part = domain.split('.')[0] if '.' in domain else domain
-        _masked_user = f"{local_part[0] if local_part else '*'}***@{domain_part[0] if domain_part else '*'}***"
-    else:
-        _masked_user = '***'
-    print(f"Email configured={_email_configured}, host={EMAIL_HOST}, port={EMAIL_PORT}, TLS={EMAIL_USE_TLS}, user={_masked_user}")
+    def _mask(addr):
+        if addr and '@' in addr:
+            local_part, domain = addr.split('@', 1)
+            domain_part = domain.split('.')[0] if '.' in domain else domain
+            return f"{local_part[0] if local_part else '*'}***@{domain_part[0] if domain_part else '*'}***"
+        return '***'
+
+    _sys_ok = bool(EMAIL_HOST_USER and EMAIL_HOST_PASSWORD) or bool(BREVO_API_KEY or RESEND_API_KEY)
+    _client_ok = bool(EMAIL_API_CONFIGURED and CLIENT_API_FROM_EMAIL) or bool(
+        CLIENT_EMAIL_HOST_USER and CLIENT_EMAIL_HOST_PASSWORD
+    )
+    _api_mail = 'brevo' if BREVO_API_KEY else ('resend' if RESEND_API_KEY else 'smtp')
+    _client_from = CLIENT_API_FROM_EMAIL if EMAIL_API_CONFIGURED else CLIENT_EMAIL_HOST_USER
+    print(
+        f"System email configured={_sys_ok}, backend={_api_mail}, user={_mask(EMAIL_HOST_USER)}; "
+        f"Client invoice email configured={_client_ok}, from={_mask(_client_from)}"
+    )
 except Exception:
     pass
 
-# Admin emails are retrieved from User model (superusers + staff)
-# OTP and backup emails will be sent to all superuser and staff emails from the database
-
-# CSRF settings for Render deployment (HTTPS)
-# Only add if RENDER_EXTERNAL_HOSTNAME is set (i.e., in production)
+# CSRF / proxy settings for Render (and other HTTPS reverse proxies)
+CSRF_TRUSTED_ORIGINS = list(globals().get('CSRF_TRUSTED_ORIGINS', []) or [])
 if os.environ.get('RENDER_EXTERNAL_HOSTNAME'):
-    CSRF_TRUSTED_ORIGINS = [f'https://{os.environ.get("RENDER_EXTERNAL_HOSTNAME")}']
-    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https') # If needed behind proxy
-    # Consider SECURE_SSL_REDIRECT = True if not handled by Render/proxy
+    CSRF_TRUSTED_ORIGINS.append(f'https://{os.environ.get("RENDER_EXTERNAL_HOSTNAME")}')
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+_extra_csrf = os.environ.get('CSRF_TRUSTED_ORIGINS', '').strip()
+if _extra_csrf:
+    CSRF_TRUSTED_ORIGINS.extend([o.strip() for o in _extra_csrf.split(',') if o.strip()])
+if _extra_csrf_from_hosts:
+    CSRF_TRUSTED_ORIGINS.extend(_extra_csrf_from_hosts)
+CSRF_TRUSTED_ORIGINS = list(dict.fromkeys(CSRF_TRUSTED_ORIGINS))
+
+# Packaged desktop EXE serves plain HTTP on localhost / gym hostname.
+# Without these origins, login POSTs can fail CSRF checks under DEBUG=False.
+if getattr(sys, 'frozen', False) or os.environ.get('VisionFitnessGYM_PACKAGING') == '1':
+    _exe_csrf = [
+        'http://127.0.0.1:8000',
+        'http://localhost:8000',
+        f'http://{GYM_HOSTNAME}:8000',
+        f'http://127.0.0.1',
+        f'http://localhost',
+        f'http://{GYM_HOSTNAME}',
+    ]
+    CSRF_TRUSTED_ORIGINS = list(dict.fromkeys(
+        list(globals().get('CSRF_TRUSTED_ORIGINS', []) or []) + _exe_csrf
+    ))
 
 # --- Authentication Settings --- #
-LOGIN_URL = '/admin/login/' # Redirect @login_required to admin login
-LOGIN_REDIRECT_URL = '/members/dashboard/' # Redirect after successful login
-LOGOUT_REDIRECT_URL = '/' # Redirect after logout (to landing page)
+LOGIN_URL = '/accounts/login/'
+LOGIN_REDIRECT_URL = '/members/dashboard/'
+LOGOUT_REDIRECT_URL = '/'
 
 # Sessions: force re-login after browser close and on app restart
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
@@ -362,5 +556,4 @@ SESSION_COOKIE_AGE = 86400  # 24 hours (but browser close will clear it)
 SESSION_SAVE_EVERY_REQUEST = False  # Only save on changes
 
 # --- Excel Export Password ---
-# Set via environment variable to centralize credentials management
 EXCEL_PASSWORD = os.environ.get('EXCEL_PASSWORD', '')

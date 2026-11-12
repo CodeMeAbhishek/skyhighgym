@@ -19,9 +19,12 @@
                     <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createRoleModal">
                         <i class="fas fa-plus me-1"></i> New Access Level
                     </button>
+                    {% has_permission request.user 'UserRole' 'manage' as can_open_user_access %}
+                    {% if can_open_user_access %}
                     <a href="{% url 'members:user_roles' %}" class="btn btn-outline-info">
                         <i class="fas fa-users me-1"></i> User Access
                     </a>
+                    {% endif %}
                 </div>
             </div>
         </div>
@@ -60,13 +63,13 @@
                                 <td>{{ role.description|truncatechars:50 }}</td>
                                 <td>
                                     {% if role.is_active %}
-                                        <span class="badge badge-success">Active</span>
+                                        <span class="badge bg-success">Active</span>
                                     {% else %}
-                                        <span class="badge badge-secondary">Inactive</span>
+                                        <span class="badge bg-secondary">Inactive</span>
                                     {% endif %}
                                 </td>
                                 <td>{{ role.created_at|date:"d-m-Y" }}</td>
-                                <td>{{ role.created_by.username|default:"System" }}</td>
+                                <td>{{ role.created_by|display_username }}</td>
                                 <td>
                                     <div class="btn-group" role="group">
                                         <button class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#viewRoleModal{{ role.id }}">
@@ -158,6 +161,10 @@
                                         <input class="form-check-input" type="checkbox" name="permissions" value="member_export" id="member_export">
                                         <label class="form-check-label" for="member_export">Download member list (Dashboard)</label>
                                     </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="member_bulk_email" id="member_bulk_email">
+                                        <label class="form-check-label" for="member_bulk_email">Send bulk BCC email (Members page → Email members)</label>
+                                    </div>
                                 </div>
                             </div>
                             
@@ -226,6 +233,76 @@
                                     </div>
                                 </div>
                             </div>
+
+                            <div class="permission-section">
+                                <h6 class="permission-title">Member Plans</h6>
+                                <div class="permission-checkboxes">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="plan_view" id="plan_view">
+                                        <label class="form-check-label" for="plan_view">View saved plans (Member profile → Generate Plan / View Plans)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="plan_generate" id="plan_generate">
+                                        <label class="form-check-label" for="plan_generate">Generate plans with AI (Member profile → Generate Plan)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="plan_email" id="plan_email">
+                                        <label class="form-check-label" for="plan_email">Email plan PDF to member</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="plan_export" id="plan_export">
+                                        <label class="form-check-label" for="plan_export">Download plan PDF / Word</label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="permission-section">
+                                <h6 class="permission-title">Attendance</h6>
+                                <div class="permission-checkboxes">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="attendance_view" id="attendance_view">
+                                        <label class="form-check-label" for="attendance_view">View attendance page</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="attendance_mark" id="attendance_mark">
+                                        <label class="form-check-label" for="attendance_mark">Mark Present / Absent</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="attendance_export" id="attendance_export">
+                                        <label class="form-check-label" for="attendance_export">Export attendance in Excel</label>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="permission-section">
+                                <h6 class="permission-title">CRM / Leads</h6>
+                                <div class="permission-checkboxes">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="lead_view" id="lead_view">
+                                        <label class="form-check-label" for="lead_view">View CRM leads</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="lead_add" id="lead_add">
+                                        <label class="form-check-label" for="lead_add">Add a new lead</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="lead_change" id="lead_change">
+                                        <label class="form-check-label" for="lead_change">Edit leads / follow-ups</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="lead_delete" id="lead_delete">
+                                        <label class="form-check-label" for="lead_delete">Delete leads</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="lead_export" id="lead_export">
+                                        <label class="form-check-label" for="lead_export">Export CRM data</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="lead_manage" id="lead_manage">
+                                        <label class="form-check-label" for="lead_manage">CRM settings</label>
+                                    </div>
+                                </div>
+                            </div>
                             
                             <div class="permission-section">
                                 <h6 class="permission-title">Security & Logs</h6>
@@ -280,9 +357,9 @@
                                 <td><strong>Status:</strong></td>
                                 <td>
                                     {% if role.is_active %}
-                                        <span class="badge badge-success">Active</span>
+                                        <span class="badge bg-success">Active</span>
                                     {% else %}
-                                        <span class="badge badge-secondary">Inactive</span>
+                                        <span class="badge bg-secondary">Inactive</span>
                                     {% endif %}
                                 </td>
                             </tr>
@@ -292,7 +369,7 @@
                             </tr>
                             <tr>
                                 <td><strong>Created By:</strong></td>
-                                <td>{{ role.created_by.username|default:"System" }}</td>
+                                <td>{{ role.created_by|display_username }}</td>
                             </tr>
                         </table>
                     </div>
@@ -302,9 +379,35 @@
                     </div>
                 </div>
                 <hr>
-                <h6 class="font-weight-bold">What this access level can do</h6>
+                <h6 class="font-weight-bold mb-3">What this access level can do</h6>
                 <div class="permissions-display">
-                    <pre class="bg-light p-3 rounded"><code>{{ role.permissions|pprint }}</code></pre>
+                    {% with groups=role.permissions|friendly_permissions %}
+                    {% if groups %}
+                    <div class="row g-3">
+                        {% for group in groups %}
+                        <div class="col-md-6">
+                            <div class="border rounded p-3 h-100">
+                                <div class="fw-semibold mb-2">{{ group.title }}</div>
+                                <ul class="list-unstyled mb-0 small">
+                                    {% for item in group.items %}
+                                    <li class="mb-1">
+                                        {% if item.allowed %}
+                                        <i class="fas fa-check-circle text-success me-1"></i>
+                                        {% else %}
+                                        <i class="fas fa-times-circle text-muted me-1"></i>
+                                        {% endif %}
+                                        <span class="{% if not item.allowed %}text-muted{% endif %}">{{ item.label }}</span>
+                                    </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="text-muted mb-0">No permissions configured for this access level.</p>
+                    {% endif %}
+                    {% endwith %}
                 </div>
             </div>
             <div class="modal-footer">
@@ -376,6 +479,10 @@
                                         <input class="form-check-input" type="checkbox" name="permissions" value="member_export" id="edit_member_export{{ role.id }}">
                                         <label class="form-check-label" for="edit_member_export{{ role.id }}">Download member list (Dashboard)</label>
                                     </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="member_bulk_email" id="edit_member_bulk_email{{ role.id }}">
+                                        <label class="form-check-label" for="edit_member_bulk_email{{ role.id }}">Send bulk BCC email (Members page → Email members)</label>
+                                    </div>
                                 </div>
                             </div>
                             
@@ -441,6 +548,76 @@
                                     <div class="form-check">
                                         <input class="form-check-input" type="checkbox" name="permissions" value="member_edit_profile" id="edit_member_edit_profile{{ role.id }}">
                                         <label class="form-check-label" for="edit_member_edit_profile{{ role.id }}">Edit member profile (Member profile → Edit Profile)</label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="permission-section">
+                                <h6 class="permission-title">Member Plans</h6>
+                                <div class="permission-checkboxes">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="plan_view" id="edit_plan_view{{ role.id }}">
+                                        <label class="form-check-label" for="edit_plan_view{{ role.id }}">View saved plans (Member profile → Generate Plan / View Plans)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="plan_generate" id="edit_plan_generate{{ role.id }}">
+                                        <label class="form-check-label" for="edit_plan_generate{{ role.id }}">Generate plans with AI (Member profile → Generate Plan)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="plan_email" id="edit_plan_email{{ role.id }}">
+                                        <label class="form-check-label" for="edit_plan_email{{ role.id }}">Email plan PDF to member</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="plan_export" id="edit_plan_export{{ role.id }}">
+                                        <label class="form-check-label" for="edit_plan_export{{ role.id }}">Download plan PDF / Word</label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="permission-section">
+                                <h6 class="permission-title">Attendance</h6>
+                                <div class="permission-checkboxes">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="attendance_view" id="edit_attendance_view{{ role.id }}">
+                                        <label class="form-check-label" for="edit_attendance_view{{ role.id }}">View attendance page</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="attendance_mark" id="edit_attendance_mark{{ role.id }}">
+                                        <label class="form-check-label" for="edit_attendance_mark{{ role.id }}">Mark Present / Absent</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="attendance_export" id="edit_attendance_export{{ role.id }}">
+                                        <label class="form-check-label" for="edit_attendance_export{{ role.id }}">Export attendance in Excel</label>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="permission-section">
+                                <h6 class="permission-title">CRM / Leads</h6>
+                                <div class="permission-checkboxes">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="lead_view" id="edit_lead_view{{ role.id }}">
+                                        <label class="form-check-label" for="edit_lead_view{{ role.id }}">View CRM leads</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="lead_add" id="edit_lead_add{{ role.id }}">
+                                        <label class="form-check-label" for="edit_lead_add{{ role.id }}">Add a new lead</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="lead_change" id="edit_lead_change{{ role.id }}">
+                                        <label class="form-check-label" for="edit_lead_change{{ role.id }}">Edit leads / follow-ups</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="lead_delete" id="edit_lead_delete{{ role.id }}">
+                                        <label class="form-check-label" for="edit_lead_delete{{ role.id }}">Delete leads</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="lead_export" id="edit_lead_export{{ role.id }}">
+                                        <label class="form-check-label" for="edit_lead_export{{ role.id }}">Export CRM data</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="lead_manage" id="edit_lead_manage{{ role.id }}">
+                                        <label class="form-check-label" for="edit_lead_manage{{ role.id }}">CRM settings</label>
                                     </div>
                                 </div>
                             </div>
@@ -576,6 +753,19 @@ function populateRolePermissions(roleId, permissions) {
             const checkbox = document.getElementById(`edit_member_export${roleId}`);
             if (checkbox) checkbox.checked = true;
         }
+        if (permissions.Member.bulk_email || (permissions.Member.bulk_email === undefined && permissions.Member.export)) {
+            const checkbox = document.getElementById(`edit_member_bulk_email${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        // Granular flags; fall back to change for older roles without explicit keys
+        if (permissions.Member.renew || (permissions.Member.renew === undefined && permissions.Member.change)) {
+            const checkbox = document.getElementById(`edit_member_renew${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.Member.edit_profile || (permissions.Member.edit_profile === undefined && permissions.Member.change)) {
+            const checkbox = document.getElementById(`edit_member_edit_profile${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
     }
     
     if (permissions.PaymentHistory) {
@@ -596,11 +786,11 @@ function populateRolePermissions(roleId, permissions) {
             const checkbox = document.getElementById(`edit_payment_delete${roleId}`);
             if (checkbox) checkbox.checked = true;
         }
-        if (permissions.PaymentHistory.refund) {
+        if (permissions.PaymentHistory.refund || (permissions.PaymentHistory.refund === undefined && permissions.PaymentHistory.change)) {
             const checkbox = document.getElementById(`edit_payment_refund${roleId}`);
             if (checkbox) checkbox.checked = true;
         }
-        if (permissions.PaymentHistory.invoice) {
+        if (permissions.PaymentHistory.invoice || (permissions.PaymentHistory.invoice === undefined && permissions.PaymentHistory.view)) {
             const checkbox = document.getElementById(`edit_payment_invoice${roleId}`);
             if (checkbox) checkbox.checked = true;
         }
@@ -620,23 +810,75 @@ function populateRolePermissions(roleId, permissions) {
             const checkbox = document.getElementById(`edit_membership_delete${roleId}`);
             if (checkbox) checkbox.checked = true;
         }
-        if (permissions.MemberMembership.convert) {
+        if (permissions.MemberMembership.convert || (permissions.MemberMembership.convert === undefined && permissions.MemberMembership.change)) {
             const checkbox = document.getElementById(`edit_membership_convert${roleId}`);
             if (checkbox) checkbox.checked = true;
         }
     }
-    
-    if (permissions.Member) {
-        if (permissions.Member.renew) {
-            const checkbox = document.getElementById(`edit_member_renew${roleId}`);
+
+    if (permissions.MemberPlan) {
+        console.log('Setting MemberPlan permissions:', permissions.MemberPlan);
+        if (permissions.MemberPlan.view) {
+            const checkbox = document.getElementById(`edit_plan_view${roleId}`);
             if (checkbox) checkbox.checked = true;
         }
-        if (permissions.Member.edit_profile) {
-            const checkbox = document.getElementById(`edit_member_edit_profile${roleId}`);
+        if (permissions.MemberPlan.generate || permissions.MemberPlan.add) {
+            const checkbox = document.getElementById(`edit_plan_generate${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.MemberPlan.email) {
+            const checkbox = document.getElementById(`edit_plan_email${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.MemberPlan.export) {
+            const checkbox = document.getElementById(`edit_plan_export${roleId}`);
             if (checkbox) checkbox.checked = true;
         }
     }
-    
+
+    if (permissions.AttendanceRecord) {
+        if (permissions.AttendanceRecord.view) {
+            const checkbox = document.getElementById(`edit_attendance_view${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.AttendanceRecord.mark || permissions.AttendanceRecord.change) {
+            const checkbox = document.getElementById(`edit_attendance_mark${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.AttendanceRecord.export) {
+            const checkbox = document.getElementById(`edit_attendance_export${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+    }
+
+    if (permissions.Lead) {
+        console.log('Setting Lead permissions:', permissions.Lead);
+        if (permissions.Lead.view) {
+            const checkbox = document.getElementById(`edit_lead_view${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.Lead.add) {
+            const checkbox = document.getElementById(`edit_lead_add${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.Lead.change) {
+            const checkbox = document.getElementById(`edit_lead_change${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.Lead.delete) {
+            const checkbox = document.getElementById(`edit_lead_delete${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.Lead.export) {
+            const checkbox = document.getElementById(`edit_lead_export${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.Lead.manage) {
+            const checkbox = document.getElementById(`edit_lead_manage${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+    }
+
     if (permissions.AuditLog) {
         console.log('Setting AuditLog permissions:', permissions.AuditLog);
         if (permissions.AuditLog.view) {

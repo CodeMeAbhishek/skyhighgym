@@ -1,0 +1,12 @@
+Subject: Thanks for contacting {{ gym.name }}
+
+Hi {{ lead.first_name }},
+
+Thank you for reaching out to {{ gym.name }}. We have received your inquiry and our team will get back to you shortly.
+
+If you have any urgent questions, please call or visit us at the gym.
+
+We look forward to helping you with your fitness goals.
+
+Thanks,
+The {{ gym.name }} Team

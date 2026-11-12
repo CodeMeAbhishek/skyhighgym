@@ -6,6 +6,7 @@ from .models import (
     Lead, LeadInteraction, LeadTask, LeadFollowUp, 
     CRMNote, LeadSource, LeadStatus, CRMSettings
 )
+from .user_choices import assignable_users_queryset
 
 
 class LeadForm(forms.ModelForm):
@@ -86,6 +87,15 @@ class LeadForm(forms.ModelForm):
     
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        from crm.bootstrap import ensure_crm_defaults
+        ensure_crm_defaults()
+
+        self.fields['source'].queryset = LeadSource.objects.filter(is_active=True).order_by('name')
+        self.fields['status'].queryset = LeadStatus.objects.all().order_by('order', 'name')
+        self.fields['assigned_to'].queryset = assignable_users_queryset()
+        self.fields['assigned_to'].required = False
+        self.fields['assigned_to'].empty_label = '---------'
+
         # Set default values
         if not self.instance.pk:
             settings = CRMSettings.get_settings()
@@ -189,6 +199,7 @@ class LeadTaskForm(forms.ModelForm):
     
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['assigned_to'].queryset = assignable_users_queryset()
         # Set default due date to tomorrow
         if not self.instance.pk:
             default_datetime = timezone.now() + timedelta(days=1)
@@ -275,7 +286,7 @@ class LeadSearchForm(forms.Form):
         widget=forms.Select(attrs={'class': 'form-select'})
     )
     assigned_to = forms.ModelChoiceField(
-        queryset=User.objects.filter(is_active=True),
+        queryset=User.objects.none(),
         required=False,
         empty_label="All Users",
         widget=forms.Select(attrs={'class': 'form-select'})
@@ -294,6 +305,14 @@ class LeadSearchForm(forms.Form):
             'type': 'date'
         })
     )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from crm.bootstrap import ensure_crm_defaults
+        ensure_crm_defaults()
+        self.fields['status'].queryset = LeadStatus.objects.all().order_by('order', 'name')
+        self.fields['source'].queryset = LeadSource.objects.filter(is_active=True).order_by('name')
+        self.fields['assigned_to'].queryset = assignable_users_queryset()
 
 
 class LeadConversionForm(forms.Form):
@@ -371,6 +390,25 @@ class CRMSettingsForm(forms.ModelForm):
                 'min': '1',
                 'max': '90'
             }),
-            'email_notifications': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-            'task_reminders': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'email_notifications': forms.CheckboxInput(attrs={
+                'class': 'form-check-input',
+            }),
+            'task_reminders': forms.CheckboxInput(attrs={
+                'class': 'form-check-input',
+            }),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from crm.bootstrap import ensure_crm_defaults
+        ensure_crm_defaults()
+        self.fields['default_lead_source'].queryset = LeadSource.objects.filter(is_active=True).order_by('name')
+        self.fields['default_lead_status'].queryset = LeadStatus.objects.all().order_by('order', 'name')
+        self.fields['email_notifications'].help_text = (
+            'Team members get emails when leads or tasks are assigned to them. '
+            'New leads with an email address get a short thank-you from the gym.'
+        )
+        self.fields['task_reminders'].help_text = (
+            'Once a day when someone uses the app, due and overdue tasks '
+            '(and follow-ups for today) are emailed to the right people.'
+        )

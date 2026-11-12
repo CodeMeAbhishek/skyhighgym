@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% block title %}Account Recovery | {{ gym.short_name }}{% endblock %}
+{% block content %}
+<div class="container" style="max-width: 560px; margin-top: 50px;">
+    <h2 class="text-center mb-3">Account Recovery</h2>
+    <p class="text-center text-muted mb-4">Recover your username or reset your password. OTPs and username reminders are sent by email.</p>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <h5 class="card-title">Forgot username</h5>
+            <p class="small text-muted">We’ll email your username to the address registered on your account.</p>
+            <form method="post" class="js-busy-on-submit">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="forgot_username">
+                <div class="mb-3">
+                    <label class="form-label" for="email">Registered email</label>
+                    <input type="email" class="form-control" id="email" name="email" required>
+                </div>
+                <button type="submit" class="btn btn-outline-primary w-100" data-loading-text="Please wait...">Send username</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-3">
+        <div class="card-body">
+            <h5 class="card-title">Forgot password</h5>
+            <p class="small text-muted">Enter username or email. An OTP is sent to your registered email; after verification you can set a new password.</p>
+            <form method="post" class="js-busy-on-submit">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="forgot_password">
+                <div class="mb-3">
+                    <label class="form-label" for="identifier">Username or email</label>
+                    <input type="text" class="form-control" id="identifier" name="identifier" required>
+                </div>
+                <button type="submit" class="btn btn-primary w-100" data-loading-text="Please wait...">Send OTP</button>
+            </form>
+        </div>
+    </div>
+
+    <p class="text-center"><a href="{% url 'custom_login' %}">Back to login</a></p>
+</div>
+{% endblock %}

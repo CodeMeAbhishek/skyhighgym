@@ -1,0 +1,156 @@
+{% load static %}
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>{{ gym.name }} — Plan {{ member.reg_no }}</title>
+    <style>
+        @page { size: A4; margin: 1.4cm; }
+        body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #222; line-height: 1.35; }
+        h1 { font-size: 16pt; margin: 0 0 4px 0; }
+        h2 { font-size: 12pt; margin: 16px 0 6px 0; border-bottom: 1px solid #ccc; padding-bottom: 3px; }
+        h3 { font-size: 11pt; margin: 10px 0 4px 0; }
+        .muted { color: #666; font-size: 9pt; }
+        .header { width: 100%; margin-bottom: 12px; }
+        .header td { vertical-align: middle; }
+        .logo { width: 48px; height: 48px; }
+        .meta td { padding: 2px 8px 2px 0; }
+        .box { border: 1px solid #ddd; padding: 8px; margin-bottom: 10px; }
+        ul { margin: 4px 0 8px 16px; padding: 0; }
+        li { margin-bottom: 2px; }
+        .session { margin-bottom: 10px; page-break-inside: avoid; }
+        a { color: #0645ad; text-decoration: underline; }
+        .footer { margin-top: 16px; font-size: 8pt; color: #555; border-top: 1px solid #ccc; padding-top: 8px; }
+        .sources li { margin-bottom: 6px; }
+    </style>
+</head>
+<body>
+    <table class="header">
+        <tr>
+            <td style="width:60px;">
+                {% if logo_data_uri %}
+                <img class="logo" src="{{ logo_data_uri }}" alt="">
+                {% endif %}
+            </td>
+            <td>
+                <h1>{{ gym.name }}</h1>
+                <div class="muted">{{ gym.tagline }}</div>
+                {% if gym.contact %}<div class="muted">Phone: {{ gym.contact }}</div>{% endif %}
+            </td>
+            <td style="text-align:right;">
+                <strong>Member Plan</strong><br>
+                <span class="muted">{{ plan.created_at|date:"d M Y H:i" }}</span>
+            </td>
+        </tr>
+    </table>
+
+    <p>
+        <strong>{{ member.reg_no }} — {{ member.name }}</strong>
+        {% if member.phone %}<span class="muted"> · {{ member.phone }}</span>{% endif %}
+        {% if member.email %}<span class="muted"> · {{ member.email }}</span>{% endif %}
+    </p>
+    {% if plan_content.summary %}<p>{{ plan_content.summary }}</p>{% endif %}
+
+    <div class="box">
+        <strong>Health targets</strong>
+        <table class="meta">
+            <tr>
+                <td>BMR (Basal Metabolic Rate)</td><td>{{ health.bmr }} kcal/day</td>
+                <td>TDEE (Total Daily Energy Expenditure)</td><td>{{ health.tdee }} kcal/day</td>
+            </tr>
+            <tr>
+                <td>Goal calories</td><td>{{ plan.calories }} kcal/day</td>
+                <td>Protein / Carbs / Fat</td><td>{{ plan.protein_g }} g / {{ plan.carbs_g }} g / {{ plan.fat_g }} g</td>
+            </tr>
+        </table>
+        {% if health.goal_calorie_label %}
+        <div class="muted">{{ health.goal_calorie_label }} · activity ×{{ health.activity_factor }}</div>
+        {% endif %}
+    </div>
+
+    {% with b=plan.body_snapshot %}
+    <div class="box">
+        <strong>Inputs</strong>
+        <div class="muted">
+            Age {{ b.age }} · {{ b.sex }} · {{ b.height_cm }} cm · {{ b.weight_kg }} kg ·
+            Goal: {{ b.goal }} · Equipment: {{ b.equipment }} · Diet: {{ b.diet_preference }} ·
+            {{ b.workouts_per_week }} days/week
+            {% if b.injuries_notes %} · Notes: {{ b.injuries_notes }}{% endif %}
+        </div>
+    </div>
+    {% endwith %}
+
+    {% with workout=plan_content.workout %}
+    {% if workout %}
+    <h2>{{ workout.split_name|default:"Workout" }}</h2>
+    {% if workout.progression_notes %}<p class="muted">{{ workout.progression_notes }}</p>{% endif %}
+    {% for session in workout.sessions %}
+    <div class="session">
+        <h3>{{ session.day_label|default:session.focus|default:"Session" }}</h3>
+        {% if session.focus %}<div class="muted">Focus: {{ session.focus }}</div>{% endif %}
+        {% if session.warmup %}<div><strong>Warm-up:</strong> {{ session.warmup }}</div>{% endif %}
+        <ul>
+            {% for ex in session.exercises %}
+            <li>{{ ex.name }} — {{ ex.sets }}×{{ ex.reps }}{% if ex.notes %} ({{ ex.notes }}){% endif %}</li>
+            {% endfor %}
+        </ul>
+        {% if session.cooldown %}<div><strong>Cool-down:</strong> {{ session.cooldown }}</div>{% endif %}
+    </div>
+    {% endfor %}
+    {% endif %}
+    {% endwith %}
+
+    {% with diet=plan_content.diet %}
+    {% if diet %}
+    <h2>Diet</h2>
+    {% if diet.hydration %}<p>{{ diet.hydration }}</p>{% endif %}
+    {% for meal in diet.meal_plan %}
+    <h3>{{ meal.meal }}</h3>
+    <ul>
+        {% for item in meal.items %}<li>{{ item }}</li>{% endfor %}
+    </ul>
+    {% if meal.notes %}<div class="muted">{{ meal.notes }}</div>{% endif %}
+    {% endfor %}
+    {% if diet.tips %}
+    <h3>Tips</h3>
+    <ul>{% for tip in diet.tips %}<li>{{ tip }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% endif %}
+    {% endwith %}
+
+    {% if plan_content.coach_notes %}
+    <h2>Coach notes</h2>
+    <p>{{ plan_content.coach_notes }}</p>
+    {% endif %}
+
+    {% if plan_content.cautions %}
+    <h2>Cautions</h2>
+    <ul>{% for c in plan_content.cautions %}<li>{{ c }}</li>{% endfor %}</ul>
+    {% endif %}
+
+    <h2>How we calculated this</h2>
+    <p class="muted">
+        <strong>BMR — Basal Metabolic Rate</strong> (Mifflin–St Jeor):
+        {% if health.bmr_formula_display %}<code>{{ health.bmr_formula_display }}</code> → {{ health.bmr }} kcal/day{% endif %}<br>
+        <strong>TDEE — Total Daily Energy Expenditure</strong>:
+        {% if health.tdee_formula_display %}<code>{{ health.tdee_formula_display }}</code> → {{ health.tdee }} kcal/day{% endif %}<br>
+        {{ health.goal_calorie_label }}
+    </p>
+
+    <h2>Sources</h2>
+    <ul class="sources">
+        {% for s in sources %}
+        <li>
+            <strong>{{ s.title }}</strong><br>{{ s.citation }}
+            {% if s.url %}<br><a href="{{ s.url }}">{{ s.url }}</a>{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+
+    <div class="footer">
+        {{ disclaimer }}<br>
+        Generated by {{ gym.short_name|default:gym.name }}
+        {% if gym.gstin %} · GSTIN: {{ gym.gstin }}{% endif %}
+    </div>
+</body>
+</html>

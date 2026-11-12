@@ -1,1 +1,1 @@
-# CRM App for Vision Fitness GYM Management System
+# CRM App for Vision Fitness GYM (VFG) Management System

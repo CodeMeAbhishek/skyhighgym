@@ -32,14 +32,14 @@
                     Please enter it below to complete login.
                 </p>
             </div>
-            <form method="post">
+            <form method="post" class="js-busy-on-submit">
                 {% csrf_token %}
                 <div class="mb-3">
                     <label for="otp" class="form-label">One-Time Password (OTP)</label>
                     <input type="text" class="form-control" id="otp" name="otp" maxlength="6" required autofocus>
                 </div>
                 <div class="d-grid gap-2">
-                    <button type="submit" class="btn btn-success">
+                    <button type="submit" class="btn btn-success" data-loading-text="Verifying...">
                         <i class="fas fa-check-circle me-2"></i> Verify
                     </button>
                     <a href="{% url 'custom_login' %}" class="btn btn-secondary">

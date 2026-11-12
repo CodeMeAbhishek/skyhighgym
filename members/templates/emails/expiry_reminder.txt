@@ -1,10 +1,10 @@
-Subject: Your Vision Fitness GYM Membership is Expiring Soon!
+Subject: Your {{ gym.name }} Membership is Expiring Soon!
 
 Hi {{ member.name }},
 
-This is a friendly reminder that your gym membership is due to expire on {% with latest_m=member.memberships.all|dictsortreversed:"end_date"|first %}{{ latest_m.end_date|date:"d-m-Y" }}{% endwith %}.
+This is a friendly reminder that your gym membership is due to expire on {% with latest_m=member.memberships.all|dictsortreversed:"end_date"|first %}{{ latest_m.end_date|date:"d-m-Y" %}{% endwith %}.
 
-We hope you've been enjoying your time at Vision Fitness GYM!
+We hope you've been enjoying your time at {{ gym.name }}!
 
 To renew your membership or discuss options, please visit the front desk or contact us.
 
@@ -12,4 +12,4 @@ Note: If you have already renewed your membership, please kindly ignore this mes
 
 Thanks,
 
-The Vision Fitness GYM Management Team 
+The {{ gym.name }} Management Team

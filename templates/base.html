@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Vision Fitness GYM{% endblock %}</title>
+    <title>{% block title %}{{ gym.short_name }}{% endblock %}</title>
     <!-- Favicon -->
     <link rel="icon" type="image/x-icon" href="{% static 'favicon.ico' %}">
     <!-- Bootstrap CSS -->
@@ -81,6 +81,27 @@
             color: var(--accent-blue) !important;
         }
 
+        .nav-link.nav-dashboard {
+            position: relative;
+        }
+
+        .nav-backup-dot {
+            position: absolute;
+            top: 0.15rem;
+            right: 0.2rem;
+            width: 0.85rem;
+            height: 0.85rem;
+            line-height: 0.85rem;
+            font-size: 0.7rem;
+            color: #dc3545;
+            background: #fff;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto;
+        }
+
         /* Card Styling */
         .card {
             border: none;
@@ -101,11 +122,35 @@
             border-radius: 10px 10px 0 0 !important;
         }
 
-        /* Table Styling */
+        /* Light headers must keep dark text (Bootstrap bg-white/bg-light override) */
+        .card-header.bg-white,
+        .card-header.bg-light,
+        .card-header.bg-transparent {
+            color: #212529;
+        }
+
+        .card-header.bg-white .card-title,
+        .card-header.bg-light .card-title,
+        .card-header.bg-transparent .card-title {
+            color: #212529;
+        }
+
+        /* Table Styling — Bootstrap 5.3 root alignment
+           Docs: wrap with .table-responsive; use .align-middle / text-* on th+td together */
+        .table-responsive {
+            border-radius: 10px;
+            -webkit-overflow-scrolling: touch;
+        }
+
         .table {
             background: var(--bg-lighter);
-            border-radius: 10px;
-            overflow: hidden; /* Ensures border-radius is respected by children */
+            margin-bottom: 0;
+            width: 100%;
+        }
+
+        /* Match Bootstrap's cell selector so headers and body share one vertical align */
+        .table > :not(caption) > * > * {
+            vertical-align: middle;
         }
 
         .table thead th {
@@ -113,10 +158,24 @@
             color: var(--text-light);
             font-weight: 500;
             border: none;
+            white-space: nowrap;
+            vertical-align: middle;
+        }
+
+        .table tbody td {
+            vertical-align: middle;
         }
 
         .table-hover tbody tr:hover {
             background-color: rgba(52, 152, 219, 0.1);
+        }
+
+        /* Keep action / status columns from wrapping awkwardly on phones */
+        @media (max-width: 575.98px) {
+            .table thead th,
+            .table tbody td {
+                font-size: 0.875rem;
+            }
         }
 
         /* Status Indicators */
@@ -169,6 +228,59 @@
             border-color: #d4820f;
         }
 
+        .btn.is-loading,
+        .btn[aria-busy="true"] {
+            pointer-events: none;
+            opacity: 0.9;
+            cursor: wait;
+            filter: saturate(0.85);
+        }
+        .btn-success.is-loading,
+        .btn-success[aria-busy="true"] {
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35) inset;
+        }
+        .btn-spinner {
+            display: inline-block;
+            width: 1em;
+            height: 1em;
+            border: 2px solid currentColor;
+            border-right-color: transparent;
+            border-radius: 50%;
+            vertical-align: -0.15em;
+            margin-right: 0.4em;
+            animation: btn-spin 0.65s linear infinite;
+        }
+        @keyframes btn-spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Global top progress (all navigations / form posts) */
+        #vfg-top-progress {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            z-index: 2000;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+        }
+        #vfg-top-progress.is-active {
+            opacity: 1;
+        }
+        #vfg-top-progress .vfg-top-progress-bar {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, var(--accent-blue), var(--accent-green));
+            box-shadow: 0 0 8px rgba(52, 152, 219, 0.55);
+            transition: width 0.2s ease-out;
+        }
+        html.vfg-loading,
+        html.vfg-loading body {
+            cursor: wait;
+        }
+
         .btn-danger {
             background-color: var(--accent-red);
             border-color: var(--accent-red);
@@ -188,6 +300,19 @@
             color: var(--primary-dark); /* Text color on hover */
         }
 
+        /* Password show/hide toggles */
+        .password-toggle {
+            min-width: 2.75rem;
+        }
+        .password-toggle i {
+            pointer-events: none;
+        }
+        .password-toggle.active,
+        .password-toggle[aria-pressed="true"] {
+            background-color: #6c757d;
+            border-color: #6c757d;
+            color: #fff;
+        }
 
         /* Badge Styling */
         .badge {
@@ -341,13 +466,16 @@
     </style>
 </head>
 <body>
+    <div id="vfg-top-progress" aria-hidden="true">
+        <div class="vfg-top-progress-bar"></div>
+    </div>
     <!-- Security Watermark Overlay - COMMENTED OUT TO ALLOW SCREENSHOTS -->
     <!-- <div class="security-watermark"></div> -->
     <!-- Bootstrap Navbar -->
     <nav class="navbar navbar-expand-lg navbar-dark fixed-top">
         <div class="container-fluid">
             <a class="navbar-brand" href="{% if user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'landing_page' %}{% endif %}">
-                <img src="{% static 'img/VFG.jpg' %}" alt="Vision Fitness GYM" style="height: 60px; width: 60px; margin-right: 8px; object-fit: contain; border-radius: 4px;"> VFG
+                <img src="{% static gym.logo %}" alt="{{ gym.name }}" style="height: 60px; width: 60px; margin-right: 8px; object-fit: contain; border-radius: 4px;"> {{ gym.short_name }}
             </a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
                 <span class="navbar-toggler-icon"></span>
@@ -355,27 +483,56 @@
             <div class="collapse navbar-collapse" id="navbarNav">
                 <ul class="navbar-nav me-auto mb-2 mb-lg-0">
                     {% if user.is_authenticated %}
+                        {% load members_extras %}
                         <li class="nav-item">
                             <a class="nav-link {% if request.resolver_match.view_name == 'members:member_list' %}active{% endif %}" href="{% url 'members:member_list' %}">
                                 <i class="fas fa-users"></i> Members
                             </a>
                         </li>
+                        {% has_permission user 'AttendanceRecord' 'view' as can_view_attendance %}
+                        {% has_permission user 'Member' 'view' as can_view_members_nav %}
+                        {% if can_view_attendance or can_view_members_nav or user.is_superuser %}
+                        <li class="nav-item">
+                            <a class="nav-link {% if 'attendance' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:attendance' %}">
+                                <i class="fas fa-clipboard-check"></i> Attendance
+                            </a>
+                        </li>
+                        {% endif %}
                         <li class="nav-item dropdown">
+                            {% has_permission user 'Lead' 'view' as can_view_crm %}
+                            {% if can_view_crm %}
                             <a class="nav-link dropdown-toggle {% if 'crm' in request.resolver_match.view_name %}active{% endif %}" href="#" id="crmMenu" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                                 <i class="fas fa-users-cog"></i> CRM
                             </a>
                             <ul class="dropdown-menu" aria-labelledby="crmMenu">
                                 <li><a class="dropdown-item" href="{% url 'crm:dashboard' %}"><i class="fas fa-tachometer-alt me-2"></i>CRM Dashboard</a></li>
                                 <li><a class="dropdown-item" href="{% url 'crm:lead_list' %}"><i class="fas fa-users me-2"></i>All Leads</a></li>
+                                {% has_permission user 'Lead' 'add' as can_add_lead %}
+                                {% if can_add_lead %}
                                 <li><a class="dropdown-item" href="{% url 'crm:lead_add' %}"><i class="fas fa-plus me-2"></i>Add Lead</a></li>
+                                {% endif %}
                                 <li><hr class="dropdown-divider"></li>
                                 <li><a class="dropdown-item" href="{% url 'crm:analytics' %}"><i class="fas fa-chart-bar me-2"></i>Analytics</a></li>
+                                {% has_permission user 'Lead' 'manage' as can_manage_crm %}
+                                {% if can_manage_crm %}
                                 <li><a class="dropdown-item" href="{% url 'crm:settings' %}"><i class="fas fa-cog me-2"></i>CRM Settings</a></li>
+                                {% endif %}
                             </ul>
+                            {% endif %}
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.view_name == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}">
+                            <a class="nav-link nav-dashboard {% if request.resolver_match.view_name == 'dashboard' %}active{% endif %}"
+                               href="{% if backup_overdue %}{% url 'dashboard' %}#email-backup{% else %}{% url 'dashboard' %}{% endif %}">
                                 <i class="fas fa-chart-line"></i> Dashboard
+                                {% if backup_overdue %}
+                                <span class="nav-backup-dot"
+                                      title="Cloud backup is due. Please take a backup."
+                                      data-bs-toggle="tooltip"
+                                      data-bs-placement="bottom"
+                                      aria-label="Backup due">
+                                    <i class="fas fa-info-circle"></i>
+                                </span>
+                                {% endif %}
                             </a>
                         </li>
                         <li class="nav-item">
@@ -402,7 +559,6 @@
                                 <span class="badge bg-warning text-dark">Dues</span>
                             </a>
                         </li>
-                        {% load members_extras %}
                         {% if user|has_audit_permission %}
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle {% if 'audit' in request.resolver_match.view_name %}active{% endif %}" href="#" id="auditMenu" role="button" data-bs-toggle="dropdown" aria-expanded="false">
@@ -416,10 +572,18 @@
                                 <li><a class="dropdown-item" href="{% url 'members:activity_log' %}"><i class="fas fa-user-clock me-2"></i>Activity Logs</a></li>
                                 {% endif %}
                                 {% has_permission user 'Role' 'manage' as can_manage_roles %}
-                                {% if can_manage_roles %}
+                                {% has_permission user 'UserRole' 'manage' as can_manage_user_roles %}
+                                {% if can_manage_roles or can_manage_user_roles or user.is_superuser %}
                                 <li><hr class="dropdown-divider"></li>
-                                <li><a class="dropdown-item" href="{% url 'members:role_management' %}"><i class="fas fa-user-shield me-2"></i>Role Management</a></li>
-                                <li><a class="dropdown-item" href="{% url 'members:user_roles' %}"><i class="fas fa-users me-2"></i>User Roles</a></li>
+                                {% if can_manage_roles %}
+                                <li><a class="dropdown-item" href="{% url 'members:role_management' %}"><i class="fas fa-user-shield me-2"></i>Access Levels</a></li>
+                                {% endif %}
+                                {% if can_manage_user_roles %}
+                                <li><a class="dropdown-item" href="{% url 'members:user_roles' %}"><i class="fas fa-users me-2"></i>User Access</a></li>
+                                {% endif %}
+                                {% if user.is_superuser or can_manage_roles %}
+                                <li><a class="dropdown-item" href="{% url 'members:security_settings' %}"><i class="fas fa-lock me-2"></i>Security Settings</a></li>
+                                {% endif %}
                                 {% endif %}
                             </ul>
                         </li>
@@ -436,6 +600,11 @@
                             <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userMenu">
                                 <li><span class="dropdown-item-text"><i class="fas fa-user"></i> {{ user.username }}</span></li>
                                 <li><hr class="dropdown-divider"></li>
+                                <li>
+                                    <a class="dropdown-item" href="{% url 'user_profile' %}">
+                                        <i class="fas fa-id-card"></i> My Profile
+                                    </a>
+                                </li>
                                 <li>
                                     <form action="{% url 'logout' %}" method="post" class="px-2">
                                         {% csrf_token %}
@@ -472,8 +641,8 @@
         <div class="container">
             <div class="row">
                 <div class="col-md-6 text-center text-md-start mb-3 mb-md-0">
-                    <h5><i class="fas fa-dumbbell"></i> Vision Fitness GYM</h5>
-                    <p class="mb-0">Empowering your fitness journey</p>
+                    <h5><i class="fas fa-dumbbell"></i> {{ gym.name }}</h5>
+                    <p class="mb-0">{{ gym.tagline }}</p>
                 </div>
                 <div class="col-md-6 text-center text-md-end">
                     <div class="footer-content">
@@ -490,7 +659,7 @@
                             </a>
                         </div>
                         <div style="margin-top: 10px;">
-                            &copy; {% now "Y" %} Vision Fitness GYM. All rights reserved.
+                            &copy; {% now "Y" %} {{ gym.name }}. All rights reserved.
                         </div>
                     </div>
                 </div>
@@ -504,13 +673,106 @@
     <script src="https://unpkg.com/htmx.org@1.9.12"></script>
     <!-- Professional Notifications JS -->
     <script src="{% static 'notifications.js' %}"></script>
+    <script src="{% static 'vfg_loaders.js' %}"></script>
     <!-- CRM Pipeline Drag & Drop removed -->
     <script>
+      // Show/hide password - bind directly so icon clicks always work
+      (function () {
+        function setVisible(input, btn, visible) {
+          if (!input || !btn) return;
+          input.type = visible ? 'text' : 'password';
+          var icon = btn.querySelector('i');
+          if (icon) {
+            icon.className = visible ? 'fas fa-eye-slash' : 'fas fa-eye';
+          }
+          btn.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+          btn.setAttribute('aria-pressed', visible ? 'true' : 'false');
+          btn.classList.toggle('active', visible);
+        }
+
+        function wirePasswordToggles(root) {
+          (root || document).querySelectorAll('.password-toggle').forEach(function (btn) {
+            if (btn.dataset.toggleBound === '1') return;
+            btn.dataset.toggleBound = '1';
+            btn.setAttribute('type', 'button');
+            btn.setAttribute('aria-pressed', 'false');
+            btn.addEventListener('click', function (e) {
+              e.preventDefault();
+              e.stopPropagation();
+              var targetId = btn.getAttribute('data-target');
+              var input = targetId ? document.getElementById(targetId) : null;
+              if (!input) {
+                var group = btn.closest('.input-group');
+                input = group ? group.querySelector('input') : null;
+              }
+              if (!input) return;
+              setVisible(input, btn, input.type === 'password');
+            });
+          });
+        }
+
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', function () { wirePasswordToggles(document); });
+        } else {
+          wirePasswordToggles(document);
+        }
+        document.body && document.body.addEventListener('htmx:afterSwap', function (e) {
+          wirePasswordToggles(e.target);
+        });
+      })();
+
       document.addEventListener('DOMContentLoaded', function () {
         var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
         tooltipTriggerList.forEach(function (tooltipTriggerEl) {
           new bootstrap.Tooltip(tooltipTriggerEl)
         })
+      });
+      
+      // Reliable clipboard helper for EXE / HTTP (Clipboard API often unavailable)
+      window.copyTextToClipboard = function(text) {
+        text = String(text == null ? '' : text);
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          return navigator.clipboard.writeText(text).catch(function() {
+            return window._copyTextFallback(text);
+          });
+        }
+        return window._copyTextFallback(text);
+      };
+      window._copyTextFallback = function(text) {
+        return new Promise(function(resolve, reject) {
+          try {
+            var ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            ta.setSelectionRange(0, text.length);
+            window.__allowClipboardCopy = true;
+            var ok = document.execCommand('copy');
+            window.__allowClipboardCopy = false;
+            document.body.removeChild(ta);
+            if (ok) resolve();
+            else reject(new Error('copy failed'));
+          } catch (err) {
+            window.__allowClipboardCopy = false;
+            reject(err);
+          }
+        });
+      };
+      document.addEventListener('click', function(e) {
+        var btn = e.target.closest('[data-copy-text]');
+        if (!btn) return;
+        e.preventDefault();
+        var value = btn.getAttribute('data-copy-text') || '';
+        var original = btn.getAttribute('data-copy-label') || btn.innerText || 'Copy';
+        window.copyTextToClipboard(value).then(function() {
+          btn.innerText = 'Copied';
+          setTimeout(function() { btn.innerText = original; }, 1200);
+        }).catch(function() {
+          window.prompt('Copy this phone number:', value);
+        });
       });
       
       /* ===== SCREENSHOT PREVENTION - COMMENTED OUT TO ALLOW SCREENSHOTS =====
@@ -601,15 +863,21 @@
         return false;
       }, false);
       
-      // Disable copy/paste on protected elements
+      // Disable copy/paste on protected elements (allow intentional UI copy buttons)
       document.addEventListener('copy', function(e) {
-        if (!e.target.closest('input') && 
-            !e.target.closest('textarea') && 
-            !e.target.closest('[contenteditable="true"]')) {
-          e.clipboardData.setData('text/plain', '');
-          e.preventDefault();
-          return false;
+        if (window.__allowClipboardCopy) {
+          return;
         }
+        if (e.target.closest('input') ||
+            e.target.closest('textarea') ||
+            e.target.closest('[contenteditable="true"]') ||
+            e.target.closest('.js-allow-copy') ||
+            e.target.closest('[data-allow-copy]')) {
+          return;
+        }
+        e.clipboardData.setData('text/plain', '');
+        e.preventDefault();
+        return false;
       }, false);
       
       // Aggressive screenshot detection and prevention
@@ -640,7 +908,7 @@
             text-align: center;
             box-shadow: 0 0 50px rgba(0,0,0,0.8);
           `;
-          warning.innerHTML = '⚠️ SCREENSHOT DETECTED ⚠️<br><small style="font-size: 14px;">This action has been logged</small>';
+          warning.innerHTML = '⚠️ SCREENSHOT DETECTED ⚠️<br><small style="font-size: 14px;">This action has been logged<\/small>';
           document.body.appendChild(warning);
           
           // Restore after delay

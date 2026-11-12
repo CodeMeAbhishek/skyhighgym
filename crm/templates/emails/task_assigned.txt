@@ -1,0 +1,18 @@
+Subject: New CRM task: {{ task.title }}
+
+Hi {{ assignee.username }},
+
+A CRM task has been assigned to you at {{ gym.name }}.
+
+Task: {{ task.title }}
+Lead: {{ lead.full_name }} ({{ lead.lead_id }})
+Priority: {{ task.priority }}
+{% if task.due_date %}Due: {{ task.due_date|date:"d-m-Y H:i" }}
+{% endif %}{% if task.description %}
+Details:
+{{ task.description }}
+{% endif %}
+Please complete or update this task in the CRM.
+
+Thanks,
+{{ gym.name }} CRM

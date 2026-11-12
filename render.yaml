@@ -1,0 +1,25 @@
+# Optional Render Blueprint — create Web Service from this repo.
+# Dashboard: New → Blueprint → connect GitHub repo.
+# Set secrets in the Render dashboard (DATABASE_URL from Supabase, SECRET_KEY, etc.).
+
+services:
+  - type: web
+    name: vfg-gym
+    runtime: python
+    plan: free
+    buildCommand: chmod +x build.sh && ./build.sh
+    startCommand: gunicorn gym_manager.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --timeout 120 --graceful-timeout 30
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_SSL_REQUIRE
+        value: "True"
+      - key: WEB_CONCURRENCY
+        value: "1"

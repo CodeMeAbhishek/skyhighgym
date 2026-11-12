@@ -1,0 +1,181 @@
+{% extends 'base.html' %}
+
+{% block title %}Bulk BCC Email | {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4">
+    <div>
+        <h2 class="mb-1"><i class="fas fa-envelope me-2"></i>Bulk BCC Email</h2>
+        <p class="text-muted mb-0">
+            Audience: <strong>{{ page_label }}</strong>
+            · {{ total_members }} member{{ total_members|pluralize }} in filter
+        </p>
+    </div>
+    <a href="{{ back_url }}" class="btn btn-outline-secondary">Back to members</a>
+</div>
+
+{% if not smtp_ready %}
+<div class="alert alert-warning" role="alert">
+    <strong>Client email not configured.</strong>
+    Set <code>CLIENT_EMAIL_HOST_USER</code> and <code>CLIENT_EMAIL_HOST_PASSWORD</code> in <code>.env</code>, then restart.
+</div>
+{% else %}
+<div class="alert alert-light border py-2" role="status">
+    From: <strong>{{ from_email }}</strong>
+    · Recipients go in <strong>BCC</strong> (batches of {{ batch_size }})
+</div>
+{% endif %}
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="border rounded p-3">
+            <h3 class="h5 mb-3">Compose</h3>
+            <form method="post" id="bulk-bcc-form" data-busy-text="Sending…">
+                {% csrf_token %}
+                <input type="hidden" name="audience_qs" value="{{ audience_qs }}">
+                <input type="hidden" name="page_type" value="{{ page_type|default:'' }}">
+                <input type="hidden" name="confirm" id="bulk-confirm" value="">
+
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                {% endif %}
+
+                <div class="mb-3">
+                    <label for="{{ form.subject.id_for_label }}" class="form-label">Subject</label>
+                    {{ form.subject }}
+                    {% if form.subject.errors %}
+                    <div class="invalid-feedback d-block">{{ form.subject.errors|striptags }}</div>
+                    {% endif %}
+                </div>
+                <div class="mb-3">
+                    <label for="{{ form.body.id_for_label }}" class="form-label">Message</label>
+                    {{ form.body }}
+                    {% if form.body.help_text %}
+                    <div class="form-text">{{ form.body.help_text }}</div>
+                    {% endif %}
+                    {% if form.body.errors %}
+                    <div class="invalid-feedback d-block">{{ form.body.errors|striptags }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <button type="button"
+                            class="btn btn-primary"
+                            id="btn-open-confirm"
+                            {% if not smtp_ready or unique_email_count == 0 %}disabled{% endif %}>
+                        <span class="btn-label">Review &amp; send</span>
+                        <span class="spinner-border spinner-border-sm d-none ms-1" role="status" aria-hidden="true"></span>
+                    </button>
+                    <a href="{{ back_url }}" class="btn btn-outline-secondary">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="border rounded p-3 mb-3">
+            <h3 class="h5 mb-3">Audience summary</h3>
+            <ul class="list-unstyled mb-0">
+                <li class="mb-2">In current filter: <strong>{{ total_members }}</strong></li>
+                <li class="mb-2 text-success">With email: <strong>{{ with_email_count }}</strong></li>
+                <li class="mb-2">Unique BCC addresses: <strong>{{ unique_email_count }}</strong></li>
+                <li class="mb-0 text-muted">Skipped (no email): <strong>{{ skipped_no_email }}</strong></li>
+            </ul>
+            {% if unique_email_count == 0 %}
+            <div class="alert alert-warning mt-3 mb-0 py-2">
+                No members with email in this selection. Add emails on member profiles, or change filters.
+            </div>
+            {% endif %}
+        </div>
+
+        {% if sample_with_email %}
+        <div class="border rounded p-3 mb-3">
+            <h4 class="h6">Sample recipients (with email)</h4>
+            <ul class="small mb-0 ps-3">
+                {% for m in sample_with_email %}
+                <li>{{ m.name }} ({{ m.reg_no }}) — {{ m.email }}</li>
+                {% endfor %}
+            </ul>
+            {% if with_email_count > sample_with_email|length %}
+            <p class="text-muted small mb-0 mt-2">…and more</p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% if sample_without_email %}
+        <div class="border rounded p-3">
+            <h4 class="h6">Sample skipped (no email)</h4>
+            <ul class="small mb-0 ps-3">
+                {% for m in sample_without_email %}
+                <li>{{ m.name }} ({{ m.reg_no }})</li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="modal fade" id="bulkConfirmModal" tabindex="-1" aria-labelledby="bulkConfirmModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="bulkConfirmModalLabel">Confirm bulk BCC send</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2">Send this message to <strong id="confirm-count">{{ unique_email_count }}</strong> BCC address{{ unique_email_count|pluralize }}?</p>
+                <p class="text-muted small mb-0">
+                    Members will not see each other’s emails. Large lists are sent in batches of {{ batch_size }}.
+                    This cannot be undone.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="btn-confirm-send">Send now</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+(function () {
+    const form = document.getElementById('bulk-bcc-form');
+    const openBtn = document.getElementById('btn-open-confirm');
+    const confirmInput = document.getElementById('bulk-confirm');
+    const confirmSend = document.getElementById('btn-confirm-send');
+    const modalEl = document.getElementById('bulkConfirmModal');
+    if (!form || !openBtn || !modalEl) return;
+
+    const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+
+    openBtn.addEventListener('click', function () {
+        const subject = form.querySelector('[name="subject"]');
+        const body = form.querySelector('[name="body"]');
+        if (subject && !subject.value.trim()) {
+            subject.focus();
+            subject.reportValidity();
+            return;
+        }
+        if (body && !body.value.trim()) {
+            body.focus();
+            body.reportValidity();
+            return;
+        }
+        modal.show();
+    });
+
+    confirmSend.addEventListener('click', function () {
+        confirmInput.value = '1';
+        modal.hide();
+        const label = openBtn.querySelector('.btn-label');
+        const spinner = openBtn.querySelector('.spinner-border');
+        openBtn.disabled = true;
+        if (label) label.textContent = form.getAttribute('data-busy-text') || 'Sending…';
+        if (spinner) spinner.classList.remove('d-none');
+        form.submit();
+    });
+})();
+</script>
+{% endblock %}

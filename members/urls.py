@@ -11,6 +11,7 @@ from .views import (
     trigger_email_backup,
     renew_member,
     add_payment,
+    collect_member_dues,
     edit_payment,
     delete_payment,
     add_refund,
@@ -24,12 +25,26 @@ from .views import (
     role_management,
     user_roles,
     generate_invoice,
+    send_invoice_email,
     request_otp_for_excel_download,
     verify_otp_and_download_excel,
     excel_options_form,
     download_excel_with_options,
+    member_plan_generate,
+    member_plan_detail,
+    member_plan_pdf,
+    member_plan_docx,
+    member_plan_email,
+    bulk_bcc_email,
 )
 from .custom_login_view import custom_login_view
+from .email_verification_views import (
+    validate_member_email,
+    send_member_email_otp,
+    verify_member_email_otp,
+    security_settings,
+)
+from .attendance_views import attendance_desk, attendance_mark, attendance_clear
 
 app_name = 'members'
 
@@ -39,6 +54,10 @@ urlpatterns = [
     path('renewal/', MemberListView.as_view(extra_context={'page_type': 'renewal'}), name='renewal_members'),
     path('expired/', MemberListView.as_view(extra_context={'page_type': 'expired'}), name='expired_members'),
     path('incomplete/', MemberListView.as_view(extra_context={'page_type': 'outstanding'}), name='incomplete_info_members'),
+    path('bulk-email/', bulk_bcc_email, name='bulk_bcc_email'),
+    path('attendance/', attendance_desk, name='attendance'),
+    path('attendance/mark/', attendance_mark, name='attendance_mark'),
+    path('attendance/clear/', attendance_clear, name='attendance_clear'),
     path('<int:pk>/', MemberDetailView.as_view(), name='member_detail'),
     path('add/', MemberCreateView.as_view(), name='member_add'),
     path('<int:pk>/edit/', MemberUpdateView.as_view(), name='member_edit'),
@@ -55,10 +74,17 @@ urlpatterns = [
     path('<int:pk>/renew/', renew_member, name='renew_member'),
 
     path('<int:pk>/add-payment/', add_payment, name='add_payment'),
+    path('<int:pk>/collect-dues/', collect_member_dues, name='collect_member_dues'),
     path('<int:pk>/payment/<int:payment_pk>/edit/', edit_payment, name='edit_payment'),
     path('<int:pk>/payment/<int:payment_pk>/delete/', delete_payment, name='delete_payment'),
     path('<int:pk>/payment/<int:payment_pk>/refund/', add_refund, name='add_refund'),
     path('<int:pk>/payment/<int:payment_pk>/invoice/', generate_invoice, name='generate_invoice'),
+    path('<int:pk>/payment/<int:payment_pk>/invoice/send-email/', send_invoice_email, name='send_invoice_email'),
+    path('<int:pk>/plans/generate/', member_plan_generate, name='member_plan_generate'),
+    path('<int:pk>/plans/<int:plan_pk>/', member_plan_detail, name='member_plan_detail'),
+    path('<int:pk>/plans/<int:plan_pk>/pdf/', member_plan_pdf, name='member_plan_pdf'),
+    path('<int:pk>/plans/<int:plan_pk>/docx/', member_plan_docx, name='member_plan_docx'),
+    path('<int:pk>/plans/<int:plan_pk>/email/', member_plan_email, name='member_plan_email'),
     
     path('<int:pk>/membership/<int:membership_pk>/edit/', edit_membership, name='edit_membership'),
     path('<int:pk>/membership/<int:membership_pk>/convert/', convert_membership, name='convert_membership'),
@@ -70,6 +96,10 @@ urlpatterns = [
     path('audit/activities/', activity_log_view, name='activity_log'),
     path('roles/', role_management, name='role_management'),
     path('user-roles/', user_roles, name='user_roles'),
+    path('security/', security_settings, name='security_settings'),
+    path('email/validate/', validate_member_email, name='validate_member_email'),
+    path('email/send-otp/', send_member_email_otp, name='send_member_email_otp'),
+    path('email/verify-otp/', verify_member_email_otp, name='verify_member_email_otp'),
 
     path('login/', custom_login_view, name='custom_login'),
     path('logout/', LogoutView.as_view(next_page='/accounts/login/'), name='logout'),

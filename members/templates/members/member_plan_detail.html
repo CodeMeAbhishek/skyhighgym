@@ -1,0 +1,312 @@
+{% extends 'base.html' %}
+{% load members_extras %}
+
+{% block title %}Plan — {{ member.name }}{% endblock %}
+
+{% block content %}
+<style>
+    .plan-confirm-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0,0,0,.45);
+        z-index: 1050;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+    }
+    .plan-confirm-overlay.is-open { display: flex; }
+    .plan-confirm-dialog {
+        background: #fff;
+        border-radius: .5rem;
+        max-width: 420px;
+        width: 100%;
+        padding: 1.25rem;
+        box-shadow: 0 8px 24px rgba(0,0,0,.2);
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+        <h2 class="mb-1">Saved plan</h2>
+        <p class="text-muted mb-0">{{ member.reg_no }} — {{ member.name }} · {{ plan.created_at|date:"d M Y H:i" }}</p>
+        {% if plan.emailed_at %}
+        <p class="small text-muted mb-0">Last emailed {{ plan.emailed_at|date:"d M Y H:i" }}</p>
+        {% endif %}
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        {% has_permission request.user 'MemberPlan' 'export' as can_export_plan %}
+        {% if can_export_plan %}
+        <a href="{% url 'members:member_plan_pdf' member.pk plan.pk %}"
+           class="btn btn-outline-dark js-busy-on-download"
+           data-loading-text="Preparing PDF…"
+           data-busy-status="#planDownloadStatus"
+           data-busy-message="Preparing PDF…">Download PDF</a>
+        <a href="{% url 'members:member_plan_docx' member.pk plan.pk %}"
+           class="btn btn-outline-dark js-busy-on-download"
+           data-loading-text="Preparing Word…"
+           data-busy-status="#planDownloadStatus"
+           data-busy-message="Preparing Word file…">Download Word</a>
+        {% endif %}
+        {% if can_email %}
+        {% if member.email %}
+        <button type="button" class="btn btn-outline-primary" id="btnOpenPlanEmail">Email PDF</button>
+        {% else %}
+        <button type="button" class="btn btn-outline-primary" disabled title="Member has no email on file">Email PDF</button>
+        {% endif %}
+        {% endif %}
+        <button type="button" class="btn btn-success" id="btnWhatsAppPlan"
+                data-wa-url="{{ whatsapp_url }}"
+                title="Copies the full plan, then opens WhatsApp — paste with Ctrl+V">
+            WhatsApp
+        </button>
+        {% if can_generate %}
+        <a href="{% url 'members:member_plan_generate' member.pk %}" class="btn btn-primary">Generate new</a>
+        {% endif %}
+        <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-outline-secondary">Back to member</a>
+    </div>
+</div>
+
+<div id="planDownloadStatus" class="alert d-none mb-3" role="status" aria-live="polite"></div>
+
+<p class="small text-muted mb-3" id="waPlanHint" hidden>
+    Full plan copied. WhatsApp opened — paste in the chat with <kbd>Ctrl</kbd>+<kbd>V</kbd> (or long-press → Paste on phone).
+</p>
+
+<textarea id="fullPlanText" class="d-none" readonly>{{ full_plan_text }}</textarea>
+
+{% if email_send_success %}
+<div class="alert alert-success">Plan PDF emailed to {{ email_send_success }}.</div>
+{% endif %}
+{% if email_send_error %}
+<div class="alert alert-danger">{{ email_send_error }}</div>
+{% endif %}
+
+{% if plan_content.summary %}
+<p class="lead">{{ plan_content.summary }}</p>
+{% endif %}
+
+<div class="row g-4 mb-4">
+    <div class="col-md-6">
+        <div class="border rounded p-3 h-100">
+            <h3 class="h5">Health targets</h3>
+            <dl class="row mb-0">
+                <dt class="col-6">BMR<br><span class="fw-normal text-muted small">Basal Metabolic Rate</span></dt>
+                <dd class="col-6">{{ health.bmr }} kcal/day</dd>
+                <dt class="col-6">TDEE<br><span class="fw-normal text-muted small">Total Daily Energy Expenditure</span></dt>
+                <dd class="col-6">{{ health.tdee }} kcal/day</dd>
+                <dt class="col-6">Goal calories</dt><dd class="col-6">{{ plan.calories }} kcal/day</dd>
+                <dt class="col-6">Protein</dt><dd class="col-6">{{ plan.protein_g }} g</dd>
+                <dt class="col-6">Carbs<br><span class="fw-normal text-muted small">Carbohydrates</span></dt>
+                <dd class="col-6">{{ plan.carbs_g }} g</dd>
+                <dt class="col-6">Fat</dt><dd class="col-6">{{ plan.fat_g }} g</dd>
+            </dl>
+            {% if health.goal_calorie_label %}
+            <p class="small text-muted mt-2 mb-0">{{ health.goal_calorie_label }} · ×{{ health.activity_factor }}</p>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="border rounded p-3 h-100">
+            <h3 class="h5">Inputs used</h3>
+            {% with b=plan.body_snapshot %}
+            <dl class="row mb-0 small">
+                <dt class="col-5">Age / sex</dt><dd class="col-7">{{ b.age }} / {{ b.sex }}</dd>
+                <dt class="col-5">Height / weight</dt><dd class="col-7">{{ b.height_cm }} cm / {{ b.weight_kg }} kg</dd>
+                <dt class="col-5">Goal</dt><dd class="col-7">{{ b.goal }}</dd>
+                <dt class="col-5">Equipment</dt><dd class="col-7">{{ b.equipment }}</dd>
+                <dt class="col-5">Diet</dt><dd class="col-7">{{ b.diet_preference }}</dd>
+                <dt class="col-5">Days/week</dt><dd class="col-7">{{ b.workouts_per_week }}</dd>
+            </dl>
+            {% if b.injuries_notes %}
+            <p class="small mt-2 mb-0"><strong>Notes:</strong> {{ b.injuries_notes }}</p>
+            {% endif %}
+            {% endwith %}
+        </div>
+    </div>
+</div>
+
+{% with workout=plan_content.workout %}
+{% if workout %}
+<section class="mb-4">
+    <h3 class="h4">{{ workout.split_name|default:"Workout" }}</h3>
+    {% if workout.progression_notes %}
+    <p class="text-muted">{{ workout.progression_notes }}</p>
+    {% endif %}
+    {% for session in workout.sessions %}
+    <div class="border rounded p-3 mb-3">
+        <h4 class="h6 mb-1">{{ session.day_label|default:session.focus|default:"Session" }}</h4>
+        {% if session.focus %}<p class="small text-muted mb-2">Focus: {{ session.focus }}</p>{% endif %}
+        {% if session.warmup %}<p class="small mb-1"><strong>Warm-up:</strong> {{ session.warmup }}</p>{% endif %}
+        <ul class="mb-2">
+            {% for ex in session.exercises %}
+            <li>{{ ex.name }} — {{ ex.sets }}×{{ ex.reps }}{% if ex.notes %} <span class="text-muted">({{ ex.notes }})</span>{% endif %}</li>
+            {% endfor %}
+        </ul>
+        {% if session.cooldown %}<p class="small mb-0"><strong>Cool-down:</strong> {{ session.cooldown }}</p>{% endif %}
+    </div>
+    {% empty %}
+    <p class="text-muted">No workout sessions in this plan.</p>
+    {% endfor %}
+</section>
+{% endif %}
+{% endwith %}
+
+{% with diet=plan_content.diet %}
+{% if diet %}
+<section class="mb-4">
+    <h3 class="h4">Diet</h3>
+    {% if diet.hydration %}<p>{{ diet.hydration }}</p>{% endif %}
+    {% for meal in diet.meal_plan %}
+    <div class="mb-3">
+        <h4 class="h6 mb-1">{{ meal.meal }}</h4>
+        <ul class="mb-1">
+            {% for item in meal.items %}
+            <li>{{ item }}</li>
+            {% endfor %}
+        </ul>
+        {% if meal.notes %}<p class="small text-muted mb-0">{{ meal.notes }}</p>{% endif %}
+    </div>
+    {% endfor %}
+    {% if diet.tips %}
+    <h4 class="h6">Tips</h4>
+    <ul>
+        {% for tip in diet.tips %}<li>{{ tip }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+</section>
+{% endif %}
+{% endwith %}
+
+{% if plan_content.coach_notes %}
+<section class="mb-4">
+    <h3 class="h5">Coach notes</h3>
+    <p>{{ plan_content.coach_notes }}</p>
+</section>
+{% endif %}
+
+{% if plan_content.cautions %}
+<section class="mb-4">
+    <h3 class="h5">Cautions</h3>
+    <ul>
+        {% for c in plan_content.cautions %}<li>{{ c }}</li>{% endfor %}
+    </ul>
+</section>
+{% endif %}
+
+<details class="border rounded p-3 mb-3">
+    <summary class="fw-semibold">How we calculated this</summary>
+    <div class="small mt-2">
+        <p class="mb-2"><strong>BMR — Basal Metabolic Rate:</strong> {% if health.bmr_formula_display %}<code>{{ health.bmr_formula_display }}</code> → {{ health.bmr }} kcal/day{% else %}Mifflin–St Jeor{% endif %}</p>
+        <p class="mb-2"><strong>TDEE — Total Daily Energy Expenditure:</strong> {% if health.tdee_formula_display %}<code>{{ health.tdee_formula_display }}</code> → {{ health.tdee }} kcal/day{% endif %}</p>
+        <p class="mb-0">{{ health.goal_calorie_label }}</p>
+    </div>
+</details>
+
+<details class="border rounded p-3">
+    <summary class="fw-semibold">Sources</summary>
+    <ul class="small mt-2 mb-2">
+        {% for s in sources %}
+        <li class="mb-2">
+            <strong>{{ s.title }}</strong><br>{{ s.citation }}
+            {% if s.url %}<br><a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">Open source</a>{% endif %}
+        </li>
+        {% empty %}
+        <li>See plan generator for full citations.</li>
+        {% endfor %}
+    </ul>
+    {% if disclaimer %}<p class="small text-muted mb-0">{{ disclaimer }}</p>{% endif %}
+</details>
+
+{% if can_email and member.email %}
+<div class="plan-confirm-overlay" id="planEmailOverlay" role="dialog" aria-modal="true" aria-labelledby="planEmailTitle">
+    <div class="plan-confirm-dialog">
+        <h3 class="h5" id="planEmailTitle">Email plan PDF</h3>
+        <p class="mb-3">Send this plan as a PDF to <strong>{{ member.email }}</strong>?</p>
+        <div class="d-flex gap-2 justify-content-end">
+            <button type="button" class="btn btn-outline-secondary" id="cancelPlanEmail">Cancel</button>
+            <form method="post" action="{% url 'members:member_plan_email' member.pk plan.pk %}" id="planEmailForm">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-primary" id="confirmPlanEmail">
+                    <span class="btn-label">Send PDF</span>
+                    <span class="spinner-border spinner-border-sm d-none ms-1" role="status" aria-hidden="true"></span>
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+  var overlay = document.getElementById('planEmailOverlay');
+  var openBtn = document.getElementById('btnOpenPlanEmail');
+  var cancelBtn = document.getElementById('cancelPlanEmail');
+  var form = document.getElementById('planEmailForm');
+  if (!overlay || !openBtn) return;
+  openBtn.addEventListener('click', function () { overlay.classList.add('is-open'); });
+  if (cancelBtn) cancelBtn.addEventListener('click', function () { overlay.classList.remove('is-open'); });
+  overlay.addEventListener('click', function (e) {
+    if (e.target === overlay) overlay.classList.remove('is-open');
+  });
+  if (form) {
+    form.addEventListener('submit', function () {
+      var btn = document.getElementById('confirmPlanEmail');
+      if (!btn) return;
+      btn.disabled = true;
+      var label = btn.querySelector('.btn-label');
+      var spin = btn.querySelector('.spinner-border');
+      if (label) label.textContent = 'Sending…';
+      if (spin) spin.classList.remove('d-none');
+    });
+  }
+})();
+</script>
+{% endif %}
+<script>
+(function () {
+  var btn = document.getElementById('btnWhatsAppPlan');
+  var area = document.getElementById('fullPlanText');
+  var hint = document.getElementById('waPlanHint');
+  if (!btn || !area) return;
+
+  function copyText(text) {
+    if (window.copyTextToClipboard) {
+      return window.copyTextToClipboard(text);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      try {
+        area.classList.remove('d-none');
+        area.focus();
+        area.select();
+        var ok = document.execCommand('copy');
+        area.classList.add('d-none');
+        if (ok) resolve();
+        else reject(new Error('copy failed'));
+      } catch (e) {
+        area.classList.add('d-none');
+        reject(e);
+      }
+    });
+  }
+
+  btn.addEventListener('click', function () {
+    var text = area.value || '';
+    var url = btn.getAttribute('data-wa-url') || 'https://wa.me/';
+    copyText(text).then(function () {
+      if (hint) {
+        hint.hidden = false;
+      }
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }).catch(function () {
+      alert('Could not copy the plan automatically. The text box will appear — select all, copy, then open WhatsApp and paste.');
+      area.classList.remove('d-none');
+      area.focus();
+      area.select();
+      window.open(url, '_blank', 'noopener,noreferrer');
+    });
+  });
+})();
+</script>
+{% endblock %}

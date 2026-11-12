@@ -1,7 +1,7 @@
 {% extends 'crm/base_crm.html' %}
 {% load static %}
 
-{% block title %}CRM Settings - Vision Fitness GYM{% endblock %}
+{% block title %}CRM Settings - {{ gym.short_name }}{% endblock %}
 
 {% block crm_content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
@@ -75,19 +75,19 @@
                                 {% if form.default_follow_up_days.errors %}
                                     <div class="text-danger">{{ form.default_follow_up_days.errors }}</div>
                                 {% endif %}
-                                <div class="form-text">Number of days to schedule default follow-ups</div>
+                                <div class="form-text">How many days ahead to schedule the first follow-up for a new lead.</div>
                             </div>
                         </div>
                         <div class="col-md-6">
                             <div class="mb-3">
                                 <label for="{{ form.stale_lead_days.id_for_label }}" class="form-label">
-                                    Stale Lead Days
+                                    Quiet Lead Days
                                 </label>
                                 {{ form.stale_lead_days }}
                                 {% if form.stale_lead_days.errors %}
                                     <div class="text-danger">{{ form.stale_lead_days.errors }}</div>
                                 {% endif %}
-                                <div class="form-text">Days after which a lead is considered stale</div>
+                                <div class="form-text">After this many days with no activity, a lead is flagged as quiet / needs attention.</div>
                             </div>
                         </div>
                     </div>
@@ -96,13 +96,24 @@
                     <div class="row mb-4">
                         <div class="col-12">
                             <h6 class="text-primary mb-3"><i class="fas fa-bell me-2"></i> Notification Settings</h6>
+                            <div class="alert alert-info py-2 small">
+                                <i class="fas fa-info-circle me-1"></i>
+                                <strong>Email alerts:</strong> your team is notified when leads or tasks are assigned.
+                                New leads who share an email address get a short thank-you message from the gym.
+                                <br>
+                                <strong>Daily reminders:</strong> when someone opens the app, due and overdue tasks
+                                (and follow-ups for today) are emailed once per day — no extra setup required.
+                            </div>
                         </div>
                         <div class="col-md-6">
                             <div class="form-check">
                                 {{ form.email_notifications }}
                                 <label class="form-check-label" for="{{ form.email_notifications.id_for_label }}">
-                                    Enable email notifications
+                                    Send email alerts
                                 </label>
+                                {% if form.email_notifications.help_text %}
+                                    <div class="form-text">{{ form.email_notifications.help_text }}</div>
+                                {% endif %}
                                 {% if form.email_notifications.errors %}
                                     <div class="text-danger">{{ form.email_notifications.errors }}</div>
                                 {% endif %}
@@ -112,8 +123,11 @@
                             <div class="form-check">
                                 {{ form.task_reminders }}
                                 <label class="form-check-label" for="{{ form.task_reminders.id_for_label }}">
-                                    Enable task reminders
+                                    Send daily task reminders
                                 </label>
+                                {% if form.task_reminders.help_text %}
+                                    <div class="form-text">{{ form.task_reminders.help_text }}</div>
+                                {% endif %}
                                 {% if form.task_reminders.errors %}
                                     <div class="text-danger">{{ form.task_reminders.errors }}</div>
                                 {% endif %}
@@ -148,24 +162,23 @@
                 <p class="small">The default status that will be assigned to new leads.</p>
                 
                 <h6>Auto-assign Leads</h6>
-                <p class="small">When enabled, new leads will be automatically assigned to available team members.</p>
+                <p class="small">When enabled, new leads are automatically given to available team members.</p>
                 
                 <h6>Follow-up Settings</h6>
-                <p class="small">Configure default follow-up schedules and stale lead detection.</p>
+                <p class="small">Set when the first follow-up is due, and after how many quiet days a lead needs attention.</p>
                 
                 <h6>Notifications</h6>
-                <p class="small">Control email notifications and task reminders for the CRM system.</p>
+                <p class="small">Email your team about new assignments, thank new leads who share an email, and send a once-a-day reminder of due tasks when the app is in use.</p>
             </div>
         </div>
         
         <div class="card lead-card mt-3">
             <div class="card-header">
-                <h5 class="mb-0"><i class="fas fa-info-circle me-2"></i> System Info</h5>
+                <h5 class="mb-0"><i class="fas fa-info-circle me-2"></i> About</h5>
             </div>
             <div class="card-body">
-                <p class="small mb-1"><strong>CRM Version:</strong> 1.0.0</p>
-                <p class="small mb-1"><strong>Last Updated:</strong> {% now "M d, Y" %}</p>
-                <p class="small mb-0"><strong>Status:</strong> <span class="text-success">Active</span></p>
+                <p class="small mb-1"><strong>CRM:</strong> Active</p>
+                <p class="small mb-0"><strong>Today:</strong> {% now "d M Y" %}</p>
             </div>
         </div>
     </div>

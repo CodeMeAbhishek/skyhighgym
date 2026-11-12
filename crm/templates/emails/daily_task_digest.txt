@@ -1,0 +1,26 @@
+{% if digest_type == 'follow_ups' %}Subject: CRM follow-ups due today ({{ today|date:"d-m-Y" }})
+{% else %}Subject: CRM tasks due / overdue ({{ today|date:"d-m-Y" }})
+{% endif %}
+
+{% if assignee %}Hi {{ assignee.username }},{% else %}Hi,{% endif %}
+
+{% if digest_type == 'follow_ups' %}
+The following CRM follow-ups are scheduled for today at {{ gym.name }}:
+{% for fu in follow_ups %}
+- {{ fu.lead.full_name }} ({{ fu.lead.lead_id }}) at {{ fu.scheduled_date|date:"d-m-Y H:i" }}{% if fu.notes %} — {{ fu.notes|truncatechars:80 }}{% endif %}
+{% empty %}
+- None
+{% endfor %}
+{% else %}
+You have CRM tasks due today or overdue at {{ gym.name }}:
+{% for task in tasks %}
+- {{ task.title }} | Lead: {{ task.lead.full_name }} | Due: {{ task.due_date|date:"d-m-Y H:i" }} | {{ task.priority }}{% if task.is_overdue %} (OVERDUE){% endif %}
+{% empty %}
+- None
+{% endfor %}
+{% endif %}
+
+Please review these items in the CRM dashboard.
+
+Thanks,
+{{ gym.name }} CRM

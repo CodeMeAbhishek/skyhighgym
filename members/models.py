@@ -34,6 +34,10 @@ class PaymentHistory(models.Model):
     class Meta:
         ordering = ['-payment_date']
         verbose_name_plural = "Payment histories"
+        indexes = [
+            models.Index(fields=['member', 'payment_date'], name='ph_member_date_idx'),
+            models.Index(fields=['member', 'payment_type', 'payment_date'], name='ph_member_type_date_idx'),
+        ]
 
     # --- Validation and reconciliation ---
     def clean(self):
@@ -73,16 +77,22 @@ class PaymentHistory(models.Model):
         is_update = self.pk is not None
         before = None
         if is_update:
-            old = type(self).objects.get(pk=self.pk)
-            before = {
-                'amount': str(old.amount),
-                'rem_amount': str(old.rem_amount),
-                'payment_method': old.payment_method,
-                'payment_date': old.payment_date.isoformat() if old.payment_date else None,
-                'payment_type': old.payment_type,
-                'period_id': old.period_id,
-                'refers_to_id': old.refers_to_id,
-            }
+            try:
+                old = type(self).objects.get(pk=self.pk)
+            except type(self).DoesNotExist:
+                # Explicit PK on a new row (e.g. Excel restore)
+                is_update = False
+                old = None
+            if old is not None:
+                before = {
+                    'amount': str(old.amount),
+                    'rem_amount': str(old.rem_amount),
+                    'payment_method': old.payment_method,
+                    'payment_date': old.payment_date.isoformat() if old.payment_date else None,
+                    'payment_type': old.payment_type,
+                    'period_id': old.period_id,
+                    'refers_to_id': old.refers_to_id,
+                }
 
         # Auto-attach to a matching period by type & date if period is not explicitly set
         if not self.period and self.member_id and self.payment_date and self.payment_type:
@@ -123,14 +133,75 @@ class PaymentHistory(models.Model):
 # Create your models here.
 class Member(models.Model):
     """Simplified member profile. Membership periods and payments are modeled separately."""
+    GENDER_MALE = 'male'
+    GENDER_FEMALE = 'female'
+    GENDER_OTHER = 'other'
+    GENDER_PREFER_NOT = 'prefer_not'
+    GENDER_CHOICES = [
+        (GENDER_MALE, 'Male'),
+        (GENDER_FEMALE, 'Female'),
+        (GENDER_OTHER, 'Other'),
+        (GENDER_PREFER_NOT, 'Prefer not to say'),
+    ]
+
     reg_no = models.CharField(max_length=20, unique=True, null=False, blank=False, editable=False)
     name = models.CharField(max_length=100)
     phone = models.CharField(max_length=15, null=True, blank=True, help_text='10-digit phone number')
     email = models.EmailField(max_length=255, null=True, blank=True)
+    email_verified = models.BooleanField(
+        default=False,
+        help_text='True when the member email was confirmed via OTP (when that feature is enabled).',
+    )
+    email_verified_at = models.DateTimeField(null=True, blank=True)
+    gender = models.CharField(
+        max_length=16,
+        choices=GENDER_CHOICES,
+        null=True,
+        blank=True,
+        help_text='Optional member gender',
+        verbose_name='Gender',
+    )
     dob = models.DateField(null=True, blank=True, help_text='Date of Birth', verbose_name='Date of Birth')
+    aadhaar_number = models.CharField(
+        max_length=12,
+        null=True,
+        blank=True,
+        help_text='12-digit Aadhaar number',
+        verbose_name='Aadhaar Number',
+    )
+    referred_by = models.ForeignKey(
+        'self',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='referrals',
+        help_text='Existing member who referred this person to the gym',
+    )
+    photo = models.ImageField(
+        upload_to='members/photos/',
+        null=True,
+        blank=True,
+        help_text='Deprecated — unused. Photos are stored on Cloudinary only.',
+    )
+    photo_cloudinary_id = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        help_text='Cloudinary public_id (source of truth for member photo)',
+    )
 
     def __str__(self):
         return f"{self.reg_no} - {self.name}"
+
+    @property
+    def photo_url(self):
+        """Signed Cloudinary URL for UI, or None."""
+        from members.utils.member_photos import member_photo_display_url
+        return member_photo_display_url(self)
+
+    @property
+    def has_photo(self):
+        return bool((self.photo_cloudinary_id or '').strip())
 
 # Singleton Model for Backup Settings
 class BackupSettings(models.Model):
@@ -177,7 +248,16 @@ class MemberMembership(models.Model):
     transferred_from = models.ForeignKey('Member', null=True, blank=True, on_delete=models.SET_NULL, related_name='transferred_to_memberships', help_text="Member this membership was transferred from")
     transferred_at = models.DateTimeField(null=True, blank=True, help_text="When the transfer was performed")
     transferred_by = models.ForeignKey('auth.User', null=True, blank=True, on_delete=models.SET_NULL, related_name='transferred_memberships', help_text="User who performed the transfer")
-    
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['member', 'end_date'], name='mm_member_end_idx'),
+            models.Index(
+                fields=['membership_type', 'program_type', 'end_date'],
+                name='mm_type_prog_end_idx',
+            ),
+            models.Index(fields=['end_date'], name='mm_end_date_idx'),
+        ]
 
     def __str__(self):
         return f"{self.member.name} - {self.membership_type} ({self.plan}, {self.program_type})"
@@ -495,10 +575,11 @@ class MemberMembership(models.Model):
         return ''
 
 class SMTPSettings(models.Model):
+    """Client invoice SMTP only. System OTP/alerts/backups use EMAIL_* from .env."""
     email_host = models.CharField(
         max_length=100, 
         default='smtp.gmail.com',
-        help_text="SMTP server hostname (e.g., smtp.gmail.com)"
+        help_text="Client SMTP server for invoice emails (e.g., smtp.gmail.com)"
     )
     email_port = models.PositiveIntegerField(
         default=587,
@@ -510,11 +591,11 @@ class SMTPSettings(models.Model):
     )
     email_host_user = models.EmailField(
         max_length=255,
-        help_text="Email address to send from"
+        help_text="Client email address used to send invoices"
     )
     email_host_password = models.CharField(
         max_length=255,
-        help_text="Email password or app password"
+        help_text="Client email password or app password"
     )
     admin_email = models.EmailField(
         max_length=255,
@@ -525,35 +606,66 @@ class SMTPSettings(models.Model):
     def save(self, *args, **kwargs):
         self.pk = 1  # Ensure only one object with pk=1 exists
         super().save(*args, **kwargs)
-        
-        # Update Django's email settings dynamically
+
+        # Update CLIENT invoice SMTP only (system OTP/alert SMTP stays on EMAIL_*)
         from django.conf import settings
-        settings.EMAIL_HOST = self.email_host
-        settings.EMAIL_PORT = self.email_port
-        settings.EMAIL_USE_TLS = self.email_use_tls
-        settings.EMAIL_HOST_USER = self.email_host_user
-        settings.EMAIL_HOST_PASSWORD = self.email_host_password
-        settings.DEFAULT_FROM_EMAIL = self.email_host_user
-        settings.ADMIN_EMAIL = self.admin_email
+        settings.CLIENT_EMAIL_HOST = self.email_host
+        settings.CLIENT_EMAIL_PORT = self.email_port
+        settings.CLIENT_EMAIL_USE_TLS = self.email_use_tls
+        settings.CLIENT_EMAIL_HOST_USER = self.email_host_user
+        settings.CLIENT_EMAIL_HOST_PASSWORD = self.email_host_password
+        settings.CLIENT_DEFAULT_FROM_EMAIL = self.email_host_user
+        if self.admin_email:
+            settings.ADMIN_EMAIL = self.admin_email
 
     @classmethod
     def load(cls):
         # Convenience method to get the singleton instance
+        from django.conf import settings as django_settings
         obj, created = cls.objects.get_or_create(
             pk=1,
             defaults={
-                'email_host': 'smtp.gmail.com',
-                'email_port': 587,
-                'email_use_tls': True,
-                'email_host_user': 'your_email@gmail.com',  # <-- consider loading from settings or env
-                'email_host_password': 'your_app_password',
-                'admin_email': 'admin_email@example.com',
+                'email_host': getattr(django_settings, 'CLIENT_EMAIL_HOST', 'smtp.gmail.com'),
+                'email_port': getattr(django_settings, 'CLIENT_EMAIL_PORT', 587),
+                'email_use_tls': getattr(django_settings, 'CLIENT_EMAIL_USE_TLS', True),
+                'email_host_user': getattr(django_settings, 'CLIENT_EMAIL_HOST_USER', '') or 'your_email@gmail.com',
+                'email_host_password': getattr(django_settings, 'CLIENT_EMAIL_HOST_PASSWORD', '') or '',
+                'admin_email': getattr(django_settings, 'ADMIN_EMAIL', '') or 'admin@example.com',
             }
         )
         return obj
 
     def __str__(self):
         return "Email Settings"
+
+
+class SecuritySettings(models.Model):
+    """Singleton gym-wide security / verification options."""
+    member_email_otp_enabled = models.BooleanField(
+        default=False,
+        help_text=(
+            'When enabled, staff must confirm a member email with a code '
+            'sent to that address before it can be saved. Basic look-valid '
+            'checks always run regardless of this setting.'
+        ),
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        pass
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    def __str__(self):
+        return "Security Settings"
+
 
 class BackupEvent(models.Model):
     """Record of manual backup invocations."""
@@ -949,3 +1061,247 @@ class PermissionMatrix(models.Model):
         
         # Delete the instance
         super().delete(*args, **kwargs)
+
+
+class UserProfile(models.Model):
+    """Per-user account metadata for white-label first-time setup and notifications."""
+    ACCOUNT_ADMIN = 'admin'
+    ACCOUNT_STAFF = 'staff'
+    ACCOUNT_DEVELOPER = 'developer'
+    ACCOUNT_TYPE_CHOICES = [
+        (ACCOUNT_ADMIN, 'Admin'),
+        (ACCOUNT_STAFF, 'Staff'),
+        (ACCOUNT_DEVELOPER, 'Developer'),
+    ]
+
+    user = models.OneToOneField(
+        'auth.User',
+        on_delete=models.CASCADE,
+        related_name='profile',
+    )
+    account_type = models.CharField(max_length=20, choices=ACCOUNT_TYPE_CHOICES)
+    credentials_configured = models.BooleanField(
+        default=False,
+        help_text='False until the user completes first-time username/password setup',
+    )
+    skip_login_notifications = models.BooleanField(
+        default=False,
+        help_text='If True, login/logout alert emails are not sent for this user',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['account_type', 'user__username']
+
+    def __str__(self):
+        return f'{self.user.username} ({self.account_type})'
+
+
+class MemberBodyProfile(models.Model):
+    """Latest body measurements and fitness goals for plan generation."""
+    SEX_MALE = 'male'
+    SEX_FEMALE = 'female'
+    SEX_CHOICES = [
+        (SEX_MALE, 'Male'),
+        (SEX_FEMALE, 'Female'),
+    ]
+    GOAL_FAT_LOSS = 'fat_loss'
+    GOAL_MAINTAIN = 'maintain'
+    GOAL_MUSCLE = 'muscle_gain'
+    GOAL_CHOICES = [
+        (GOAL_FAT_LOSS, 'Fat loss'),
+        (GOAL_MAINTAIN, 'Maintain'),
+        (GOAL_MUSCLE, 'Muscle gain'),
+    ]
+    ACTIVITY_CHOICES = [
+        (1, 'Sedentary (little/no exercise)'),
+        (2, 'Light (1–3 days/week)'),
+        (3, 'Moderate (3–5 days/week)'),
+        (4, 'Active (6–7 days/week)'),
+        (5, 'Very active (hard exercise / physical job)'),
+    ]
+    EQUIPMENT_GYM = 'gym'
+    EQUIPMENT_HOME = 'home'
+    EQUIPMENT_BODYWEIGHT = 'bodyweight'
+    EQUIPMENT_CHOICES = [
+        (EQUIPMENT_GYM, 'Full gym'),
+        (EQUIPMENT_HOME, 'Home gym'),
+        (EQUIPMENT_BODYWEIGHT, 'Bodyweight only'),
+    ]
+    DIET_VEG = 'veg'
+    DIET_NON_VEG = 'non_veg'
+    DIET_EGG = 'egg'
+    DIET_CHOICES = [
+        (DIET_VEG, 'Vegetarian'),
+        (DIET_NON_VEG, 'Non-vegetarian'),
+        (DIET_EGG, 'Eggetarian'),
+    ]
+
+    member = models.OneToOneField(
+        Member,
+        on_delete=models.CASCADE,
+        related_name='body_profile',
+    )
+    age = models.PositiveSmallIntegerField()
+    sex = models.CharField(max_length=10, choices=SEX_CHOICES)
+    height_cm = models.DecimalField(max_digits=5, decimal_places=1)
+    weight_kg = models.DecimalField(max_digits=5, decimal_places=1)
+    goal = models.CharField(max_length=20, choices=GOAL_CHOICES)
+    activity_level = models.PositiveSmallIntegerField(choices=ACTIVITY_CHOICES, default=3)
+    workouts_per_week = models.PositiveSmallIntegerField(default=4)
+    equipment = models.CharField(max_length=20, choices=EQUIPMENT_CHOICES, default=EQUIPMENT_GYM)
+    diet_preference = models.CharField(max_length=20, choices=DIET_CHOICES, default=DIET_NON_VEG)
+    injuries_notes = models.TextField(blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Member body profile'
+        verbose_name_plural = 'Member body profiles'
+
+    def __str__(self):
+        return f'Body profile: {self.member.name}'
+
+
+class MemberPlan(models.Model):
+    """Saved AI-assisted workout + diet plan for a member."""
+    member = models.ForeignKey(
+        Member,
+        on_delete=models.CASCADE,
+        related_name='plans',
+    )
+    body_snapshot = models.JSONField(
+        default=dict,
+        help_text='Copy of body inputs used when this plan was generated',
+    )
+    health_targets = models.JSONField(
+        default=dict,
+        help_text='BMR, TDEE, calories, macros and formula metadata',
+    )
+    plan_json = models.JSONField(
+        default=dict,
+        help_text='Structured workout + diet plan content',
+    )
+    calories = models.PositiveIntegerField(null=True, blank=True)
+    protein_g = models.PositiveIntegerField(null=True, blank=True)
+    carbs_g = models.PositiveIntegerField(null=True, blank=True)
+    fat_g = models.PositiveIntegerField(null=True, blank=True)
+    groq_model = models.CharField(max_length=80, blank=True)
+    created_by = models.ForeignKey(
+        'auth.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='created_member_plans',
+    )
+    emailed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'Member plan'
+        verbose_name_plural = 'Member plans'
+        permissions = [
+            ('plan_generate', 'Can generate member plans'),
+            ('plan_email', 'Can email member plans'),
+        ]
+
+    def __str__(self):
+        return f'Plan for {self.member.name} ({self.created_at:%Y-%m-%d})'
+
+
+class MemberReferralReward(models.Model):
+    """Tracks +1 month referral bonus applied (or skipped) when a new member joins."""
+
+    STATUS_APPLIED = 'applied'
+    STATUS_SKIPPED = 'skipped_no_active'
+    STATUS_SKIPPED_SHORT = 'skipped_short_term'
+    STATUS_CHOICES = [
+        (STATUS_APPLIED, 'Applied'),
+        (STATUS_SKIPPED, 'Skipped — no active membership'),
+        (STATUS_SKIPPED_SHORT, 'Skipped — referred membership under 12 months'),
+    ]
+
+    referred_member = models.OneToOneField(
+        Member,
+        on_delete=models.CASCADE,
+        related_name='referral_reward',
+    )
+    referrer = models.ForeignKey(
+        Member,
+        on_delete=models.CASCADE,
+        related_name='referral_rewards_given',
+    )
+    status = models.CharField(max_length=32, choices=STATUS_CHOICES)
+    extensions = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='List of {membership_id, program_type, old_end, new_end}',
+    )
+    notes = models.TextField(blank=True)
+    applied_by = models.ForeignKey(
+        'auth.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='applied_referral_rewards',
+    )
+    applied_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-applied_at']
+        verbose_name = 'Member referral reward'
+        verbose_name_plural = 'Member referral rewards'
+
+    def __str__(self):
+        return (
+            f'Referral: {self.referred_member.reg_no} ← {self.referrer.reg_no} '
+            f'({self.status})'
+        )
+
+
+class AttendanceRecord(models.Model):
+    """One Present/Absent mark per member per calendar day (no check-in/out times)."""
+
+    STATUS_PRESENT = 'present'
+    STATUS_ABSENT = 'absent'
+    STATUS_CHOICES = [
+        (STATUS_PRESENT, 'Present'),
+        (STATUS_ABSENT, 'Absent'),
+    ]
+
+    member = models.ForeignKey(
+        Member,
+        on_delete=models.CASCADE,
+        related_name='attendance_records',
+    )
+    date = models.DateField(db_index=True, help_text='Attendance day')
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES)
+    marked_by = models.ForeignKey(
+        'auth.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='attendance_marks',
+    )
+    marked_at = models.DateTimeField(auto_now=True)
+    notes = models.CharField(max_length=255, blank=True, default='')
+
+    class Meta:
+        ordering = ['-date', 'member__name']
+        verbose_name = 'Attendance record'
+        verbose_name_plural = 'Attendance records'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['member', 'date'],
+                name='uniq_attendance_member_date',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['date', 'status']),
+            models.Index(fields=['member', 'date']),
+        ]
+
+    def __str__(self):
+        return f'{self.member.reg_no} {self.date} {self.status}'

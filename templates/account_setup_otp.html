@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}Verify Setup OTP | {{ gym.short_name }}{% endblock %}
+{% block content %}
+<div class="container" style="max-width: 420px; margin-top: 80px;">
+    <h2 class="text-center mb-3">Verify OTP</h2>
+    <p class="text-center text-muted">
+        Enter the OTP sent for <strong>{{ account_type_label }}</strong>
+        {% if masked_email %} ({{ masked_email }}){% endif %}.
+    </p>
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+    <form method="post" class="card p-4 shadow-sm js-busy-on-submit">
+        {% csrf_token %}
+        <div class="mb-3">
+            <label class="form-label" for="otp">OTP</label>
+            <input type="text" class="form-control" id="otp" name="otp" maxlength="6" inputmode="numeric" required autofocus>
+        </div>
+        <button type="submit" class="btn btn-primary w-100" data-loading-text="Please wait...">Verify</button>
+    </form>
+    <p class="text-center mt-3"><a href="{% url 'first_time_setup' %}">Start over</a></p>
+</div>
+{% endblock %}

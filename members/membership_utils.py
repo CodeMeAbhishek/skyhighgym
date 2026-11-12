@@ -11,98 +11,200 @@ def get_membership_status_data(member):
     """
     Get comprehensive membership status data for a member.
     Returns a dictionary with all membership information needed for display.
+
+    Uses the prefetched ``memberships`` cache when available. Calling
+    ``memberships.filter(...)`` would bypass prefetch and fire many remote
+    Postgres round-trips (very slow on Render Free + Supabase).
     """
+    cache_attr = '_vfg_membership_status_cache'
+    cached = getattr(member, cache_attr, None)
+    if cached is not None:
+        return cached
+
     today = timezone.now().date()
-    
-    # Get current active memberships (today between start_date and end_date, excluding transferred)
-    current_gp = member.memberships.filter(
-        membership_type='Gym',
-        program_type='GP',
-        start_date__lte=today,
-        end_date__gte=today,
-        transferred_to__isnull=True
-    ).order_by('end_date')
-    
-    current_pp = member.memberships.filter(
-        membership_type='Personal Programme',
-        program_type='PP',
-        start_date__lte=today,
-        end_date__gte=today,
-        transferred_to__isnull=True
-    ).order_by('end_date')
-    
-    # Get future memberships (start_date > today, excluding transferred)
-    future_gp = member.memberships.filter(
-        membership_type='Gym',
-        program_type='GP',
-        start_date__gt=today,
-        transferred_to__isnull=True
-    ).order_by('start_date')
-    
-    future_pp = member.memberships.filter(
-        membership_type='Personal Programme',
-        program_type='PP',
-        start_date__gt=today,
-        transferred_to__isnull=True
-    ).order_by('start_date')
-    
-    # Get expired memberships (end_date < today OR transferred)
-    expired_gp = member.memberships.filter(
-        membership_type='Gym',
-        program_type='GP'
-    ).filter(
-        Q(end_date__lt=today) | Q(transferred_to__isnull=False)
-    ).order_by('-end_date')
-    
-    expired_pp = member.memberships.filter(
-        membership_type='Personal Programme',
-        program_type='PP'
-    ).filter(
-        Q(end_date__lt=today) | Q(transferred_to__isnull=False)
-    ).order_by('-end_date')
-    
-    # Get latest memberships of each type
-    latest_gp = member.memberships.filter(
-        membership_type='Gym',
-        program_type='GP'
-    ).order_by('-end_date', '-start_date').first()
-    
-    latest_pp = member.memberships.filter(
-        membership_type='Personal Programme',
-        program_type='PP'
-    ).order_by('-end_date', '-start_date').first()
-    
-    latest_any = member.memberships.order_by('-end_date', '-start_date').first()
-    
-    # Combine active and future memberships
+    # ``.all()`` hits the prefetch cache; ``.filter()`` would not.
+    all_ms = list(member.memberships.all())
+
+    def _is_gp(m):
+        return m.membership_type == 'Gym' and m.program_type == 'GP'
+
+    def _is_pp(m):
+        return m.membership_type == 'Personal Programme' and m.program_type == 'PP'
+
+    def _not_transferred(m):
+        return getattr(m, 'transferred_to_id', None) is None
+
+    def _is_current(m):
+        return (
+            m.start_date
+            and m.end_date
+            and m.start_date <= today <= m.end_date
+            and _not_transferred(m)
+        )
+
+    def _is_future(m):
+        return m.start_date and m.start_date > today and _not_transferred(m)
+
+    def _is_expired(m):
+        return (m.end_date and m.end_date < today) or not _not_transferred(m)
+
+    gp_all = [m for m in all_ms if _is_gp(m)]
+    pp_all = [m for m in all_ms if _is_pp(m)]
+
+    current_gp = sorted([m for m in gp_all if _is_current(m)], key=lambda m: m.end_date or today)
+    current_pp = sorted([m for m in pp_all if _is_current(m)], key=lambda m: m.end_date or today)
+    future_gp = sorted([m for m in gp_all if _is_future(m)], key=lambda m: m.start_date or today)
+    future_pp = sorted([m for m in pp_all if _is_future(m)], key=lambda m: m.start_date or today)
+    expired_gp = sorted(
+        [m for m in gp_all if _is_expired(m)],
+        key=lambda m: m.end_date or today,
+        reverse=True,
+    )
+    expired_pp = sorted(
+        [m for m in pp_all if _is_expired(m)],
+        key=lambda m: m.end_date or today,
+        reverse=True,
+    )
+
+    def _latest(rows):
+        return sorted(
+            rows,
+            key=lambda m: (m.end_date or today, m.start_date or today),
+            reverse=True,
+        )[0] if rows else None
+
+    latest_gp = _latest(gp_all)
+    latest_pp = _latest(pp_all)
+    latest_any = _latest(all_ms)
+
     active_gp_list = list(current_gp) + list(future_gp)
     active_pp_list = list(current_pp) + list(future_pp)
-    
-    # Mark memberships with is_current flag
+    current_gp_ids = {m.pk for m in current_gp}
+    current_pp_ids = {m.pk for m in current_pp}
+
     for m in active_gp_list:
-        m.is_current = m in current_gp
+        m.is_current = m.pk in current_gp_ids
     for m in active_pp_list:
-        m.is_current = m in current_pp
-    
-    return {
-        'current_gp': list(current_gp),
-        'current_pp': list(current_pp),
-        'future_gp': list(future_gp),
-        'future_pp': list(future_pp),
+        m.is_current = m.pk in current_pp_ids
+
+    result = {
+        'current_gp': current_gp,
+        'current_pp': current_pp,
+        'future_gp': future_gp,
+        'future_pp': future_pp,
         'active_gp': active_gp_list,
         'active_pp': active_pp_list,
-        'expired_gp': list(expired_gp),
-        'expired_pp': list(expired_pp),
+        'expired_gp': expired_gp,
+        'expired_pp': expired_pp,
         'latest_gp': latest_gp,
         'latest_pp': latest_pp,
         'latest_any': latest_any,
         'has_active_any': bool(active_gp_list or active_pp_list),
-        'has_current_any': bool(current_gp.exists() or current_pp.exists()),
-        'has_future_any': bool(future_gp.exists() or future_pp.exists()),
-        'has_expired_any': bool(expired_gp.exists() or expired_pp.exists()),
-        'latest_expired_gp': expired_gp.first(),
-        'latest_expired_pp': expired_pp.first(),
+        'has_current_any': bool(current_gp or current_pp),
+        'has_future_any': bool(future_gp or future_pp),
+        'has_expired_any': bool(expired_gp or expired_pp),
+        'latest_expired_gp': expired_gp[0] if expired_gp else None,
+        'latest_expired_pp': expired_pp[0] if expired_pp else None,
     }
+    setattr(member, cache_attr, result)
+    return result
+
+
+# Power BI-style sort options for member list (value → label)
+MEMBER_SORT_OPTIONS = [
+    ('-pk', 'Newest first'),
+    ('pk', 'Oldest first'),
+    ('name', 'Name (A–Z)'),
+    ('-name', 'Name (Z–A)'),
+    ('reg_no', 'Reg No (A–Z)'),
+    ('-reg_no', 'Reg No (Z–A)'),
+    ('nearest_expiring_date', 'Membership expiry (soonest)'),
+    ('-nearest_expiring_date', 'Membership expiry (latest)'),
+    ('-latest_past_end_any', 'Recently expired first'),
+    ('latest_past_end_any', 'Expired longest ago'),
+    ('latest_plan', 'Plan (A–Z)'),
+    ('-latest_plan', 'Plan (Z–A)'),
+    ('gender', 'Gender (A–Z)'),
+    ('-gender', 'Gender (Z–A)'),
+]
+
+MEMBER_SORT_OUTSTANDING_OPTIONS = [
+    ('-total_outstanding', 'Outstanding (high → low)'),
+    ('total_outstanding', 'Outstanding (low → high)'),
+]
+
+_MEMBER_SORT_ALIASES = {
+    # Legacy query values from older column links
+    'membership_end_date': 'nearest_expiring_date',
+    '-membership_end_date': '-nearest_expiring_date',
+    'membership_plan': 'latest_plan',
+    '-membership_plan': '-latest_plan',
+}
+
+
+def default_member_list_sort(page_type):
+    """Default sort when the user has not chosen one."""
+    if page_type in ('active', 'renewal'):
+        return 'nearest_expiring_date'
+    if page_type == 'expired':
+        return '-latest_past_end_any'
+    if page_type == 'outstanding':
+        return '-total_outstanding'
+    # Main members list: recently added on top
+    return '-pk'
+
+
+def member_sort_choices(page_type=None):
+    """Choices for the Sort by dropdown (includes outstanding-only options when needed)."""
+    choices = list(MEMBER_SORT_OPTIONS)
+    if page_type == 'outstanding':
+        choices = list(MEMBER_SORT_OUTSTANDING_OPTIONS) + choices
+    return choices
+
+
+def normalize_member_sort(sort_by, page_type=None):
+    """Map request sort value to a safe order_by key; fall back to page default."""
+    allowed = {value for value, _label in member_sort_choices(page_type)}
+    raw = (sort_by or '').strip()
+    raw = _MEMBER_SORT_ALIASES.get(raw, raw)
+    if raw in allowed:
+        return raw
+    return default_member_list_sort(page_type)
+
+
+def apply_member_list_sort(queryset, sort_by, page_type=None):
+    """Apply validated sort; always add pk as a stable tie-breaker."""
+    key = normalize_member_sort(sort_by, page_type)
+    if key in ('pk', '-pk'):
+        return queryset.order_by(key)
+    # Nulls last-ish: secondary pk keeps pagination stable
+    if key.startswith('-'):
+        return queryset.order_by(key, '-pk')
+    return queryset.order_by(key, 'pk')
+
+
+# Sorts that require get_member_list_annotations() subqueries.
+_ANNOTATED_SORT_KEYS = frozenset({
+    'nearest_expiring_date',
+    '-nearest_expiring_date',
+    'latest_past_end_any',
+    '-latest_past_end_any',
+    'latest_plan',
+    '-latest_plan',
+})
+
+
+def member_list_needs_annotations(page_type=None, sort_by=None):
+    """
+    True when active/expired filters or annotated sorts need membership subqueries.
+
+    Default main list (sort=-pk / name / reg_no / gender) skips annotations so
+    COUNT + page SELECT stay cheap over high-latency Postgres (Render SG → Mumbai).
+    """
+    if page_type in ('active', 'expired'):
+        return True
+    key = normalize_member_sort(sort_by, page_type)
+    return key in _ANNOTATED_SORT_KEYS
 
 
 def get_member_list_annotations():
@@ -139,12 +241,18 @@ def get_member_list_annotations():
         member=OuterRef('pk'),
         end_date__gte=today
     ).order_by('end_date').values('end_date')[:1]
+
+    # Most recent membership plan (by end_date) for Plan A–Z / Z–A sorting
+    latest_plan = MemberMembership.objects.filter(
+        member=OuterRef('pk'),
+    ).order_by('-end_date').values('plan')[:1]
     
     return {
         'has_current_or_future_any': Exists(any_current_or_future_qs),
         'has_past_any': Exists(any_past_qs),
         'latest_past_end_any': Subquery(latest_past_end_any),
         'nearest_expiring_date': Subquery(nearest_expiring_date),
+        'latest_plan': Subquery(latest_plan),
     }
 
 

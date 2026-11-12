@@ -11,11 +11,24 @@ register = template.Library()
 
 
 @register.filter
+def member_photo_url(member, width=400):
+    """Signed Cloudinary display URL for a member photo."""
+    from members.utils.member_photos import member_photo_display_url
+    try:
+        w = int(width)
+    except (TypeError, ValueError):
+        w = 400
+    # Do not pass `square=` — frozen EXE may load an older member_photos from PYZ
+    # while templatetags come from --add-data. CSS object-fit handles circular crop.
+    return member_photo_display_url(member, width=w)
+
+
+@register.filter
 def calculate_age(dob):
     """Calculate age from date of birth."""
     if not dob:
         return None
-    
+
     today = timezone.now().date()
     if isinstance(dob, date):
         years = today.year - dob.year
@@ -80,34 +93,16 @@ def has_audit_permission(user):
     """Check if user has any audit-related permissions."""
     if not user.is_authenticated:
         return False
-    
-    if user.is_superuser:
-        return True
-    
-    # Check if user has audit permissions in any of their roles
-    user_roles = get_user_roles(user)
-    for role in user_roles:
-        permissions = role.permissions or {}
-        # Check for audit permissions
-        if permissions.get('AuditLog', {}).get('view', False):
-            return True
-        if permissions.get('Role', {}).get('manage', False):
-            return True
-        if permissions.get('UserRole', {}).get('manage', False):
-            return True
-    
-    return False
+    return (
+        has_model_permission(user, 'AuditLog', 'view')
+        or has_model_permission(user, 'Role', 'manage')
+        or has_model_permission(user, 'UserRole', 'manage')
+    )
 
 
 @register.simple_tag
 def has_permission(user, model_name, action):
     """Check if user has specific permission for a model and action."""
-    if not user.is_authenticated:
-        return False
-    
-    if user.is_superuser:
-        return True
-    
     return has_model_permission(user, model_name, action)
 
 
@@ -126,9 +121,6 @@ def has_role(user, role_name):
     if not user.is_authenticated:
         return False
     
-    if user.is_superuser:
-        return True
-    
     user_roles = get_user_roles(user)
     return any(role.name == role_name for role in user_roles)
 
@@ -138,3 +130,74 @@ def to_json(value):
     """Convert Python object to JSON string for JavaScript."""
     import json
     return json.dumps(value)
+
+
+@register.filter
+def friendly_permissions(permissions):
+    """
+    Turn role.permissions JSON into client-friendly groups for display.
+    Returns: [{'title': 'Members', 'items': [{'label': 'View', 'allowed': True}, ...]}, ...]
+    """
+    if not permissions or not isinstance(permissions, dict):
+        return []
+
+    area_titles = {
+        'Member': 'Members',
+        'PaymentHistory': 'Payments',
+        'MemberMembership': 'Memberships',
+        'MemberPlan': 'Member Plans',
+        'Lead': 'CRM / Leads',
+        'AuditLog': 'Audit & Security',
+        'ActivityLog': 'Activity Logs',
+        'Role': 'Access Levels',
+        'UserRole': 'User Access',
+    }
+    action_labels = {
+        'view': 'View',
+        'add': 'Add',
+        'change': 'Edit',
+        'delete': 'Delete',
+        'export': 'Export / download',
+        'audit': 'View audit details',
+        'manage': 'Manage',
+        'refund': 'Process refunds',
+        'invoice': 'Create invoices',
+        'convert': 'Convert membership type',
+        'renew': 'Renew memberships',
+        'edit_profile': 'Edit member profiles',
+        'generate': 'Generate AI plans',
+        'email': 'Email plan PDF',
+        'bulk_email': 'Send bulk BCC email',
+    }
+
+    groups = []
+    for model_key, actions in permissions.items():
+        if not isinstance(actions, dict):
+            continue
+        title = area_titles.get(model_key, model_key)
+        items = []
+        for action, allowed in actions.items():
+            label = action_labels.get(action, action.replace('_', ' ').title())
+            items.append({
+                'label': label,
+                'allowed': bool(allowed),
+            })
+        items.sort(key=lambda x: (not x['allowed'], x['label']))
+        groups.append({'title': title, 'items': items})
+
+    groups.sort(key=lambda g: g['title'])
+    return groups
+
+
+@register.filter
+def display_username(user):
+    """Username for UI; never surface developer accounts as themselves."""
+    if not user:
+        return 'System'
+    try:
+        from gym_manager.brand import is_developer_account
+        if is_developer_account(user):
+            return 'System'
+    except Exception:
+        pass
+    return getattr(user, 'username', None) or 'System'

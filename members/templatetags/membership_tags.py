@@ -17,10 +17,32 @@ def get_status_badge_html(membership):
     from members.membership_utils import get_status_badge_html
     return get_status_badge_html(membership)
 
+def _as_membership_list(memberships):
+    """Prefer prefetched cache: list(.all()) / iterable, not .filter()."""
+    if memberships is None:
+        return []
+    if isinstance(memberships, (list, tuple)):
+        return list(memberships)
+    try:
+        return list(memberships.all())
+    except Exception:
+        try:
+            return list(memberships)
+        except Exception:
+            return []
+
+
 @register.filter
 def get_gym_gp(memberships):
-    # Return the latest Gym membership (by end_date descending)
-    return memberships.filter(membership_type='Gym', program_type='GP').order_by('-end_date').first()
+    # Latest Gym/GP from prefetch-friendly list (do not .filter() — bypasses cache)
+    rows = [
+        m for m in _as_membership_list(memberships)
+        if getattr(m, 'membership_type', None) == 'Gym' and getattr(m, 'program_type', None) == 'GP'
+    ]
+    if not rows:
+        return None
+    return sorted(rows, key=lambda m: m.end_date or m.start_date, reverse=True)[0]
+
 
 @register.filter
 def infer_plan_label(membership):
@@ -47,30 +69,44 @@ def infer_plan_label(membership):
         return getattr(membership, 'plan', 'Custom')
     except Exception:
         return getattr(membership, 'plan', 'N/A')
- 
+
+
 @register.filter
 def get_current_gym(memberships):
     """
     Return the current active Gym membership (with today between start_date and end_date),
     or fallback to the latest Gym membership by end_date.
     """
-    from django.utils import timezone
     today = timezone.now().date()
-    current = (memberships
-               .filter(membership_type='Gym', program_type='GP', start_date__lte=today, end_date__gte=today)
-               .order_by('end_date')
-               .first())
+    gp = [
+        m for m in _as_membership_list(memberships)
+        if getattr(m, 'membership_type', None) == 'Gym' and getattr(m, 'program_type', None) == 'GP'
+    ]
+    current = sorted(
+        [
+            m for m in gp
+            if m.start_date and m.end_date and m.start_date <= today <= m.end_date
+        ],
+        key=lambda m: m.end_date,
+    )
     if current:
-        return current
-    # Fallback to latest by end_date
-    return memberships.filter(membership_type='Gym', program_type='GP').order_by('-end_date').first()
+        return current[0]
+    if not gp:
+        return None
+    return sorted(gp, key=lambda m: m.end_date or m.start_date, reverse=True)[0]
+
 
 @register.filter
 def get_pp_pp(memberships):
     """Get the latest Personal Programme membership."""
-    if not memberships.exists():
+    rows = [
+        m for m in _as_membership_list(memberships)
+        if getattr(m, 'membership_type', None) == 'Personal Programme'
+        and getattr(m, 'program_type', None) == 'PP'
+    ]
+    if not rows:
         return None
-    return memberships.filter(membership_type='Personal Programme', program_type='PP').order_by('-end_date').first()
+    return sorted(rows, key=lambda m: m.end_date or m.start_date, reverse=True)[0]
 
 @register.filter
 def get_status_from_member(member):

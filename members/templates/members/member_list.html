@@ -3,15 +3,44 @@
 {% load membership_tags %}
 {% load members_extras %}
 
+{% block extra_css %}
+<style>
+    .member-list-avatar {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        object-fit: cover;
+        display: inline-block;
+        background: #e9ecef;
+        border: 1px solid #dee2e6;
+        vertical-align: middle;
+    }
+    .member-list-avatar--placeholder {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: #fff;
+        background: #3498db;
+        border-color: #2980b9;
+        text-transform: uppercase;
+        line-height: 1;
+    }
+</style>
+{% endblock %}
+
 {% block title %}
     {% if page_type == 'renewal' %}
-        Members Due for Renewal | Vision Fitness GYM
+        Members Due for Renewal | {{ gym.short_name }}
     {% elif page_type == 'expired' %}
-        Expired Members | Vision Fitness GYM
+        Expired Members | {{ gym.short_name }}
     {% elif page_type == 'active' %}
-        Active Members | Vision Fitness GYM
-    {% else %}  
-        Member List | Vision Fitness GYM
+        Active Members | {{ gym.short_name }}
+    {% elif page_type == 'outstanding' %}
+        Members with Dues | {{ gym.short_name }}
+    {% else %}
+        Member List | {{ gym.short_name }}
     {% endif %}
 {% endblock %}
 
@@ -31,6 +60,10 @@
                     <i class="fas fa-check-circle text-success me-2"></i>
                     <span class="badge bg-success me-2">Active</span>
                     Active Members
+                {% elif page_type == 'outstanding' %}
+                    <i class="fas fa-money-bill text-warning me-2"></i>
+                    <span class="badge bg-warning text-dark me-2">Dues</span>
+                    Members with Pending Dues
                 {% else %}
                     <i class="fas fa-users me-2"></i>
                     Members Directory
@@ -47,6 +80,14 @@
                 <a href="{% url 'members:member_list' %}" class="btn btn-outline-secondary me-2">
                     <i class="fas fa-list"></i> Show All Members
                 </a>
+            {% endif %}
+            {% has_permission request.user 'Member' 'bulk_email' as can_bulk_email %}
+            {% if can_bulk_email %}
+            <a href="{% url 'members:bulk_bcc_email' %}?page_type={{ page_type|default:'' }}{% if filter_params %}&amp;{{ filter_params }}{% endif %}"
+               class="btn btn-outline-primary me-2"
+               title="Email the current filtered member list via BCC">
+                <i class="fas fa-envelope"></i> Email members
+            </a>
             {% endif %}
             {% has_permission request.user 'Member' 'add' as can_add_member %}
             {% if can_add_member %}
@@ -95,6 +136,14 @@
                     {{ filter.form.program_type }}
                 </div>
                 {% endif %}
+                {% if filter.form.gender %}
+                <div class="col-md-3">
+                    <label for="{{ filter.form.gender.id_for_label }}" class="form-label">
+                        <i class="fas fa-venus-mars"></i> {{ filter.form.gender.label }}
+                    </label>
+                    {{ filter.form.gender }}
+                </div>
+                {% endif %}
                 {% if page_type == 'renewal' %}
                 <div class="col-md-3">
                     <label class="form-label">Renewal in (upcoming months)</label>
@@ -123,6 +172,16 @@
                         </label>
                     </div>
                 </div>
+                <div class="col-md-3">
+                    <label for="id_sort" class="form-label">
+                        <i class="fas fa-sort"></i> Sort by
+                    </label>
+                    <select name="sort" id="id_sort" class="form-select form-select-sm live-filter">
+                        {% for value, label in sort_choices %}
+                        <option value="{{ value }}" {% if current_sort == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
                 <div class="col-md-3 d-flex align-items-end">
                     <button type="submit" class="btn btn-info me-2" id="filterButton">
                         <i class="fas fa-filter"></i> Filter
@@ -138,23 +197,44 @@
     {% if members %}
         <div class="card">
             <div class="table-responsive">
-                <table class="table table-hover mb-0">
+                <table class="table table-hover align-middle mb-0">
                     <thead>
                         <tr>
-                            <th><i class="fas fa-user me-1"></i> Name</th>
-                            <th><i class="fas fa-envelope me-1"></i> Contact</th>
-                            <th>Gym (GP) Status</th>
-                            <th>Gym Expires</th>
-                            <th>Personal Programme (PP) Status</th>
-                            <th>PP Expires</th>
-                            <th><i class="fas fa-cog me-1"></i> Actions</th>
+                            <th scope="col" class="text-start">Name</th>
+                            <th scope="col" class="text-start">Contact</th>
+                            <th scope="col" class="text-center" title="Gym (GP) Status">GP Status</th>
+                            <th scope="col" class="text-center" title="Gym (GP) Expiry Date">GP Expires</th>
+                            <th scope="col" class="text-center" title="Personal Programme (PP) Status">PP Status</th>
+                            <th scope="col" class="text-center" title="Personal Programme (PP) Expiry Date">PP Expires</th>
+                            {% if page_type == 'outstanding' %}
+                            <th scope="col" class="text-center">Remaining</th>
+                            {% endif %}
+                            <th scope="col" class="text-end">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
+                        {% has_permission request.user 'PaymentHistory' 'add' as can_collect_dues %}
+                        {% has_permission request.user 'Member' 'change' as can_edit_member %}
+                        {% has_permission request.user 'Member' 'delete' as can_delete_member %}
                         {% for member in members %}
                             <tr>                                <td>
-                                    <div class="d-flex align-items-center">
-                                        <a href="{% url 'members:member_detail' member.pk %}" class="text-decoration-none flex-grow-1">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <a href="{% url 'members:member_detail' member.pk %}" class="flex-shrink-0 text-decoration-none" title="View {{ member.name }}">
+                                            {% with photo_src=member|member_photo_url:96 %}
+                                            {% if photo_src %}
+                                            <img src="{{ photo_src }}"
+                                                 alt=""
+                                                 class="member-list-avatar"
+                                                 width="40" height="40"
+                                                 loading="lazy">
+                                            {% else %}
+                                            <span class="member-list-avatar member-list-avatar--placeholder" aria-hidden="true">
+                                                {{ member.name|slice:":1"|upper }}
+                                            </span>
+                                            {% endif %}
+                                            {% endwith %}
+                                        </a>
+                                        <a href="{% url 'members:member_detail' member.pk %}" class="text-decoration-none flex-grow-1 min-w-0">
                                             {{ member.name }}
                                             <div class="small text-muted">{{ member.reg_no }}</div>
                                              {{ member|renewal_count_badge|safe }}
@@ -189,10 +269,10 @@
                                     {% endif %}
                                 </td>
                                 {# Gym (GP) #}
-                                <td>
+                                <td class="text-center text-nowrap">
                                     {{ member|get_gp_status_from_member|safe }}
                                 </td>
-                                <td>
+                                <td class="text-center text-nowrap">
                                     {% with expiry_date=member|get_latest_gp_expiry_date %}
                                         {% if expiry_date %}
                                             {{ expiry_date|date:"d-m-Y" }}
@@ -203,11 +283,10 @@
                                 </td>
 
                                 {# Personal Programme (PP) #}
-                                <td>
-                                    {# Use the new template tag function that prioritizes current PP status #}
+                                <td class="text-center text-nowrap">
                                     {{ member|get_pp_status_from_member|safe }}
                                 </td>
-                                <td>
+                                <td class="text-center text-nowrap">
                                     {% with expiry_date=member|get_latest_pp_expiry_date %}
                                         {% if expiry_date %}
                                             {{ expiry_date|date:"d-m-Y" }}
@@ -216,16 +295,44 @@
                                         {% endif %}
                                     {% endwith %}
                                 </td>
-                                <td>
+                                {% if page_type == 'outstanding' %}
+                                <td class="text-center text-nowrap">
+                                    {% with pending=pending_payments_by_member|get_item:member.pk %}
+                                    {% if member.total_outstanding and member.total_outstanding > 0 %}
+                                        <span class="badge bg-warning text-dark fs-6">₹{{ member.total_outstanding|floatformat:0 }}</span>
+                                        {% if pending %}
+                                        <div class="small text-muted mt-1">
+                                            {% for p in pending %}
+                                            <div>From {{ p.payment_date|date:"d-m-Y" }}: ₹{{ p.rem_amount|floatformat:0 }}</div>
+                                            {% endfor %}
+                                        </div>
+                                        {% endif %}
+                                    {% else %}
+                                        <span class="text-muted">—</span>
+                                    {% endif %}
+                                    {% endwith %}
+                                </td>
+                                {% endif %}
+                                <td class="text-end text-nowrap">
                                     <div class="btn-group">
-                                        {% has_permission request.user 'Member' 'change' as can_edit_member %}
+                                        {% if page_type == 'outstanding' %}
+                                        {% if can_collect_dues and member.total_outstanding and member.total_outstanding > 0 %}
+                                        <form method="post" action="{% url 'members:collect_member_dues' member.pk %}" class="d-inline"
+                                              onsubmit="return confirm('Record payment of ₹{{ member.total_outstanding|floatformat:0 }} and clear pending dues for {{ member.name|escapejs }}?');">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-sm btn-warning text-dark" title="Collect remaining ₹{{ member.total_outstanding|floatformat:0 }}">
+                                                <i class="fas fa-hand-holding-usd"></i>
+                                            </button>
+                                        </form>
+                                        {% endif %}
+                                        {% endif %}
                                         {% if can_edit_member %}
                                         <a href="{% url 'members:member_edit' member.pk %}" class="btn btn-sm btn-outline-primary" title="Edit Member"><i class="fas fa-edit"></i></a>
                                         {% endif %}
-                                        {% has_permission request.user 'Member' 'delete' as can_delete_member %}
                                         {% if can_delete_member %}
                                         <a href="{% url 'members:member_delete' member.pk %}" class="btn btn-sm btn-outline-danger" title="Delete Member"><i class="fas fa-trash"></i></a>
                                         {% endif %}
+                                        {% if member.phone %}
                                         <a href="javascript:void(0)" 
                                            {% if 'javascript:alert' in whatsapp_links|get_item:member.pk %}
                                                class="btn btn-sm btn-outline-secondary"
@@ -238,6 +345,21 @@
                                            {% endif %}>
                                             <i class="fab fa-whatsapp"></i>
                                         </a>
+                                        {% elif member.email %}
+                                        <a href="{% url 'members:send_single_reminder' member.pk %}"
+                                           class="btn btn-sm btn-outline-primary"
+                                           title="Send reminder email via gym email ({{ member.email }})"
+                                           onclick="return confirm('Send reminder email to {{ member.email }}?');">
+                                            <i class="fas fa-envelope"></i>
+                                        </a>
+                                        {% else %}
+                                        <a href="javascript:void(0)"
+                                           class="btn btn-sm btn-outline-secondary disabled"
+                                           title="No phone or email on file"
+                                           aria-disabled="true">
+                                            <i class="fas fa-envelope"></i>
+                                        </a>
+                                        {% endif %}
                                     </div>
                                 </td>
                             </tr>
@@ -251,7 +373,7 @@
                 <ul class="pagination justify-content-center">
                     {% if page_obj.has_previous %}
                         <li class="page-item">
-                            <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if filter_params %}&{{ filter_params }}{% endif %}{% if current_sort != 'name' %}&sort={{ current_sort }}{% endif %}">
+                            <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if filter_params %}&{{ filter_params }}{% endif %}">
                                 <i class="fas fa-chevron-left"></i>
                             </a>
                         </li>
@@ -268,13 +390,13 @@
                             {% if i == page_obj.number %}
                                 <li class="page-item active"><span class="page-link">{{ i }}</span></li>
                             {% else %}
-                                <li class="page-item"><a class="page-link" href="?page={{ i }}&{{ filter_params }}{% if current_sort != 'name' %}&sort={{ current_sort }}{% endif %}">{{ i }}</a></li>
+                                <li class="page-item"><a class="page-link" href="?page={{ i }}&{{ filter_params }}">{{ i }}</a></li>
                             {% endif %}
                         {% elif i >= page_obj.number|add:"-2" and i <= page_obj.number|add:"2" %}
                             {% if i == page_obj.number %}
                                 <li class="page-item active"><span class="page-link">{{ i }}</span></li>
                             {% else %}
-                                <li class="page-item"><a class="page-link" href="?page={{ i }}&{{ filter_params }}{% if current_sort != 'name' %}&sort={{ current_sort }}{% endif %}">{{ i }}</a></li>
+                                <li class="page-item"><a class="page-link" href="?page={{ i }}&{{ filter_params }}">{{ i }}</a></li>
                             {% endif %}
                         {% elif i == 3 and page_obj.number > 5 %}
                             <li class="page-item disabled"><span class="page-link">...</span></li>
@@ -285,7 +407,7 @@
 
                     {% if page_obj.has_next %}
                         <li class="page-item">
-                            <a class="page-link" href="?page={{ page_obj.next_page_number }}&{{ filter_params }}{% if current_sort != 'name' %}&sort={{ current_sort }}{% endif %}">
+                            <a class="page-link" href="?page={{ page_obj.next_page_number }}&{{ filter_params }}">
                                 <i class="fas fa-chevron-right"></i>
                             </a>
                         </li>
@@ -329,7 +451,22 @@
         const monthsSelect = document.querySelector('select[name="months"]');
         const regNoSeriesSelect = document.querySelector('select[name="reg_no_series"]'); // Added this line
         const programTypeSelect = document.querySelector('select[name="program_type"]'); // Added this line
+        const sortSelect = document.querySelector('select[name="sort"]');
+        const genderSelect = document.querySelector('select[name="gender"]');
         const filterButton = document.getElementById('filterButton'); // Added this line
+
+        // form.submit() skips the submit event (no progress bar). requestSubmit() keeps loaders.
+        function submitFilterForm() {
+            if (!filterForm) return;
+            if (typeof window.vfgStartProgress === 'function') {
+                window.vfgStartProgress();
+            }
+            if (typeof filterForm.requestSubmit === 'function') {
+                filterForm.requestSubmit();
+            } else {
+                filterForm.submit();
+            }
+        }
         
         // Add event listeners to form elements
         if (nameInput) {
@@ -337,7 +474,7 @@
             nameInput.addEventListener('keypress', function(event) {
                 if (event.key === 'Enter') {
                     event.preventDefault();
-                    filterForm.submit();
+                    submitFilterForm();
                 }
             });
         }
@@ -347,7 +484,7 @@
             searchInput.addEventListener('keypress', function(event) {
                 if (event.key === 'Enter') {
                     event.preventDefault();
-                    filterForm.submit();
+                    submitFilterForm();
                 }
             });
         }
@@ -355,29 +492,31 @@
         // For dropdowns, submit immediately on change
         if (planSelect) {
             planSelect.classList.add('live-filter'); // Add class for styling
-            planSelect.addEventListener('change', function() {
-                filterForm.submit();
-            });
+            planSelect.addEventListener('change', submitFilterForm);
         }
         
         if (monthsSelect) {
-            monthsSelect.addEventListener('change', function() {
-                filterForm.submit();
-            });
+            monthsSelect.addEventListener('change', submitFilterForm);
         }
 
         if (regNoSeriesSelect) { // Added this block
             regNoSeriesSelect.classList.add('live-filter'); 
-            regNoSeriesSelect.addEventListener('change', function() {
-                filterForm.submit();
-            });
+            regNoSeriesSelect.addEventListener('change', submitFilterForm);
         }
 
         if (programTypeSelect) { // Added this block
             programTypeSelect.classList.add('live-filter'); 
-            programTypeSelect.addEventListener('change', function() {
-                filterForm.submit();
-            });
+            programTypeSelect.addEventListener('change', submitFilterForm);
+        }
+
+        if (sortSelect) {
+            sortSelect.classList.add('live-filter');
+            sortSelect.addEventListener('change', submitFilterForm);
+        }
+
+        if (genderSelect) {
+            genderSelect.classList.add('live-filter');
+            genderSelect.addEventListener('change', submitFilterForm);
         }
         
         // Style improvements for better UX
@@ -404,9 +543,7 @@
         // Auto-submit form when birthday toggle is clicked
         const birthdayToggle = document.getElementById('{{ filter.form.birthday_today.id_for_label }}');
         if (birthdayToggle) {
-            birthdayToggle.addEventListener('change', function() {
-                document.getElementById('filterForm').submit();
-            });
+            birthdayToggle.addEventListener('change', submitFilterForm);
         }
     });    function openWhatsAppPopup(url) {
         // iPad Pro dimensions (11-inch model)

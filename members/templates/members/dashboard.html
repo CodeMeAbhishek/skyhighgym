@@ -487,6 +487,8 @@
 </div>
 
 <!-- System Settings Header -->
+{% has_permission request.user 'Member' 'export' as can_export_backup %}
+{% if can_export_backup %}
 <div class="d-sm-flex align-items-center justify-content-between mt-5 mb-4">
     <h1 class="h3 mb-0 text-gray-800">
         <i class="fas fa-cog me-2"></i>
@@ -495,26 +497,52 @@
 </div>
 
 <!-- Backup Settings Display -->
-<div class="card border-0 shadow mb-4">
+<div class="card border-0 shadow mb-4" id="email-backup">
     <div class="card-header bg-secondary py-2">
         <h6 class="m-0 font-weight-bold text-white d-flex align-items-center">
             <i class="fas fa-envelope-open-text me-2"></i>
             Email Backup
+            {% if backup_overdue %}
+            <span class="ms-2"
+                  title="Cloud backup is due. Please take a backup."
+                  data-bs-toggle="tooltip"
+                  data-bs-placement="top">
+                <i class="fas fa-info-circle text-danger bg-white rounded-circle" style="padding: 2px;"></i>
+            </span>
+            {% endif %}
         </h6>
     </div>
     <div class="card-body py-4 d-flex justify-content-center align-items-center" style="min-height:200px;">
         <div class="d-flex flex-column flex-md-row align-items-center justify-content-center gap-3 w-100" style="gap: 2.5rem;">
-            <form action="{% url 'members:trigger_email_backup' %}" method="post" class="mb-0 d-flex flex-column align-items-center">
+            <form action="{% url 'members:trigger_email_backup' %}" method="post" class="mb-0 d-flex flex-column align-items-center js-busy-on-submit">
                 {% csrf_token %}
-                <button type="submit" class="btn btn-success btn-lg px-4" style="min-width:210px;">
+                {% if backup_overdue %}
+                <div class="alert alert-danger py-2 px-3 mb-3 text-center" role="alert" style="max-width: 320px;">
+                    <i class="fas fa-info-circle me-1"></i>
+                    <strong>Take backup</strong>
+                    <div class="small mb-0">
+                        {% if last_backup_sent %}
+                            Last cloud backup was more than 7 days ago.
+                        {% else %}
+                            No cloud backup has been taken yet.
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+                <button type="submit"
+                        class="btn {% if backup_overdue %}btn-danger{% else %}btn-success{% endif %} btn-lg px-4"
+                        style="min-width:210px;"
+                        data-loading-text="Building and emailing backup…">
                     <i class="fas fa-paper-plane me-1"></i>
-                    Send Backup Now
+                    {% if backup_overdue %}Take Backup{% else %}Send Backup Now{% endif %}
                 </button>
                 <div class="mt-2 text-center">
                     <small class="text-xs text-uppercase text-muted d-block" style="font-size: 0.9rem; letter-spacing:0.5px;">Last Sent</small>
                     <span class="text-gray-800 fw-semibold" style="font-size: 1rem; letter-spacing: 0.5px;">
                         {% if backup_settings and backup_settings.last_backup_sent %}
                             {{ backup_settings.last_backup_sent|date:"d-m-Y H:i" }}
+                        {% elif last_backup_sent %}
+                            {{ last_backup_sent|date:"d-m-Y H:i" }}
                         {% else %}
                             <span class="text-secondary">Never</span>
                         {% endif %}
@@ -524,13 +552,17 @@
         </div>
     </div>
 </div>
+{% endif %}
 
 <!-- Add floating action button for adding new member -->
+{% has_permission request.user 'Member' 'add' as can_add_member_fab %}
+{% if can_add_member_fab %}
 <div class="position-fixed bottom-0 end-0 p-3" style="z-index: 5">
     <a href="{% url 'members:member_add' %}" class="btn btn-primary btn-lg rounded-circle shadow">
         <i class="fas fa-plus"></i>
     </a>
 </div>
+{% endif %}
 
 <!-- Custom JavaScript for Dashboard -->
 <script>
@@ -614,11 +646,19 @@ document.addEventListener('DOMContentLoaded', function() {
   })();
   {% endif %}
     
-    // Add click handler for the download button
+    // Add click handler for the download button (OTP send can take a few seconds)
     const downloadExcelBtn = document.getElementById('downloadExcelBtn');
     if (downloadExcelBtn) {
         downloadExcelBtn.addEventListener('click', function(e) {
             e.preventDefault();
+            if (downloadExcelBtn.dataset.loading === '1') return;
+            if (window.vfgSetBusy) {
+                window.vfgSetBusy(downloadExcelBtn, 'Sending OTP…');
+            } else {
+                downloadExcelBtn.dataset.loading = '1';
+                downloadExcelBtn.classList.add('is-loading');
+                downloadExcelBtn.innerHTML = '<span class="btn-spinner" aria-hidden="true"><\/span>Sending OTP…';
+            }
             window.location.href = "{% url 'members:download_excel' %}";
         });
     }

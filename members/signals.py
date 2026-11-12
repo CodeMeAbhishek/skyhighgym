@@ -83,86 +83,91 @@ def update_excel_file():
 from django.contrib.auth.signals import user_logged_in, user_logged_out
 from django.dispatch import receiver
 from django.utils import timezone
-from django.core.mail import send_mail
-from django.conf import settings
 import logging
 
-# Email address for login/logout notifications
-LOGIN_LOGOUT_NOTIFICATION_EMAIL = 'Anshsharma0605@gmail.com'
+from gym_manager.brand import (
+    gym_name,
+    login_notify_emails,
+    should_skip_login_notification,
+)
+from members.utils.mail import send_system_mail
+
 
 def send_login_logout_notification_email(user, action, request=None):
-    """Send email notification for login/logout events"""
-    # Skip notification for macwinadmin@1812 user
-    if user.username == 'macwinadmin@1812':
-        logging.info(f"Skipping login/logout notification for user: {user.username}")
+    """Send email notification for login/logout events via system/developer SMTP."""
+    if should_skip_login_notification(user):
+        logging.info(f"Skipping login/logout notification for user: {getattr(user, 'username', None)}")
         return
-    
+
+    recipients = login_notify_emails()
+    if not recipients:
+        logging.warning('LOGIN_NOTIFY_EMAIL / ADMIN_EMAIL not configured; skipping login alert')
+        return
+
     try:
-        current_time = timezone.now()
+        # Display in configured local timezone (Asia/Kolkata), not UTC
+        current_time = timezone.localtime(timezone.now())
+        time_label = current_time.strftime('%d-%m-%Y %H:%M:%S')
+        tz_name = current_time.tzname() or str(timezone.get_current_timezone())
         user_type = 'Superuser' if user.is_superuser else ('Staff' if user.is_staff else 'User')
         ip_address = 'Unknown'
-        
+        brand = gym_name()
+
         if request:
             ip_address = request.META.get('REMOTE_ADDR', 'Unknown')
-            # Try to get real IP from proxy
             x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
             if x_forwarded_for:
                 ip_address = x_forwarded_for.split(',')[0].strip()
-        
+
         if action == 'LOGIN':
-            subject = f'🔓 Login Alert: {user.username} logged in to Vision Fitness GYM System'
+            subject = f'Login Alert: {user.username} logged in to {brand}'
             message = (
-                f"Login Alert - Vision Fitness GYM Management System\n"
+                f"Login Alert - {brand} Management System\n"
                 f"{'='*50}\n\n"
                 f"User: {user.username}\n"
                 f"Email: {user.email or 'Not provided'}\n"
                 f"User Type: {user_type}\n"
-                f"Login Time: {current_time.strftime('%Y-%m-%d %H:%M:%S %Z')}\n"
+                f"Login Time: {time_label} ({tz_name})\n"
                 f"IP Address: {ip_address}\n\n"
                 f"This is an automated notification.\n"
                 f"Please monitor the system for any suspicious activity.\n"
             )
-        else:  # LOGOUT
-            subject = f'🔒 Logout Alert: {user.username} logged out of Vision Fitness GYM System'
+        else:
+            subject = f'Logout Alert: {user.username} logged out of {brand}'
             message = (
-                f"Logout Alert - Vision Fitness GYM Management System\n"
+                f"Logout Alert - {brand} Management System\n"
                 f"{'='*50}\n\n"
                 f"User: {user.username}\n"
                 f"Email: {user.email or 'Not provided'}\n"
                 f"User Type: {user_type}\n"
-                f"Logout Time: {current_time.strftime('%Y-%m-%d %H:%M:%S %Z')}\n"
+                f"Logout Time: {time_label} ({tz_name})\n"
                 f"IP Address: {ip_address}\n\n"
                 f"This is an automated notification.\n"
             )
-        
-        # Use the same email account that sends OTP emails
-        from_email = getattr(settings, 'EMAIL_HOST_USER', getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@visionfitnessgym.com'))
-        send_mail(
+
+        # fail_silently: never block login behind a slow mail API on Render Free
+        send_system_mail(
             subject=subject,
             message=message,
-            from_email=from_email,
-            recipient_list=[LOGIN_LOGOUT_NOTIFICATION_EMAIL],
-            fail_silently=False,
+            recipient_list=recipients,
+            fail_silently=True,
         )
-        logging.info(f"Login/logout notification email sent to {LOGIN_LOGOUT_NOTIFICATION_EMAIL} for {action} by {user.username}")
+        logging.info(f"Login/logout notification email sent to {recipients} for {action} by {user.username}")
     except Exception as e:
         logging.exception(f"Failed to send login/logout notification email: {e}")
-        # Don't block login/logout if email fails
+
 
 @receiver(user_logged_in)
 def on_user_logged_in(sender, request, user, **kwargs):
-    """Send email notification when any user logs in"""
     try:
-        # Get request from kwargs or use None if not available
         send_login_logout_notification_email(user, 'LOGIN', request)
     except Exception as e:
         logging.exception(f"Error in login signal handler: {e}")
 
+
 @receiver(user_logged_out)
 def on_user_logged_out(sender, request, user, **kwargs):
-    """Send email notification when any user logs out"""
     try:
-        # Get request from kwargs or use None if not available
         send_login_logout_notification_email(user, 'LOGOUT', request)
     except Exception as e:
         logging.exception(f"Error in logout signal handler: {e}")

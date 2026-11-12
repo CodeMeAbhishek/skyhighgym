@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+{% block title %}Security Settings | {{ gym.short_name }}{% endblock %}
+{% block content %}
+<div class="container" style="max-width: 720px; margin-top: 24px;">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <div>
+            <h2 class="mb-1"><i class="fas fa-shield-alt me-2"></i>Security Settings</h2>
+            <p class="text-muted mb-0">Optional extra checks when saving member details.</p>
+        </div>
+        <a href="{% url 'user_profile' %}" class="btn btn-outline-secondary btn-sm">
+            <i class="fas fa-id-card me-1"></i>My Profile
+        </a>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <h5 class="card-title">Confirm member email with a code</h5>
+            <p class="small text-muted mb-2">
+                The member form always checks that an email <em>looks</em> valid
+                (correct format and that the email provider’s domain can receive mail).
+                That does <strong>not</strong> prove the inbox is real — for example a made-up Gmail address can still look fine.
+            </p>
+            <p class="small text-muted mb-3">
+                Turn this on if you want staff to send a short code to the member’s email
+                and enter it before saving. The code is sent from your gym’s usual invoice email
+                (the same account used for invoices and member mail).
+            </p>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.path }}">
+                <div class="form-check form-switch mb-3">
+                    <input
+                        class="form-check-input"
+                        type="checkbox"
+                        role="switch"
+                        id="member_email_otp_enabled"
+                        name="member_email_otp_enabled"
+                        value="1"
+                        {% if security.member_email_otp_enabled %}checked{% endif %}
+                    >
+                    <label class="form-check-label" for="member_email_otp_enabled">
+                        Require email confirmation code before saving member emails
+                    </label>
+                </div>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save me-1"></i>Save
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

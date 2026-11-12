@@ -1,5 +1,15 @@
 from django import forms
-from .models import Member, PaymentHistory, MemberMembership
+from .models import Member, PaymentHistory, MemberMembership, MemberBodyProfile
+
+
+class ReferrerChoiceField(forms.ModelChoiceField):
+    """Member picker labels: Name (Reg) - phone / email."""
+
+    def label_from_instance(self, obj):
+        phone = (obj.phone or '').strip() or '-'
+        email = (obj.email or '').strip() or '-'
+        return f"{obj.name} ({obj.reg_no}) - {phone} / {email}"
+
 
 class MemberForm(forms.ModelForm):
     # Registration number series selection
@@ -18,6 +28,20 @@ class MemberForm(forms.ModelForm):
         initial='A',
         required=True,
         widget=forms.Select(attrs={'class': 'form-select'})
+    )
+    referred_by = ReferrerChoiceField(
+        label='Referred by',
+        queryset=Member.objects.none(),
+        required=False,
+        empty_label='--------- (optional)',
+        widget=forms.Select(attrs={
+            'class': 'form-select',
+            'id': 'id_referred_by',
+        }),
+        help_text=(
+            'Search by name, phone, email, or registration number. '
+            'Their active GP/PP gets +1 month.'
+        ),
     )
     
     # Payment fields (for initial Gym payment)
@@ -68,6 +92,7 @@ class MemberForm(forms.ModelForm):
     add_pp = forms.BooleanField(label='Add Personal Programme (PP) Membership?', required=False)
     edit_pp = forms.BooleanField(label='Edit Personal Programme (PP) Membership?', required=False)
     pp_plan = forms.ChoiceField(label='PP Plan', choices=MEMBERSHIP_CHOICES, required=False)
+    pp_months_duration = forms.IntegerField(label='PP Months duration', min_value=1, required=False)
     pp_start_date = forms.DateField(label='PP Start date', required=False, widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}))
     pp_end_date = forms.DateField(label='PP End date', required=False, widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}))
     pp_amount = forms.DecimalField(label='PP Amount', max_digits=10, decimal_places=2, required=False)
@@ -89,8 +114,22 @@ class MemberForm(forms.ModelForm):
         required=False,
         widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Optional transaction reference'})
     )
+    # Webcam capture posts a data URL; optional clear flag on edit
+    photo_data = forms.CharField(required=False, widget=forms.HiddenInput(attrs={'id': 'id_photo_data'}))
+    clear_photo = forms.BooleanField(required=False, widget=forms.HiddenInput(attrs={'id': 'id_clear_photo'}))
+    # Non-model field: never write ImageField via ModelForm (Cloudinary helper owns storage)
+    photo = forms.ImageField(
+        required=False,
+        label='Member photo',
+        widget=forms.FileInput(attrs={
+            'class': 'form-control',
+            'accept': 'image/*',
+            'id': 'id_photo',
+        }),
+    )
 
     def __init__(self, *args, disable_dates=False, member_instance=None, **kwargs):
+        self.request = kwargs.pop('request', None)
         super().__init__(*args, **kwargs)
         self.disable_dates = disable_dates
         self.member_instance = member_instance
@@ -100,7 +139,10 @@ class MemberForm(forms.ModelForm):
             self.fields['name'].required = True
         if 'phone' in self.fields:
             self.fields['phone'].required = False
-        
+        if 'aadhaar_number' in self.fields:
+            self.fields['aadhaar_number'].required = False
+        if 'gender' in self.fields:
+            self.fields['gender'].required = False
         # When editing (instance has pk), remove/hide membership fields
         if self.instance and self.instance.pk:
             # Remove membership-related fields from the form when editing
@@ -108,21 +150,43 @@ class MemberForm(forms.ModelForm):
                 'reg_no_series', 'program_selection', 'membership_plan', 'months_duration',
                 'membership_start_date', 'membership_end_date',
                 'amount', 'rem_amount', 'payment_method', 'transaction_id',
-                'add_pp', 'edit_pp', 'pp_plan', 'pp_start_date', 'pp_end_date',
-                'pp_amount', 'pp_rem_amount', 'pp_payment_method', 'pp_transaction_id'
+                'add_pp', 'edit_pp', 'pp_plan', 'pp_months_duration', 'pp_start_date', 'pp_end_date',
+                'pp_amount', 'pp_rem_amount', 'pp_payment_method', 'pp_transaction_id',
+                'referred_by',
             ]
             for field_name in membership_fields:
                 if field_name in self.fields:
                     del self.fields[field_name]
+        elif 'referred_by' in self.fields:
+            self.fields['referred_by'].queryset = Member.objects.order_by('name', 'reg_no')
+            self.fields['referred_by'].required = False
+            self.fields['referred_by'].empty_label = '--------- (optional)'
+            self.fields['referred_by'].help_text = (
+                'Search by name, phone, email, or registration number. '
+                'Their active GP/PP gets +1 month only if this new member\'s '
+                'membership is at least 12 months (1 year).'
+            )
+            self.fields['referred_by'].widget.attrs.update({
+                'class': 'form-select',
+                'id': 'id_referred_by',
+            })
+            self.fields['referred_by'].label = 'Referred by'
 
     class Meta:
         model = Member
-        fields = ['name', 'phone', 'email', 'dob']
+        fields = ['name', 'phone', 'email', 'gender', 'dob', 'aadhaar_number', 'referred_by']
         widgets = {
             'name': forms.TextInput(attrs={'class': 'form-control'}),
             'phone': forms.TextInput(attrs={'class': 'form-control'}),
             'email': forms.EmailInput(attrs={'class': 'form-control'}),
+            'gender': forms.Select(attrs={'class': 'form-select'}),
             'dob': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'aadhaar_number': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': '12-digit Aadhaar number',
+                'inputmode': 'numeric',
+                'maxlength': '12',
+            }),
         }
 
     def clean_phone(self):
@@ -132,6 +196,54 @@ class MemberForm(forms.ModelForm):
             if len(digits) != 10:
                 raise forms.ValidationError('Phone number must be exactly 10 digits when provided.')
         return phone
+
+    def clean_email(self):
+        from members.email_verification_views import (
+            member_email_otp_enabled,
+            session_email_is_verified,
+        )
+        from members.utils.email_validation import check_email_address
+
+        email = (self.cleaned_data.get('email') or '').strip()
+        if not email:
+            return email
+
+        # Syntax only on save (MX needs DNS; offline EXE must still save members)
+        result = check_email_address(email, check_deliverability=False)
+        if not result.ok:
+            raise forms.ValidationError(result.message or 'Enter a valid email address.')
+
+        email = result.normalized
+        otp_on = member_email_otp_enabled()
+        if not otp_on:
+            return email
+
+        # Unchanged and already verified on the member record — OK
+        if (
+            self.instance
+            and self.instance.pk
+            and (self.instance.email or '').strip().lower() == email.lower()
+            and self.instance.email_verified
+        ):
+            return email
+
+        request = getattr(self, 'request', None)
+        if request is not None and session_email_is_verified(request, email):
+            return email
+
+        raise forms.ValidationError(
+            'Please confirm this email first: send the code to the member, '
+            'enter it on the form, then save.'
+        )
+
+    def clean_aadhaar_number(self):
+        aadhaar = self.cleaned_data.get('aadhaar_number')
+        if aadhaar:
+            digits = ''.join([c for c in str(aadhaar) if c.isdigit()])
+            if len(digits) != 12:
+                raise forms.ValidationError('Aadhaar number must be exactly 12 digits when provided.')
+            return digits
+        return aadhaar
 
     def clean(self):
         from django.utils import timezone
@@ -628,20 +740,13 @@ class EditMembershipForm(forms.ModelForm):
                 if months > 0:
                     self.fields['months_duration'].initial = months
             
-            # Pre-fill payment fields if payment exists for this membership
-            # Get payment linked to this membership
-            payment = PaymentHistory.objects.filter(
-                member=self.instance.member,
-                payment_type='GYM' if self.instance.program_type == 'GP' else 'PP',
-                payment_date=self.instance.start_date
-            ).first()
-            
-            if not payment:
-                # Try to find any payment for this membership period
-                payment = PaymentHistory.objects.filter(
-                    member=self.instance.member,
-                    payment_type='GYM' if self.instance.program_type == 'GP' else 'PP'
-                ).order_by('-payment_date').first()
+            # Pre-fill payment fields from the payment linked to this membership period
+            payment = (
+                PaymentHistory.objects
+                .filter(period=self.instance, refers_to__isnull=True)
+                .order_by('payment_date', 'id')
+                .first()
+            )
             
             if payment:
                 self.fields['amount'].initial = payment.amount
@@ -790,3 +895,78 @@ class TransferMembershipForm(forms.Form):
                             f"({conflict.start_date} to {conflict.end_date}). Please choose a non-overlapping date range.")
         
         return cleaned_data
+
+
+class BulkBccEmailForm(forms.Form):
+    subject = forms.CharField(
+        max_length=200,
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g. Gym holiday hours this week',
+        }),
+    )
+    body = forms.CharField(
+        widget=forms.Textarea(attrs={
+            'class': 'form-control',
+            'rows': 10,
+            'placeholder': 'Write your announcement…',
+        }),
+        help_text='Plain text only. Members receive this via BCC (they will not see each other).',
+    )
+
+    def clean_subject(self):
+        subject = (self.cleaned_data.get('subject') or '').strip()
+        if not subject:
+            raise forms.ValidationError('Subject is required.')
+        return subject
+
+    def clean_body(self):
+        body = (self.cleaned_data.get('body') or '').strip()
+        if not body:
+            raise forms.ValidationError('Message body is required.')
+        return body
+
+
+class MemberBodyProfileForm(forms.ModelForm):
+    class Meta:
+        model = MemberBodyProfile
+        fields = [
+            'age', 'sex', 'height_cm', 'weight_kg', 'goal', 'activity_level',
+            'workouts_per_week', 'equipment', 'diet_preference', 'injuries_notes',
+        ]
+        widgets = {
+            'age': forms.NumberInput(attrs={'class': 'form-control', 'min': 14, 'max': 90}),
+            'sex': forms.Select(attrs={'class': 'form-select'}),
+            'height_cm': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.1', 'min': 100, 'max': 250}),
+            'weight_kg': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.1', 'min': 30, 'max': 250}),
+            'goal': forms.Select(attrs={'class': 'form-select'}),
+            'activity_level': forms.Select(attrs={'class': 'form-select'}),
+            'workouts_per_week': forms.NumberInput(attrs={'class': 'form-control', 'min': 2, 'max': 6}),
+            'equipment': forms.Select(attrs={'class': 'form-select'}),
+            'diet_preference': forms.Select(attrs={'class': 'form-select'}),
+            'injuries_notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 3, 'placeholder': 'Optional injuries or limitations'}),
+        }
+
+    def clean_age(self):
+        age = self.cleaned_data['age']
+        if age < 14 or age > 90:
+            raise forms.ValidationError('Age must be between 14 and 90.')
+        return age
+
+    def clean_workouts_per_week(self):
+        n = self.cleaned_data['workouts_per_week']
+        if n < 2 or n > 6:
+            raise forms.ValidationError('Workouts per week must be between 2 and 6.')
+        return n
+
+    def clean_height_cm(self):
+        h = self.cleaned_data['height_cm']
+        if h < 100 or h > 250:
+            raise forms.ValidationError('Height must be between 100 and 250 cm.')
+        return h
+
+    def clean_weight_kg(self):
+        w = self.cleaned_data['weight_kg']
+        if w < 30 or w > 250:
+            raise forms.ValidationError('Weight must be between 30 and 250 kg.')
+        return w

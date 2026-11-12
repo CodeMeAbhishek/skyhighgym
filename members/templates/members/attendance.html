@@ -1,0 +1,251 @@
+{% extends 'base.html' %}
+{% load members_extras %}
+
+{% block title %}Attendance | {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+{% csrf_token %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 1100px;">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+            <h2 class="mb-1"><i class="fas fa-clipboard-check me-2"></i>Attendance</h2>
+            <p class="text-muted mb-0">Mark members Present or Absent for a day. No check-in or check-out times.</p>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-3">
+        <div class="card-body">
+            <form method="get" class="row g-3 align-items-end" id="attendanceFilterForm">
+                <div class="col-12 col-sm-6 col-md-3">
+                    <label class="form-label" for="attendance_date">Date</label>
+                    <input type="date" class="form-control" id="attendance_date" name="date"
+                           value="{{ attendance_date|date:'Y-m-d' }}">
+                </div>
+                <div class="col-12 col-sm-6 col-md-4">
+                    <label class="form-label" for="attendance_search">Search</label>
+                    <input type="text" class="form-control" id="attendance_search" name="search"
+                           value="{{ search }}" placeholder="Name, reg no, or phone">
+                </div>
+                <div class="col-12 col-sm-6 col-md-3">
+                    <label class="form-label" for="status_filter">Show</label>
+                    <select class="form-select" id="status_filter" name="status">
+                        <option value="" {% if not status_filter %}selected{% endif %}>All</option>
+                        <option value="present" {% if status_filter == 'present' %}selected{% endif %}>Present</option>
+                        <option value="absent" {% if status_filter == 'absent' %}selected{% endif %}>Absent</option>
+                        <option value="unmarked" {% if status_filter == 'unmarked' %}selected{% endif %}>Not marked</option>
+                    </select>
+                </div>
+                <div class="col-12 col-sm-6 col-md-2">
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="fas fa-filter me-1"></i>Apply
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
+        <span class="badge bg-secondary fs-6">Active today: {{ total_active }}</span>
+        <span class="badge bg-success fs-6">Present: {{ present_count }}</span>
+        <span class="badge bg-danger fs-6">Absent: {{ absent_count }}</span>
+        <span class="badge bg-warning text-dark fs-6">Not marked: {{ unmarked_count }}</span>
+        {% if can_mark and unmarked_count %}
+        <form method="post"
+              class="ms-md-auto js-busy-on-submit"
+              onsubmit="return confirm('Mark all unmarked members on this list as Absent?');">
+            {% csrf_token %}
+            <input type="hidden" name="date" value="{{ attendance_date|date:'Y-m-d' }}">
+            <input type="hidden" name="search" value="{{ search }}">
+            <input type="hidden" name="action" value="bulk_absent">
+            <button type="submit" class="btn btn-outline-danger btn-sm" data-loading-text="Marking…">
+                <i class="fas fa-user-times me-1"></i>Mark remaining as Absent
+            </button>
+        </form>
+        {% endif %}
+    </div>
+
+    <div class="card shadow-sm">
+        {# Bootstrap 5.3: .table-responsive scrolls on all viewports; align th+td with the same text-* utilities #}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col" class="text-start">Member</th>
+                        <th scope="col" class="text-start">Contact</th>
+                        <th scope="col" class="text-center">Status</th>
+                        {% if can_mark %}<th scope="col" class="text-end">Mark</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in page_obj %}
+                    <tr data-member-id="{{ row.member.pk }}">
+                        <td class="text-start">
+                            <div class="d-flex align-items-center gap-2">
+                                <a href="{% url 'members:member_detail' row.member.pk %}" class="flex-shrink-0 text-decoration-none">
+                                    {% with photo_src=row.member|member_photo_url:64 %}
+                                    {% if photo_src %}
+                                    <img src="{{ photo_src }}" alt="" class="rounded-circle" width="36" height="36" style="object-fit:cover;">
+                                    {% else %}
+                                    <span class="rounded-circle bg-secondary text-white d-inline-flex align-items-center justify-content-center" style="width:36px;height:36px;font-size:0.85rem;">
+                                        {{ row.member.name|slice:":1"|upper }}
+                                    </span>
+                                    {% endif %}
+                                    {% endwith %}
+                                </a>
+                                <div class="min-w-0">
+                                    <a href="{% url 'members:member_detail' row.member.pk %}" class="text-decoration-none fw-semibold text-break">
+                                        {{ row.member.name }}
+                                    </a>
+                                    <div class="small text-muted">{{ row.member.reg_no }}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="text-start text-nowrap small">
+                            {% if row.member.phone %}{{ row.member.phone }}{% else %}<span class="text-muted">—</span>{% endif %}
+                        </td>
+                        <td class="text-center attendance-status text-nowrap">
+                            {% if row.status == 'present' %}
+                                <span class="badge bg-success">Present</span>
+                            {% elif row.status == 'absent' %}
+                                <span class="badge bg-danger">Absent</span>
+                            {% else %}
+                                <span class="badge bg-light text-muted border">Not marked</span>
+                            {% endif %}
+                            {% if row.record and row.record.marked_by %}
+                                <div class="small text-muted mt-1">by {{ row.record.marked_by.username }}</div>
+                            {% endif %}
+                        </td>
+                        {% if can_mark %}
+                        <td class="text-end text-nowrap">
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Mark attendance">
+                                <button type="button"
+                                        class="btn {% if row.status == 'present' %}btn-success{% else %}btn-outline-success{% endif %} btn-mark"
+                                        data-status="present"
+                                        data-member="{{ row.member.pk }}">
+                                    Present
+                                </button>
+                                <button type="button"
+                                        class="btn {% if row.status == 'absent' %}btn-danger{% else %}btn-outline-danger{% endif %} btn-mark"
+                                        data-status="absent"
+                                        data-member="{{ row.member.pk }}">
+                                    Absent
+                                </button>
+                            </div>
+                        </td>
+                        {% endif %}
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="{% if can_mark %}4{% else %}3{% endif %}" class="text-center text-muted py-4">
+                            No active members for this date{% if search %} matching “{{ search }}”{% endif %}.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if page_obj.has_other_pages %}
+        <div class="card-footer">
+            <nav>
+                <ul class="pagination pagination-sm mb-0 justify-content-center">
+                    {% if page_obj.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link" href="?date={{ attendance_date|date:'Y-m-d' }}&search={{ search|urlencode }}&status={{ status_filter }}&page={{ page_obj.previous_page_number }}">Previous</a>
+                    </li>
+                    {% endif %}
+                    <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+                    {% if page_obj.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="?date={{ attendance_date|date:'Y-m-d' }}&search={{ search|urlencode }}&status={{ status_filter }}&page={{ page_obj.next_page_number }}">Next</a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% if can_mark %}
+<script>
+(function() {
+    var dateInput = document.getElementById('attendance_date');
+    var csrf = document.querySelector('[name=csrfmiddlewaretoken]');
+    if (!csrf) {
+        var meta = document.createElement('input');
+        meta.type = 'hidden';
+        meta.name = 'csrfmiddlewaretoken';
+        meta.value = '{{ csrf_token }}';
+        document.body.appendChild(meta);
+        csrf = meta;
+    }
+
+    function csrfToken() {
+        var el = document.querySelector('[name=csrfmiddlewaretoken]');
+        return el ? el.value : '';
+    }
+
+    document.querySelectorAll('.btn-mark').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var memberId = btn.getAttribute('data-member');
+            var status = btn.getAttribute('data-status');
+            var row = btn.closest('tr');
+            var body = new URLSearchParams();
+            body.set('member_id', memberId);
+            body.set('status', status);
+            body.set('date', dateInput ? dateInput.value : '');
+            var originalLabel = btn.innerHTML;
+            btn.disabled = true;
+            btn.classList.add('is-loading');
+            btn.innerHTML = '<span class="btn-spinner" aria-hidden="true"><\/span>Saving…';
+            row.querySelectorAll('.btn-mark').forEach(function(b) {
+                if (b !== btn) b.disabled = true;
+            });
+            if (window.vfgStartProgress) window.vfgStartProgress('Saving attendance…');
+            fetch('{% url "members:attendance_mark" %}', {
+                method: 'POST',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRFToken': csrfToken(),
+                    'Content-Type': 'application/x-www-form-urlencoded'
+                },
+                credentials: 'same-origin',
+                body: body.toString()
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (!data.ok) {
+                    alert(data.message || 'Could not save attendance.');
+                    return;
+                }
+                var statusCell = row.querySelector('.attendance-status');
+                if (statusCell) {
+                    if (data.status === 'present') {
+                        statusCell.innerHTML = '<span class="badge bg-success">Present<\/span>';
+                    } else {
+                        statusCell.innerHTML = '<span class="badge bg-danger">Absent<\/span>';
+                    }
+                }
+                row.querySelectorAll('.btn-mark').forEach(function(b) {
+                    var st = b.getAttribute('data-status');
+                    b.classList.remove('btn-success', 'btn-danger', 'btn-outline-success', 'btn-outline-danger');
+                    if (st === 'present') {
+                        b.classList.add(st === data.status ? 'btn-success' : 'btn-outline-success');
+                    } else {
+                        b.classList.add(st === data.status ? 'btn-danger' : 'btn-outline-danger');
+                    }
+                });
+            })
+            .catch(function() { alert('Could not save attendance.'); })
+            .finally(function() {
+                btn.classList.remove('is-loading');
+                btn.innerHTML = originalLabel;
+                row.querySelectorAll('.btn-mark').forEach(function(b) { b.disabled = false; });
+                if (window.vfgFinishProgress) window.vfgFinishProgress();
+            });
+        });
+    });
+})();
+</script>
+{% endif %}
+{% endblock %}

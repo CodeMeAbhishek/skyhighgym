@@ -1,0 +1,18 @@
+Subject: Lead assigned: {{ lead.full_name }} ({{ lead.lead_id }})
+
+Hi {{ assignee.username }},
+
+A lead has been assigned to you at {{ gym.name }}.
+
+Lead: {{ lead.full_name }} ({{ lead.lead_id }})
+Phone: {{ lead.phone|default:"Not provided" }}
+Email: {{ lead.email|default:"Not provided" }}
+Priority: {{ lead.priority }}
+Status: {{ lead.status.name }}
+Source: {{ lead.source.name }}
+{% if lead.interested_in %}Interested in: {{ lead.interested_in }}
+{% endif %}
+Please follow up from the CRM when you can.
+
+Thanks,
+{{ gym.name }} CRM

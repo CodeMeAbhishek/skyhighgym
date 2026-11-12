@@ -15,19 +15,54 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
+from django.http import HttpResponse
 from django.urls import path, include
+from django.conf import settings
+from django.conf.urls.static import static
 from members import views as member_views
 from django.views.generic import TemplateView
 from members.views import dashboard
 from members.custom_logout_view import custom_logout_view
+from members.account_setup import (
+    first_time_setup_view,
+    first_time_setup_otp_view,
+    first_time_setup_credentials_view,
+)
+from members.account_recovery import (
+    forgot_account_view,
+    forgot_password_otp_view,
+    forgot_password_reset_view,
+)
+from members.profile_views import profile_view, profile_verify_view
+from members.resend_webhooks import resend_webhook
+
+
+def healthz(_request):
+    """Liveness probe for Render / UptimeRobot keep-alive (do not use /robots.txt)."""
+    return HttpResponse('ok', content_type='text/plain')
+
 
 urlpatterns = [
+    path('healthz', healthz, name='healthz'),
+    path('webhooks/resend/', resend_webhook, name='resend_webhook'),
     path('', member_views.custom_login_view, name='landing_page'),
     path('admin/', admin.site.urls),
     path('members/', include('members.urls')),
     path('crm/', include('crm.urls')),
     path('accounts/login/', member_views.custom_login_view, name='custom_login'),
+    path('accounts/setup/', first_time_setup_view, name='first_time_setup'),
+    path('accounts/setup/otp/', first_time_setup_otp_view, name='first_time_setup_otp'),
+    path('accounts/setup/credentials/', first_time_setup_credentials_view, name='first_time_setup_credentials'),
+    path('accounts/forgot/', forgot_account_view, name='forgot_account'),
+    path('accounts/forgot/otp/', forgot_password_otp_view, name='forgot_password_otp'),
+    path('accounts/forgot/reset/', forgot_password_reset_view, name='forgot_password_reset'),
+    path('accounts/profile/', profile_view, name='user_profile'),
+    path('accounts/profile/verify/', profile_verify_view, name='user_profile_verify'),
     path('logout/', custom_logout_view, name='logout'),
     path('dashboard/', dashboard, name='dashboard'),
     path('notification-demo/', TemplateView.as_view(template_name='notification_demo.html'), name='notification_demo'),
 ]
+
+# Local media (member photo cache) for desktop app / DEBUG
+if getattr(settings, 'MEDIA_ROOT', None) and getattr(settings, 'MEDIA_URL', None):
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

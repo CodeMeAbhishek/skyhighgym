@@ -5,35 +5,45 @@ import django.utils.timezone
 from django.db import migrations, models
 
 
+def _table_columns(schema_editor, table_name):
+    """Return column names for table (SQLite + PostgreSQL)."""
+    connection = schema_editor.connection
+    with connection.cursor() as cursor:
+        if connection.vendor == 'postgresql':
+            cursor.execute(
+                """
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = current_schema()
+                  AND table_name = %s
+                """,
+                [table_name],
+            )
+            return {row[0] for row in cursor.fetchall()}
+        cursor.execute(f'PRAGMA table_info({table_name})')
+        return {row[1] for row in cursor.fetchall()}
+
+
+def _drop_column_if_exists(schema_editor, table_name, column_name):
+    connection = schema_editor.connection
+    columns = _table_columns(schema_editor, table_name)
+    if column_name not in columns:
+        return
+    qn = connection.ops.quote_name
+    # IF EXISTS is Postgres-safe; SQLite 3.35+ also supports it.
+    schema_editor.execute(
+        f'ALTER TABLE {qn(table_name)} DROP COLUMN {qn(column_name)}'
+    )
+
+
 def remove_fields_if_exist(apps, schema_editor):
-    """Remove fields only if they exist in the database"""
-    db_alias = schema_editor.connection.alias
-    
-    # Check and remove CRMNote fields if they exist
-    try:
-        with schema_editor.connection.cursor() as cursor:
-            # Check for is_important
-            cursor.execute("PRAGMA table_info(crm_crmnote)")
-            columns = [row[1] for row in cursor.fetchall()]
-            if 'is_important' in columns:
-                schema_editor.execute("ALTER TABLE crm_crmnote DROP COLUMN is_important")
-            
-            # Check for member
-            if 'member_id' in columns:
-                schema_editor.execute("ALTER TABLE crm_crmnote DROP COLUMN member_id")
-            
-            # Check for note_type
-            if 'note_type' in columns:
-                schema_editor.execute("ALTER TABLE crm_crmnote DROP COLUMN note_type")
-            
-            # Check and remove LeadConversion member field if it exists
-            cursor.execute("PRAGMA table_info(crm_leadconversion)")
-            conversion_columns = [row[1] for row in cursor.fetchall()]
-            if 'member_id' in conversion_columns:
-                schema_editor.execute("ALTER TABLE crm_leadconversion DROP COLUMN member_id")
-    except Exception:
-        # If fields don't exist, that's fine - just continue
-        pass
+    """Remove legacy columns only if present (works on SQLite and Postgres)."""
+    # Do not use bare try/except around failing SQL on Postgres: a failed
+    # statement aborts the transaction even if Python catches the error.
+    _drop_column_if_exists(schema_editor, 'crm_crmnote', 'is_important')
+    _drop_column_if_exists(schema_editor, 'crm_crmnote', 'member_id')
+    _drop_column_if_exists(schema_editor, 'crm_crmnote', 'note_type')
+    _drop_column_if_exists(schema_editor, 'crm_leadconversion', 'member_id')
 
 
 class Migration(migrations.Migration):

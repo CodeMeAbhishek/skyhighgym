@@ -4,7 +4,9 @@ import re
 import os
 import tempfile
 import random
+import logging
 from datetime import timedelta, date, datetime
+from decimal import Decimal
 from urllib.parse import quote
 import json
 
@@ -12,7 +14,7 @@ from django.utils import timezone
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseRedirect
 from django.urls import reverse_lazy, reverse
 from django.conf import settings
 from django.core.mail import send_mail
@@ -20,6 +22,7 @@ from django.template.loader import render_to_string
 from django.core.exceptions import PermissionDenied
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django_filters.views import FilterView
+from members.utils.mail import send_system_mail
 from django.db.models import (
     Sum, Avg, Count, F, Func, Value, IntegerField, Prefetch, Min, Max,
     OuterRef, Subquery, Q, DateField, DecimalField, ExpressionWrapper,
@@ -33,23 +36,73 @@ from openpyxl.styles import Font, Alignment, PatternFill
 from openpyxl.utils import get_column_letter
 from dateutil.relativedelta import relativedelta
 
-from .models import Member, MemberMembership, PaymentHistory, BackupEvent, AuditLog, ActivityLog, Role, UserRole, PermissionMatrix
-from .forms import MemberForm, PaymentHistoryForm, RenewalForm, PaymentRefundForm, EditMembershipForm, TransferMembershipForm
+from .models import Member, MemberMembership, PaymentHistory, BackupEvent, AuditLog, ActivityLog, Role, UserRole, PermissionMatrix, MemberBodyProfile, MemberPlan
+from .forms import MemberForm, PaymentHistoryForm, RenewalForm, PaymentRefundForm, EditMembershipForm, TransferMembershipForm, MemberBodyProfileForm, BulkBccEmailForm
 from .filters import MemberFilter, DueRenewalMemberFilter, ExpiredMemberFilter, ActiveMemberFilter
 from members import excel_utils as members_utils
 from members.utils.email_helpers import get_admin_emails, get_backup_emails
-from .membership_utils import get_membership_status_data, get_member_list_annotations, get_member_list_queryset_filters
+from gym_manager.brand import gym_name, excel_otp_emails
+from .membership_utils import (
+    get_membership_status_data,
+    get_member_list_annotations,
+    get_member_list_queryset_filters,
+    apply_member_list_sort,
+    default_member_list_sort,
+    member_sort_choices,
+    normalize_member_sort,
+    member_list_needs_annotations,
+)
 import pyzipper
 import msoffcrypto
 from .custom_login_view import custom_login_view
 from .audit_utils import log_audit, log_activity, audit_action, track_user_activity
 from .enhanced_permissions import has_model_permission
+from .email_verification_views import (
+    member_email_otp_enabled,
+    session_email_is_verified,
+)
 
 # Global helper function for natural sorting
 def natural_sort_key(s):
     if s is None: # Handle None reg_no if it can occur
         return []
     return [int(text) if text.isdigit() else text.lower() for text in re.split('([0-9]+)', str(s))]
+
+
+def _apply_member_photo_from_form(request, form, member):
+    """Handle optional photo upload / webcam data URL / clear after member is saved.
+
+    Returns 'cleared', 'updated', 'failed', or None if no photo action.
+    """
+    from members.utils.member_photos import (
+        save_member_photo_from_upload,
+        clear_member_photo,
+        decode_data_url_to_content_file,
+    )
+
+    if form.cleaned_data.get('clear_photo'):
+        _, warning = clear_member_photo(member)
+        if warning:
+            messages.warning(request, warning)
+        return 'cleared'
+
+    uploaded = form.cleaned_data.get('photo') or request.FILES.get('photo')
+    data_url = (form.cleaned_data.get('photo_data') or '').strip()
+    if data_url:
+        decoded = decode_data_url_to_content_file(data_url)
+        if decoded is not None:
+            uploaded = decoded
+    if not uploaded:
+        return None
+
+    ok, message = save_member_photo_from_upload(member, uploaded)
+    if not ok:
+        messages.error(request, message or 'Photo was not saved.')
+        return 'failed'
+    if message:
+        messages.warning(request, message)
+    return 'updated'
+
 
 # Create your views here.
 
@@ -60,6 +113,11 @@ class MemberListView(LoginRequiredMixin, FilterView):
     context_object_name = 'members'
     paginate_by = 10
     login_url = '/accounts/login/'  # Redirect to custom login page
+
+    def dispatch(self, request, *args, **kwargs):
+        if not has_model_permission(request.user, 'Member', 'view'):
+            raise PermissionDenied("You do not have permission to view members.")
+        return super().dispatch(request, *args, **kwargs)
 
     def get_filterset_class(self):
         # Determine page type from URL or extra_context
@@ -97,70 +155,41 @@ class MemberListView(LoginRequiredMixin, FilterView):
     def get_queryset(self):
         queryset = super().get_queryset()
         page_type = self.extra_context.get('page_type') if self.extra_context else None
-        sort_by = self.request.GET.get('sort') # Define sort_by here
+        sort_by = self.request.GET.get('sort')
 
-        # Custom reg_no ordering: A, B, C, D, E series first, then UQ, then numeric series
-        queryset = queryset.annotate(
-            reg_no_order=Case(
-                When(reg_no__startswith='A', then=Value(0)),        # A series
-                When(reg_no__startswith='B', then=Value(0)),        # B series
-                When(reg_no__startswith='C', then=Value(0)),        # C series
-                When(reg_no__startswith='D', then=Value(0)),        # D series
-                When(reg_no__startswith='E', then=Value(0)),        # E series
-                When(reg_no__contains='UQ-', then=Value(1)),        # UQ series
-                When(reg_no__regex=r'^[0-9]+$', then=Value(2)),     # Numeric only
-                default=Value(3),
-                output_field=IntegerField()
-            ),
-            reg_no_numeric=Case(
-                When(reg_no__regex=r'^[0-9]+$', then=Cast('reg_no', IntegerField())),
-                When(reg_no__contains='UQ-', then=Cast(Replace('reg_no', Value('UQ-'), Value('')), IntegerField())),
-                When(reg_no__startswith='A', then=Cast(Replace('reg_no', Value('A'), Value('')), IntegerField())),
-                When(reg_no__startswith='B', then=Cast(Replace('reg_no', Value('B'), Value('')), IntegerField())),
-                When(reg_no__startswith='C', then=Cast(Replace('reg_no', Value('C'), Value('')), IntegerField())),
-                When(reg_no__startswith='D', then=Cast(Replace('reg_no', Value('D'), Value('')), IntegerField())),
-                When(reg_no__startswith='E', then=Cast(Replace('reg_no', Value('E'), Value('')), IntegerField())),
-                default=Value(0),
-                output_field=IntegerField()
-            )
-        )
-
-        # Common prefetch for all views to optimize access to memberships
-        queryset = queryset.prefetch_related(
+        # Prefetch memberships for list badges (avoid N+1). Payments only when outstanding.
+        prefetches = [
             Prefetch('memberships', queryset=MemberMembership.objects.order_by('-end_date')),
-            'payments'
-        )
+        ]
+        if page_type == 'outstanding':
+            prefetches.append('payments')
+        queryset = queryset.prefetch_related(*prefetches)
 
-        # Use centralized membership annotations
-        annotations = get_member_list_annotations()
-        queryset = queryset.annotate(**annotations)
+        # Skip heavy Exists/Subquery annotations unless page filter or sort needs them
+        if member_list_needs_annotations(page_type, sort_by):
+            queryset = queryset.annotate(**get_member_list_annotations())
 
         # Apply page-specific filters using centralized utility
         filters = get_member_list_queryset_filters(page_type, self.request.GET.get('months'))
         if filters:
             queryset = queryset.filter(**filters)
 
-        # Apply user-selected sorting if provided
-        if sort_by in ['name', '-name', 'membership_plan', '-membership_plan', 'reg_no', '-reg_no']:
-            queryset = queryset.order_by(sort_by)
-        elif sort_by in ['membership_end_date', '-membership_end_date']:
-             # Sort by the nearest expiring date when requested
-            sort_order = '' if sort_by.startswith('-') else '-'
-            queryset = queryset.order_by(f'{sort_order}nearest_expiring_date')
-        elif page_type in ['active', 'renewal']:
-            # For Active and Renewal pages: sort by nearest expiring date (closest first)
-            if not sort_by:
-                queryset = queryset.order_by('nearest_expiring_date')
-        elif page_type == 'expired':
-            # For Expired pages: sort by latest past end date (most recently expired first)
-            if not sort_by:
-                queryset = queryset.order_by('-latest_past_end_any')
-        elif not page_type or page_type not in ['expired', 'renewal', 'active']:
-            if not sort_by:
-                # Default ordering: numeric series first, then UQ, then A; within each group highest number first
-                queryset = queryset.order_by('reg_no_order', '-reg_no_numeric')
+        if page_type == 'outstanding':
+            queryset = queryset.annotate(
+                total_outstanding=Coalesce(
+                    Sum(
+                        'payments__rem_amount',
+                        filter=Q(
+                            payments__rem_amount__gt=0,
+                            payments__refers_to__isnull=True,
+                        ),
+                    ),
+                    Value(0),
+                    output_field=DecimalField(max_digits=12, decimal_places=2),
+                ),
+            ).distinct()
 
-        return queryset
+        return apply_member_list_sort(queryset, sort_by, page_type)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -169,10 +198,17 @@ class MemberListView(LoginRequiredMixin, FilterView):
         extra_context = getattr(self, 'extra_context', None) or {}
         page_type = extra_context.get('page_type') or self.request.GET.get('status')
         
-        context['current_sort'] = self.request.GET.get('sort', 'name')
+        context['current_sort'] = normalize_member_sort(
+            self.request.GET.get('sort'), page_type
+        )
+        context['sort_choices'] = member_sort_choices(page_type)
+        context['default_sort'] = default_member_list_sort(page_type)
         filter_params = self.request.GET.copy()
         if 'page' in filter_params:
             del filter_params['page']
+        # Keep sort in pagination links even when using the page default
+        if 'sort' not in filter_params:
+            filter_params['sort'] = context['current_sort']
             
         # Save page type in context
         context['page_type'] = page_type
@@ -214,6 +250,19 @@ class MemberListView(LoginRequiredMixin, FilterView):
         
         context['birthday_whatsapp_links'] = birthday_whatsapp_links
         context['today'] = today
+
+        if page_type == 'outstanding':
+            member_ids = [m.pk for m in context.get('members', [])]
+            pending_qs = PaymentHistory.objects.filter(
+                member_id__in=member_ids,
+                rem_amount__gt=0,
+                refers_to__isnull=True,
+            ).select_related('period').order_by('-payment_date', '-pk')
+            pending_by_member = {}
+            for payment in pending_qs:
+                pending_by_member.setdefault(payment.member_id, []).append(payment)
+            context['pending_payments_by_member'] = pending_by_member
+
         return context
 
 class MemberDetailView(LoginRequiredMixin, DetailView):
@@ -221,6 +270,21 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
     template_name = 'members/member_detail.html'
     context_object_name = 'member'
     login_url = '/accounts/login/'  # Redirect to custom login page
+
+    def dispatch(self, request, *args, **kwargs):
+        if not has_model_permission(request.user, 'Member', 'view'):
+            raise PermissionDenied("You do not have permission to view members.")
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_queryset(self):
+        return (
+            super()
+            .get_queryset()
+            .prefetch_related(
+                Prefetch('memberships', queryset=MemberMembership.objects.order_by('-end_date', '-pk')),
+                Prefetch('payments', queryset=PaymentHistory.objects.order_by('payment_date', 'pk')),
+            )
+        )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -235,11 +299,16 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
         context['current_date'] = today
         context['today'] = today  # Also set 'today' for template compatibility
         
-        # Build history purely from membership periods (newest first)
-        periods = list(self.object.memberships.order_by('-start_date', '-pk'))
+        # Build history from prefetched memberships/payments (no per-period queries)
+        periods = sorted(
+            self.object.memberships.all(),
+            key=lambda p: (p.start_date or today, p.pk or 0),
+            reverse=True,
+        )
+        payments = list(self.object.payments.all())
         history = []
         for p in periods:
-            payment = self.object.payments.filter(payment_date=p.start_date).first()
+            payment = next((pay for pay in payments if pay.payment_date == p.start_date), None)
             history.append({'period': p, 'payment': payment})
         context['renewal_history'] = history
         
@@ -247,106 +316,245 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
         membership_status = get_membership_status_data(self.object)
         context['membership_status'] = membership_status
 
-        # Get the original membership data (the earliest Gym membership)
-        original_membership = self.object.memberships.filter(
-            membership_type='Gym', 
-            program_type='GP'
-        ).order_by('start_date').first()
+        # Earliest Gym/GP membership from prefetch cache
+        gp_periods = [
+            m for m in self.object.memberships.all()
+            if m.membership_type == 'Gym' and m.program_type == 'GP'
+        ]
+        original_membership = sorted(
+            gp_periods,
+            key=lambda m: (m.start_date or today, m.pk or 0),
+        )[0] if gp_periods else None
         
-        # Get the payment associated with the original membership
         original_payment = None
         if original_membership:
-            # First try to find a payment with the exact start date
-            original_payment = self.object.payments.filter(
-                payment_date=original_membership.start_date,
-                payment_type='GYM'
-            ).first()
-            
-            # If no payment found with exact date, try to find the earliest payment
-            if not original_payment:
-                original_payment = self.object.payments.filter(
-                    payment_type='GYM'
-                ).order_by('payment_date').first()
-        
-        # If no membership found, try to find the earliest payment as a fallback
-        elif not original_membership:
-            original_payment = self.object.payments.order_by('payment_date').first()
+            gym_pays = [p for p in payments if getattr(p, 'payment_type', None) == 'GYM']
+            original_payment = next(
+                (p for p in gym_pays if p.payment_date == original_membership.start_date),
+                None,
+            )
+            if not original_payment and gym_pays:
+                original_payment = gym_pays[0]
+        elif payments:
+            original_payment = payments[0]
             
         context['original_membership'] = original_membership
         context['original_payment'] = original_payment
         
-        # Get payments with pagination (most recent first)
+        # Payments: paginate from prefetched list (no extra COUNT/aggregate round-trips)
         from django.core.paginator import Paginator
-        payments_qs = self.object.payments.order_by('-payment_date', '-id')
-        paginator = Paginator(payments_qs, 10)  # Show 10 payments per page
+        payments_list = list(payments)
+        payments_newest = sorted(
+            payments_list,
+            key=lambda p: (p.payment_date or today, p.pk or 0),
+            reverse=True,
+        )
+        paginator = Paginator(payments_newest, 10)
         page_number = self.request.GET.get('page')
-        page_obj = paginator.get_page(page_number)
-        context['ordered_payments'] = page_obj
-        
-        # ---- Payment statistics for template (avoid queryset ops in templates) ----
-        payments_qs = self.object.payments.all()
-        successful_qs = payments_qs  # All payments are now considered successful
-        refunds_count = payments_qs.filter(refers_to__isnull=False).count()  # Count refunds by refers_to field
-        total_amount = successful_qs.aggregate(
-            total=Coalesce(
-                Sum('amount'),
-                Value(0, output_field=DecimalField(max_digits=12, decimal_places=2)),
-                output_field=DecimalField(max_digits=12, decimal_places=2)
-            )
-        )['total'] or 0
-        last_payment = payments_qs.order_by('-payment_date', '-id').first()
-        payment_stats = {
-            'total_count': payments_qs.count(),
+        context['ordered_payments'] = paginator.get_page(page_number)
+
+        refunds_count = sum(1 for p in payments_list if getattr(p, 'refers_to_id', None))
+        total_amount = sum((p.amount or 0) for p in payments_list)
+        last_payment = payments_newest[0] if payments_newest else None
+        context['payment_stats'] = {
+            'total_count': len(payments_list),
             'total_amount': total_amount,
             'refunds_count': refunds_count,
             'last_payment_date': getattr(last_payment, 'payment_date', None),
         }
-        context['payment_stats'] = payment_stats
 
-        # Add original_start_date and original_end_date to context
+        # Attendance: one fetch covering month + period window, count in Python
+        from .models import AttendanceRecord
+        from datetime import timedelta
+        today = timezone.now().date()
+        month_start = today.replace(day=1)
+
+        gp_period = None
+        status_gp = membership_status.get('current_gp') or []
+        if status_gp:
+            gp_period = status_gp[0]
+        else:
+            future_gp = membership_status.get('future_gp') or []
+            if future_gp:
+                gp_period = future_gp[0]
+            else:
+                gp_period = membership_status.get('latest_expired_gp')
+        if gp_period is None:
+            dated_gp = [
+                m for m in self.object.memberships.all()
+                if m.membership_type == 'Gym'
+                and m.program_type == 'GP'
+                and m.start_date
+                and m.end_date
+            ]
+            if dated_gp:
+                gp_period = sorted(
+                    dated_gp,
+                    key=lambda m: (m.end_date or today, m.pk or 0),
+                    reverse=True,
+                )[0]
+
+        attend_from = today - timedelta(days=30)
+        if month_start < attend_from:
+            attend_from = month_start
+        period_range_end = None
+        if gp_period and gp_period.start_date and gp_period.end_date:
+            if today >= gp_period.start_date:
+                period_range_end = min(today, gp_period.end_date)
+                if gp_period.start_date < attend_from:
+                    attend_from = gp_period.start_date
+
+        attendance_rows = list(
+            AttendanceRecord.objects.filter(
+                member=self.object,
+                date__gte=attend_from,
+                date__lte=today,
+            ).order_by('-date')
+        )
+        recent_attendance = [r for r in attendance_rows if r.date >= today - timedelta(days=30)][:30]
+        present_this_month = sum(
+            1 for r in attendance_rows
+            if r.date >= month_start and r.status == AttendanceRecord.STATUS_PRESENT
+        )
+        absent_this_month = sum(
+            1 for r in attendance_rows
+            if r.date >= month_start and r.status == AttendanceRecord.STATUS_ABSENT
+        )
+
+        attendance_period = {
+            'period': gp_period,
+            'present': 0,
+            'absent': 0,
+            'elapsed_days': 0,
+            'total_days': 0,
+            'start': None,
+            'end': None,
+        }
+        if gp_period and gp_period.start_date and gp_period.end_date:
+            start = gp_period.start_date
+            end = gp_period.end_date
+            total_days = (end - start).days + 1
+            if today < start:
+                elapsed_days = 0
+                present_in_period = 0
+                absent_in_period = 0
+            else:
+                range_end = period_range_end or min(today, end)
+                elapsed_days = (range_end - start).days + 1
+                present_in_period = sum(
+                    1 for r in attendance_rows
+                    if start <= r.date <= range_end
+                    and r.status == AttendanceRecord.STATUS_PRESENT
+                )
+                absent_in_period = sum(
+                    1 for r in attendance_rows
+                    if start <= r.date <= range_end
+                    and r.status == AttendanceRecord.STATUS_ABSENT
+                )
+            attendance_period = {
+                'period': gp_period,
+                'present': present_in_period,
+                'absent': absent_in_period,
+                'elapsed_days': elapsed_days,
+                'total_days': total_days,
+                'start': start,
+                'end': end,
+            }
+
+        context['recent_attendance'] = recent_attendance
+        context['attendance_present_month'] = present_this_month
+        context['attendance_absent_month'] = absent_this_month
+        context['attendance_period'] = attendance_period
+        context['can_view_attendance'] = (
+            has_model_permission(self.request.user, 'AttendanceRecord', 'view')
+            or has_model_permission(self.request.user, 'Member', 'view')
+        )
+
         if original_membership:
             context['original_start_date'] = original_membership.start_date
             context['original_end_date'] = original_membership.end_date
         else:
-            # Fallbacks are no longer available; leave blank
             context['original_start_date'] = None
             context['original_end_date'] = None
 
-        # Build complete membership history list (both GP and PP)
-        all_memberships = list(
-            self.object.memberships.order_by('-start_date', '-pk')
+        # Prefetch cache — sort in Python (avoid memberships.order_by SQL)
+        all_memberships = sorted(
+            list(self.object.memberships.all()),
+            key=lambda m: (m.start_date or today, m.pk or 0),
+            reverse=True,
         )
         context['all_memberships'] = all_memberships
-        
-        # Generate WhatsApp links for each membership
+
         membership_whatsapp_links = {}
         for membership in all_memberships:
             try:
-                membership_whatsapp_links[membership.pk] = get_whatsapp_reminder_link_for_membership(self.object, membership)
+                membership_whatsapp_links[membership.pk] = get_whatsapp_reminder_link_for_membership(
+                    self.object, membership
+                )
             except Exception as e:
-                membership_whatsapp_links[membership.pk] = f"javascript:alert('Error generating WhatsApp link: {str(e)}');"
+                membership_whatsapp_links[membership.pk] = (
+                    f"javascript:alert('Error generating WhatsApp link: {str(e)}');"
+                )
         context['membership_whatsapp_links'] = membership_whatsapp_links
-        
-        # Get audit logs for this member
-        from .models import AuditLog, ActivityLog
-        from django.db.models import Q
-        
-        # Get audit logs related to this member (Member model, memberships, payments)
-        member_audit_logs = AuditLog.objects.filter(
-            Q(model_name='Member', object_id=str(self.object.pk)) |
-            Q(model_name='MemberMembership', object_id__in=[str(m.pk) for m in all_memberships]) |
-            Q(model_name='PaymentHistory', object_id__in=[str(p.pk) for p in self.object.payments.all()])
-        ).select_related('changed_by').order_by('-changed_at')[:100]  # Limit to last 100 entries
-        
-        # Get activity logs related to this member
-        member_activity_logs = ActivityLog.objects.filter(
-            description__icontains=self.object.name
-        ).select_related('user').order_by('-timestamp')[:50]  # Limit to last 50 entries
-        
-        context['member_audit_logs'] = member_audit_logs
-        context['member_activity_logs'] = member_activity_logs
+
+        # Activity modal only (audit list unused in template). Cheaper than name icontains.
+        can_view_member_logs = (
+            has_model_permission(self.request.user, 'ActivityLog', 'view')
+            or has_model_permission(self.request.user, 'AuditLog', 'view')
+        )
+        context['can_view_member_logs'] = can_view_member_logs
+        context['member_audit_logs'] = []
+        if can_view_member_logs:
+            from .models import ActivityLog
+            from django.db.models import Q
+
+            reg = (self.object.reg_no or '').strip()
+            activity_q = Q(description__icontains=f'member {self.object.pk}')
+            if reg:
+                activity_q |= Q(description__icontains=reg)
+            context['member_activity_logs'] = list(
+                ActivityLog.objects.filter(activity_q)
+                .select_related('user')
+                .order_by('-timestamp')[:50]
+            )
+        else:
+            context['member_activity_logs'] = []
+
+        # Referral info
+        from .models import MemberReferralReward
+        context['referred_by'] = self.object.referred_by
+        try:
+            context['own_referral_reward'] = self.object.referral_reward
+        except MemberReferralReward.DoesNotExist:
+            context['own_referral_reward'] = None
+        context['referrals_made'] = (
+            Member.objects.filter(referred_by=self.object)
+            .select_related('referral_reward')
+            .order_by('-id')
+        )
 
         return context
+
+def _apply_member_email_verification(request, member, *, previous_email=None):
+    """Set email_verified flags from OTP session / email change."""
+    email = (member.email or '').strip()
+    if not email:
+        member.email_verified = False
+        member.email_verified_at = None
+        return
+    prev = (previous_email or '').strip().lower()
+    if prev and prev != email.lower():
+        member.email_verified = False
+        member.email_verified_at = None
+    if member_email_otp_enabled() and session_email_is_verified(request, email):
+        member.email_verified = True
+        member.email_verified_at = timezone.now()
+    elif not member_email_otp_enabled():
+        # Soft checks only — do not claim OTP verification
+        if prev and prev != email.lower():
+            member.email_verified = False
+            member.email_verified_at = None
+
 
 class MemberCreateView(LoginRequiredMixin, CreateView):
     model = Member
@@ -364,6 +572,17 @@ class MemberCreateView(LoginRequiredMixin, CreateView):
         response['Pragma'] = 'no-cache'
         response['Expires'] = '0'
         return response
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['request'] = self.request
+        return kwargs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['member_email_otp_enabled'] = member_email_otp_enabled()
+        context['member_email_verified'] = False
+        return context
 
     def form_invalid(self, form):
         print(f"DEBUG: Form is invalid, errors: {form.errors}")
@@ -490,7 +709,10 @@ class MemberCreateView(LoginRequiredMixin, CreateView):
         # Set the new registration number
         member = form.save(commit=False)
         member.reg_no = next_reg_no
+        _apply_member_email_verification(self.request, member)
+        # Photo is never written by ModelForm — Cloudinary helper after pk exists
         member.save()
+        _apply_member_photo_from_form(self.request, form, member)
         
         # Create the membership record using the new MemberMembership model
         # Get form data for membership
@@ -562,11 +784,28 @@ class MemberCreateView(LoginRequiredMixin, CreateView):
             pp_plan = form.cleaned_data.get('pp_plan')
             pp_start_date = form.cleaned_data.get('pp_start_date')
             pp_end_date = form.cleaned_data.get('pp_end_date')
+            pp_months_duration = form.cleaned_data.get('pp_months_duration') if pp_plan == 'Custom' else None
             pp_amount = form.cleaned_data.get('pp_amount')
             pp_rem_amount = form.cleaned_data.get('pp_rem_amount') if form.cleaned_data.get('pp_rem_amount') not in [None, ''] else 0
             pp_payment_method = form.cleaned_data.get('pp_payment_method', 'CASH')
             pp_transaction_id = form.cleaned_data.get('pp_transaction_id', '')
             
+            if pp_plan and pp_start_date:
+                # Prefer submitted end date; recalculate Custom from months if needed
+                if not pp_end_date:
+                    if pp_plan == '1 Day':
+                        pp_end_date = pp_start_date + timedelta(days=1)
+                    elif pp_plan == 'Monthly':
+                        pp_end_date = pp_start_date + relativedelta(months=1)
+                    elif pp_plan == 'Quarterly':
+                        pp_end_date = pp_start_date + relativedelta(months=3)
+                    elif pp_plan == 'Annual':
+                        pp_end_date = pp_start_date + relativedelta(months=12)
+                    elif pp_plan == 'Custom':
+                        pp_end_date = pp_start_date + relativedelta(months=pp_months_duration or 1)
+                    else:
+                        pp_end_date = pp_start_date + relativedelta(months=1)
+
             if pp_plan and pp_start_date and pp_end_date:
                 # Enforce centralized rule: disallow overlap only with same PP type
                 from .models import MemberMembership as MM
@@ -642,7 +881,11 @@ class MemberCreateView(LoginRequiredMixin, CreateView):
                 'name': member.name,
                 'phone': member.phone,
                 'email': member.email,
+                'gender': member.gender,
+                'aadhaar_number': member.aadhaar_number,
                 'reg_no': member.reg_no,
+                'referred_by_id': member.referred_by_id,
+                'referred_by_reg_no': member.referred_by.reg_no if member.referred_by_id else None,
             },
             user=self.request.user,
             request=self.request,
@@ -653,14 +896,50 @@ class MemberCreateView(LoginRequiredMixin, CreateView):
         log_activity(
             user=self.request.user,
             action='Member Added',
-            description=f'Added new member: {member.name} (Registration: {member.reg_no}, Contact: {member.phone or "Not provided"}, Email: {member.email or "Not provided"})',
+            description=f'Added new member: {member.name} (Registration: {member.reg_no}, Contact: {member.phone or "Not provided"}, Email: {member.email or "Not provided"}, Gender: {member.get_gender_display() if member.gender else "Not provided"}, Aadhaar: {member.aadhaar_number or "Not provided"})',
             request=self.request
         )
+
+        # Referral reward: +1 month on referrer's active GP/PP (only if new plan >= 12 months)
+        referrer = form.cleaned_data.get('referred_by') or member.referred_by
+        if referrer:
+            from .referral_utils import apply_referral_reward
+            from .models import MemberReferralReward
+            reward = apply_referral_reward(
+                referred_member=member,
+                referrer=referrer,
+                user=self.request.user,
+                request=self.request,
+            )
+            if reward and reward.status == MemberReferralReward.STATUS_APPLIED:
+                parts = []
+                for ext in reward.extensions or []:
+                    parts.append(
+                        f"{ext.get('program_type')}: {ext.get('old_end')} → {ext.get('new_end')}"
+                    )
+                detail = '; '.join(parts) if parts else 'active membership(s)'
+                messages.success(
+                    self.request,
+                    f"Referral bonus: extended {referrer.name} ({referrer.reg_no}) by 1 month ({detail}).",
+                )
+            elif reward and reward.status == MemberReferralReward.STATUS_SKIPPED:
+                messages.warning(
+                    self.request,
+                    f"Member saved, but referral bonus was not applied: "
+                    f"{referrer.name} ({referrer.reg_no}) has no active GP/PP membership.",
+                )
+            elif reward and reward.status == MemberReferralReward.STATUS_SKIPPED_SHORT:
+                messages.warning(
+                    self.request,
+                    f"Member saved, but referral bonus was not applied: "
+                    f"bonus requires the new member's membership to be at least 12 months (1 year).",
+                )
 
         # Add success message
         messages.success(self.request, f"Member {member.name} created successfully with registration number {member.reg_no}")
         
-        return super().form_valid(form)
+        self.object = member
+        return HttpResponseRedirect(self.get_success_url())
 
     def get_success_url(self):
         # Always redirect to member detail page to prevent back button issues
@@ -677,19 +956,27 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
         return reverse('members:member_detail', args=[self.object.pk])
 
     def dispatch(self, request, *args, **kwargs):
-        if not has_model_permission(request.user, 'Member', 'change'):
+        if not (
+            has_model_permission(request.user, 'Member', 'change')
+            or has_model_permission(request.user, 'Member', 'edit_profile')
+        ):
             raise PermissionDenied("You do not have permission to edit members.")
         return super().dispatch(request, *args, **kwargs)
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
+        kwargs['request'] = self.request
         # For edit profile, we don't need membership-related kwargs
         # The form will handle personal information only
         return kwargs
 
     def get_context_data(self, **kwargs):
-        # For edit profile, we only need basic context
-        return super().get_context_data(**kwargs)
+        context = super().get_context_data(**kwargs)
+        context['member_email_otp_enabled'] = member_email_otp_enabled()
+        context['member_email_verified'] = bool(
+            self.object and self.object.email and self.object.email_verified
+        )
+        return context
 
     def form_valid(self, form):
         # When updating a member, we keep the existing registration number
@@ -706,9 +993,16 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
             old_phone = self.object.phone
             old_email = self.object.email
             old_dob = self.object.dob
+            old_aadhaar = self.object.aadhaar_number
+            old_gender = self.object.gender
+
+            _apply_member_email_verification(
+                self.request, member, previous_email=old_email
+            )
             
-            # Save the member (personal information only)
+            # Save personal fields only — never persist photo via ModelForm
             member.save()
+            photo_result = _apply_member_photo_from_form(self.request, form, member)
             
             # Track what changed
             changes = []
@@ -718,10 +1012,24 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
                 changes.append(f"Contact: {old_phone or 'Not provided'} → {member.phone or 'Not provided'}")
             if old_email != member.email:
                 changes.append(f"Email: {old_email or 'Not provided'} → {member.email or 'Not provided'}")
+            if old_gender != member.gender:
+                old_g = dict(Member.GENDER_CHOICES).get(old_gender, old_gender or 'Not provided')
+                new_g = dict(Member.GENDER_CHOICES).get(member.gender, member.gender or 'Not provided')
+                changes.append(f"Gender: {old_g} → {new_g}")
             if old_dob != member.dob:
                 old_dob_str = old_dob.strftime('%d-%m-%Y') if old_dob else 'Not provided'
                 new_dob_str = member.dob.strftime('%d-%m-%Y') if member.dob else 'Not provided'
                 changes.append(f"Date of Birth: {old_dob_str} → {new_dob_str}")
+            if old_aadhaar != member.aadhaar_number:
+                changes.append(
+                    f"Aadhaar: {old_aadhaar or 'Not provided'} → {member.aadhaar_number or 'Not provided'}"
+                )
+            if photo_result == 'cleared':
+                changes.append('Photo cleared')
+            elif photo_result == 'updated':
+                changes.append('Photo updated')
+            elif photo_result == 'failed':
+                changes.append('Photo update failed (Cloudinary)')
             
             change_summary = ", ".join(changes) if changes else "Profile information updated"
             
@@ -734,7 +1042,8 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
             )
             
             messages.success(self.request, f"Member {member.name}'s profile updated successfully!")
-            return super().form_valid(form)
+            self.object = member
+            return HttpResponseRedirect(self.get_success_url())
         
         # Save the member (personal information only)
         member.save()
@@ -901,58 +1210,69 @@ class MemberDeleteView(LoginRequiredMixin, DeleteView):
             raise PermissionDenied("You do not have permission to delete members.")
         return super().dispatch(request, *args, **kwargs)
 
-# Dashboard View
-@login_required
-def dashboard(request):
-    today = timezone.now().date()
+def _build_dashboard_metrics(today):
+    """Heavy dashboard aggregates — cached briefly to cut Mumbai SQL RTTs on repeat views."""
+    from types import SimpleNamespace
+    from .models import BackupEvent
+
     seven_days_later = today + timedelta(days=7)
     seven_days_ago = today - timedelta(days=7)
-    thirty_days_later = today + timedelta(days=30) 
-    thirty_days_ago = today - timedelta(days=30) 
+    thirty_days_later = today + timedelta(days=30)
+    thirty_days_ago = today - timedelta(days=30)
     six_months_ago = today - timedelta(days=180)
     twelve_months_ago = today - timedelta(days=365)
 
-    # Key Metrics
     total_members = Member.objects.count()
-    # Count renewals as additional periods beyond the first per member
     total_members_with_any_membership = MemberMembership.objects.values('member_id').distinct().count()
     total_renewals_count = MemberMembership.objects.count() - total_members_with_any_membership
-    
+
     active_members_count = Member.objects.filter(
         memberships__start_date__lte=today,
-        memberships__end_date__gte=today
+        memberships__end_date__gte=today,
     ).distinct().count()
 
-    if total_members > 0:
-        avg_renewals_per_member = total_renewals_count / total_members
-    else:
-        avg_renewals_per_member = 0
+    avg_renewals_per_member = (
+        total_renewals_count / total_members if total_members > 0 else 0
+    )
 
-    expiring_soon_members_list = Member.objects.filter(
-        memberships__end_date__gte=today,
-        memberships__end_date__lte=seven_days_later
-    ).annotate(
-        actual_expiry_date=Min('memberships__end_date', filter=Q(memberships__end_date__gte=today) & Q(memberships__end_date__lte=seven_days_later))
-    ).distinct().order_by('actual_expiry_date')[:10]
+    expiring_soon_members_list = list(
+        Member.objects.filter(
+            memberships__end_date__gte=today,
+            memberships__end_date__lte=seven_days_later,
+        )
+        .annotate(
+            actual_expiry_date=Min(
+                'memberships__end_date',
+                filter=Q(memberships__end_date__gte=today)
+                & Q(memberships__end_date__lte=seven_days_later),
+            )
+        )
+        .distinct()
+        .order_by('actual_expiry_date')[:10]
+    )
 
-    # Recently added members: approximate by latest membership start date (any type)
-    recently_added_members_list = Member.objects.filter(
-        memberships__start_date__gte=seven_days_ago,
-        memberships__start_date__lte=today
-    ).order_by('-memberships__start_date').distinct()[:10]
+    recently_added_members_list = list(
+        Member.objects.filter(
+            memberships__start_date__gte=seven_days_ago,
+            memberships__start_date__lte=today,
+        )
+        .order_by('-memberships__start_date')
+        .distinct()[:10]
+    )
 
-    monthly_payment_activity = PaymentHistory.objects.filter(
-        payment_date__gte=six_months_ago
-    ).annotate(
-        month=TruncMonth('payment_date')
-    ).values('month').annotate(
-        count=Count('id')
-    ).order_by('month')
+    monthly_payment_activity = list(
+        PaymentHistory.objects.filter(payment_date__gte=six_months_ago)
+        .annotate(month=TruncMonth('payment_date'))
+        .values('month')
+        .annotate(count=Count('id'))
+        .order_by('month')
+    )
 
-    recent_payments_list = PaymentHistory.objects.select_related('member').order_by('-payment_date')[:5]
+    recent_payments_list = list(
+        PaymentHistory.objects.select_related('member').order_by('-payment_date')[:5]
+    )
 
-    # Distribution of renewals per member (exclude the first period)
-    renewal_distribution_data = (
+    renewal_distribution_data = list(
         MemberMembership.objects.values('member_id')
         .annotate(periods=Count('id'))
         .annotate(renewals=F('periods') - Value(1))
@@ -962,74 +1282,91 @@ def dashboard(request):
         .order_by('renewals')
     )
 
-    # Recent renewals in last 30 days where the member had any prior membership (any type)
     prior_membership_qs = MemberMembership.objects.filter(
         member=OuterRef('member_id'),
-        start_date__lt=OuterRef('start_date')
+        start_date__lt=OuterRef('start_date'),
     ).exclude(pk=OuterRef('pk'))
 
-    recent_renewals_list = (
+    recent_renewals_list = list(
         MemberMembership.objects.select_related('member')
         .filter(start_date__gte=thirty_days_ago)
         .annotate(has_prior=Exists(prior_membership_qs))
         .filter(has_prior=True)
         .order_by('-start_date')[:10]
     )
-    
-    # Backup: show last manual backup sent time using BackupEvent
-    from types import SimpleNamespace
-    from .models import BackupEvent
+
     latest_backup = BackupEvent.objects.order_by('-sent_at').first()
-    backup_settings_obj = SimpleNamespace(last_backup_sent=latest_backup.sent_at) if latest_backup else None
+    backup_settings_obj = (
+        SimpleNamespace(last_backup_sent=latest_backup.sent_at) if latest_backup else None
+    )
 
-
-    # Add chart data for members joined and revenue per month
     members_joined_monthly_data = list(
         MemberMembership.objects.filter(
             membership_type='Gym',
-            start_date__gte=six_months_ago
-        ).annotate(
-            month=TruncMonth('start_date')
-        ).values('month').annotate(
-            count=Count('id')
-        ).order_by('month')
+            start_date__gte=six_months_ago,
+        )
+        .annotate(month=TruncMonth('start_date'))
+        .values('month')
+        .annotate(count=Count('id'))
+        .order_by('month')
     )
-    # Revenue (non-JSON for table)
+
     revenue_monthly = list(
-        PaymentHistory.objects.filter(  
-            payment_date__gte=twelve_months_ago
-        ).annotate(
-            month=TruncMonth('payment_date')
-        ).values('month').annotate( 
-            total_amount=Coalesce(Sum('amount'), Value(0, output_field=DecimalField(max_digits=12, decimal_places=2)))
-        ).order_by('month')
+        PaymentHistory.objects.filter(payment_date__gte=twelve_months_ago)
+        .annotate(month=TruncMonth('payment_date'))
+        .values('month')
+        .annotate(
+            total_amount=Coalesce(
+                Sum('amount'),
+                Value(0, output_field=DecimalField(max_digits=12, decimal_places=2)),
+            )
+        )
+        .order_by('month')
     )
-    context = {
+
+    return {
         'total_members': total_members,
         'total_renewals': total_renewals_count,
-        'avg_renewals': f"{avg_renewals_per_member:.2f}",
-        
+        'avg_renewals': f'{avg_renewals_per_member:.2f}',
         'expiring_soon_members': expiring_soon_members_list,
         'recently_added_members': recently_added_members_list,
-        
         'monthly_payments': monthly_payment_activity,
         'recent_payments': recent_payments_list,
-        
         'renewal_distribution': renewal_distribution_data,
         'recent_renewals': recent_renewals_list,
-        
         'backup_settings': backup_settings_obj,
-
         'active_members_count': active_members_count,
-        'expiring_soon_count': Member.objects.filter(memberships__end_date__gte=today, memberships__end_date__lte=thirty_days_later).distinct().count(),
-        'pending_payments_count': Member.objects.filter(payments__rem_amount__gt=0).distinct().count(),
+        'expiring_soon_count': Member.objects.filter(
+            memberships__end_date__gte=today,
+            memberships__end_date__lte=thirty_days_later,
+        )
+        .distinct()
+        .count(),
+        'pending_payments_count': Member.objects.filter(payments__rem_amount__gt=0)
+        .distinct()
+        .count(),
         'total_revenue': (PaymentHistory.objects.aggregate(total=Sum('amount'))['total'] or 0),
         'today': today,
         'members_joined_monthly_data': json.dumps(members_joined_monthly_data, default=str),
-        # Keep chart-compatible JSON available but also provide table-ready list
         'revenue_monthly_data': json.dumps(revenue_monthly, default=str),
         'revenue_monthly': revenue_monthly,
-        # Pass user permission info for role-based visibility
+    }
+
+
+# Dashboard View
+@login_required
+def dashboard(request):
+    from django.core.cache import cache
+
+    today = timezone.now().date()
+    cache_key = f'dashboard_metrics:{today.isoformat()}'
+    metrics = cache.get(cache_key)
+    if metrics is None:
+        metrics = _build_dashboard_metrics(today)
+        cache.set(cache_key, metrics, 90)
+
+    context = {
+        **metrics,
         'is_admin': request.user.is_superuser,
         'is_staff': request.user.is_staff and not request.user.is_superuser,
     }
@@ -1038,9 +1375,16 @@ def dashboard(request):
 # New View for Single Reminder
 @login_required
 def send_single_reminder(request, pk):
+    from members.utils.mail import send_client_email_message, client_from_email, client_email_ready
+
+    if not (
+        has_model_permission(request.user, 'Member', 'change')
+        or has_model_permission(request.user, 'Member', 'view')
+    ):
+        raise PermissionDenied("You do not have permission to send member reminders.")
+
     member = get_object_or_404(Member, pk=pk)
-    recipient_email = member.email
-    from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@example.com')
+    recipient_email = (member.email or '').strip()
     admin_email = getattr(settings, 'ADMIN_EMAIL', None)
     admin_emails = get_admin_emails()
 
@@ -1048,40 +1392,43 @@ def send_single_reminder(request, pk):
         messages.error(request, f"Cannot send reminder: Member '{member.name}' has invalid contact info ('{recipient_email}').")
         return redirect('members:member_list')
 
-    context = {'member': member}
+    if not client_email_ready():
+        messages.error(
+            request,
+            "Cannot send reminder: client email is not configured. "
+            "On web set RESEND_API_KEY; on desk set CLIENT_EMAIL_* in .env."
+        )
+        referer_url = request.META.get('HTTP_REFERER', reverse_lazy('members:member_list'))
+        return redirect(referer_url)
+
+    context = {'member': member, 'gym': {'name': gym_name()}}
     try:
-        # --- Part 1: Email to Member ---
+        # --- Part 1: Email to Member (client SMTP) ---
         email_content = render_to_string('emails/expiry_reminder.txt', context).strip()
         subject_line, email_body = email_content.split('\n', 1)
 
-        send_mail(
+        send_client_email_message(
             subject=subject_line.replace('Subject: ', '').strip(),
-            message=email_body.strip(),
-            from_email=from_email,
-            recipient_list=[recipient_email],
-            fail_silently=False,
+            body=email_body.strip(),
+            to=[recipient_email],
         )
-        # More specific success message for member email
-        messages.success(request, f"Member reminder sent successfully to {member.name} ({recipient_email}).")
+        messages.success(request, f"Member reminder sent successfully to {member.name} ({recipient_email}) via gym email.")
 
-        # --- Part 2: Email to Admins ---
+        # --- Part 2: Email to Admins (system SMTP) ---
         if admin_emails:
             admin_subject = f"Manual Reminder Sent: {member.name}"
             latest_gp = member.memberships.filter(membership_type='Gym').order_by('-end_date').first()
             latest_end = latest_gp.end_date if latest_gp else None
             admin_message = f"An expiry reminder was manually sent to {member.name} ({recipient_email}) by user {request.user.username}. Member expires on: {latest_end}."
             try:
-                send_mail(
+                send_system_mail(
                     subject=admin_subject,
                     message=admin_message,
-                    from_email=from_email,
                     recipient_list=admin_emails,
-                    fail_silently=False, # Changed to False for debugging
+                    fail_silently=False,
                 )
-                # Add success message for admin email
                 messages.info(request, f"Admin notification sent successfully to {len(admin_emails)} admin(s).")
             except Exception as e:
-                 # Changed message tag to error for admin send failure
                  messages.error(request, f"Member reminder sent, but failed to send admin notification to {admin_email}: {e}")
 
     except Exception as e:
@@ -1094,6 +1441,8 @@ def send_single_reminder(request, pk):
 # View to manually trigger backup email
 @login_required
 def trigger_email_backup(request):
+    if not has_model_permission(request.user, 'Member', 'export'):
+        raise PermissionDenied("You do not have permission to trigger Excel backups.")
     if request.method == 'POST': # Ensure it's triggered by a POST, e.g., from a form/button
         success, message = members_utils.email_excel_backup()  # Now actually calls the backup function
         if success:
@@ -1195,6 +1544,91 @@ def edit_payment(request, pk, payment_pk):
         'member': payment.member,
         'payment': payment
     })
+
+@login_required
+def collect_member_dues(request, pk):
+    """Record balance payment(s) and clear rem_amount on pending payment rows."""
+    if request.method != 'POST':
+        return redirect('members:incomplete_info_members')
+    if not has_model_permission(request.user, 'PaymentHistory', 'add'):
+        raise PermissionDenied("You do not have permission to record payments.")
+
+    member = get_object_or_404(Member, pk=pk)
+    pending = list(
+        PaymentHistory.objects.filter(
+            member=member,
+            rem_amount__gt=0,
+            refers_to__isnull=True,
+        ).select_related('period').order_by('payment_date', 'pk')
+    )
+    if not pending:
+        messages.info(request, f"No pending dues for {member.name}.")
+        return redirect('members:incomplete_info_members')
+
+    today = timezone.now().date()
+    total_collected = Decimal('0')
+    created_count = 0
+
+    from django.db import transaction
+
+    try:
+        with transaction.atomic():
+            for original in pending:
+                balance = original.rem_amount
+                if balance is None or balance <= 0:
+                    continue
+                balance_payment = PaymentHistory(
+                    member=member,
+                    period=original.period,
+                    payment_date=today,
+                    amount=balance,
+                    rem_amount=0,
+                    payment_type=original.payment_type,
+                    payment_method=original.payment_method or 'CASH',
+                    notes=f"Balance payment — cleared dues from payment dated {original.payment_date:%d-%m-%Y}",
+                )
+                balance_payment.full_clean()
+                balance_payment.save()
+                original.rem_amount = 0
+                original.save(update_fields=['rem_amount'])
+                total_collected += balance
+                created_count += 1
+
+                log_audit(
+                    model_name='PaymentHistory',
+                    object_id=balance_payment.pk,
+                    action='CREATE',
+                    after_data={
+                        'member_id': member.pk,
+                        'amount': str(balance_payment.amount),
+                        'rem_amount': '0',
+                        'payment_date': balance_payment.payment_date.isoformat(),
+                        'payment_type': balance_payment.payment_type,
+                        'cleared_from_payment_id': original.pk,
+                    },
+                    user=request.user,
+                    request=request,
+                    reason="Dues collected from member list",
+                )
+
+        log_activity(
+            user=request.user,
+            action='Dues Collected',
+            description=(
+                f"Collected ₹{total_collected} pending balance for {member.name} "
+                f"({created_count} payment{'s' if created_count != 1 else ''})"
+            ),
+            request=request,
+        )
+        messages.success(
+            request,
+            f"Collected ₹{total_collected:,.2f} from {member.name}. Pending balance cleared.",
+        )
+    except Exception as exc:
+        messages.error(request, f"Could not collect dues: {exc}")
+
+    return redirect('members:incomplete_info_members')
+
 
 @login_required
 def add_payment(request, pk):
@@ -1349,7 +1783,7 @@ def delete_payment(request, pk, payment_pk):
 
 @login_required
 def add_refund(request, pk, payment_pk):
-    if not has_model_permission(request.user, 'PaymentHistory', 'change'):
+    if not has_model_permission(request.user, 'PaymentHistory', 'refund'):
         raise PermissionDenied("You do not have permission to refund payments.")
     original = get_object_or_404(PaymentHistory, pk=payment_pk, member_id=pk)
     # All payments can now be refunded since we removed status field
@@ -1418,7 +1852,7 @@ def add_refund(request, pk, payment_pk):
 
 @login_required
 def renew_member(request, pk):
-    if not has_model_permission(request.user, 'Member', 'change'):
+    if not has_model_permission(request.user, 'Member', 'renew'):
         raise PermissionDenied("You do not have permission to renew members.")
     # Ensure the `request` object is passed correctly to the `renew_member` function
     if not request:
@@ -1709,12 +2143,12 @@ def get_whatsapp_birthday_link(member):
     
     message = (
         f"🎉🎂 Happy Birthday{age_text}, {name}! 🎉🎂\n\n"
-        f"On this special day, the entire Vision Fitness GYM family wishes you a day filled with joy, happiness, and celebration!\n\n"
+        f"On this special day, the entire {gym_name()} family wishes you a day filled with joy, happiness, and celebration!\n\n"
         f"Thank you for being a valuable member of our fitness community. Your dedication to your health and fitness journey is truly appreciated.\n\n"
         f"May your special day be as amazing as you are! Here's to another year of strength, growth, and success! 💪\n\n"
         f"Enjoy your day to the fullest!\n\n"
         f"With warm regards,\n"
-        f"Vision Fitness GYM Team 🏋️‍♂️"
+        f"{gym_name()} Team 🏋️‍♂️"
     )
 
     try:
@@ -1815,39 +2249,39 @@ def get_whatsapp_reminder_link_for_membership(member, membership):
             days_expired = (today - membership_end_date).days
             message = (
                 f"Hello {name},\n\n"
-                f"Your {plan} at Vision Fitness GYM expired {days_expired} days ago on {membership_end_date.strftime('%d %b %Y')}.\n\n"
+                f"Your {plan} at {gym_name()} expired {days_expired} days ago on {membership_end_date.strftime('%d %b %Y')}.\n\n"
                 f"We miss you at the gym! Please visit us soon to renew your membership and continue your fitness journey.\n\n"
                 f"Contact us for special renewal offers.\n\n"
                 f"Note: If you have already renewed your membership, please kindly ignore this message.\n\n"
-                f"Thank you,\nVision Fitness GYM"
+                f"Thank you,\n{gym_name()}"
             )
         elif (membership_end_date - today).days <= 7:
             days_left = (membership_end_date - today).days
             message = (
                 f"Hello {name},\n\n"
-                f"This is a friendly reminder that your {plan} at Vision Fitness GYM expires in {days_left} days on {membership_end_date.strftime('%d %b %Y')}.\n\n"
+                f"This is a friendly reminder that your {plan} at {gym_name()} expires in {days_left} days on {membership_end_date.strftime('%d %b %Y')}.\n\n"
                 f"To avoid any interruption in your fitness routine, please renew your membership before it expires.\n\n"
                 f"Thank you for being a valued member!\n\n"
                 f"Note: If you have already renewed your membership, please kindly ignore this message.\n\n"
-                f"Vision Fitness GYM"
+                f"{gym_name()}"
             )
         else:
             days_left = (membership_end_date - today).days
             message = (
                 f"Hello {name},\n\n"
-                f"Thank you for being a member at Vision Fitness GYM.\n\n"
+                f"Thank you for being a member at {gym_name()}.\n\n"
                 f"Your current {plan} expires on {membership_end_date.strftime('%d %b %Y')} ({days_left} days remaining).\n\n"
                 f"We appreciate your continued support and commitment to your fitness journey!\n\n"
                 f"Note: If you have already renewed your membership, please kindly ignore this message.\n\n"
-                f"Vision Fitness GYM"
+                f"{gym_name()}"
             )
     else:
         message = (
             f"Hello {name},\n\n"
-            f"Thank you for your interest in Vision Fitness GYM.\n\n"
+            f"Thank you for your interest in {gym_name()}.\n\n"
             f"We'd like to help you set up your membership. Please visit us to discuss fitness plans that suit your needs.\n\n"
             f"Note: If you have already completed your membership setup, please kindly ignore this message.\n\n"
-            f"Vision Fitness GYM"
+            f"{gym_name()}"
         )
 
     try:
@@ -1871,7 +2305,13 @@ def get_whatsapp_reminder_link(member):
     today = timezone.now().date()
     name = member.name or 'Member'
 
-    latest_gp = member.memberships.filter(membership_type='Gym').order_by('-end_date').first()
+    # Use prefetched memberships (.all()); .filter() would bypass the cache.
+    latest_gp = None
+    for m in member.memberships.all():
+        if m.membership_type != 'Gym':
+            continue
+        if latest_gp is None or (m.end_date or m.start_date) > (latest_gp.end_date or latest_gp.start_date):
+            latest_gp = m
     if latest_gp:
         # Build a duration-based label like the UI (e.g., "1 Month", "3 Days")
         try:
@@ -1933,39 +2373,39 @@ def get_whatsapp_reminder_link(member):
             days_expired = (today - membership_end_date).days
             message = (
                 f"Hello {name},\n\n"
-                f"Your {plan} at Vision Fitness GYM expired {days_expired} days ago on {membership_end_date.strftime('%d %b %Y')}.\n\n"
+                f"Your {plan} at {gym_name()} expired {days_expired} days ago on {membership_end_date.strftime('%d %b %Y')}.\n\n"
                 f"We miss you at the gym! Please visit us soon to renew your membership and continue your fitness journey.\n\n"
                 f"Contact us for special renewal offers.\n\n"
                 f"Note: If you have already renewed your membership, please kindly ignore this message.\n\n"
-                f"Thank you,\nVision Fitness GYM"
+                f"Thank you,\n{gym_name()}"
             )
         elif (membership_end_date - today).days <= 7:
             days_left = (membership_end_date - today).days
             message = (
                 f"Hello {name},\n\n"
-                f"This is a friendly reminder that your {plan} at Vision Fitness GYM expires in {days_left} days on {membership_end_date.strftime('%d %b %Y')}.\n\n"
+                f"This is a friendly reminder that your {plan} at {gym_name()} expires in {days_left} days on {membership_end_date.strftime('%d %b %Y')}.\n\n"
                 f"To avoid any interruption in your fitness routine, please renew your membership before it expires.\n\n"
                 f"Thank you for being a valued member!\n\n"
                 f"Note: If you have already renewed your membership, please kindly ignore this message.\n\n"
-                f"Vision Fitness GYM"
+                f"{gym_name()}"
             )
         else:
             days_left = (membership_end_date - today).days
             message = (
                 f"Hello {name},\n\n"
-                f"Thank you for being a member at Vision Fitness GYM.\n\n"
+                f"Thank you for being a member at {gym_name()}.\n\n"
                 f"Your current {plan} expires on {membership_end_date.strftime('%d %b %Y')} ({days_left} days remaining).\n\n"
                 f"We appreciate your continued support and commitment to your fitness journey!\n\n"
                 f"Note: If you have already renewed your membership, please kindly ignore this message.\n\n"
-                f"Vision Fitness GYM"
+                f"{gym_name()}"
             )
     else:
         message = (
             f"Hello {name},\n\n"
-            f"Thank you for your interest in Vision Fitness GYM.\n\n"
+            f"Thank you for your interest in {gym_name()}.\n\n"
             f"We'd like to help you set up your membership. Please visit us to discuss fitness plans that suit your needs.\n\n"
             f"Note: If you have already completed your membership setup, please kindly ignore this message.\n\n"
-            f"Vision Fitness GYM"
+            f"{gym_name()}"
         )
 
     try:
@@ -1977,16 +2417,17 @@ def get_whatsapp_reminder_link(member):
 # New OTP Views for Excel Download (Single set of these views now)
 @login_required(login_url='/admin/login/')
 def request_otp_for_excel_download(request):
+    if not has_model_permission(request.user, 'Member', 'export'):
+        raise PermissionDenied("You do not have permission to export member data.")
     # Generate OTP and send to the specific notification email accounts
-    EXCEL_OTP_EMAILS = ['visionfitness0605@gmail.com', 'Anshsharma0605@gmail.com']
+    EXCEL_OTP_EMAILS = excel_otp_emails() or get_admin_emails()
     otp = random.randint(100000, 999999)
     request.session['excel_otp'] = str(otp)
     request.session['excel_otp_time'] = timezone.now().isoformat()
     try:
-        send_mail(
+        send_system_mail(
             subject='Your OTP for Excel Download',
             message=f'Your OTP for downloading member data is: {otp}',
-            from_email=getattr(settings, 'EMAIL_HOST_USER', getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@example.com')),
             recipient_list=EXCEL_OTP_EMAILS,
             fail_silently=False,
         )
@@ -1998,6 +2439,8 @@ def request_otp_for_excel_download(request):
 
 @login_required(login_url='/admin/login/')
 def verify_otp_and_download_excel(request):
+    if not has_model_permission(request.user, 'Member', 'export'):
+        raise PermissionDenied("You do not have permission to export member data.")
     if request.method == 'POST':
         entered_otp = request.POST.get('otp')
         session_otp = request.session.get('excel_otp')
@@ -2050,6 +2493,8 @@ def excel_options_form(request):
 
 @login_required(login_url='/admin/login/')
 def download_excel_with_options(request):
+    if not has_model_permission(request.user, 'Member', 'export'):
+        raise PermissionDenied("You do not have permission to export member data.")
     if not request.session.get('excel_authorized', False):
         messages.error(request, 'OTP verification required before downloading Excel.')
         return redirect('members:download_excel')
@@ -2068,7 +2513,9 @@ def download_excel_with_options(request):
                 all_renewals=True,
                 all_pps=True,
                 all_payments=include_payment_info,
-                include_payment_info_in_sheets=include_payment_info
+                include_payment_info_in_sheets=include_payment_info,
+                all_plans=True,
+                all_attendance=True,
             )
             excel_buffer.seek(0)
         except Exception as e:
@@ -2081,13 +2528,16 @@ def download_excel_with_options(request):
         office_file.encrypt(excel_password, outfile=encrypted_buffer)
         encrypted_buffer.seek(0)
 
+        from members.utils.http_download import mark_file_download
+
         response = HttpResponse(
             encrypted_buffer.getvalue(),
             content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         )
         timestamp = timezone.now().strftime('%Y%m%d_%H%M%S')
         response['Content-Disposition'] = f'attachment; filename="gym_members_export_{timestamp}.xlsx"'
-        
+        mark_file_download(response, request)
+
         if 'excel_authorized' in request.session: del request.session['excel_authorized']
         
         return response
@@ -2123,39 +2573,47 @@ def edit_membership(request, pk, membership_pk):
             # Save the updated membership
             membership = form.save()
             
-            # Handle payment update if provided
+            # Handle payment update if provided — always prefer the period-linked payment
+            # so editing dates does not create duplicate payments.
             amount = form.cleaned_data.get('amount')
             rem_amount = form.cleaned_data.get('rem_amount', 0) or 0
             payment_method = form.cleaned_data.get('payment_method')
             transaction_id = form.cleaned_data.get('transaction_id')
             
             if amount is not None:
-                # Find or create payment for this membership
                 payment_type = 'GYM' if membership.program_type == 'GP' else 'PP'
-                payment = PaymentHistory.objects.filter(
-                    member=member,
-                    payment_type=payment_type,
-                    payment_date=membership.start_date
-                ).first()
+                payment = (
+                    PaymentHistory.objects
+                    .filter(period=membership, refers_to__isnull=True)
+                    .order_by('payment_date', 'id')
+                    .first()
+                )
                 
                 if payment:
-                    # Update existing payment
-                    old_amount = payment.amount
-                    payment.amount = amount
-                    payment.rem_amount = rem_amount
-                    payment.payment_method = payment_method
-                    payment.transaction_id = transaction_id
-                    payment.save()
-                    messages.success(request, f"Payment updated: ₹{old_amount} → ₹{amount}")
+                    payment_changed = (
+                        payment.amount != amount
+                        or (payment.rem_amount or 0) != rem_amount
+                        or payment.payment_method != (payment_method or payment.payment_method)
+                        or (payment.transaction_id or '') != (transaction_id or '')
+                    )
+                    if payment_changed:
+                        old_amount = payment.amount
+                        payment.amount = amount
+                        payment.rem_amount = rem_amount
+                        if payment_method:
+                            payment.payment_method = payment_method
+                        payment.transaction_id = transaction_id or ''
+                        payment.save()
+                        messages.success(request, f"Payment updated: ₹{old_amount} → ₹{amount}")
                 else:
-                    # Create new payment
                     PaymentHistory.objects.create(
                         member=member,
+                        period=membership,
                         payment_date=membership.start_date,
                         amount=amount,
                         rem_amount=rem_amount,
-                        payment_method=payment_method,
-                        transaction_id=transaction_id,
+                        payment_method=payment_method or 'CASH',
+                        transaction_id=transaction_id or '',
                         payment_type=payment_type,
                         notes=f'Payment for {membership.membership_type} membership ({membership.plan})'
                     )
@@ -2198,12 +2656,13 @@ def edit_membership(request, pk, membership_pk):
             
             change_summary = ", ".join(changes) if changes else "No changes detected"
             
-            log_activity(
-                user=request.user,
-                action='Membership Updated',
-                description=f'Updated {membership.membership_type} membership for {member.name} ({membership.plan}): {change_summary}',
-                request=request
-            )
+            if changes:
+                log_activity(
+                    user=request.user,
+                    action='Membership Updated',
+                    description=f'Updated {membership.membership_type} membership for {member.name} ({membership.plan}): {change_summary}',
+                    request=request
+                )
             
             messages.success(request, f"Membership updated successfully for {member.name}.")
             return redirect('members:member_detail', pk=pk)
@@ -2221,7 +2680,7 @@ def edit_membership(request, pk, membership_pk):
 @login_required
 def convert_membership(request, pk, membership_pk):
     """Convert a membership between GP and PP."""
-    if not has_model_permission(request.user, 'MemberMembership', 'change'):
+    if not has_model_permission(request.user, 'MemberMembership', 'convert'):
         raise PermissionDenied("You do not have permission to convert memberships.")
     
     member = get_object_or_404(Member, pk=pk)
@@ -2593,7 +3052,10 @@ def audit_log_view(request):
 @login_required
 def activity_log_view(request):
     """User activity log view."""
-    if not has_model_permission(request.user, 'ActivityLog', 'view'):
+    if not (
+        has_model_permission(request.user, 'ActivityLog', 'view')
+        or has_model_permission(request.user, 'AuditLog', 'view')
+    ):
         raise PermissionDenied("You do not have permission to view activity logs.")
     
     from django.core.paginator import Paginator
@@ -2657,16 +3119,17 @@ def role_management(request):
                 'Member': {
                     'view': 'member_view' in selected_permissions,
                     'add': 'member_add' in selected_permissions,
-                    'change': 'member_change' in selected_permissions or 'member_renew' in selected_permissions or 'member_edit_profile' in selected_permissions,
+                    'change': 'member_change' in selected_permissions,
                     'delete': 'member_delete' in selected_permissions,
                     'export': 'member_export' in selected_permissions,
                     'renew': 'member_renew' in selected_permissions,
                     'edit_profile': 'member_edit_profile' in selected_permissions,
+                    'bulk_email': 'member_bulk_email' in selected_permissions,
                 },
                 'PaymentHistory': {
-                    'view': 'payment_view' in selected_permissions or 'payment_invoice' in selected_permissions,
+                    'view': 'payment_view' in selected_permissions,
                     'add': 'payment_add' in selected_permissions,
-                    'change': 'payment_change' in selected_permissions or 'payment_refund' in selected_permissions,
+                    'change': 'payment_change' in selected_permissions,
                     'delete': 'payment_delete' in selected_permissions,
                     'export': 'payment_export' in selected_permissions,
                     'refund': 'payment_refund' in selected_permissions,
@@ -2675,21 +3138,45 @@ def role_management(request):
                 'MemberMembership': {
                     'view': 'membership_view' in selected_permissions,
                     'add': 'membership_add' in selected_permissions,
-                    'change': 'membership_change' in selected_permissions or 'membership_convert' in selected_permissions,
+                    'change': 'membership_change' in selected_permissions,
                     'delete': 'membership_delete' in selected_permissions,
                     'export': 'membership_export' in selected_permissions,
                     'convert': 'membership_convert' in selected_permissions,
                 },
+                'MemberPlan': {
+                    'view': 'plan_view' in selected_permissions,
+                    'generate': 'plan_generate' in selected_permissions,
+                    'add': 'plan_generate' in selected_permissions,
+                    'email': 'plan_email' in selected_permissions,
+                    'export': 'plan_export' in selected_permissions,
+                },
+                'AttendanceRecord': {
+                    'view': 'attendance_view' in selected_permissions,
+                    'mark': 'attendance_mark' in selected_permissions,
+                    'change': 'attendance_mark' in selected_permissions,
+                    'export': 'attendance_export' in selected_permissions,
+                },
                 'AuditLog': {
                     'view': 'audit_view' in selected_permissions,
                     'export': 'audit_export' in selected_permissions,
+                },
+                'ActivityLog': {
+                    'view': 'audit_view' in selected_permissions,
                 },
                 'Role': {
                     'manage': 'role_manage' in selected_permissions,
                 },
                 'UserRole': {
                     'manage': 'user_manage' in selected_permissions,
-                }
+                },
+                'Lead': {
+                    'view': 'lead_view' in selected_permissions,
+                    'add': 'lead_add' in selected_permissions,
+                    'change': 'lead_change' in selected_permissions,
+                    'delete': 'lead_delete' in selected_permissions,
+                    'export': 'lead_export' in selected_permissions,
+                    'manage': 'lead_manage' in selected_permissions,
+                },
             }
             
             role, created = Role.objects.get_or_create(
@@ -2712,7 +3199,7 @@ def role_management(request):
                 def sync_matrix(model_name, perms_dict):
                     matrix, _ = PermissionMatrix.objects.get_or_create(role=role, model_name=model_name)
                     matrix.can_view = bool(perms_dict.get('view'))
-                    matrix.can_add = bool(perms_dict.get('add'))
+                    matrix.can_add = bool(perms_dict.get('add')) or bool(perms_dict.get('generate'))
                     matrix.can_change = bool(perms_dict.get('change')) or bool(perms_dict.get('manage'))
                     matrix.can_delete = bool(perms_dict.get('delete'))
                     matrix.can_export = bool(perms_dict.get('export'))
@@ -2721,7 +3208,11 @@ def role_management(request):
                 sync_matrix('Member', permissions.get('Member', {}))
                 sync_matrix('PaymentHistory', permissions.get('PaymentHistory', {}))
                 sync_matrix('MemberMembership', permissions.get('MemberMembership', {}))
+                sync_matrix('MemberPlan', permissions.get('MemberPlan', {}))
+                sync_matrix('AttendanceRecord', permissions.get('AttendanceRecord', {}))
+                sync_matrix('Lead', permissions.get('Lead', {}))
                 sync_matrix('AuditLog', permissions.get('AuditLog', {}))
+                sync_matrix('ActivityLog', permissions.get('ActivityLog', {}))
                 # Map manage permissions for Role/UserRole models
                 sync_matrix('Role', permissions.get('Role', {}))
                 sync_matrix('UserRole', permissions.get('UserRole', {}))
@@ -2745,10 +3236,23 @@ def user_roles(request):
         raise PermissionDenied("You do not have permission to manage user roles.")
     
     from django.contrib.auth.models import User
-    
-    users = User.objects.all().order_by('username')
+    from gym_manager.brand import is_developer_account
+
+    # Never show developer accounts in client-facing access UI
+    visible_users = [
+        u for u in User.objects.filter(is_active=True).order_by('username')
+        if not is_developer_account(u) and not (u.username or '').startswith('__pending_')
+    ]
+    visible_user_ids = [u.id for u in visible_users]
+
+    users = visible_users
     roles = Role.objects.filter(is_active=True).order_by('name')
-    user_roles = UserRole.objects.select_related('user', 'role', 'assigned_by').order_by('-assigned_at')
+    user_roles = (
+        UserRole.objects
+        .select_related('user', 'role', 'assigned_by')
+        .filter(user_id__in=visible_user_ids)
+        .order_by('-assigned_at')
+    )
     
     if request.method == 'POST':
         # Handle role assignment
@@ -2758,6 +3262,9 @@ def user_roles(request):
         
         try:
             user = User.objects.get(id=user_id)
+            if is_developer_account(user):
+                messages.error(request, "That account cannot be managed here.")
+                return redirect('members:user_roles')
             role = Role.objects.get(id=role_id)
             
             if action == 'assign':
@@ -2784,43 +3291,23 @@ def user_roles(request):
         'user_roles': user_roles,
     })
 
-@login_required
-def generate_invoice(request, pk, payment_pk):
-    """Generate a professional invoice for a payment."""
-    if not has_model_permission(request.user, 'PaymentHistory', 'view'):
-        raise PermissionDenied("You do not have permission to view invoices.")
-    
-    from django.utils import timezone
-    from datetime import datetime
+def _build_invoice_context(payment):
+    """Shared invoice template context for view + email."""
     from django.db.models import Sum
     from decimal import Decimal
-    
-    # Get the payment and member
-    payment = get_object_or_404(PaymentHistory, pk=payment_pk, member_id=pk)
+
     member = payment.member
-    
-    # Check if this is a refund invoice
     is_refund = payment.refers_to is not None
     original_payment = payment.refers_to if is_refund else payment
-    
-    # Calculate refund information
+
     refund_info = None
     if is_refund:
-        # Get all refunds for the original payment, ordered by date
         all_refunds = PaymentHistory.objects.filter(
             refers_to=original_payment
         ).order_by('payment_date', 'pk')
-        
-        # Calculate total refunded amount (including this refund)
-        total_refunded = all_refunds.aggregate(
-            total=Sum('amount')
-        )['total'] or 0
-        
-        # Calculate net amount after all refunds
+        total_refunded = all_refunds.aggregate(total=Sum('amount'))['total'] or 0
         original_amount = original_payment.amount
         net_amount = original_amount - total_refunded
-        
-        # Build refund details for display
         refund_details = []
         for idx, refund in enumerate(all_refunds, 1):
             refund_details.append({
@@ -2828,33 +3315,25 @@ def generate_invoice(request, pk, payment_pk):
                 'date': refund.payment_date.strftime('%d/%m/%Y') if refund.payment_date else 'N/A',
                 'amount': refund.amount,
                 'notes': refund.notes or 'No notes',
-                'is_current': refund.pk == payment.pk
+                'is_current': refund.pk == payment.pk,
             })
-        
         refund_info = {
             'original_amount': original_amount,
             'total_refunded': total_refunded,
             'net_amount': net_amount,
             'refund_details': refund_details,
-            'current_refund_amount': payment.amount
+            'current_refund_amount': payment.amount,
         }
-        
-        # Use original payment's period if available
         period = original_payment.period if original_payment.period else payment.period
         payment_method = original_payment.payment_method or payment.payment_method or 'CASH'
-    else:
-        period = payment.period
-        payment_method = payment.payment_method or 'CASH'
-    
-    # Generate invoice data
-    if is_refund:
-        # For refund invoices, show net amount after all refunds
         display_amount = refund_info['net_amount'] or Decimal('0')
         bill_no = f"REF-{payment.pk:03d}"
     else:
+        period = payment.period
+        payment_method = payment.payment_method or 'CASH'
         display_amount = payment.amount or Decimal('0')
         bill_no = f"{payment.pk:03d}"
-    
+
     invoice_data = {
         'client_name': member.name,
         'payment_mode': payment_method,
@@ -2869,44 +3348,39 @@ def generate_invoice(request, pk, payment_pk):
         'invoice_date': timezone.now().strftime('%d/%m/%Y'),
         'is_refund': is_refund,
         'refund_info': refund_info,
+        'member': member,
+        'payment': payment,
+        'member_email': member.email,
     }
-    # Compute duration label from membership dates (use period from original payment for refunds)
+
+    from gym_manager.brand import brand_context
+    from members.utils.invoice_pdf import logo_data_uri, signature_data_uri
+    gym = brand_context()
+    invoice_data['gym'] = gym
+    invoice_data['logo_data_uri'] = logo_data_uri(gym.get('logo') or '')
+    invoice_data['signature_data_uri'] = signature_data_uri(gym.get('signature') or '')
+
     try:
         duration_text = None
-        period_for_duration = period if period else (payment.period if not is_refund else None)
-        if period_for_duration and getattr(period_for_duration, 'start_date', None) and getattr(period_for_duration, 'end_date', None):
-            start = period_for_duration.start_date
-            end = period_for_duration.end_date
+        if period and getattr(period, 'start_date', None) and getattr(period, 'end_date', None):
+            start = period.start_date
+            end = period.end_date
             days = (end - start).days
             if days <= 1:
                 duration_text = '1 Day'
-            # Only show days when membership is around 15-20 days
             elif 15 <= days <= 20:
                 duration_text = f'{days} Days'
             else:
-                # Calculate exact months by comparing year and month directly
                 year_diff = end.year - start.year
                 month_diff = end.month - start.month
                 day_diff = end.day - start.day
-                
-                # Total months from year and month difference
                 total_months = year_diff * 12 + month_diff
-                
-                # If the end day is before the start day, we haven't completed the month yet
                 if day_diff < 0:
                     total_months -= 1
-                
-                # Ensure we have at least 1 month if days >= 28 (approximately a month)
                 if total_months <= 0 and days >= 28:
                     total_months = 1
-                
-                # Handle edge cases
                 if total_months == 0:
-                    # Less than a month but not in 15-20 day range
-                    if days < 15:
-                        duration_text = f'{days} Days'
-                    else:
-                        duration_text = '1 Month'
+                    duration_text = f'{days} Days' if days < 15 else '1 Month'
                 elif total_months == 1:
                     duration_text = '1 Month'
                 else:
@@ -2914,36 +3388,798 @@ def generate_invoice(request, pk, payment_pk):
         invoice_data['duration_label'] = duration_text or ''
     except Exception:
         invoice_data['duration_label'] = ''
-    # Add program type label (GP/PP) if available (use period from original payment for refunds)
+
     try:
-        program_label = None
-        period_for_program = period if period else (payment.period if not is_refund else None)
-        if period_for_program:
-            m = period_for_program
-            if getattr(m, 'program_type', '') == 'PP' or getattr(m, 'membership_type', '') == 'Personal Programme':
+        program_label = 'General Programme (GP)'
+        if period:
+            if getattr(period, 'program_type', '') == 'PP' or getattr(period, 'membership_type', '') == 'Personal Programme':
                 program_label = 'Personal Programme (PP)'
-            else:
-                program_label = 'General Programme (GP)'
-        invoice_data['program_label'] = program_label or 'General Programme (GP)'
+        invoice_data['program_label'] = program_label
     except Exception:
         invoice_data['program_label'] = 'General Programme (GP)'
-    
-    # Add tax information if needed (optional)
-    # For now, we'll keep it simple without taxes
-    # You can uncomment and modify these if you need tax calculations
-    # taxable_amount = payment.amount / 1.18  # Assuming 18% GST
-    # cgst = taxable_amount * 0.09
-    # sgst = taxable_amount * 0.09
-    # igst = taxable_amount * 0.18
-    # round_off = payment.amount - (taxable_amount + cgst + sgst)
-    
-    # Log the invoice generation
+
+    return invoice_data
+
+
+@login_required
+def generate_invoice(request, pk, payment_pk):
+    """Generate a professional invoice for a payment."""
+    if not has_model_permission(request.user, 'PaymentHistory', 'invoice'):
+        raise PermissionDenied("You do not have permission to view invoices.")
+
+    payment = get_object_or_404(PaymentHistory, pk=payment_pk, member_id=pk)
+    member = payment.member
+    invoice_data = _build_invoice_context(payment)
+    invoice_data['for_email'] = False
+    invoice_data['email_send_success'] = request.session.pop('invoice_email_sent', None)
+    invoice_data['email_send_error'] = request.session.pop('invoice_email_error', None)
+
     log_activity(
         user=request.user,
         action='Invoice Generated',
         description=f'Generated invoice for payment #{payment.pk} of member {member.name}',
-        request=request
+        request=request,
     )
-    
     return render(request, 'members/invoice.html', invoice_data)
+
+
+@login_required
+def send_invoice_email(request, pk, payment_pk):
+    """Email invoice to the member using CLIENT SMTP only."""
+    if not has_model_permission(request.user, 'PaymentHistory', 'invoice'):
+        raise PermissionDenied("You do not have permission to send invoices.")
+
+    from django.template.loader import render_to_string
+    from members.utils.mail import (
+        send_invoice_email as send_via_client_mail,
+        client_from_email,
+        client_email_ready,
+        friendly_client_smtp_error,
+    )
+    from members.utils.invoice_pdf import (
+        html_to_pdf,
+        member_rules_pdf_bytes,
+        MEMBER_RULES_ATTACHMENT_NAME,
+    )
+
+    payment = get_object_or_404(PaymentHistory, pk=payment_pk, member_id=pk)
+    member = payment.member
+
+    if not member.email:
+        request.session['invoice_email_error'] = 'Member has no email address on file.'
+        return redirect('members:generate_invoice', pk=pk, payment_pk=payment_pk)
+
+    if not client_email_ready():
+        request.session['invoice_email_error'] = (
+            'Invoice email is not configured. On web set RESEND_API_KEY and '
+            'RESEND_FROM_EMAIL (verified domain); on desk set CLIENT_EMAIL_* in .env.'
+        )
+        return redirect('members:generate_invoice', pk=pk, payment_pk=payment_pk)
+
+    try:
+        invoice_data = _build_invoice_context(payment)
+        invoice_data['for_email'] = True
+        invoice_data['email_send_success'] = None
+        invoice_data['email_send_error'] = None
+        html_content = render_to_string('members/invoice.html', invoice_data, request=request)
+        try:
+            pdf_bytes = html_to_pdf(html_content)
+        except Exception as e:
+            logging.exception('Invoice PDF render failed: %s', e)
+            request.session['invoice_email_error'] = f'Could not create invoice PDF: {e}'
+            return redirect('members:generate_invoice', pk=pk, payment_pk=payment_pk)
+
+        gym = invoice_data['gym']
+        brand = gym['name']
+        reply_email = client_from_email()
+        subject = f'{brand} Invoice #{invoice_data["bill_no"]} — {member.name}'
+
+        period_line = ''
+        if invoice_data.get('start_date') and invoice_data.get('end_date'):
+            period_line = f"Membership period: {invoice_data['start_date']} to {invoice_data['end_date']}\n"
+        if invoice_data.get('duration_label'):
+            period_line += f"Duration: {invoice_data['duration_label']}\n"
+        if invoice_data.get('program_label'):
+            period_line += f"Program: {invoice_data['program_label']}\n"
+
+        contact_lines = []
+        if gym.get('address'):
+            contact_lines.append(gym['address'])
+        if gym.get('contact'):
+            contact_lines.append(f"Phone: {gym['contact']}")
+        if reply_email:
+            contact_lines.append(f"Email: {reply_email}")
+        if gym.get('gstin'):
+            contact_lines.append(f"GSTIN: {gym['gstin']}")
+        contact_block = '\n'.join(contact_lines) if contact_lines else reply_email or brand
+
+        rules_bytes = member_rules_pdf_bytes()
+        rules_line = (
+            "Also attached is our Member Rules & Regulations acknowledgement — "
+            "please read and keep for your records.\n\n"
+            if rules_bytes
+            else ""
+        )
+
+        body = (
+            f"Dear {member.name},\n\n"
+            f"Thank you for choosing {brand}.\n\n"
+            f"Please find your official invoice attached as a PDF for your records.\n"
+            f"{rules_line}"
+            f"Invoice summary\n"
+            f"---------------\n"
+            f"Invoice / Bill No: {invoice_data['bill_no']}\n"
+            f"Registration No: {member.reg_no}\n"
+            f"Amount: Rs {invoice_data['invoice_amount']}\n"
+            f"Payment mode: {invoice_data['payment_mode']}\n"
+            f"Invoice date: {invoice_data['invoice_date']}\n"
+            f"{period_line}"
+            f"\n"
+            f"If you have any questions about this invoice, payments, or your membership, "
+            f"feel free to contact us — we will be happy to help.\n\n"
+            f"{brand}\n"
+            f"{contact_block}\n\n"
+            f"We look forward to supporting your fitness journey.\n"
+            f"Warm regards,\n"
+            f"Team {brand}\n"
+        )
+        filename = f'Invoice_{member.reg_no}_{payment.pk:03d}.pdf'
+        attachments = [(filename, pdf_bytes, 'application/pdf')]
+        if rules_bytes:
+            attachments.append(
+                (MEMBER_RULES_ATTACHMENT_NAME, rules_bytes, 'application/pdf')
+            )
+        else:
+            logging.warning(
+                'Member rules PDF missing at static/docs/VFG_Member_Rules_Acknowledgement.pdf; '
+                'invoice sent without it.',
+            )
+        send_via_client_mail(
+            subject=subject,
+            body=body,
+            to=[member.email],
+            attachments=attachments,
+            tags=['invoice'],
+            metadata={
+                'type': 'invoice',
+                'member_id': member.pk,
+                'reg_no': member.reg_no,
+                'payment_id': payment.pk,
+            },
+        )
+        log_activity(
+            user=request.user,
+            action='Invoice Emailed',
+            description=f'Sent invoice for payment #{payment.pk} to {member.email}',
+            request=request,
+        )
+        request.session['invoice_email_sent'] = member.email
+        request.session.pop('invoice_email_error', None)
+    except Exception as e:
+        logging.exception('Failed to send invoice email: %s', e)
+        request.session['invoice_email_error'] = (
+            f'Failed to send invoice email ({friendly_client_smtp_error(e)}).'
+        )
+
+    return redirect('members:generate_invoice', pk=pk, payment_pk=payment_pk)
+
+
+def _body_snapshot_from_cleaned(cleaned: dict) -> dict:
+    return {
+        'age': cleaned['age'],
+        'sex': cleaned['sex'],
+        'height_cm': float(cleaned['height_cm']),
+        'weight_kg': float(cleaned['weight_kg']),
+        'goal': cleaned['goal'],
+        'activity_level': cleaned['activity_level'],
+        'workouts_per_week': cleaned['workouts_per_week'],
+        'equipment': cleaned['equipment'],
+        'diet_preference': cleaned['diet_preference'],
+        'injuries_notes': cleaned.get('injuries_notes') or '',
+    }
+
+
+@login_required
+def member_plan_generate(request, pk):
+    """Collect body inputs, compute macros, generate AI plan, save plan."""
+    from members.plan_math import compute_health_targets, SOURCES, DISCLAIMER
+    from members.groq_plans import generate_plan_content, PlanError, check_internet
+
+    member = get_object_or_404(Member, pk=pk)
+    can_generate = has_model_permission(request.user, 'MemberPlan', 'generate')
+    can_view = has_model_permission(request.user, 'MemberPlan', 'view')
+    if not (can_generate or can_view):
+        raise PermissionDenied('You do not have permission to access member plans.')
+
+    profile = MemberBodyProfile.objects.filter(member=member).first()
+    recent_plans = MemberPlan.objects.filter(member=member)[:10]
+    online = check_internet()
+    groq_configured = bool((getattr(settings, 'GROQ_API_KEY', None) or '').strip())
+    plan_api_configured = groq_configured
+    plan_error = None
+    health_preview = None
+
+    if request.method == 'POST':
+        if not can_generate:
+            raise PermissionDenied('You do not have permission to generate member plans.')
+        form = MemberBodyProfileForm(request.POST, instance=profile)
+        if form.is_valid():
+            body = _body_snapshot_from_cleaned(form.cleaned_data)
+            health_preview = compute_health_targets(
+                age=body['age'],
+                sex=body['sex'],
+                height_cm=body['height_cm'],
+                weight_kg=body['weight_kg'],
+                goal=body['goal'],
+                activity_level=body['activity_level'],
+            )
+            try:
+                plan_json, model_used = generate_plan_content(
+                    member_name=member.name,
+                    body=body,
+                    health_targets=health_preview,
+                )
+            except PlanError as exc:
+                plan_error = {'code': exc.code, 'message': exc.message}
+            else:
+                body_profile = form.save(commit=False)
+                body_profile.member = member
+                body_profile.save()
+                plan = MemberPlan.objects.create(
+                    member=member,
+                    body_snapshot=body,
+                    health_targets=health_preview,
+                    plan_json=plan_json,
+                    calories=health_preview['calories'],
+                    protein_g=health_preview['protein_g'],
+                    carbs_g=health_preview['carbs_g'],
+                    fat_g=health_preview['fat_g'],
+                    groq_model=model_used,
+                    created_by=request.user,
+                )
+                log_audit(
+                    model_name='MemberPlan',
+                    object_id=plan.pk,
+                    action='CREATE',
+                    before_data=None,
+                    after_data={
+                        'member_id': member.pk,
+                        'member_reg_no': member.reg_no,
+                        'member_name': member.name,
+                        'calories': plan.calories,
+                        'protein_g': plan.protein_g,
+                        'carbs_g': plan.carbs_g,
+                        'fat_g': plan.fat_g,
+                        'goal': body.get('goal'),
+                        'diet_preference': body.get('diet_preference'),
+                        'workouts_per_week': body.get('workouts_per_week'),
+                    },
+                    user=request.user,
+                    request=request,
+                    reason=f'Generated fitness plan for {member.reg_no} - {member.name}',
+                )
+                log_activity(
+                    user=request.user,
+                    action='Member Plan Generated',
+                    description=f'Generated plan #{plan.pk} for {member.name}',
+                    request=request,
+                )
+                messages.success(request, 'Plan generated and saved.')
+                return redirect('members:member_plan_detail', pk=member.pk, plan_pk=plan.pk)
+        else:
+            plan_error = {
+                'code': 'validation',
+                'message': 'Please correct the highlighted fields and try again.',
+            }
+    else:
+        form = MemberBodyProfileForm(instance=profile)
+        if profile:
+            health_preview = compute_health_targets(
+                age=profile.age,
+                sex=profile.sex,
+                height_cm=profile.height_cm,
+                weight_kg=profile.weight_kg,
+                goal=profile.goal,
+                activity_level=profile.activity_level,
+            )
+
+    return render(request, 'members/member_plan_generate.html', {
+        'member': member,
+        'form': form,
+        'online': online,
+        'plan_api_configured': plan_api_configured,
+        'can_generate': can_generate,
+        'plan_error': plan_error,
+        'health_preview': health_preview,
+        'sources': SOURCES,
+        'disclaimer': DISCLAIMER,
+        'recent_plans': recent_plans,
+    })
+
+
+@login_required
+def member_plan_detail(request, pk, plan_pk):
+    """View a saved member plan (works offline)."""
+    from members.plan_math import SOURCES, DISCLAIMER
+    from members.utils.plan_export import build_full_plan_text, normalize_plan_content, whatsapp_chat_url
+    from gym_manager.brand import brand_context
+
+    if not has_model_permission(request.user, 'MemberPlan', 'view'):
+        raise PermissionDenied('You do not have permission to view member plans.')
+
+    member = get_object_or_404(Member, pk=pk)
+    plan = get_object_or_404(MemberPlan, pk=plan_pk, member_id=pk)
+    health = plan.health_targets or {}
+    gym = brand_context()
+    gym_label = gym.get('name') or gym.get('short_name') or 'VFG'
+    return render(request, 'members/member_plan_detail.html', {
+        'member': member,
+        'plan': plan,
+        'health': health,
+        'plan_content': normalize_plan_content(plan.plan_json or {}),
+        'sources': SOURCES,
+        'disclaimer': health.get('disclaimer') or DISCLAIMER,
+        'can_generate': has_model_permission(request.user, 'MemberPlan', 'generate'),
+        'can_email': has_model_permission(request.user, 'MemberPlan', 'email'),
+        'whatsapp_url': whatsapp_chat_url(member.phone),
+        'full_plan_text': build_full_plan_text(member=member, plan=plan, gym_name=gym_label),
+        'email_send_success': request.session.pop('plan_email_sent', None),
+        'email_send_error': request.session.pop('plan_email_error', None),
+    })
+
+
+def _render_plan_pdf_bytes(request, member, plan) -> bytes:
+    from django.template.loader import render_to_string
+    from members.plan_math import SOURCES, DISCLAIMER
+    from members.utils.invoice_pdf import html_to_pdf, logo_data_uri, sanitize_html_for_pdf
+    from gym_manager.brand import brand_context
+
+    from members.utils.plan_export import normalize_plan_content
+
+    gym = brand_context()
+    health = plan.health_targets or {}
+    html = render_to_string(
+        'members/member_plan_pdf.html',
+        {
+            'member': member,
+            'plan': plan,
+            'health': health,
+            'plan_content': normalize_plan_content(plan.plan_json or {}),
+            'sources': SOURCES,
+            'disclaimer': health.get('disclaimer') or DISCLAIMER,
+            'gym': gym,
+            'logo_data_uri': logo_data_uri(gym.get('logo') or ''),
+        },
+        request=request,
+    )
+    return html_to_pdf(sanitize_html_for_pdf(html))
+
+
+@login_required
+def member_plan_pdf(request, pk, plan_pk):
+    """Download plan as PDF."""
+    if not has_model_permission(request.user, 'MemberPlan', 'export'):
+        raise PermissionDenied('You do not have permission to download member plans.')
+
+    from members.utils.plan_export import plan_pdf_filename
+
+    member = get_object_or_404(Member, pk=pk)
+    plan = get_object_or_404(MemberPlan, pk=plan_pk, member_id=pk)
+    try:
+        pdf_bytes = _render_plan_pdf_bytes(request, member, plan)
+    except Exception as e:
+        logging.exception('Plan PDF render failed: %s', e)
+        messages.error(request, f'Could not create PDF ({e}). Please try again.')
+        return redirect('members:member_plan_detail', pk=pk, plan_pk=plan_pk)
+
+    log_audit(
+        model_name='MemberPlan',
+        object_id=plan.pk,
+        action='EXPORT',
+        before_data=None,
+        after_data={
+            'format': 'pdf',
+            'member_id': member.pk,
+            'member_reg_no': member.reg_no,
+            'member_name': member.name,
+        },
+        user=request.user,
+        request=request,
+        reason=f'Downloaded PDF for plan #{plan.pk}',
+    )
+    log_activity(
+        user=request.user,
+        action='Member Plan PDF Downloaded',
+        description=f'Downloaded PDF for plan #{plan.pk} of {member.name}',
+        request=request,
+    )
+    from members.utils.http_download import mark_file_download
+
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="{plan_pdf_filename(member, plan)}"'
+    mark_file_download(response, request)
+    return response
+
+
+@login_required
+def member_plan_docx(request, pk, plan_pk):
+    """Download plan as Word (.docx)."""
+    if not has_model_permission(request.user, 'MemberPlan', 'export'):
+        raise PermissionDenied('You do not have permission to download member plans.')
+
+    from members.utils.plan_export import build_plan_docx_bytes, plan_docx_filename
+    from gym_manager.brand import brand_context
+
+    member = get_object_or_404(Member, pk=pk)
+    plan = get_object_or_404(MemberPlan, pk=plan_pk, member_id=pk)
+    gym = brand_context()
+    try:
+        docx_bytes = build_plan_docx_bytes(
+            member=member,
+            plan=plan,
+            gym_name=gym.get('name') or gym.get('short_name') or 'VFG',
+        )
+    except Exception:
+        logging.exception('Plan DOCX render failed')
+        messages.error(request, 'Could not create Word file. Please try again.')
+        return redirect('members:member_plan_detail', pk=pk, plan_pk=plan_pk)
+
+    log_audit(
+        model_name='MemberPlan',
+        object_id=plan.pk,
+        action='EXPORT',
+        before_data=None,
+        after_data={
+            'format': 'docx',
+            'member_id': member.pk,
+            'member_reg_no': member.reg_no,
+            'member_name': member.name,
+        },
+        user=request.user,
+        request=request,
+        reason=f'Downloaded Word file for plan #{plan.pk}',
+    )
+    log_activity(
+        user=request.user,
+        action='Member Plan DOCX Downloaded',
+        description=f'Downloaded DOCX for plan #{plan.pk} of {member.name}',
+        request=request,
+    )
+    from members.utils.http_download import mark_file_download
+
+    response = HttpResponse(
+        docx_bytes,
+        content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    )
+    response['Content-Disposition'] = f'attachment; filename="{plan_docx_filename(member, plan)}"'
+    mark_file_download(response, request)
+    return response
+
+
+@login_required
+def member_plan_email(request, pk, plan_pk):
+    """Email plan PDF to the member via client SMTP."""
+    if not has_model_permission(request.user, 'MemberPlan', 'email'):
+        raise PermissionDenied('You do not have permission to email member plans.')
+
+    from members.utils.mail import send_client_email_message, client_from_email, client_email_ready
+    from members.utils.plan_export import plan_pdf_filename
+    from gym_manager.brand import brand_context
+
+    member = get_object_or_404(Member, pk=pk)
+    plan = get_object_or_404(MemberPlan, pk=plan_pk, member_id=pk)
+
+    if request.method != 'POST':
+        return redirect('members:member_plan_detail', pk=pk, plan_pk=plan_pk)
+
+    if not member.email:
+        request.session['plan_email_error'] = 'Member has no email address on file.'
+        return redirect('members:member_plan_detail', pk=pk, plan_pk=plan_pk)
+
+    if not client_email_ready():
+        request.session['plan_email_error'] = (
+            'Client email is not configured. On web set RESEND_API_KEY; '
+            'on desk set CLIENT_EMAIL_* in .env.'
+        )
+        return redirect('members:member_plan_detail', pk=pk, plan_pk=plan_pk)
+
+    gym = brand_context()
+    brand = gym.get('name') or 'Gym'
+    try:
+        pdf_bytes = _render_plan_pdf_bytes(request, member, plan)
+    except Exception as e:
+        logging.exception('Plan PDF render failed while emailing: %s', e)
+        request.session['plan_email_error'] = (
+            f'Could not create PDF attachment ({e}). Plan is still saved.'
+        )
+        return redirect('members:member_plan_detail', pk=pk, plan_pk=plan_pk)
+
+    try:
+        subject = f'{brand} Fitness Plan — {member.name} ({member.reg_no})'
+        body = (
+            f'Hi {member.name},\n\n'
+            f'Please find your fitness plan from {brand} attached as a PDF.\n\n'
+            f'Goal calories: {plan.calories} kcal/day\n'
+            f'Protein: {plan.protein_g} g · Carbs: {plan.carbs_g} g · Fat: {plan.fat_g} g\n\n'
+            'These figures are estimates and not medical advice.\n\n'
+        )
+        if gym.get('contact'):
+            body += f"Phone: {gym['contact']}\n"
+        if client_from_email():
+            body += f"Email: {client_from_email()}\n"
+        body += f'\n— {brand}\n'
+
+        send_client_email_message(
+            subject=subject,
+            body=body,
+            to=[member.email],
+            attachments=[(plan_pdf_filename(member, plan), pdf_bytes, 'application/pdf')],
+            cc_gym=True,
+            tags=['plan'],
+            metadata={
+                'type': 'plan',
+                'member_id': member.pk,
+                'reg_no': member.reg_no,
+                'plan_id': plan.pk,
+            },
+        )
+        plan.emailed_at = timezone.now()
+        plan.save(update_fields=['emailed_at'])
+        log_audit(
+            model_name='MemberPlan',
+            object_id=plan.pk,
+            action='UPDATE',
+            before_data={'emailed_at': None},
+            after_data={
+                'emailed_at': plan.emailed_at.isoformat(),
+                'email_to': member.email,
+                'member_id': member.pk,
+                'member_reg_no': member.reg_no,
+                'member_name': member.name,
+                'format': 'pdf',
+            },
+            user=request.user,
+            request=request,
+            reason=f'Emailed plan PDF to {member.email}',
+        )
+        log_activity(
+            user=request.user,
+            action='Member Plan Emailed',
+            description=f'Sent plan #{plan.pk} PDF to {member.email}',
+            request=request,
+        )
+        request.session['plan_email_sent'] = member.email
+        request.session.pop('plan_email_error', None)
+    except Exception as e:
+        logging.exception('Failed to email member plan: %s', e)
+        request.session['plan_email_error'] = (
+            f'Failed to send email ({e}). The plan is still saved — check SMTP settings.'
+        )
+
+    return redirect('members:member_plan_detail', pk=pk, plan_pk=plan_pk)
+
+
+def _bulk_email_list_url_name(page_type):
+    if page_type == 'active':
+        return 'members:active_members'
+    if page_type == 'renewal':
+        return 'members:renewal_members'
+    if page_type == 'expired':
+        return 'members:expired_members'
+    if page_type == 'outstanding':
+        return 'members:incomplete_info_members'
+    return 'members:member_list'
+
+
+def _bulk_email_page_label(page_type):
+    labels = {
+        'active': 'Active members',
+        'renewal': 'Due for renewal',
+        'expired': 'Expired members',
+        'outstanding': 'Incomplete info',
+    }
+    return labels.get(page_type) or 'All members'
+
+
+def _filtered_members_for_bulk_email(get_params, page_type=None):
+    """
+    Rebuild the Members Directory filtered queryset (unpaginated).
+    Mirrors MemberListView base filters + django-filter.
+    """
+    from django.http import QueryDict
+
+    if isinstance(get_params, QueryDict):
+        params = get_params.copy()
+    else:
+        params = QueryDict('', mutable=True)
+        params.update(get_params or {})
+
+    page_type = page_type or params.get('page_type') or params.get('status') or None
+
+    if page_type == 'renewal' and 'months' not in params:
+        params['months'] = '2'
+
+    queryset = Member.objects.all()
+    sort_by = params.get('sort')
+    if member_list_needs_annotations(page_type, sort_by):
+        queryset = queryset.annotate(**get_member_list_annotations())
+    filters = get_member_list_queryset_filters(page_type, params.get('months'))
+    if filters:
+        queryset = queryset.filter(**filters)
+
+    if page_type == 'renewal':
+        filterset_class = DueRenewalMemberFilter
+    elif page_type == 'expired':
+        filterset_class = ExpiredMemberFilter
+    elif page_type == 'active':
+        filterset_class = ActiveMemberFilter
+    else:
+        filterset_class = MemberFilter
+
+    return filterset_class(params, queryset=queryset).qs, page_type
+
+
+def _collect_bulk_bcc_emails(members_qs):
+    """Return (deduped_emails, skipped_without_email_count, with_email_member_count)."""
+    seen = set()
+    emails = []
+    skipped = 0
+    with_email = 0
+    for raw in members_qs.values_list('email', flat=True).iterator():
+        value = (raw or '').strip().lower()
+        if not value or '@' not in value:
+            skipped += 1
+            continue
+        with_email += 1
+        if value in seen:
+            continue
+        seen.add(value)
+        emails.append(value)
+    return emails, skipped, with_email
+
+
+@login_required
+def bulk_bcc_email(request):
+    """Compose and send a bulk BCC announcement to the filtered member audience."""
+    if not has_model_permission(request.user, 'Member', 'bulk_email'):
+        raise PermissionDenied('You do not have permission to send bulk member emails.')
+
+    from django.http import QueryDict
+    from members.utils.mail import (
+        client_from_email,
+        client_email_ready,
+        send_client_bcc_batches,
+        BULK_BCC_BATCH_SIZE,
+    )
+
+    if request.method == 'POST':
+        audience_qs = request.POST.get('audience_qs', '')
+        get_params = QueryDict(audience_qs)
+        page_type = request.POST.get('page_type') or get_params.get('page_type') or get_params.get('status')
+        form = BulkBccEmailForm(request.POST)
+    else:
+        get_params = request.GET
+        page_type = request.GET.get('page_type') or request.GET.get('status')
+        form = BulkBccEmailForm()
+
+    members_qs, page_type = _filtered_members_for_bulk_email(get_params, page_type)
+    total_members = members_qs.count()
+    bcc_emails, skipped_no_email, with_email_count = _collect_bulk_bcc_emails(members_qs)
+    unique_email_count = len(bcc_emails)
+
+    preserved = get_params.copy() if hasattr(get_params, 'copy') else QueryDict(str(get_params))
+    for key in ('page', 'page_type', 'status'):
+        if key in preserved:
+            del preserved[key]
+    audience_qs = preserved.urlencode()
+    back_url = reverse(_bulk_email_list_url_name(page_type))
+    if audience_qs:
+        back_url = f'{back_url}?{audience_qs}'
+
+    smtp_ready = client_email_ready()
+
+    if request.method == 'POST' and form.is_valid():
+        if request.POST.get('confirm') != '1':
+            messages.error(request, 'Please confirm before sending.')
+        elif not smtp_ready:
+            messages.error(
+                request,
+                'Client email is not configured. On web set RESEND_API_KEY; '
+                'on desk set CLIENT_EMAIL_* in .env.',
+            )
+        elif unique_email_count == 0:
+            messages.error(request, 'No members with email in this selection.')
+        else:
+            result = send_client_bcc_batches(
+                subject=form.cleaned_data['subject'],
+                body=form.cleaned_data['body'],
+                bcc_emails=bcc_emails,
+            )
+            audit_payload = {
+                'subject': form.cleaned_data['subject'],
+                'page_type': page_type or 'all',
+                'audience_total': total_members,
+                'with_email': with_email_count,
+                'unique_bcc': unique_email_count,
+                'skipped_no_email': skipped_no_email,
+                'sent_count': result.get('sent_count', 0),
+                'batch_count': result.get('batch_count', 0),
+                'failed_at_batch': result.get('failed_at_batch'),
+                'batch_size': BULK_BCC_BATCH_SIZE,
+            }
+            log_audit(
+                model_name='Member',
+                object_id='bulk',
+                action='EXPORT',
+                before_data=None,
+                after_data=audit_payload,
+                user=request.user,
+                request=request,
+                reason=f"Bulk BCC email: {form.cleaned_data['subject'][:120]}",
+            )
+            log_activity(
+                user=request.user,
+                action='Bulk BCC Email',
+                description=(
+                    f"Subject “{form.cleaned_data['subject'][:80]}” — "
+                    f"sent {result.get('sent_count', 0)} of {unique_email_count} "
+                    f"({_bulk_email_page_label(page_type)}; skipped {skipped_no_email} without email)"
+                ),
+                request=request,
+                additional_data={
+                    'sent_count': result.get('sent_count', 0),
+                    'unique_bcc': unique_email_count,
+                    'skipped_no_email': skipped_no_email,
+                    'page_type': page_type or 'all',
+                },
+            )
+            if result.get('error') and result.get('sent_count', 0) == 0:
+                messages.error(request, result['error'])
+            elif result.get('error'):
+                messages.warning(
+                    request,
+                    f"Sent to {result['sent_count']} members; remaining batches failed. "
+                    f"{result['error']}",
+                )
+                return redirect(back_url)
+            else:
+                messages.success(
+                    request,
+                    f"Email sent via BCC to {result['sent_count']} address"
+                    f"{'' if result['sent_count'] == 1 else 'es'} "
+                    f"({result['batch_count']} batch"
+                    f"{'' if result['batch_count'] == 1 else 'es'}). "
+                    f"Skipped {skipped_no_email} member"
+                    f"{'' if skipped_no_email == 1 else 's'} without email.",
+                )
+                return redirect(back_url)
+
+    sample_with_email = list(
+        members_qs.exclude(email__isnull=True)
+        .exclude(email='')
+        .order_by('name')
+        .values('name', 'reg_no', 'email')[:12]
+    )
+    sample_without_email = list(
+        members_qs.filter(Q(email__isnull=True) | Q(email=''))
+        .order_by('name')
+        .values('name', 'reg_no')[:12]
+    )
+
+    return render(request, 'members/bulk_bcc_email.html', {
+        'form': form,
+        'page_type': page_type,
+        'page_label': _bulk_email_page_label(page_type),
+        'audience_qs': audience_qs,
+        'back_url': back_url,
+        'total_members': total_members,
+        'with_email_count': with_email_count,
+        'unique_email_count': unique_email_count,
+        'skipped_no_email': skipped_no_email,
+        'batch_size': BULK_BCC_BATCH_SIZE,
+        'smtp_ready': smtp_ready,
+        'from_email': client_from_email(),
+        'sample_with_email': sample_with_email,
+        'sample_without_email': sample_without_email,
+    })
 

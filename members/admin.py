@@ -2,9 +2,17 @@ from django.contrib import admin
 from django.http import HttpResponseRedirect
 from django.contrib import messages
 from django.urls import path
-from .models import Member, PaymentHistory, MemberMembership, SMTPSettings
+from .models import Member, PaymentHistory, MemberMembership, SMTPSettings, UserProfile, MemberBodyProfile, MemberPlan, MemberReferralReward, AttendanceRecord
 from .forms import MemberMembershipAdminForm
 from members import excel_utils as members_utils
+
+
+@admin.register(UserProfile)
+class UserProfileAdmin(admin.ModelAdmin):
+    list_display = ('user', 'account_type', 'credentials_configured', 'skip_login_notifications', 'updated_at')
+    list_filter = ('account_type', 'credentials_configured', 'skip_login_notifications')
+    search_fields = ('user__username', 'user__email')
+    readonly_fields = ('created_at', 'updated_at')
 
 class StaffRestrictedAdmin(admin.ModelAdmin):
     """Base admin class that restricts staff permissions"""
@@ -36,18 +44,60 @@ class StaffRestrictedAdmin(admin.ModelAdmin):
 
 @admin.register(Member)
 class MemberAdmin(StaffRestrictedAdmin):
-    list_display = ('reg_no', 'name', 'phone', 'email')
-    list_filter = ('memberships__membership_type', 'memberships__program_type', 'memberships__start_date', 'memberships__end_date')
-    search_fields = ('reg_no', 'name', 'phone', 'email')
+    list_display = ('reg_no', 'name', 'phone', 'email', 'gender', 'aadhaar_number', 'has_photo', 'photo_thumb', 'referred_by')
+    list_filter = ('gender', 'memberships__membership_type', 'memberships__program_type', 'memberships__start_date', 'memberships__end_date')
+    search_fields = ('reg_no', 'name', 'phone', 'email', 'aadhaar_number')
     date_hierarchy = 'memberships__start_date'
     ordering = ('-memberships__start_date',)
+    raw_id_fields = ('referred_by',)
+    readonly_fields = ('photo_thumb', 'photo_cloudinary_id')
     
     # Fields that staff members can edit
-    staff_editable_fields = ['name', 'phone', 'email']
+    staff_editable_fields = ['name', 'phone', 'email', 'gender', 'aadhaar_number', 'referred_by', 'photo']
     staff_can_add = True
 
+    def has_photo(self, obj):
+        return bool(obj.photo_cloudinary_id)
+    has_photo.boolean = True
+    has_photo.short_description = 'Photo'
+
+    def photo_thumb(self, obj):
+        from members.utils.member_photos import member_photo_display_url
+        url = member_photo_display_url(obj, width=96)
+        if not url:
+            return '—'
+        from django.utils.html import format_html
+        return format_html(
+            '<img src="{}" alt="" style="height:48px;width:48px;object-fit:cover;border-radius:4px;" />',
+            url,
+        )
+    photo_thumb.short_description = 'Preview'
+
     def get_queryset(self, request):
-        return super().get_queryset(request).prefetch_related('memberships')
+        return super().get_queryset(request).prefetch_related('memberships').select_related('referred_by')
+
+
+@admin.register(AttendanceRecord)
+class AttendanceRecordAdmin(admin.ModelAdmin):
+    list_display = ('date', 'member', 'status', 'marked_by', 'marked_at')
+    list_filter = ('status', 'date')
+    search_fields = ('member__name', 'member__reg_no', 'notes')
+    date_hierarchy = 'date'
+    raw_id_fields = ('member', 'marked_by')
+    ordering = ('-date', 'member__name')
+
+
+@admin.register(MemberReferralReward)
+class MemberReferralRewardAdmin(admin.ModelAdmin):
+    list_display = ('referred_member', 'referrer', 'status', 'applied_by', 'applied_at')
+    list_filter = ('status', 'applied_at')
+    search_fields = (
+        'referred_member__name', 'referred_member__reg_no',
+        'referrer__name', 'referrer__reg_no',
+    )
+    readonly_fields = ('applied_at', 'extensions')
+    raw_id_fields = ('referred_member', 'referrer')
+
 
 @admin.register(PaymentHistory)
 class PaymentHistoryAdmin(StaffRestrictedAdmin):
@@ -112,11 +162,11 @@ class SMTPSettingsAdmin(StaffRestrictedAdmin):
             messages.error(request, "You don't have permission to test SMTP settings.")
             return HttpResponseRedirect("../")
             
-        success, message = members_utils.test_smtp_connection()
+        success, message = members_utils.test_smtp_connection(which='client')
         if success:
-            self.message_user(request, f"SMTP Test successful! {message}", messages.SUCCESS)
+            self.message_user(request, f"Client invoice SMTP test successful! {message}", messages.SUCCESS)
         else:
-            self.message_user(request, f"SMTP Test failed! {message}", messages.ERROR)
+            self.message_user(request, f"Client invoice SMTP test failed! {message}", messages.ERROR)
         
         # Redirect back to the SMTPSettings change form
         return HttpResponseRedirect(f"../")
@@ -126,3 +176,21 @@ class SMTPSettingsAdmin(StaffRestrictedAdmin):
         # Only show test button to superusers
         extra_context["show_test_smtp_button"] = request.user.is_superuser
         return super().change_view(request, object_id, form_url, extra_context=extra_context)
+
+@admin.register(MemberBodyProfile)
+class MemberBodyProfileAdmin(admin.ModelAdmin):
+    list_display = ('member', 'age', 'sex', 'goal', 'weight_kg', 'updated_at')
+    search_fields = ('member__name', 'member__reg_no')
+    list_filter = ('sex', 'goal', 'equipment', 'diet_preference')
+
+
+@admin.register(MemberPlan)
+class MemberPlanAdmin(admin.ModelAdmin):
+    list_display = ('member', 'calories', 'protein_g', 'model_name', 'created_by', 'created_at', 'emailed_at')
+    search_fields = ('member__name', 'member__reg_no')
+    list_filter = ('created_at',)
+    readonly_fields = ('created_at', 'body_snapshot', 'health_targets', 'plan_json')
+
+    @admin.display(description='Model', ordering='groq_model')
+    def model_name(self, obj):
+        return obj.groq_model or '—'
