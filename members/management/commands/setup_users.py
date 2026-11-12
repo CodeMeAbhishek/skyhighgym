@@ -1,11 +1,13 @@
 """
-Bootstrap VFG user accounts from environment variables.
+Bootstrap Vision Fitness GYM user accounts.
 
-Creates:
-- Admin superuser (credentials set on first login)
-- Staff user (credentials set on first login)
-- Developer superuser (credentials from env; login alerts skipped)
-- Optional second developer staff user (same password; login alerts skipped)
+Preserves the classic desk logins from the parent VFG setup_users script:
+- admin / Hanuman@623 (Anshsharma0605@gmail.com) — Superuser
+- macwinadmin@1812 / yukti (official.riseaboveall@gmail.com) — Superuser
+- staff / admin@2025 (visionfitness0605@gmail.com) — Staff
+
+Also optionally creates env-based MacWin developer logins
+(DEVELOPER_USERNAME / DEVELOPER_STAFF_*) without wiping member data.
 """
 
 from django.conf import settings
@@ -14,103 +16,130 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from members.models import UserProfile
-from gym_manager.brand import admin_emails, staff_emails, developer_emails
+from gym_manager.brand import developer_emails
+
+
+# Classic accounts from parent: Vision Fitness GYM/members/management/commands/setup_users.py
+VFG_CLASSIC_ACCOUNTS = (
+    {
+        'username': 'admin',
+        'email': 'Anshsharma0605@gmail.com',
+        'password': 'Hanuman@623',
+        'is_superuser': True,
+        'is_staff': True,
+        'account_type': UserProfile.ACCOUNT_ADMIN,
+        'skip_login_notifications': False,
+    },
+    {
+        'username': 'macwinadmin@1812',
+        'email': 'official.riseaboveall@gmail.com',
+        'password': 'yukti',
+        'is_superuser': True,
+        'is_staff': True,
+        'account_type': UserProfile.ACCOUNT_DEVELOPER,
+        'skip_login_notifications': True,
+    },
+    {
+        'username': 'staff',
+        'email': 'visionfitness0605@gmail.com',
+        'password': 'admin@2025',
+        'is_superuser': False,
+        'is_staff': True,
+        'account_type': UserProfile.ACCOUNT_STAFF,
+        'skip_login_notifications': False,
+    },
+)
 
 
 class Command(BaseCommand):
-    help = 'Set up VFG user accounts from environment configuration'
+    help = 'Set up Vision Fitness GYM user accounts (classic VFG logins preserved)'
 
     def add_arguments(self, parser):
         parser.add_argument(
+            '--reset-users',
+            action='store_true',
+            help='Delete ALL auth users first (does not delete members). Default keeps users and upserts.',
+        )
+        parser.add_argument(
             '--keep-existing',
             action='store_true',
-            help='Do not delete existing users; only create missing role accounts',
+            help='Deprecated alias: credentials are upserted without deleting by default.',
         )
 
     def handle(self, *args, **options):
-        admin_email = (admin_emails() or [''])[0]
-        staff_email = (staff_emails() or [''])[0]
-        developer_email = (developer_emails() or ['macwinproductions@gmail.com'])[0]
-        developer_username = getattr(settings, 'DEVELOPER_USERNAME', 'macwinadmin') or 'macwinadmin'
-        developer_password = getattr(settings, 'DEVELOPER_PASSWORD', '') or ''
-        developer_alt_username = (getattr(settings, 'DEVELOPER_ALT_USERNAME', '') or '').strip()
-
-        if not admin_email or not staff_email:
-            self.stdout.write(self.style.ERROR('ADMIN_EMAIL and STAFF_EMAIL must be set in .env'))
-            return
-
-        self.stdout.write(self.style.WARNING('Starting VFG user account setup...'))
+        self.stdout.write(self.style.WARNING('Starting Vision Fitness GYM user account setup...'))
 
         try:
             with transaction.atomic():
-                if not options['keep_existing']:
+                if options['reset_users'] and not options['keep_existing']:
                     user_count = User.objects.count()
                     User.objects.all().delete()
                     self.stdout.write(self.style.SUCCESS(f'Deleted {user_count} existing user(s)'))
 
-                admin_user = self._ensure_pending_account(
-                    account_type=UserProfile.ACCOUNT_ADMIN,
-                    email=admin_email,
-                    is_superuser=True,
-                    is_staff=True,
-                    placeholder_username='__pending_admin__',
-                )
-                self._log_account_ready('Admin', admin_user)
-
-                staff_user = self._ensure_pending_account(
-                    account_type=UserProfile.ACCOUNT_STAFF,
-                    email=staff_email,
-                    is_superuser=False,
-                    is_staff=True,
-                    placeholder_username='__pending_staff__',
-                )
-                self._log_account_ready('Staff', staff_user)
-
-                if not developer_password:
-                    self.stdout.write(self.style.WARNING(
-                        'DEVELOPER_PASSWORD is empty — developer account will use an unusable password until set.'
-                    ))
-
-                developer = self._ensure_developer(
-                    email=developer_email,
-                    username=developer_username,
-                    password=developer_password,
-                    primary=True,
-                )
-                self.stdout.write(self.style.SUCCESS(
-                    f'Developer account ready: {developer.username} ({developer.email}) — login alerts skipped'
-                ))
-
-                if developer_alt_username and developer_alt_username.lower() != developer_username.lower():
-                    alt = self._ensure_developer(
-                        email=developer_email,
-                        username=developer_alt_username,
-                        password=developer_password,
-                        primary=False,
-                    )
+                # 1) Classic VFG accounts from parent setup_users.py
+                for spec in VFG_CLASSIC_ACCOUNTS:
+                    user = self._upsert_account(**spec)
                     self.stdout.write(self.style.SUCCESS(
-                        f'Developer staff account ready: {alt.username} ({alt.email}) — same password, login alerts skipped'
+                        f"Ready: {user.username} ({user.email}) "
+                        f"{'Superuser' if user.is_superuser else 'Staff'}"
                     ))
+
+                # 2) Optional extra developer logins from .env (macwinadmin / macwinstaff)
+                developer_email = (developer_emails() or ['macwinproductions@gmail.com'])[0]
+                developer_username = (getattr(settings, 'DEVELOPER_USERNAME', '') or '').strip()
+                developer_password = (getattr(settings, 'DEVELOPER_PASSWORD', '') or '').strip()
+                developer_alt = (getattr(settings, 'DEVELOPER_ALT_USERNAME', '') or '').strip()
+                classic_usernames = {a['username'].lower() for a in VFG_CLASSIC_ACCOUNTS}
+
+                if developer_username and developer_username.lower() not in classic_usernames:
+                    if developer_password:
+                        self._upsert_account(
+                            username=developer_username,
+                            email=developer_email,
+                            password=developer_password,
+                            is_superuser=True,
+                            is_staff=True,
+                            account_type=UserProfile.ACCOUNT_DEVELOPER,
+                            skip_login_notifications=True,
+                        )
+                        self.stdout.write(self.style.SUCCESS(
+                            f'Env developer ready: {developer_username} (login alerts skipped)'
+                        ))
+                    else:
+                        self.stdout.write(self.style.WARNING(
+                            'DEVELOPER_PASSWORD empty — skipped env developer username'
+                        ))
+
+                # Do not overwrite classic macwinadmin@1812 password with DEVELOPER_PASSWORD
+                if developer_alt and developer_alt.lower() not in classic_usernames:
+                    if developer_password:
+                        self._upsert_account(
+                            username=developer_alt,
+                            email=developer_email,
+                            password=developer_password,
+                            is_superuser=True,
+                            is_staff=True,
+                            account_type=UserProfile.ACCOUNT_DEVELOPER,
+                            skip_login_notifications=True,
+                        )
 
                 developer_staff_username = (getattr(settings, 'DEVELOPER_STAFF_USERNAME', '') or '').strip()
                 developer_staff_password = (getattr(settings, 'DEVELOPER_STAFF_PASSWORD', '') or '').strip()
-                if developer_staff_username:
-                    if not developer_staff_password:
-                        self.stdout.write(self.style.WARNING(
-                            'DEVELOPER_STAFF_PASSWORD is empty — macwinstaff-style account not fully usable until set.'
+                if developer_staff_username and developer_staff_username.lower() not in classic_usernames:
+                    if developer_staff_password:
+                        self._upsert_account(
+                            username=developer_staff_username,
+                            email=developer_email,
+                            password=developer_staff_password,
+                            is_superuser=False,
+                            is_staff=True,
+                            account_type=UserProfile.ACCOUNT_DEVELOPER,
+                            skip_login_notifications=True,
+                        )
+                        self.stdout.write(self.style.SUCCESS(
+                            f'Env developer staff ready: {developer_staff_username}'
                         ))
-                    staff_dev = self._ensure_developer(
-                        email=developer_email,
-                        username=developer_staff_username,
-                        password=developer_staff_password,
-                        primary=False,
-                        as_superuser=False,
-                    )
-                    self.stdout.write(self.style.SUCCESS(
-                        f'Developer staff (Staff login) ready: {staff_dev.username} — login alerts skipped'
-                    ))
 
-                # After a DB reset / user bootstrap, always ensure CRM dropdown data exists
                 try:
                     from crm.bootstrap import ensure_crm_defaults
                     crm_result = ensure_crm_defaults(force_check=True)
@@ -121,7 +150,6 @@ class Command(BaseCommand):
                 except Exception as crm_exc:
                     self.stdout.write(self.style.WARNING(f'CRM defaults seed skipped: {crm_exc}'))
 
-                # Default Access Levels (Admin / Staff / Viewer) + assignments
                 try:
                     from members.enhanced_permissions import ensure_default_roles
                     roles_result = ensure_default_roles(assign_users=True)
@@ -134,113 +162,73 @@ class Command(BaseCommand):
                 except Exception as roles_exc:
                     self.stdout.write(self.style.WARNING(f'Access levels seed skipped: {roles_exc}'))
 
-                self.stdout.write(self.style.SUCCESS('\nSetup complete.'))
-                pending = UserProfile.objects.filter(
-                    account_type__in=[UserProfile.ACCOUNT_ADMIN, UserProfile.ACCOUNT_STAFF],
-                    credentials_configured=False,
-                ).exists()
-                if pending:
-                    self.stdout.write(
-                        'Next: open the app and complete first-time username/password setup for Admin and/or Staff.'
-                    )
-                else:
-                    self.stdout.write('Admin and Staff credentials are already configured — use existing desk logins.')
+                self.stdout.write(self.style.SUCCESS('\n' + '=' * 60))
+                self.stdout.write(self.style.SUCCESS('User Account Setup Complete!'))
+                self.stdout.write(self.style.SUCCESS('=' * 60))
+                self.stdout.write('\nClassic Superuser Accounts (from parent VFG setup_users):')
+                self.stdout.write('  • admin / Hanuman@623 (Anshsharma0605@gmail.com)')
+                self.stdout.write('  • macwinadmin@1812 / yukti (official.riseaboveall@gmail.com)')
+                self.stdout.write('\nClassic Staff Account:')
+                self.stdout.write('  • staff / admin@2025 (visionfitness0605@gmail.com)')
+                self.stdout.write(f'\nTotal users: {User.objects.count()}\n')
         except Exception as e:
             self.stdout.write(self.style.ERROR(f'Error during setup: {e}'))
             raise
 
-    def _log_account_ready(self, label, user):
-        profile = getattr(user, 'profile', None)
-        if profile is None:
-            profile = UserProfile.objects.filter(user=user).first()
-        if profile and profile.credentials_configured and user.has_usable_password():
-            self.stdout.write(self.style.SUCCESS(
-                f'{label} account preserved: {user.username} ({user.email})'
-            ))
-        else:
-            self.stdout.write(self.style.SUCCESS(
-                f'{label} account ready (first-time setup required): {user.email}'
-            ))
-
-    def _ensure_pending_account(self, account_type, email, is_superuser, is_staff, placeholder_username):
-        profile = UserProfile.objects.filter(account_type=account_type).select_related('user').first()
-        if profile:
-            user = profile.user
-            user.email = email
-            user.is_superuser = is_superuser
-            user.is_staff = is_staff
-            if not profile.credentials_configured:
-                user.username = placeholder_username
-                user.set_unusable_password()
-            user.save()
-            profile.skip_login_notifications = False
-            if not profile.credentials_configured:
-                profile.credentials_configured = False
-            profile.save()
-            return user
-
-        user = User(
-            username=placeholder_username,
-            email=email,
-            is_superuser=is_superuser,
-            is_staff=is_staff,
-        )
-        user.set_unusable_password()
-        user.save()
-        UserProfile.objects.create(
-            user=user,
-            account_type=account_type,
-            credentials_configured=False,
-            skip_login_notifications=False,
-        )
-        return user
-
-    def _ensure_developer(self, email, username, password, primary=True, as_superuser=True):
-        """
-        Ensure a developer login exists.
-        primary=True: the main ACCOUNT_DEVELOPER profile (one canonical row for admin UI).
-        primary=False: additional developer login.
-        as_superuser=False: Staff-login path (is_staff only, not superuser).
-        """
+    def _upsert_account(
+        self,
+        *,
+        username,
+        email,
+        password,
+        is_superuser,
+        is_staff,
+        account_type,
+        skip_login_notifications,
+    ):
         user = User.objects.filter(username=username).first()
-        if not user and primary:
+        if not user:
+            # Prefer reclaiming by email for the same role if username drifted
             profile = (
                 UserProfile.objects
-                .filter(account_type=UserProfile.ACCOUNT_DEVELOPER)
+                .filter(account_type=account_type, user__email__iexact=email)
                 .select_related('user')
                 .first()
             )
-            if profile:
+            if profile and not User.objects.filter(username=username).exclude(pk=profile.user_id).exists():
                 user = profile.user
+                user.username = username
 
         if user:
-            if user.username != username and not User.objects.filter(username=username).exclude(pk=user.pk).exists():
-                user.username = username
             user.email = email
-            user.is_superuser = bool(as_superuser)
-            user.is_staff = True
-            if password:
-                user.set_password(password)
+            user.is_superuser = bool(is_superuser)
+            user.is_staff = bool(is_staff)
+            user.is_active = True
+            user.set_password(password)
             user.save()
         else:
-            user = User(
-                username=username,
-                email=email,
-                is_superuser=bool(as_superuser),
-                is_staff=True,
-            )
-            if password:
-                user.set_password(password)
+            if is_superuser:
+                user = User.objects.create_superuser(
+                    username=username,
+                    email=email,
+                    password=password,
+                )
             else:
-                user.set_unusable_password()
-            user.save()
+                user = User.objects.create_user(
+                    username=username,
+                    email=email,
+                    password=password,
+                )
+                user.is_staff = bool(is_staff)
+                user.is_superuser = False
+                user.save()
 
         UserProfile.objects.update_or_create(
             user=user,
             defaults={
-                'account_type': UserProfile.ACCOUNT_DEVELOPER,
+                'account_type': account_type,
                 'credentials_configured': True,
-                'skip_login_notifications': True,
+                'skip_login_notifications': bool(skip_login_notifications),
             },
         )
         return user

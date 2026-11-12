@@ -114,6 +114,8 @@ if not DEBUG:
 # --- Brand / gym identity (env-driven for white-label deployments) ---
 GYM_NAME = os.environ.get('GYM_NAME', 'Vision Fitness GYM')
 GYM_SHORT_NAME = os.environ.get('GYM_SHORT_NAME', 'VFG')
+# Branch / location label (e.g. SAMA) — shown on OTP & login-alert emails
+GYM_BRANCH = os.environ.get('GYM_BRANCH', 'SAMA').strip() or 'SAMA'
 GYM_HOSTNAME = os.environ.get('GYM_HOSTNAME', 'visionfitness')
 GYM_LOGO_STATIC = os.environ.get('GYM_LOGO_STATIC', 'img/VFG.jpg')
 GYM_SIGNATURE_STATIC = os.environ.get('GYM_SIGNATURE_STATIC', 'img/authorized_signature.png')
@@ -360,7 +362,7 @@ elif not DEBUG:
 # Never hard-crash page renders over a missing static path
 WHITENOISE_MANIFEST_STRICT = False
 
-# Media files (generic uploads if any; member photos are Cloudinary-only)
+# Media files (generic uploads if any; VFG has member photos disabled)
 MEDIA_URL = '/media/'
 _media_base = None
 if APP_DB_PATH:
@@ -371,17 +373,30 @@ else:
     _media_base = BASE_DIR / 'media'
 MEDIA_ROOT = _media_base
 
-# Cloudinary — required for member photo storage (DB stores public_id; UI uses signed URLs).
-# Prefer CLOUDINARY_URL. Format: cloudinary://API_KEY:API_SECRET@CLOUD_NAME
-# (If someone pastes "CLOUDINARY_URL=cloudinary://..." into the Value box, strip the prefix.)
-_cloudinary_url_raw = (os.environ.get('CLOUDINARY_URL', '') or '').strip()
-if _cloudinary_url_raw.upper().startswith('CLOUDINARY_URL='):
-    _cloudinary_url_raw = _cloudinary_url_raw.split('=', 1)[1].strip()
-CLOUDINARY_URL = _cloudinary_url_raw
-CLOUDINARY_CLOUD_NAME = os.environ.get('CLOUDINARY_CLOUD_NAME', '').strip()
-CLOUDINARY_API_KEY = os.environ.get('CLOUDINARY_API_KEY', '').strip()
-CLOUDINARY_API_SECRET = os.environ.get('CLOUDINARY_API_SECRET', '').strip()
-CLOUDINARY_FOLDER = os.environ.get('CLOUDINARY_FOLDER', 'vfg-gym/members/photos').strip() or 'vfg-gym/members/photos'
+# Member photos / Cloudinary — disabled for Vision Fitness GYM (no photo upload).
+# Set MEMBER_PHOTOS_ENABLED=True and CLOUDINARY_URL only if a future client needs photos.
+_photos_flag = os.environ.get('MEMBER_PHOTOS_ENABLED', 'False').strip().lower()
+MEMBER_PHOTOS_ENABLED = _photos_flag in ('1', 'true', 'yes', 'on')
+CLOUDINARY_URL = ''
+CLOUDINARY_CLOUD_NAME = ''
+CLOUDINARY_API_KEY = ''
+CLOUDINARY_API_SECRET = ''
+CLOUDINARY_FOLDER = ''
+if MEMBER_PHOTOS_ENABLED:
+    _cloudinary_url_raw = (os.environ.get('CLOUDINARY_URL', '') or '').strip()
+    if _cloudinary_url_raw.upper().startswith('CLOUDINARY_URL='):
+        _cloudinary_url_raw = _cloudinary_url_raw.split('=', 1)[1].strip()
+    CLOUDINARY_URL = _cloudinary_url_raw
+    CLOUDINARY_CLOUD_NAME = os.environ.get('CLOUDINARY_CLOUD_NAME', '').strip()
+    CLOUDINARY_API_KEY = os.environ.get('CLOUDINARY_API_KEY', '').strip()
+    CLOUDINARY_API_SECRET = os.environ.get('CLOUDINARY_API_SECRET', '').strip()
+    CLOUDINARY_FOLDER = (
+        os.environ.get('CLOUDINARY_FOLDER', 'vfg-gym/members/photos').strip()
+        or 'vfg-gym/members/photos'
+    )
+    # Photos require Cloudinary; otherwise keep the feature off.
+    if not CLOUDINARY_URL and not (CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET):
+        MEMBER_PHOTOS_ENABLED = False
 
 
 # Default primary key field type
@@ -405,6 +420,13 @@ EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True') == 'True'
 EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', os.environ.get('DEVELOPER_EMAIL', 'macwinproductions@gmail.com'))
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or '')
+# Developer From for OTPs / backups / login alerts (never overwritten by Resend domain From).
+SYSTEM_FROM_EMAIL = (
+    os.environ.get('SYSTEM_FROM_EMAIL', '').strip()
+    or EMAIL_HOST_USER
+    or DEFAULT_FROM_EMAIL
+    or ''
+)
 # Shorter timeout on Render so blocked SMTP fails fast (avoids worker hang → 502)
 _default_email_timeout = '8' if IS_ON_RENDER else '20'
 EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', _default_email_timeout))
@@ -421,12 +443,15 @@ CLIENT_DEFAULT_FROM_EMAIL = os.environ.get(
 )
 
 # Render Free blocks outbound SMTP (25/465/587). Use HTTPS email APIs instead when set.
-# EXE / local keep SMTP above when these keys are empty.
+# Desk/EXE: keep developer Gmail SMTP for system mail (OTP/backups) even when Resend
+# is configured for invoices. On Render, both paths use the HTTPS API.
 BREVO_API_KEY = os.environ.get('BREVO_API_KEY', '').strip()
 RESEND_API_KEY = os.environ.get('RESEND_API_KEY', '').strip()
 RESEND_FROM_EMAIL = os.environ.get('RESEND_FROM_EMAIL', '').strip()
 ANYMAIL = {}
 EMAIL_API_CONFIGURED = False
+# API From for invoices (verified domain). Do not replace SYSTEM_FROM_EMAIL.
+API_FROM_EMAIL = ''
 if BREVO_API_KEY:
     INSTALLED_APPS = list(INSTALLED_APPS) + ['anymail']
     EMAIL_BACKEND = 'anymail.backends.brevo.EmailBackend'
@@ -444,15 +469,23 @@ elif RESEND_API_KEY:
         'REQUESTS_TIMEOUT': EMAIL_TIMEOUT,
     }
     EMAIL_API_CONFIGURED = True
-    # Resend requires From: on a verified domain (not @gmail.com).
+    # Resend requires From: on a verified domain (not @gmail.com) for API sends.
     if RESEND_FROM_EMAIL:
-        DEFAULT_FROM_EMAIL = RESEND_FROM_EMAIL
+        API_FROM_EMAIL = RESEND_FROM_EMAIL
+        # Keep DEFAULT_FROM_EMAIL as Resend fallback only when system SMTP is unavailable
+        # (Render). Desk keeps SYSTEM_FROM_EMAIL / EMAIL_HOST_USER for OTP From.
+        if IS_ON_RENDER:
+            DEFAULT_FROM_EMAIL = RESEND_FROM_EMAIL
+
+# Prefer developer Gmail SMTP for system mail when credentials exist and SMTP works (not Render).
+SYSTEM_SMTP_PREFERRED = bool(EMAIL_HOST_USER and EMAIL_HOST_PASSWORD) and not IS_ON_RENDER
 
 # From address for invoices/plans on web (verified domain). Falls back to RESEND_FROM_EMAIL.
 CLIENT_API_FROM_EMAIL = (
     os.environ.get('CLIENT_API_FROM_EMAIL', '').strip()
+    or API_FROM_EMAIL
     or RESEND_FROM_EMAIL
-    or (DEFAULT_FROM_EMAIL if EMAIL_API_CONFIGURED else '')
+    or (DEFAULT_FROM_EMAIL if EMAIL_API_CONFIGURED and IS_ON_RENDER else '')
 )
 
 # Resend webhook signing secret (whsec_...) for bounce/failure alerts to gym Gmail.
@@ -510,9 +543,10 @@ try:
         CLIENT_EMAIL_HOST_USER and CLIENT_EMAIL_HOST_PASSWORD
     )
     _api_mail = 'brevo' if BREVO_API_KEY else ('resend' if RESEND_API_KEY else 'smtp')
+    _sys_backend = 'smtp' if SYSTEM_SMTP_PREFERRED else _api_mail
     _client_from = CLIENT_API_FROM_EMAIL if EMAIL_API_CONFIGURED else CLIENT_EMAIL_HOST_USER
     print(
-        f"System email configured={_sys_ok}, backend={_api_mail}, user={_mask(EMAIL_HOST_USER)}; "
+        f"System email configured={_sys_ok}, backend={_sys_backend}, from={_mask(SYSTEM_FROM_EMAIL)}; "
         f"Client invoice email configured={_client_ok}, from={_mask(_client_from)}"
     )
 except Exception:

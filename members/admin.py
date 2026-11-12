@@ -44,17 +44,35 @@ class StaffRestrictedAdmin(admin.ModelAdmin):
 
 @admin.register(Member)
 class MemberAdmin(StaffRestrictedAdmin):
-    list_display = ('reg_no', 'name', 'phone', 'email', 'gender', 'aadhaar_number', 'has_photo', 'photo_thumb', 'referred_by')
+    list_display = ('reg_no', 'name', 'phone', 'email', 'gender', 'aadhaar_number', 'referred_by')
     list_filter = ('gender', 'memberships__membership_type', 'memberships__program_type', 'memberships__start_date', 'memberships__end_date')
     search_fields = ('reg_no', 'name', 'phone', 'email', 'aadhaar_number')
     date_hierarchy = 'memberships__start_date'
     ordering = ('-memberships__start_date',)
     raw_id_fields = ('referred_by',)
-    readonly_fields = ('photo_thumb', 'photo_cloudinary_id')
+    readonly_fields = ()
     
     # Fields that staff members can edit
-    staff_editable_fields = ['name', 'phone', 'email', 'gender', 'aadhaar_number', 'referred_by', 'photo']
+    staff_editable_fields = ['name', 'phone', 'email', 'gender', 'aadhaar_number', 'referred_by']
     staff_can_add = True
+
+    def get_list_display(self, request):
+        from django.conf import settings
+        cols = list(self.list_display)
+        if getattr(settings, 'MEMBER_PHOTOS_ENABLED', False):
+            # Insert photo columns before referred_by
+            if 'referred_by' in cols:
+                i = cols.index('referred_by')
+                cols[i:i] = ['has_photo', 'photo_thumb']
+            else:
+                cols.extend(['has_photo', 'photo_thumb'])
+        return tuple(cols)
+
+    def get_readonly_fields(self, request, obj=None):
+        from django.conf import settings
+        if getattr(settings, 'MEMBER_PHOTOS_ENABLED', False):
+            return ('photo_thumb', 'photo_cloudinary_id')
+        return ()
 
     def has_photo(self, obj):
         return bool(obj.photo_cloudinary_id)

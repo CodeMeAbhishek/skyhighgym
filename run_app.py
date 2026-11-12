@@ -365,6 +365,49 @@ def _pause_on_exit(message: str | None = None, seconds: int = 30):
         pass
 
 
+def _port_is_open(host: str, port: int, timeout: float = 0.5) -> bool:
+    try:
+        with closing(socket.create_connection((host, port), timeout=timeout)):
+            return True
+    except OSError:
+        return False
+
+
+def _wait_for_port(host: str, port: int, timeout: float = 60.0) -> bool:
+    """Block until TCP port accepts connections (or timeout)."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if _port_is_open(host, port):
+            return True
+        time.sleep(0.15)
+    return False
+
+
+def _open_app_browser(hostname: str, port: int) -> None:
+    """Open the login URL once the local server should already be listening."""
+    url = f'http://{hostname}:{port}/'
+    logging.info(f"Opening browser to {url}")
+    try:
+        chrome_paths = [
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+            os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+        ]
+        chrome_path = next((p for p in chrome_paths if os.path.exists(p)), None)
+        if chrome_path:
+            import subprocess
+            subprocess.Popen([chrome_path, '--new-window', url])
+        else:
+            webbrowser.open(url)
+        logging.info("Web browser opened.")
+    except Exception as e:
+        logging.error(f"Failed to open browser: {e}. Falling back to webbrowser.open.")
+        try:
+            webbrowser.open(url)
+        except Exception as e2:
+            logging.error(f"Fallback browser open failed: {e2}")
+
+
 def main():
     global _original_db_path, _temp_db_path, _db_password, _re_encryption_completed
     
@@ -535,37 +578,7 @@ def main():
 
     server_port = 8000
     local_hostname = getattr(settings, "GYM_HOSTNAME", os.environ.get("GYM_HOSTNAME", "visionfitness"))
-
-    if not os.environ.get('_PYIBoot_SPLASH_PID'):
-        # For the frozen EXE, open HTTP. For local dev (not frozen), it depends on how you run it.
-        if is_frozen and not any('runserver' in arg for arg in sys.argv) and not any('runserver_plus' in arg for arg in sys.argv):
-            logging.info(f"Opening web browser to HTTP URL for EXE: http://{local_hostname}:{server_port}/")
-            try:
-                # Try to open Chrome directly
-                chrome_paths = [
-                    r"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-                    r"C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-                    os.path.expandvars(r"%LOCALAPPDATA%\\Google\\Chrome\\Application\\chrome.exe"),
-                ]
-                chrome_path = next((p for p in chrome_paths if os.path.exists(p)), None)
-                if chrome_path:
-                    logging.info(f"Found Chrome at {chrome_path}, opening URL in Chrome.")
-                    import subprocess
-                    subprocess.Popen([chrome_path, '--new-window', f'http://{local_hostname}:{server_port}/'])
-                else:
-                    logging.info("Chrome not found, falling back to default browser.")
-                    webbrowser.open(f'http://{local_hostname}:{server_port}/')
-            except Exception as e:
-                logging.error(f"Failed to open Chrome: {e}. Falling back to default browser.")
-                webbrowser.open(f'http://{local_hostname}:{server_port}/')
-            logging.info("Web browser opened for EXE.")
-        elif not is_frozen and not any('runserver' in arg for arg in sys.argv) and not any('runserver_plus' in arg for arg in sys.argv):
-            # This case is if you run `python run_app.py` directly without it being frozen
-            # and without runserver/runserver_plus in args.
-            logging.info(f"Opening web browser to HTTP URL for direct script run: http://{local_hostname}:{server_port}/")
-            webbrowser.open(f'http://{local_hostname}:{server_port}/')
-            logging.info("Web browser opened for direct script run.")
-
+    open_browser = not bool(os.environ.get('_PYIBoot_SPLASH_PID'))
 
     if is_frozen:
         logging.info(f"Starting Django WSGI server on 127.0.0.1:{server_port} for EXE...")
@@ -601,6 +614,15 @@ def main():
                     logging.info(f"Serving on http://127.0.0.1:{server_port}")
                     print(f"Server running at http://127.0.0.1:{server_port}/")
                     print("Press Ctrl+C to stop the server.")
+                    # Open browser only after the port is bound (avoids Chrome "refused to connect")
+                    if open_browser:
+                        if _wait_for_port('127.0.0.1', server_port, timeout=10):
+                            _open_app_browser(local_hostname, server_port)
+                        else:
+                            logging.warning(
+                                f"Port {server_port} not confirmed open; opening browser anyway."
+                            )
+                            _open_app_browser(local_hostname, server_port)
                     try:
                         httpd.serve_forever()
                     except KeyboardInterrupt:
@@ -647,6 +669,17 @@ def main():
             # For local development, 0.0.0.0 allows access from other devices on the network.
             logging.info(f"Local Dev: No explicit command. Defaulting to 'runserver' (HTTP) on 0.0.0.0:{server_port}...")
             actual_command_args = [sys.argv[0], 'runserver', f'0.0.0.0:{server_port}', '--noreload']
+            # Wait for runserver to bind, then open browser (same UX as EXE)
+            if open_browser:
+                import threading
+
+                def _open_when_ready():
+                    if _wait_for_port('127.0.0.1', server_port, timeout=60):
+                        _open_app_browser(local_hostname, server_port)
+                    else:
+                        logging.warning('Timed out waiting for local runserver; browser not opened.')
+
+                threading.Thread(target=_open_when_ready, daemon=True).start()
         
         try:
             execute_from_command_line(actual_command_args)

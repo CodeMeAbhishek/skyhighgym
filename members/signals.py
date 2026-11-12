@@ -86,15 +86,17 @@ from django.utils import timezone
 import logging
 
 from gym_manager.brand import (
+    gym_accent_color,
+    gym_branch,
     gym_name,
     login_notify_emails,
     should_skip_login_notification,
 )
-from members.utils.mail import send_system_mail
+from members.utils.mail import send_system_templated_mail
 
 
 def send_login_logout_notification_email(user, action, request=None):
-    """Send email notification for login/logout events via system/developer SMTP."""
+    """Send HTML email notification for login/logout (includes branch name)."""
     if should_skip_login_notification(user):
         logging.info(f"Skipping login/logout notification for user: {getattr(user, 'username', None)}")
         return
@@ -112,6 +114,7 @@ def send_login_logout_notification_email(user, action, request=None):
         user_type = 'Superuser' if user.is_superuser else ('Staff' if user.is_staff else 'User')
         ip_address = 'Unknown'
         brand = gym_name()
+        branch = gym_branch()
 
         if request:
             ip_address = request.META.get('REMOTE_ADDR', 'Unknown')
@@ -119,40 +122,35 @@ def send_login_logout_notification_email(user, action, request=None):
             if x_forwarded_for:
                 ip_address = x_forwarded_for.split(',')[0].strip()
 
-        if action == 'LOGIN':
-            subject = f'Login Alert: {user.username} logged in to {brand}'
-            message = (
-                f"Login Alert - {brand} Management System\n"
-                f"{'='*50}\n\n"
-                f"User: {user.username}\n"
-                f"Email: {user.email or 'Not provided'}\n"
-                f"User Type: {user_type}\n"
-                f"Login Time: {time_label} ({tz_name})\n"
-                f"IP Address: {ip_address}\n\n"
-                f"This is an automated notification.\n"
-                f"Please monitor the system for any suspicious activity.\n"
-            )
-        else:
-            subject = f'Logout Alert: {user.username} logged out of {brand}'
-            message = (
-                f"Logout Alert - {brand} Management System\n"
-                f"{'='*50}\n\n"
-                f"User: {user.username}\n"
-                f"Email: {user.email or 'Not provided'}\n"
-                f"User Type: {user_type}\n"
-                f"Logout Time: {time_label} ({tz_name})\n"
-                f"IP Address: {ip_address}\n\n"
-                f"This is an automated notification.\n"
-            )
+        action_label = 'Login' if action == 'LOGIN' else 'Logout'
+        subject = f'{action_label} Alert: {user.username} @ {brand} ({branch} branch)'
+        context = {
+            'action': action,
+            'action_label': action_label,
+            'gym_name': brand,
+            'branch': branch,
+            'accent': gym_accent_color(),
+            'username': user.username,
+            'email': user.email or 'Not provided',
+            'user_type': user_type,
+            'time_label_name': f'{action_label} time',
+            'time_label': time_label,
+            'tz_name': tz_name,
+            'ip_address': ip_address,
+        }
 
         # fail_silently: never block login behind a slow mail API on Render Free
-        send_system_mail(
+        send_system_templated_mail(
             subject=subject,
-            message=message,
+            template_base='emails/login_alert',
+            context=context,
             recipient_list=recipients,
             fail_silently=True,
         )
-        logging.info(f"Login/logout notification email sent to {recipients} for {action} by {user.username}")
+        logging.info(
+            f"Login/logout notification email sent to {recipients} for {action} "
+            f"by {user.username} ({branch} branch)"
+        )
     except Exception as e:
         logging.exception(f"Failed to send login/logout notification email: {e}")
 

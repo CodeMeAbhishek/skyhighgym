@@ -26,7 +26,13 @@ def _normalized_cloudinary_url() -> str:
     return url
 
 
+def member_photos_enabled() -> bool:
+    return bool(getattr(settings, 'MEMBER_PHOTOS_ENABLED', False))
+
+
 def cloudinary_configured() -> bool:
+    if not member_photos_enabled():
+        return False
     url = _normalized_cloudinary_url()
     if url.startswith('cloudinary://'):
         return True
@@ -83,7 +89,7 @@ def build_photo_public_id(member) -> str:
 
 def member_photo_display_url(member, width: int = 400, *, square: bool = False) -> Optional[str]:
     """Signed Cloudinary URL for authenticated member photo (for UI display)."""
-    if not member:
+    if not member or not member_photos_enabled():
         return None
     public_id = (getattr(member, 'photo_cloudinary_id', None) or '').strip()
     if not public_id or not cloudinary_configured():

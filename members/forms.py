@@ -133,6 +133,12 @@ class MemberForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.disable_dates = disable_dates
         self.member_instance = member_instance
+
+        # Vision Fitness GYM: no member photo / Cloudinary
+        from django.conf import settings as dj_settings
+        if not getattr(dj_settings, 'MEMBER_PHOTOS_ENABLED', False):
+            for field_name in ('photo', 'photo_data', 'clear_photo'):
+                self.fields.pop(field_name, None)
         
         # Make name mandatory; phone is optional per request
         if 'name' in self.fields:

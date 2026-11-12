@@ -1,9 +1,14 @@
+from django.conf import settings
+
 from gym_manager.brand import brand_context
 
 
 def gym_brand(request):
     """Expose brand settings to all templates as `gym`."""
-    return {'gym': brand_context()}
+    return {
+        'gym': brand_context(),
+        'member_photos_enabled': bool(getattr(settings, 'MEMBER_PHOTOS_ENABLED', False)),
+    }
 
 
 def backup_status(request):

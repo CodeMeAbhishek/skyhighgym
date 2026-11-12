@@ -220,6 +220,7 @@
                             <tr>                                <td>
                                     <div class="d-flex align-items-center gap-2">
                                         <a href="{% url 'members:member_detail' member.pk %}" class="flex-shrink-0 text-decoration-none" title="View {{ member.name }}">
+                                            {% if member_photos_enabled %}
                                             {% with photo_src=member|member_photo_url:96 %}
                                             {% if photo_src %}
                                             <img src="{{ photo_src }}"
@@ -233,6 +234,11 @@
                                             </span>
                                             {% endif %}
                                             {% endwith %}
+                                            {% else %}
+                                            <span class="member-list-avatar member-list-avatar--placeholder" aria-hidden="true">
+                                                {{ member.name|slice:":1"|upper }}
+                                            </span>
+                                            {% endif %}
                                         </a>
                                         <a href="{% url 'members:member_detail' member.pk %}" class="text-decoration-none flex-grow-1 min-w-0">
                                             {{ member.name }}

@@ -3,15 +3,14 @@ from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.contrib import messages
 from django.conf import settings
-from django.core.mail import EmailMessage
 from django.utils import timezone
 import random
 import logging
 from .custom_login_form import CustomLoginForm
 from .audit_utils import log_audit, log_activity
 from .account_setup import accounts_needing_setup
-from gym_manager.brand import gym_name
-from members.utils.mail import get_system_connection, system_from_email
+from gym_manager.brand import gym_accent_color, gym_branch, gym_name
+from members.utils.mail import send_system_templated_mail
 
 
 def mask_email(email):
@@ -69,6 +68,30 @@ def _finish_login(request, user, login_type, reason):
         request=request,
     )
     return redirect('landing_page')
+
+
+def _send_login_otp_email(user, otp, role_label):
+    """HTML + plain OTP mail naming the gym branch (e.g. SAMA)."""
+    branch = gym_branch()
+    brand = gym_name()
+    subject = f'{role_label} Login OTP — {brand} ({branch} branch)'
+    context = {
+        'subject_title': subject,
+        'gym_name': brand,
+        'branch': branch,
+        'accent': gym_accent_color(),
+        'otp': otp,
+        'username': user.username,
+        'role_label': role_label,
+        'expires_minutes': 5,
+    }
+    return send_system_templated_mail(
+        subject=subject,
+        template_base='emails/login_otp',
+        context=context,
+        recipient_list=[user.email],
+        fail_silently=False,
+    )
 
 
 def custom_login_view(request):
@@ -184,20 +207,18 @@ def custom_login_view(request):
                         return redirect('custom_login')
 
                     try:
-                        subject = f'Your Superuser Login OTP — {gym_name()}'
-                        body = f'Your OTP for superuser login is: {otp}'
-                        from_email = system_from_email()
                         logging.info(
-                            f"Attempting to send OTP email: backend={getattr(settings, 'EMAIL_BACKEND', None)}, "
-                            f"host={getattr(settings, 'EMAIL_HOST', None)}, "
-                            f"timeout={getattr(settings, 'EMAIL_TIMEOUT', None)}"
+                            'Sending superuser login OTP (%s branch) to %s',
+                            gym_branch(),
+                            mask_email(user.email),
                         )
-                        connection = get_system_connection(timeout=getattr(settings, 'EMAIL_TIMEOUT', 20))
-                        email = EmailMessage(subject, body, from_email, [user.email], connection=connection)
-                        sent_count = connection.send_messages([email])
+                        sent_count = _send_login_otp_email(user, otp, 'Superuser')
                         logging.info(f"OTP email sent result (superuser): {sent_count}")
                         masked_email = mask_email(user.email)
-                        messages.info(request, f'An OTP has been sent to your registered email ({masked_email}).')
+                        messages.info(
+                            request,
+                            f'OTP for {gym_branch()} branch sent to {masked_email}. Copy it from the email, then paste here.',
+                        )
                     except Exception as e:
                         logging.exception(f"Failed to send superuser OTP email to {user.email}: {e}")
                         messages.error(request, 'Failed to send OTP. Please contact support.')
@@ -225,20 +246,18 @@ def custom_login_view(request):
                         return redirect('custom_login')
 
                     try:
-                        subject = f'Your Staff Login OTP — {gym_name()}'
-                        body = f'Your OTP for staff login is: {otp}'
-                        from_email = system_from_email()
                         logging.info(
-                            f"Attempting to send OTP email: backend={getattr(settings, 'EMAIL_BACKEND', None)}, "
-                            f"host={getattr(settings, 'EMAIL_HOST', None)}, "
-                            f"timeout={getattr(settings, 'EMAIL_TIMEOUT', None)}"
+                            'Sending staff login OTP (%s branch) to %s',
+                            gym_branch(),
+                            mask_email(user.email),
                         )
-                        connection = get_system_connection(timeout=getattr(settings, 'EMAIL_TIMEOUT', 20))
-                        email = EmailMessage(subject, body, from_email, [user.email], connection=connection)
-                        sent_count = connection.send_messages([email])
+                        sent_count = _send_login_otp_email(user, otp, 'Staff')
                         logging.info(f"OTP email sent result (staff): {sent_count}")
                         masked_email = mask_email(user.email)
-                        messages.info(request, f'An OTP has been sent to your registered email ({masked_email}).')
+                        messages.info(
+                            request,
+                            f'OTP for {gym_branch()} branch sent to {masked_email}. Copy it from the email, then paste here.',
+                        )
                     except Exception as e:
                         logging.exception(f"Failed to send staff OTP email to {user.email}: {e}")
                         messages.error(request, 'Failed to send OTP. Please contact support.')

@@ -181,6 +181,7 @@
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-start">
                         <div class="d-flex gap-3 align-items-start">
+                            {% if member_photos_enabled %}
                             <div class="flex-shrink-0">
                                 {% with photo_src=member|member_photo_url:200 %}
                                 {% if photo_src %}
@@ -195,6 +196,7 @@
                                 {% endif %}
                                 {% endwith %}
                             </div>
+                            {% endif %}
                             <div>
                                 <h2 class="card-title mb-0">{{ member.name }}</h2>
                             </div>
@@ -504,7 +506,7 @@
                     {% has_permission request.user 'MemberPlan' 'view' as can_view_plan %}
                     {% has_permission request.user 'MemberPlan' 'generate' as can_generate_plan %}
                     {% if can_generate_plan %}
-                    <a href="{% url 'members:member_plan_generate' member.pk %}" class="btn btn-warning me-2">Generate Plan</a>
+                    <a href="{% url 'members:member_plan_generate' member.pk %}" class="btn btn-warning me-2">Workout/Diet Plan</a>
                     {% elif can_view_plan %}
                     <a href="{% url 'members:member_plan_generate' member.pk %}" class="btn btn-outline-warning me-2">View Plans</a>
                     {% endif %}

@@ -74,6 +74,11 @@ def _apply_member_photo_from_form(request, form, member):
 
     Returns 'cleared', 'updated', 'failed', or None if no photo action.
     """
+    from django.conf import settings as dj_settings
+
+    if not getattr(dj_settings, 'MEMBER_PHOTOS_ENABLED', False):
+        return None
+
     from members.utils.member_photos import (
         save_member_photo_from_upload,
         clear_member_photo,

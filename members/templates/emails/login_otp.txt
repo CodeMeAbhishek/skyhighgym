@@ -1,0 +1,12 @@
+{{ gym_name }} — {{ role_label }} login OTP ({{ branch }} branch)
+
+Your one-time password: {{ otp }}
+
+Branch: {{ branch }}
+Account: {{ username }}
+Role: {{ role_label }}
+Expires in: {{ expires_minutes }} minutes
+
+Select / copy the code above, then paste it on the login screen.
+
+If you did not try to log in, ignore this email.

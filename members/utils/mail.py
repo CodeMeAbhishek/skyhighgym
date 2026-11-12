@@ -1,13 +1,14 @@
 """
 Dual email helpers.
 
-- System / developer connection (Django EMAIL_* or Anymail HTTPS):
+- System / developer connection (MacWin Gmail SMTP on desk/EXE):
   login OTPs, login alerts, Excel OTPs, cloud backups, first-time setup OTPs.
-- Client connection: invoices, member plans, bulk BCC, member email OTP.
+- Client connection: invoices, member plans, bulk BCC, member email OTP
+  (Resend/Brevo HTTPS when API key is set; else CLIENT_* Gmail SMTP).
 
-On Render Free, outbound SMTP is blocked. When BREVO_API_KEY or RESEND_API_KEY
-is set, both system and client mail use the HTTPS API backend. Local / EXE
-keeps Gmail SMTP when no API key is configured.
+On Render Free, outbound SMTP is blocked — both paths use the HTTPS API.
+On desk/EXE with EMAIL_HOST_PASSWORD set, system mail stays on developer Gmail
+even when Resend is configured for invoices.
 """
 
 import logging
@@ -28,8 +29,33 @@ def email_api_configured():
     return bool(getattr(settings, 'EMAIL_API_CONFIGURED', False))
 
 
+def use_system_smtp():
+    """Prefer developer Gmail SMTP for OTP/backups when available (not on Render)."""
+    if getattr(settings, 'SYSTEM_SMTP_PREFERRED', False):
+        return True
+    has_smtp = bool(
+        getattr(settings, 'EMAIL_HOST_USER', '')
+        and getattr(settings, 'EMAIL_HOST_PASSWORD', '')
+    )
+    if not has_smtp:
+        return False
+    return not getattr(settings, 'IS_ON_RENDER', False)
+
+
 def system_from_email():
-    return getattr(settings, 'DEFAULT_FROM_EMAIL', None) or getattr(settings, 'EMAIL_HOST_USER', '') or ''
+    """From address for OTP / backup / login-alert mail (developer Gmail on desk)."""
+    if use_system_smtp():
+        return (
+            getattr(settings, 'SYSTEM_FROM_EMAIL', '')
+            or getattr(settings, 'EMAIL_HOST_USER', '')
+            or ''
+        )
+    return (
+        getattr(settings, 'DEFAULT_FROM_EMAIL', None)
+        or getattr(settings, 'API_FROM_EMAIL', '')
+        or getattr(settings, 'EMAIL_HOST_USER', '')
+        or ''
+    )
 
 
 def client_reply_to_email():
@@ -51,7 +77,8 @@ def client_from_email():
     if email_api_configured():
         api_from = (
             getattr(settings, 'CLIENT_API_FROM_EMAIL', '')
-            or getattr(settings, 'DEFAULT_FROM_EMAIL', '')
+            or getattr(settings, 'API_FROM_EMAIL', '')
+            or getattr(settings, 'RESEND_FROM_EMAIL', '')
             or ''
         ).strip()
         configured = (
@@ -80,9 +107,25 @@ def client_email_ready():
 
 
 def get_system_connection(**kwargs):
-    """System mail connection (Anymail HTTPS API when configured, else SMTP)."""
-    backend = getattr(settings, 'EMAIL_BACKEND', 'django.core.mail.backends.smtp.EmailBackend')
+    """
+    System mail connection.
+
+    Desk/EXE: developer Gmail SMTP when credentials exist.
+    Render (or no SMTP password): Anymail HTTPS API when configured.
+    """
     timeout = kwargs.pop('timeout', getattr(settings, 'EMAIL_TIMEOUT', 20))
+    if use_system_smtp():
+        return get_connection(
+            backend='django.core.mail.backends.smtp.EmailBackend',
+            host=settings.EMAIL_HOST,
+            port=settings.EMAIL_PORT,
+            username=settings.EMAIL_HOST_USER,
+            password=settings.EMAIL_HOST_PASSWORD,
+            use_tls=settings.EMAIL_USE_TLS,
+            timeout=timeout,
+            **kwargs,
+        )
+    backend = getattr(settings, 'EMAIL_BACKEND', 'django.core.mail.backends.smtp.EmailBackend')
     if 'anymail' in (backend or ''):
         # Pass timeout so Resend/Brevo HTTP calls cannot hang a Gunicorn worker.
         return get_connection(backend=backend, timeout=timeout, **kwargs)
@@ -139,21 +182,33 @@ def gym_notify_email():
     ).strip()
 
 
-def gym_cc_list(to=None):
+def gym_cc_list(to=None, extra=None):
     """
-    CC the gym Gmail on member-facing mail (successful send copies).
+    CC list for member-facing mail (successful send copies).
 
-    Skips addresses already in To or matching From.
+    Always includes gym Gmail when set. `extra` adds more addresses
+    (e.g. ADMIN_EMAIL / Ansh on invoices). Skips To / From duplicates.
     """
+    candidates = []
     gym = gym_notify_email()
-    if not gym:
-        return []
-    gym_l = gym.lower()
+    if gym:
+        candidates.append(gym)
+    for addr in (extra or []):
+        a = (addr or '').strip()
+        if a:
+            candidates.append(a)
+
     from_l = (client_from_email() or '').lower()
     to_set = {str(a).strip().lower() for a in (to or []) if a}
-    if gym_l == from_l or gym_l in to_set:
-        return []
-    return [gym]
+    seen = set()
+    result = []
+    for addr in candidates:
+        low = addr.lower()
+        if low in seen or low == from_l or low in to_set:
+            continue
+        seen.add(low)
+        result.append(addr)
+    return result
 
 
 def _apply_anymail_tracking(email, tags=None, metadata=None):
@@ -173,8 +228,22 @@ def _apply_anymail_tracking(email, tags=None, metadata=None):
     return email
 
 
+def render_system_email(template_base, context):
+    """
+    Render paired plain + HTML templates under members/templates/emails/.
+
+    template_base: e.g. 'emails/login_otp' → login_otp.txt + login_otp.html
+    Returns (plain_text, html).
+    """
+    from django.template.loader import render_to_string
+
+    plain = render_to_string(f'{template_base}.txt', context).strip()
+    html = render_to_string(f'{template_base}.html', context).strip()
+    return plain, html
+
+
 def send_system_mail(subject, message, recipient_list, fail_silently=False, html_message=None):
-    """Send plain email via developer/system backend."""
+    """Send plain (+ optional HTML) email via developer/system backend."""
     return send_mail(
         subject=subject,
         message=message,
@@ -183,6 +252,18 @@ def send_system_mail(subject, message, recipient_list, fail_silently=False, html
         fail_silently=fail_silently,
         html_message=html_message,
         connection=get_system_connection(),
+    )
+
+
+def send_system_templated_mail(subject, template_base, context, recipient_list, fail_silently=False):
+    """Render emails/<base>.txt+.html and send via system backend."""
+    plain, html = render_system_email(template_base, context)
+    return send_system_mail(
+        subject=subject,
+        message=plain,
+        recipient_list=recipient_list,
+        fail_silently=fail_silently,
+        html_message=html,
     )
 
 
@@ -272,7 +353,7 @@ def send_client_email_message(
 
 
 def send_invoice_email(subject, body, to, attachments=None, tags=None, metadata=None):
-    """Invoice mail: client backend, CC gym, optional Resend tags."""
+    """Invoice mail: client backend, CC gym Gmail only, optional Resend tags."""
     return send_client_email_message(
         subject,
         body,

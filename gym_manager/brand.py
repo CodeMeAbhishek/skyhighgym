@@ -14,6 +14,11 @@ def gym_short_name():
     return getattr(settings, 'GYM_SHORT_NAME', 'VFG')
 
 
+def gym_branch():
+    """Branch / location label (e.g. SAMA) for OTP and login alerts."""
+    return (getattr(settings, 'GYM_BRANCH', '') or '').strip() or 'SAMA'
+
+
 def gym_hostname():
     return getattr(settings, 'GYM_HOSTNAME', 'visionfitness')
 
@@ -58,6 +63,7 @@ def brand_context():
     return {
         'name': gym_name(),
         'short_name': gym_short_name(),
+        'branch': gym_branch(),
         'hostname': gym_hostname(),
         'logo': gym_logo_static(),
         'signature': gym_signature_static(),

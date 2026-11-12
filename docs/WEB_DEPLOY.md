@@ -62,7 +62,7 @@ postgresql://postgres.xxxx:PASSWORD@aws-0-ap-south-1.pooler.supabase.com:5432/po
 | Brand / Cloudinary / Groq / `EXCEL_PASSWORD` | same as desk `.env` |
 | `EMAIL_*` / `CLIENT_EMAIL_*` | optional on web (desk EXE SMTP only) |
 | `BREVO_API_KEY` or `RESEND_API_KEY` | **Required** for all web email — OTP, invoices, plans, bulk BCC (Render Free blocks SMTP) |
-| `RESEND_FROM_EMAIL` | e.g. `noreply@mail.visionfitnessgym.in` (must be on a Resend-verified domain) |
+| `RESEND_FROM_EMAIL` | e.g. `noreply@mail.visionfitness.in` (must be on a Resend-verified domain) |
 | `CLIENT_API_FROM_EMAIL` | optional invoice From; defaults to `RESEND_FROM_EMAIL` |
 | `RESEND_WEBHOOK_SECRET` | `whsec_...` for bounce alerts to gym Gmail |
 | `LOGIN_OTP_VIA_EMAIL` | Auto-enabled when `RESEND_API_KEY` / `BREVO_API_KEY` is set |
@@ -78,17 +78,17 @@ postgresql://postgres.xxxx:PASSWORD@aws-0-ap-south-1.pooler.supabase.com:5432/po
 Render Free blocks Gmail SMTP. Use Resend’s HTTPS API with your VFG domain:
 
 1. Sign up at [resend.com](https://resend.com) → **API Keys** → create key → copy `re_...`.
-2. **Domains** → **Add Domain** → enter `mail.visionfitnessgym.in` (subdomain; recommended over bare `visionfitnessgym.in`).
-3. In **Namecheap** → Domain List → `visionfitnessgym.in` → **Advanced DNS** → **Add New Record** for each row Resend shows (copy Host / Value exactly; often 2–3 CNAMEs for DKIM + a TXT for SPF). Keep your existing `@` A and `www` CNAME as-is.
+2. **Domains** → **Add Domain** → enter `mail.visionfitness.in` (subdomain; recommended over bare `visionfitness.in`).
+3. In **Namecheap** → Domain List → `visionfitness.in` → **Advanced DNS** → **Add New Record** for each row Resend shows (copy Host / Value exactly; often 2–3 CNAMEs for DKIM + a TXT for SPF). Keep your existing `@` A and `www` CNAME as-is.
 4. In Resend, click **Verify**. Wait until status is **Verified** (DNS can take a few minutes).
 5. On Render (and in `render.env`), set:
 
 ```text
 RESEND_API_KEY=re_xxxxxxxx
-RESEND_FROM_EMAIL=noreply@mail.visionfitnessgym.in
-DEFAULT_FROM_EMAIL=noreply@mail.visionfitnessgym.in
+RESEND_FROM_EMAIL=noreply@mail.visionfitness.in
+DEFAULT_FROM_EMAIL=noreply@mail.visionfitness.in
 # optional distinct From for invoices (same verified domain):
-# CLIENT_API_FROM_EMAIL=invoices@mail.visionfitnessgym.in
+# CLIENT_API_FROM_EMAIL=invoices@mail.visionfitness.in
 # Bounce alerts to gym Gmail (see Webhooks below):
 # RESEND_WEBHOOK_SECRET=whsec_xxxxxxxx
 ```
@@ -104,7 +104,7 @@ On web, invoices/plans/bulk BCC use the same Resend API; **Reply-To** and **CC**
 When a member address bounces, Resend can notify the app, which emails the gym inbox:
 
 1. Resend dashboard → **Webhooks** → **Add Endpoint**
-2. URL: `https://app.visionfitnessgym.in/webhooks/resend/`
+2. URL: `https://app.visionfitness.in/webhooks/resend/`
 3. Events: `email.bounced`, `email.failed`
 4. Copy the **Signing Secret** (`whsec_...`) → Render env `RESEND_WEBHOOK_SECRET`
 5. Redeploy so the secret is live, then send a test from Resend if available

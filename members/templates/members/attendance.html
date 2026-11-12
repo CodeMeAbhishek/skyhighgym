@@ -82,6 +82,7 @@
                         <td class="text-start">
                             <div class="d-flex align-items-center gap-2">
                                 <a href="{% url 'members:member_detail' row.member.pk %}" class="flex-shrink-0 text-decoration-none">
+                                    {% if member_photos_enabled %}
                                     {% with photo_src=row.member|member_photo_url:64 %}
                                     {% if photo_src %}
                                     <img src="{{ photo_src }}" alt="" class="rounded-circle" width="36" height="36" style="object-fit:cover;">
@@ -91,6 +92,11 @@
                                     </span>
                                     {% endif %}
                                     {% endwith %}
+                                    {% else %}
+                                    <span class="rounded-circle bg-secondary text-white d-inline-flex align-items-center justify-content-center" style="width:36px;height:36px;font-size:0.85rem;">
+                                        {{ row.member.name|slice:":1"|upper }}
+                                    </span>
+                                    {% endif %}
                                 </a>
                                 <div class="min-w-0">
                                     <a href="{% url 'members:member_detail' row.member.pk %}" class="text-decoration-none fw-semibold text-break">

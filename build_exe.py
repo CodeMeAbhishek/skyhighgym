@@ -227,9 +227,9 @@ def verify_dist_static_bundle():
         'favicon.ico',
         'notifications.css',
         'notifications.js',
+        'vfg_loaders.js',
         'img/VFG.jpg',
         'img/authorized_signature.png',
-        'docs/VFG_Member_Rules_Acknowledgement.pdf',
     ]
     missing = []
     for rel in required_static:
@@ -420,11 +420,11 @@ def run_pyinstaller():
         '--hidden-import', 'email_validator',
         '--hidden-import', 'dns',
         '--hidden-import', 'dns.resolver',
-        # Optional cloud photo / AI plan features
-        '--hidden-import', 'cloudinary',
-        '--hidden-import', 'cloudinary.uploader',
-        '--hidden-import', 'cloudinary.utils',
+        # Resend (domain From for invoices) + AI plans — no Cloudinary for VFG
+        '--hidden-import', 'anymail',
+        '--hidden-import', 'anymail.backends.resend',
         '--hidden-import', 'groq',
+        '--collect-all', 'anymail',
         '--collect-all', 'xhtml2pdf',
         '--collect-all', 'reportlab',
         '--collect-all', 'html5lib',
@@ -527,6 +527,7 @@ SECRET_KEY=your-secret-key-here
 DEBUG=False
 GYM_NAME=Vision Fitness GYM
 GYM_SHORT_NAME=VFG
+GYM_BRANCH=SAMA
 GYM_HOSTNAME=visionfitness
 EMAIL_HOST=smtp.gmail.com
 EMAIL_PORT=587

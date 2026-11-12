@@ -13,6 +13,7 @@ from members.utils.mail import (
     send_client_mail,
     send_system_mail,
     system_from_email,
+    use_system_smtp,
 )
 from members.utils.email_helpers import get_admin_emails
 
@@ -38,18 +39,26 @@ def test_smtp_connection(verbose=False, which='system'):
     else:
         from_email = system_from_email()
         label = 'system/developer'
-        if email_api_configured():
-            pass  # API key is present
+        if use_system_smtp():
+            pass  # developer Gmail SMTP
+        elif email_api_configured():
+            pass  # API key is present (Render)
         elif not (settings.EMAIL_HOST_USER and settings.EMAIL_HOST_PASSWORD):
             return False, f"{label} SMTP is not configured."
 
+    if which == 'client':
+        use_api = email_api_configured()
+    else:
+        # Desk: developer Gmail SMTP for OTP/backups even when Resend is on for invoices
+        use_api = email_api_configured() and not use_system_smtp()
+
     if verbose:
-        backend = 'https-api' if email_api_configured() else 'smtp'
+        backend = 'https-api' if use_api else 'smtp'
         print(f"Mail Settings ({label}, {backend}):")
         print(f"  From: {(from_email or '').split('@')[0]}@...")
 
     try:
-        if email_api_configured():
+        if use_api:
             if verbose:
                 print(f"\nTesting {label} via email API...")
             if which == 'client':

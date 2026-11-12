@@ -1,53 +1,218 @@
 {% extends 'base.html' %}
-{% block title %}OTP Verification{% endblock %}
+{% block title %}OTP Verification | {{ gym.short_name }}{% endblock %}
+{% block extra_css %}
+<style>
+  .otp-shell {
+    max-width: 440px;
+    margin: 2.5rem auto 2rem;
+  }
+  .otp-card {
+    border: 0;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 12px 40px rgba(15, 23, 42, 0.12);
+  }
+  .otp-card .card-header {
+    background: linear-gradient(135deg, #111827, #1f2937);
+    border: 0;
+    padding: 1.25rem 1.4rem;
+  }
+  .otp-branch {
+    display: inline-block;
+    background: {{ gym.accent_color|default:'#FFC107' }};
+    color: #111827;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 0.35rem 0.65rem;
+    border-radius: 999px;
+  }
+  .otp-boxes {
+    display: flex;
+    gap: 0.45rem;
+    justify-content: center;
+    margin: 0.75rem 0 1rem;
+  }
+  .otp-digit {
+    width: 3rem;
+    height: 3.4rem;
+    text-align: center;
+    font-size: 1.45rem;
+    font-weight: 700;
+    font-family: Consolas, Menlo, Monaco, monospace;
+    border: 2px solid #d1d5db;
+    border-radius: 10px;
+    background: #fff;
+  }
+  .otp-digit:focus {
+    outline: none;
+    border-color: {{ gym.accent_color|default:'#FFC107' }};
+    box-shadow: 0 0 0 3px rgba(255, 193, 7, 0.25);
+  }
+  .otp-actions .btn {
+    border-radius: 10px;
+  }
+  .otp-hint {
+    font-size: 0.85rem;
+    color: #6b7280;
+  }
+  #otp-copy-toast {
+    display: none;
+  }
+</style>
+{% endblock %}
 {% block content %}
-<div class="container mt-4" style="max-width: 400px;">
-    <div class="card shadow mb-4">
-        <div class="card-header bg-primary text-white">
-            <h2 class="mb-0">
-                {% if login_type == 'superuser' %}
-                    Superuser OTP Verification
-                {% elif login_type == 'staff' %}
-                    Staff OTP Verification
-                {% else %}
-                    OTP Verification
-                {% endif %}
-            </h2>
+<div class="otp-shell">
+    <div class="card otp-card mb-3">
+        <div class="card-header text-white">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="mb-1 opacity-75 small">{{ gym.name }}</div>
+                    <h2 class="h4 mb-0">
+                        {% if login_type == 'superuser' %}
+                            Superuser OTP
+                        {% elif login_type == 'staff' %}
+                            Staff OTP
+                        {% else %}
+                            OTP Verification
+                        {% endif %}
+                    </h2>
+                </div>
+                <span class="otp-branch">{{ gym.branch }} branch</span>
+            </div>
         </div>
-        <div class="card-body">
+        <div class="card-body p-4">
             {% if messages %}
                 {% for message in messages %}
                     <div class="alert alert-{{ message.tags }}">{{ message }}</div>
                 {% endfor %}
             {% endif %}
-            <div class="alert alert-info">
-                <p><i class="fas fa-info-circle me-2"></i> 
-                    {% if login_type == 'superuser' %}
-                        An OTP has been sent to your admin email.
-                    {% elif login_type == 'staff' %}
-                        An OTP has been sent to the registered staff email.
-                    {% else %}
-                        An OTP has been sent to your email.
-                    {% endif %}
-                    Please enter it below to complete login.
+
+            <div class="alert alert-info mb-3">
+                <p class="mb-0">
+                    <i class="fas fa-envelope me-2"></i>
+                    OTP emailed for the <strong>{{ gym.branch }}</strong> branch.
+                    Copy it from the mail, then paste here.
                 </p>
             </div>
-            <form method="post" class="js-busy-on-submit">
+
+            <form method="post" class="js-busy-on-submit" id="otp-form">
                 {% csrf_token %}
-                <div class="mb-3">
-                    <label for="otp" class="form-label">One-Time Password (OTP)</label>
-                    <input type="text" class="form-control" id="otp" name="otp" maxlength="6" required autofocus>
+                <input type="hidden" name="otp" id="otp" maxlength="6" required>
+
+                <label class="form-label fw-semibold">One-time password</label>
+                <div class="otp-boxes" id="otp-boxes" aria-label="OTP digits">
+                    <input type="text" class="otp-digit" inputmode="numeric" autocomplete="one-time-code" maxlength="1" data-idx="0" aria-label="Digit 1">
+                    <input type="text" class="otp-digit" inputmode="numeric" autocomplete="off" maxlength="1" data-idx="1" aria-label="Digit 2">
+                    <input type="text" class="otp-digit" inputmode="numeric" autocomplete="off" maxlength="1" data-idx="2" aria-label="Digit 3">
+                    <input type="text" class="otp-digit" inputmode="numeric" autocomplete="off" maxlength="1" data-idx="3" aria-label="Digit 4">
+                    <input type="text" class="otp-digit" inputmode="numeric" autocomplete="off" maxlength="1" data-idx="4" aria-label="Digit 5">
+                    <input type="text" class="otp-digit" inputmode="numeric" autocomplete="off" maxlength="1" data-idx="5" aria-label="Digit 6">
                 </div>
-                <div class="d-grid gap-2">
-                    <button type="submit" class="btn btn-success" data-loading-text="Verifying...">
-                        <i class="fas fa-check-circle me-2"></i> Verify
+
+                <div class="otp-actions d-grid gap-2">
+                    <button type="button" class="btn btn-outline-dark" id="btn-paste-otp">
+                        <i class="fas fa-paste me-2"></i> Paste OTP from clipboard
                     </button>
-                    <a href="{% url 'custom_login' %}" class="btn btn-secondary">
+                    <button type="submit" class="btn btn-success" id="btn-verify-otp" data-loading-text="Verifying...">
+                        <i class="fas fa-check-circle me-2"></i> Verify &amp; sign in
+                    </button>
+                    <a href="{% url 'custom_login' %}" class="btn btn-light border">
                         <i class="fas fa-arrow-left me-2"></i> Back to Login
                     </a>
+                </div>
+                <p class="otp-hint text-center mt-3 mb-0">
+                    Tip: in the email, select the code → Copy, then use Paste above.
+                </p>
+                <div class="alert alert-success mt-3 py-2 mb-0" id="otp-copy-toast" role="status">
+                    OTP pasted — ready to verify.
                 </div>
             </form>
         </div>
     </div>
 </div>
+<script>
+(function () {
+  var hidden = document.getElementById('otp');
+  var digits = Array.prototype.slice.call(document.querySelectorAll('.otp-digit'));
+  var toast = document.getElementById('otp-copy-toast');
+  var pasteBtn = document.getElementById('btn-paste-otp');
+  var form = document.getElementById('otp-form');
+
+  function syncHidden() {
+    hidden.value = digits.map(function (el) { return (el.value || '').replace(/\D/g, ''); }).join('').slice(0, 6);
+  }
+
+  function fillDigits(code) {
+    var clean = String(code || '').replace(/\D/g, '').slice(0, 6);
+    digits.forEach(function (el, i) {
+      el.value = clean[i] || '';
+    });
+    syncHidden();
+    if (clean.length === 6 && toast) {
+      toast.style.display = 'block';
+    }
+    return clean.length;
+  }
+
+  digits.forEach(function (el, idx) {
+    el.addEventListener('input', function () {
+      var v = el.value.replace(/\D/g, '');
+      if (v.length > 1) {
+        fillDigits(v);
+        var next = digits[Math.min(v.length, digits.length) - 1];
+        if (next) next.focus();
+        return;
+      }
+      el.value = v;
+      syncHidden();
+      if (v && idx < digits.length - 1) {
+        digits[idx + 1].focus();
+      }
+    });
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Backspace' && !el.value && idx > 0) {
+        digits[idx - 1].focus();
+      }
+    });
+    el.addEventListener('paste', function (e) {
+      e.preventDefault();
+      var text = (e.clipboardData || window.clipboardData).getData('text');
+      fillDigits(text);
+      digits[Math.min(String(text).replace(/\D/g, '').length, digits.length) - 1].focus();
+    });
+  });
+
+  if (pasteBtn) {
+    pasteBtn.addEventListener('click', async function () {
+      try {
+        var text = await navigator.clipboard.readText();
+        var n = fillDigits(text);
+        if (!n) {
+          alert('Clipboard has no digits. Copy the OTP from the email first.');
+          return;
+        }
+        digits[Math.min(n, digits.length) - 1].focus();
+      } catch (err) {
+        alert('Could not read clipboard. Paste into a digit box with Ctrl+V instead.');
+        digits[0].focus();
+      }
+    });
+  }
+
+  if (form) {
+    form.addEventListener('submit', function (e) {
+      syncHidden();
+      if (!/^\d{6}$/.test(hidden.value || '')) {
+        e.preventDefault();
+        alert('Enter the full 6-digit OTP.');
+        digits[0].focus();
+      }
+    });
+  }
+
+  if (digits[0]) digits[0].focus();
+})();
+</script>
 {% endblock %}

@@ -1,0 +1,11 @@
+{{ action_label }} Alert — {{ gym_name }} ({{ branch }} branch)
+================================================
+
+Branch: {{ branch }}
+User: {{ username }}
+Email: {{ email }}
+Role: {{ user_type }}
+{{ time_label_name }}: {{ time_label }} ({{ tz_name }})
+IP Address: {{ ip_address }}
+
+This is an automated security notification for the {{ branch }} branch.
