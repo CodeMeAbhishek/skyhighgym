@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": 1,
+      "url": "https://github.com/Vibhav-Aggarwal/zkteco-adms-server",
+      "title": "zkteco-adms-server repository",
+      "accessed": "2026-11-23"
+    },
+    {
+      "id": 2,
+      "url": "https://github.com/Vibhav-Aggarwal/zkteco-adms-server/blob/main/docs/device-setup.md",
+      "title": "ADMS device setup guide",
+      "accessed": "2026-11-23"
+    },
+    {
+      "id": 3,
+      "url": "https://github.com/Vibhav-Aggarwal/zkteco-adms-server/blob/main/docs/wire-format.md",
+      "title": "ADMS wire format guide",
+      "accessed": "2026-11-23"
+    },
+    {
+      "id": 4,
+      "url": "https://github.com/Vibhav-Aggarwal/zkteco-adms-server/blob/main/docs/troubleshooting.md",
+      "title": "ADMS troubleshooting guide",
+      "accessed": "2026-11-23"
+    },
+    {
+      "id": 5,
+      "url": "https://esslsecurity.com/software-integration",
+      "title": "eSSL Software Integration",
+      "accessed": "2026-11-23"
+    }
+  ]
+}

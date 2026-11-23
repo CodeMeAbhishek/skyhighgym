@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
 from django.http import HttpResponse, HttpResponseRedirect
 from django.urls import reverse_lazy, reverse
 from django.conf import settings
@@ -466,7 +467,24 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
                 'end': end,
             }
 
+        from .models import PunchLog
+        from members.utils.attendance_calendar import build_attendance_calendar
+        from members.utils.punch_ingest import member_has_active_membership, verify_label
+
+        recent_punches = list(
+            PunchLog.objects.filter(member=self.object)
+            .order_by('-punched_at')[:20]
+        )
+        for punch in recent_punches:
+            punch.verify_label = verify_label(punch.verify_type)
+
+        attendance_calendar = build_attendance_calendar(self.object, days=30, today=today)
+
         context['recent_attendance'] = recent_attendance
+        context['recent_punches'] = recent_punches
+        context['attendance_calendar'] = attendance_calendar
+        context['device_pin'] = self.object.terminal_pin
+        context['membership_active_today'] = member_has_active_membership(self.object, today)
         context['attendance_present_month'] = present_this_month
         context['attendance_absent_month'] = absent_this_month
         context['attendance_period'] = attendance_period
@@ -944,6 +962,17 @@ class MemberCreateView(LoginRequiredMixin, CreateView):
         messages.success(self.request, f"Member {member.name} created successfully with registration number {member.reg_no}")
         
         self.object = member
+        # Offer WhatsApp invoice on next screen when phone + payment exist
+        payment = (
+            PaymentHistory.objects.filter(member=member, refers_to__isnull=True)
+            .order_by('-pk')
+            .first()
+        )
+        if payment and member.phone:
+            self.request.session['offer_invoice_whatsapp'] = True
+            return HttpResponseRedirect(
+                reverse('members:generate_invoice', args=[member.pk, payment.pk])
+            )
         return HttpResponseRedirect(self.get_success_url())
 
     def get_success_url(self):
@@ -1358,6 +1387,31 @@ def _build_dashboard_metrics(today):
     }
 
 
+def _today_punch_feed(today):
+    """Live biometric feed — not cached so check-ins show immediately."""
+    from .models import PunchLog
+    from members.utils.punch_ingest import verify_label
+
+    today_start = timezone.make_aware(datetime.combine(today, datetime.min.time()))
+    today_punches = list(
+        PunchLog.objects.filter(punched_at__gte=today_start)
+        .select_related('member')
+        .order_by('-punched_at')[:40]
+    )
+    for punch in today_punches:
+        punch.verify_label = verify_label(punch.verify_type)
+    return {
+        'today_punches': today_punches,
+        'today_checkin_count': (
+            PunchLog.objects.filter(punched_at__gte=today_start, member__isnull=False)
+            .values('member_id')
+            .distinct()
+            .count()
+        ),
+        'unmapped_punch_count': PunchLog.objects.filter(member__isnull=True).count(),
+    }
+
+
 # Dashboard View
 @login_required
 def dashboard(request):
@@ -1372,6 +1426,7 @@ def dashboard(request):
 
     context = {
         **metrics,
+        **_today_punch_feed(today),
         'is_admin': request.user.is_superuser,
         'is_staff': request.user.is_staff and not request.user.is_superuser,
     }
@@ -1442,6 +1497,92 @@ def send_single_reminder(request, pk):
     # Redirect back to the referring page or member list
     referer_url = request.META.get('HTTP_REFERER', reverse_lazy('members:member_list'))
     return redirect(referer_url)
+
+
+def _whatsapp_staff_allowed(user) -> bool:
+    return (
+        has_model_permission(user, 'Member', 'change')
+        or has_model_permission(user, 'Member', 'view')
+    )
+
+
+@login_required
+@require_POST
+def send_whatsapp_reminder(request, pk):
+    """Send membership reminder via Cloud API (desk) when configured."""
+    from members.utils.whatsapp import send_membership_reminder, whatsapp_api_ready
+
+    if not _whatsapp_staff_allowed(request.user):
+        raise PermissionDenied('You do not have permission to send WhatsApp reminders.')
+
+    member = get_object_or_404(Member, pk=pk)
+    referer = request.META.get('HTTP_REFERER') or reverse('members:member_detail', args=[pk])
+
+    if not whatsapp_api_ready():
+        messages.error(
+            request,
+            'WhatsApp API is not ready. Set WHATSAPP_ACCESS_TOKEN in .env '
+            '(or use the click-to-chat WhatsApp button when API is off).',
+        )
+        return redirect(referer)
+
+    membership = None
+    membership_pk = request.POST.get('membership_pk') or request.GET.get('membership_pk')
+    if membership_pk:
+        membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+
+    result = send_membership_reminder(member, membership=membership)
+    if result.ok:
+        messages.success(request, f'WhatsApp reminder sent to {member.name}.')
+        try:
+            log_activity(
+                user=request.user,
+                action='WhatsApp Reminder',
+                description=f'Sent WhatsApp membership reminder to {member.name} ({member.phone})',
+                request=request,
+            )
+        except Exception:
+            pass
+    else:
+        messages.error(request, f'WhatsApp reminder failed: {result.message}')
+    return redirect(referer)
+
+
+@login_required
+@require_POST
+def send_whatsapp_birthday(request, pk):
+    """Send birthday wish via Cloud API (desk) when configured."""
+    from members.utils.whatsapp import send_birthday_wish, whatsapp_api_ready
+
+    if not _whatsapp_staff_allowed(request.user):
+        raise PermissionDenied('You do not have permission to send WhatsApp messages.')
+
+    member = get_object_or_404(Member, pk=pk)
+    referer = request.META.get('HTTP_REFERER') or reverse('members:member_list')
+
+    if not whatsapp_api_ready():
+        messages.error(
+            request,
+            'WhatsApp API is not ready. Set WHATSAPP_ACCESS_TOKEN in .env.',
+        )
+        return redirect(referer)
+
+    result = send_birthday_wish(member)
+    if result.ok:
+        messages.success(request, f'Birthday WhatsApp sent to {member.name}.')
+        try:
+            log_activity(
+                user=request.user,
+                action='WhatsApp Birthday',
+                description=f'Sent WhatsApp birthday wish to {member.name} ({member.phone})',
+                request=request,
+            )
+        except Exception:
+            pass
+    else:
+        messages.error(request, f'Birthday WhatsApp failed: {result.message}')
+    return redirect(referer)
+
 
 # View to manually trigger backup email
 @login_required
@@ -1876,6 +2017,7 @@ def renew_member(request, pk):
         if form.is_valid():
             try:
                 selected_program = form.cleaned_data.get('program_selection', 'GP')
+                invoice_payment = None
                 
                 # Only get GP fields if GP is selected
                 plan = None
@@ -1933,7 +2075,7 @@ def renew_member(request, pk):
                     )
 
                     # Create payment record for GP renewal using renewal start date
-                    PaymentHistory.objects.create(
+                    invoice_payment = PaymentHistory.objects.create(
                         member=member,
                         period=new_gp_period,
                         payment_date=renewal_start_date,
@@ -1995,7 +2137,7 @@ def renew_member(request, pk):
                                 pp_payment.save()
                             else:
                                 # Use module-level PaymentHistory import
-                                PaymentHistory.objects.create(
+                                invoice_payment = PaymentHistory.objects.create(
                                     member=member,
                                     period=new_pp_period,
                                     payment_date=pp_start_date,
@@ -2006,6 +2148,8 @@ def renew_member(request, pk):
                                     transaction_id=pp_transaction_id,
                                     notes=pp_notes
                                 )
+                            if invoice_payment is None and pp_payment:
+                                invoice_payment = pp_payment
                             messages.success(request, f"Personal Programme membership renewed successfully for {member.name}!")
                 elif selected_program == 'PP' and not has_pp:
                     if form.cleaned_data.get('add_pp'):
@@ -2044,7 +2188,7 @@ def renew_member(request, pk):
                                 end_date=pp_end_date
                             )
                             if pp_amount not in [None, '']:
-                                PaymentHistory.objects.create(
+                                invoice_payment = PaymentHistory.objects.create(
                                     member=member,
                                     period=new_pp_period,
                                     payment_date=pp_start_date,
@@ -2057,6 +2201,13 @@ def renew_member(request, pk):
                                 )
                 
                 messages.success(request, f"Membership renewed successfully for {member.name}")
+                if invoice_payment and member.phone:
+                    request.session['offer_invoice_whatsapp'] = True
+                    return redirect(
+                        'members:generate_invoice',
+                        pk=pk,
+                        payment_pk=invoice_payment.pk,
+                    )
                 return redirect('members:member_detail', pk=pk)
             except Exception as e:
                 messages.error(request, f"Failed to renew membership: {str(e)}")
@@ -3412,12 +3563,24 @@ def generate_invoice(request, pk, payment_pk):
     if not has_model_permission(request.user, 'PaymentHistory', 'invoice'):
         raise PermissionDenied("You do not have permission to view invoices.")
 
+    from members.utils.whatsapp import is_renewal_invoice, whatsapp_api_ready
+
     payment = get_object_or_404(PaymentHistory, pk=payment_pk, member_id=pk)
     member = payment.member
     invoice_data = _build_invoice_context(payment)
     invoice_data['for_email'] = False
     invoice_data['email_send_success'] = request.session.pop('invoice_email_sent', None)
     invoice_data['email_send_error'] = request.session.pop('invoice_email_error', None)
+    invoice_data['whatsapp_send_success'] = request.session.pop('invoice_whatsapp_sent', None)
+    invoice_data['whatsapp_send_error'] = request.session.pop('invoice_whatsapp_error', None)
+    invoice_data['whatsapp_api_ready'] = whatsapp_api_ready()
+    invoice_data['member_phone'] = member.phone or ''
+    invoice_data['invoice_is_renewal'] = (
+        False if payment.refers_to_id else is_renewal_invoice(member, payment)
+    )
+    invoice_data['offer_whatsapp'] = bool(
+        request.session.pop('offer_invoice_whatsapp', False)
+    )
 
     log_activity(
         user=request.user,
@@ -3466,7 +3629,7 @@ def send_invoice_email(request, pk, payment_pk):
         invoice_data['for_email'] = True
         invoice_data['email_send_success'] = None
         invoice_data['email_send_error'] = None
-        html_content = render_to_string('members/invoice.html', invoice_data, request=request)
+        html_content = render_to_string('members/invoice_email.html', invoice_data, request=request)
         try:
             pdf_bytes = html_to_pdf(html_content)
         except Exception as e:
@@ -3536,7 +3699,7 @@ def send_invoice_email(request, pk, payment_pk):
             )
         else:
             logging.warning(
-                'Member rules PDF missing at static/docs/VFG_Member_Rules_Acknowledgement.pdf; '
+                'Member rules PDF missing at static/docs/SHG_Member_Rules_Acknowledgement.pdf; '
                 'invoice sent without it.',
             )
         send_via_client_mail(
@@ -3567,6 +3730,89 @@ def send_invoice_email(request, pk, payment_pk):
         )
 
     return redirect('members:generate_invoice', pk=pk, payment_pk=payment_pk)
+
+
+@login_required
+@require_POST
+def send_invoice_whatsapp(request, pk, payment_pk):
+    """Send invoice PDF via WhatsApp Cloud API (welcome or renewal template)."""
+    if not has_model_permission(request.user, 'PaymentHistory', 'invoice'):
+        raise PermissionDenied('You do not have permission to send invoices.')
+
+    from django.template.loader import render_to_string
+    from members.utils.invoice_pdf import html_to_pdf
+    from members.utils.whatsapp import send_invoice_whatsapp as send_wa_invoice, whatsapp_api_ready
+
+    payment = get_object_or_404(PaymentHistory, pk=payment_pk, member_id=pk)
+    member = payment.member
+    redirect_to = reverse('members:generate_invoice', args=[pk, payment_pk])
+
+    if payment.refers_to_id:
+        request.session['invoice_whatsapp_error'] = (
+            'WhatsApp invoice is for payments only, not refund receipts.'
+        )
+        return redirect(redirect_to)
+
+    if not member.phone:
+        request.session['invoice_whatsapp_error'] = 'Member has no phone number on file.'
+        return redirect(redirect_to)
+
+    if not whatsapp_api_ready():
+        request.session['invoice_whatsapp_error'] = (
+            'WhatsApp API is not ready. Set WHATSAPP_ENABLED and WHATSAPP_ACCESS_TOKEN in .env.'
+        )
+        return redirect(redirect_to)
+
+    try:
+        invoice_data = _build_invoice_context(payment)
+        invoice_data['for_email'] = True
+        invoice_data['email_send_success'] = None
+        invoice_data['email_send_error'] = None
+        html_content = render_to_string('members/invoice_email.html', invoice_data, request=request)
+        try:
+            pdf_bytes = html_to_pdf(html_content)
+        except Exception as e:
+            logging.exception('Invoice PDF render failed (WhatsApp): %s', e)
+            request.session['invoice_whatsapp_error'] = f'Could not create invoice PDF: {e}'
+            return redirect(redirect_to)
+
+        period_label = 'your membership period'
+        if invoice_data.get('start_date') and invoice_data.get('end_date'):
+            period_label = f"{invoice_data['start_date']} to {invoice_data['end_date']}"
+            if invoice_data.get('duration_label'):
+                period_label = f"{period_label} ({invoice_data['duration_label']})"
+
+        amount_label = f"Rs {invoice_data['invoice_amount']}"
+        filename = f'Invoice_{member.reg_no}_{payment.pk:03d}.pdf'
+        result = send_wa_invoice(
+            member,
+            payment,
+            pdf_bytes,
+            bill_no=str(invoice_data['bill_no']),
+            amount_label=amount_label,
+            period_label=period_label,
+            filename=filename,
+        )
+        if result.ok:
+            log_activity(
+                user=request.user,
+                action='Invoice WhatsApp',
+                description=(
+                    f'Sent WhatsApp invoice for payment #{payment.pk} to '
+                    f'{member.name} ({member.phone})'
+                ),
+                request=request,
+            )
+            request.session['invoice_whatsapp_sent'] = result.message
+            request.session.pop('invoice_whatsapp_error', None)
+        else:
+            request.session['invoice_whatsapp_error'] = result.message
+            request.session.pop('invoice_whatsapp_sent', None)
+    except Exception as e:
+        logging.exception('Failed to send invoice WhatsApp: %s', e)
+        request.session['invoice_whatsapp_error'] = f'Failed to send WhatsApp invoice: {e}'
+
+    return redirect(redirect_to)
 
 
 def _body_snapshot_from_cleaned(cleaned: dict) -> dict:
@@ -3716,7 +3962,7 @@ def member_plan_detail(request, pk, plan_pk):
     plan = get_object_or_404(MemberPlan, pk=plan_pk, member_id=pk)
     health = plan.health_targets or {}
     gym = brand_context()
-    gym_label = gym.get('name') or gym.get('short_name') or 'VFG'
+    gym_label = gym.get('name') or gym.get('short_name') or 'SHG'
     return render(request, 'members/member_plan_detail.html', {
         'member': member,
         'plan': plan,
@@ -3822,7 +4068,7 @@ def member_plan_docx(request, pk, plan_pk):
         docx_bytes = build_plan_docx_bytes(
             member=member,
             plan=plan,
-            gym_name=gym.get('name') or gym.get('short_name') or 'VFG',
+            gym_name=gym.get('name') or gym.get('short_name') or 'SHG',
         )
     except Exception:
         logging.exception('Plan DOCX render failed')

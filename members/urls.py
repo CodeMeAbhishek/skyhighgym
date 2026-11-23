@@ -8,6 +8,8 @@ from .views import (
     MemberDeleteView,
     dashboard,
     send_single_reminder,
+    send_whatsapp_reminder,
+    send_whatsapp_birthday,
     trigger_email_backup,
     renew_member,
     add_payment,
@@ -26,6 +28,7 @@ from .views import (
     user_roles,
     generate_invoice,
     send_invoice_email,
+    send_invoice_whatsapp,
     request_otp_for_excel_download,
     verify_otp_and_download_excel,
     excel_options_form,
@@ -45,6 +48,8 @@ from .email_verification_views import (
     security_settings,
 )
 from .attendance_views import attendance_desk, attendance_mark, attendance_clear
+from .punch_views import unmapped_punches
+from .registration_views import member_registration_wizard
 
 app_name = 'members'
 
@@ -58,8 +63,10 @@ urlpatterns = [
     path('attendance/', attendance_desk, name='attendance'),
     path('attendance/mark/', attendance_mark, name='attendance_mark'),
     path('attendance/clear/', attendance_clear, name='attendance_clear'),
+    path('punches/unmapped/', unmapped_punches, name='unmapped_punches'),
     path('<int:pk>/', MemberDetailView.as_view(), name='member_detail'),
-    path('add/', MemberCreateView.as_view(), name='member_add'),
+    path('add/', member_registration_wizard, name='member_add'),
+    path('add/legacy/', MemberCreateView.as_view(), name='member_add_legacy'),
     path('<int:pk>/edit/', MemberUpdateView.as_view(), name='member_edit'),
     path('<int:pk>/delete/', MemberDeleteView.as_view(), name='member_delete'),
 
@@ -70,6 +77,8 @@ urlpatterns = [
     path('download-excel-with-options/', download_excel_with_options, name='download_excel_with_options'),
 
     path('<int:pk>/send-reminder/', send_single_reminder, name='send_single_reminder'),
+    path('<int:pk>/whatsapp/reminder/', send_whatsapp_reminder, name='send_whatsapp_reminder'),
+    path('<int:pk>/whatsapp/birthday/', send_whatsapp_birthday, name='send_whatsapp_birthday'),
     path('trigger-backup/', trigger_email_backup, name='trigger_email_backup'),
     path('<int:pk>/renew/', renew_member, name='renew_member'),
 
@@ -80,6 +89,11 @@ urlpatterns = [
     path('<int:pk>/payment/<int:payment_pk>/refund/', add_refund, name='add_refund'),
     path('<int:pk>/payment/<int:payment_pk>/invoice/', generate_invoice, name='generate_invoice'),
     path('<int:pk>/payment/<int:payment_pk>/invoice/send-email/', send_invoice_email, name='send_invoice_email'),
+    path(
+        '<int:pk>/payment/<int:payment_pk>/invoice/send-whatsapp/',
+        send_invoice_whatsapp,
+        name='send_invoice_whatsapp',
+    ),
     path('<int:pk>/plans/generate/', member_plan_generate, name='member_plan_generate'),
     path('<int:pk>/plans/<int:plan_pk>/', member_plan_detail, name='member_plan_detail'),
     path('<int:pk>/plans/<int:plan_pk>/pdf/', member_plan_pdf, name='member_plan_pdf'),

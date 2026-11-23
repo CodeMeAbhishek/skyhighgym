@@ -5,9 +5,15 @@ from gym_manager.brand import brand_context
 
 def gym_brand(request):
     """Expose brand settings to all templates as `gym`."""
+    try:
+        from members.utils.whatsapp import whatsapp_api_ready
+        wa_ready = whatsapp_api_ready()
+    except Exception:
+        wa_ready = False
     return {
         'gym': brand_context(),
         'member_photos_enabled': bool(getattr(settings, 'MEMBER_PHOTOS_ENABLED', False)),
+        'whatsapp_api_ready': wa_ready,
     }
 
 

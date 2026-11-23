@@ -1,0 +1,29 @@
+{
+  "evidence_id": "EV-REA-008",
+  "rea_evidence_id": "ev_9aacea393127385c44f1e47b104f9527dc4f693fad98b75a1edf0502d1662992",
+  "classification": "RUNTIME EVIDENCE",
+  "application": "Our Gym Management Application",
+  "actions": "Read-only navigation: /members/attendance/ -> /members/punches/unmapped/ -> /members/add/ -> /members/. No values entered; no Save/Set phone & link/change action clicked.",
+  "retained_network_policy": {
+    "request_body": false,
+    "response_body": false,
+    "header_values": false
+  },
+  "sensitive_retention": "No raw scenario output copied because it contained member data. No secrets, cookies, storage values, tokens, headers or body data were copied.",
+  "pages_observed": [
+    "/members/attendance/",
+    "/members/punches/unmapped/",
+    "/members/add/",
+    "/members/"
+  ],
+  "key_findings": [
+    "Attendance UI declares it is biometric-only and present/absent comes from eSSL face punches with no manual marking.",
+    "Attendance has mapped/unmapped state and filters.",
+    "Unmapped punches expose a linkage UI; it was not used.",
+    "Add form visibly couples unique phone and biometric PIN, which conflicts with project migration requirements."
+  ],
+  "limitations": [
+    "UI behavior observed but no mutation or end-to-end backend action tested.",
+    "The huge raw capture was truncated by the tool transport; derived findings use decoded availability fragments only."
+  ]
+}

@@ -7,28 +7,28 @@ from django.conf import settings
 
 
 def gym_name():
-    return getattr(settings, 'GYM_NAME', 'Vision Fitness GYM')
+    return getattr(settings, 'GYM_NAME', 'Skyhigh Gym & Fitness')
 
 
 def gym_short_name():
-    return getattr(settings, 'GYM_SHORT_NAME', 'VFG')
+    return getattr(settings, 'GYM_SHORT_NAME', 'SHG')
 
 
 def gym_branch():
-    """Branch / location label (e.g. SAMA) for OTP and login alerts."""
-    return (getattr(settings, 'GYM_BRANCH', '') or '').strip() or 'SAMA'
+    """Branch / location label (e.g. Sama) for OTP and login alerts."""
+    return (getattr(settings, 'GYM_BRANCH', '') or '').strip() or 'Sama'
 
 
 def gym_hostname():
-    return getattr(settings, 'GYM_HOSTNAME', 'visionfitness')
+    return getattr(settings, 'GYM_HOSTNAME', 'skyhighgym')
 
 
 def gym_logo_static():
-    return getattr(settings, 'GYM_LOGO_STATIC', 'img/VFG.jpg')
+    return getattr(settings, 'GYM_LOGO_STATIC', 'img/skyhigh_logo.png')
 
 
 def gym_signature_static():
-    return getattr(settings, 'GYM_SIGNATURE_STATIC', 'img/authorized_signature.png')
+    return getattr(settings, 'GYM_SIGNATURE_STATIC', '') or ''
 
 
 def gym_address():
@@ -44,11 +44,11 @@ def gym_contact():
 
 
 def gym_tagline():
-    return getattr(settings, 'GYM_TAGLINE', 'Empowering your fitness journey')
+    return getattr(settings, 'GYM_TAGLINE', 'Elevate Together')
 
 
 def gym_accent_color():
-    return getattr(settings, 'GYM_ACCENT_COLOR', '#FFC107')
+    return getattr(settings, 'GYM_ACCENT_COLOR', '#E53935')
 
 
 def brand_context():

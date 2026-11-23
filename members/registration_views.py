@@ -1,0 +1,277 @@
+"""Multi-step member registration wizard."""
+
+from __future__ import annotations
+
+from datetime import date
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_http_methods
+
+from members.forms import (
+    MemberRegistrationDeviceForm,
+    MemberRegistrationPaymentForm,
+    MemberRegistrationPersonalForm,
+    MemberRegistrationPlanForm,
+)
+from members.enhanced_permissions import has_model_permission
+from members.utils.member_create import create_member_from_cleaned_data
+from members.utils.phone import terminal_pin
+
+SESSION_KEY = 'member_registration'
+STEPS = ('personal', 'plan', 'payment', 'device')
+STEP_TITLES = {
+    'personal': 'Personal information',
+    'plan': 'Plan selection',
+    'payment': 'Payment',
+    'device': 'Device mapping',
+}
+
+
+def _session_data(request) -> dict:
+    data = request.session.get(SESSION_KEY)
+    if not isinstance(data, dict):
+        data = {'step': 'personal', 'values': {}}
+        request.session[SESSION_KEY] = data
+    data.setdefault('step', 'personal')
+    data.setdefault('values', {})
+    return data
+
+
+def _save_session(request, data: dict) -> None:
+    request.session[SESSION_KEY] = data
+    request.session.modified = True
+
+
+def _clear_session(request) -> None:
+    if SESSION_KEY in request.session:
+        del request.session[SESSION_KEY]
+        request.session.modified = True
+
+
+def _serialize_value(value):
+    if isinstance(value, date):
+        return value.isoformat()
+    if hasattr(value, 'pk'):
+        return value.pk
+    if value is None:
+        return None
+    # Decimal → str for JSON session safety
+    from decimal import Decimal
+
+    if isinstance(value, Decimal):
+        return str(value)
+    return value
+
+
+def _merge_cleaned(values: dict, cleaned: dict) -> dict:
+    out = dict(values)
+    for key, val in cleaned.items():
+        out[key] = _serialize_value(val)
+    return out
+
+
+def _hydrate_cleaned(values: dict) -> dict:
+    """Rebuild Python objects from session JSON for create_member_from_cleaned_data."""
+    from decimal import Decimal, InvalidOperation
+
+    from members.models import Member
+
+    cleaned = dict(values)
+    for date_key in (
+        'dob',
+        'membership_start_date',
+        'membership_end_date',
+        'pp_start_date',
+        'pp_end_date',
+    ):
+        raw = cleaned.get(date_key)
+        if isinstance(raw, str) and raw:
+            cleaned[date_key] = date.fromisoformat(raw)
+        elif not raw:
+            cleaned[date_key] = None
+
+    for money_key in ('amount', 'rem_amount', 'pp_amount', 'pp_rem_amount'):
+        raw = cleaned.get(money_key)
+        if raw in (None, ''):
+            cleaned[money_key] = None
+        else:
+            try:
+                cleaned[money_key] = Decimal(str(raw))
+            except (InvalidOperation, TypeError):
+                cleaned[money_key] = None
+
+    ref_id = cleaned.get('referred_by')
+    if ref_id:
+        cleaned['referred_by'] = Member.objects.filter(pk=ref_id).first()
+    else:
+        cleaned['referred_by'] = None
+    return cleaned
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def member_registration_wizard(request):
+    if not has_model_permission(request.user, 'Member', 'add'):
+        raise PermissionDenied('You do not have permission to add members.')
+
+    if request.GET.get('reset') == '1':
+        _clear_session(request)
+        return redirect('members:member_add')
+
+    data = _session_data(request)
+    step = data.get('step') or 'personal'
+    if step not in STEPS:
+        step = 'personal'
+        data['step'] = step
+        _save_session(request, data)
+
+    # Prefill personal from lead on first visit
+    lead_id = request.GET.get('lead_id') or data.get('lead_id')
+    if lead_id:
+        data['lead_id'] = str(lead_id)
+        _save_session(request, data)
+
+    values = data.get('values') or {}
+    form = None
+    pin_preview = None
+
+    if step == 'personal':
+        initial = {
+            k: values.get(k)
+            for k in (
+                'name',
+                'phone',
+                'email',
+                'gender',
+                'dob',
+                'aadhaar_number',
+                'reg_no_series',
+                'referred_by',
+            )
+            if k in values
+        }
+        if not initial and lead_id:
+            try:
+                from crm.models import Lead
+
+                lead = Lead.objects.get(pk=lead_id)
+                initial = {
+                    'name': f'{lead.first_name} {lead.last_name}'.strip(),
+                    'phone': lead.phone or '',
+                    'email': lead.email or '',
+                }
+            except Exception:
+                pass
+        form = MemberRegistrationPersonalForm(
+            request.POST or None,
+            initial=initial if request.method == 'GET' else None,
+        )
+        if request.method == 'POST' and form.is_valid():
+            data['values'] = _merge_cleaned(values, form.cleaned_data)
+            data['step'] = 'plan'
+            _save_session(request, data)
+            return redirect('members:member_add')
+
+    elif step == 'plan':
+        from datetime import date as _date
+
+        initial = {k: values[k] for k in values if k in MemberRegistrationPlanForm.base_fields}
+        # Default start dates to today when first landing on this step.
+        if request.method == 'GET':
+            today = _date.today().isoformat()
+            initial.setdefault('membership_start_date', today)
+            initial.setdefault('pp_start_date', today)
+        form = MemberRegistrationPlanForm(
+            request.POST or None,
+            initial=initial if request.method == 'GET' else None,
+        )
+        if request.method == 'POST':
+            if request.POST.get('wizard_back'):
+                data['step'] = 'personal'
+                _save_session(request, data)
+                return redirect('members:member_add')
+            if form.is_valid():
+                data['values'] = _merge_cleaned(values, form.cleaned_data)
+                data['step'] = 'payment'
+                _save_session(request, data)
+                return redirect('members:member_add')
+
+    elif step == 'payment':
+        initial = {k: values[k] for k in values if k in MemberRegistrationPaymentForm.base_fields}
+        form = MemberRegistrationPaymentForm(
+            request.POST or None,
+            initial=initial if request.method == 'GET' else None,
+        )
+        if request.method == 'POST':
+            if request.POST.get('wizard_back'):
+                data['step'] = 'plan'
+                _save_session(request, data)
+                return redirect('members:member_add')
+            if form.is_valid():
+                data['values'] = _merge_cleaned(values, form.cleaned_data)
+                data['step'] = 'device'
+                _save_session(request, data)
+                return redirect('members:member_add')
+
+    elif step == 'device':
+        phone = values.get('phone')
+        try:
+            pin_preview = terminal_pin(phone) if phone else None
+        except ValueError:
+            pin_preview = None
+        require_confirm = bool(pin_preview)
+        form = MemberRegistrationDeviceForm(
+            request.POST or None,
+            phone=phone,
+            require_confirm=require_confirm,
+        )
+        if request.method == 'POST':
+            if request.POST.get('wizard_back'):
+                data['step'] = 'payment'
+                _save_session(request, data)
+                return redirect('members:member_add')
+            if form.is_valid():
+                confirm = bool(form.cleaned_data.get('confirm_device_mapping'))
+                if pin_preview and not confirm:
+                    form.add_error(
+                        'confirm_device_mapping',
+                        'Confirm the device PIN mapping to continue, or go back and clear the phone.',
+                    )
+                else:
+                    try:
+                        cleaned = _hydrate_cleaned(data['values'])
+                        _member, redirect_url = create_member_from_cleaned_data(
+                            request,
+                            cleaned,
+                            confirm_device_mapping=confirm and bool(pin_preview),
+                            lead_id=data.get('lead_id'),
+                        )
+                        _clear_session(request)
+                        return redirect(redirect_url or reverse('members:member_list'))
+                    except ValueError as exc:
+                        messages.error(request, str(exc))
+                        data['step'] = 'plan'
+                        _save_session(request, data)
+                        return redirect('members:member_add')
+
+    step_index = STEPS.index(step) + 1
+    return render(
+        request,
+        'members/member_registration_wizard.html',
+        {
+            'form': form,
+            'step': step,
+            'step_title': STEP_TITLES[step],
+            'step_index': step_index,
+            'step_count': len(STEPS),
+            'steps': STEPS,
+            'step_titles': STEP_TITLES,
+            'values': values,
+            'pin_preview': pin_preview,
+            'phone_preview': values.get('phone'),
+        },
+    )

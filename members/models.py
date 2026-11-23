@@ -146,7 +146,12 @@ class Member(models.Model):
 
     reg_no = models.CharField(max_length=20, unique=True, null=False, blank=False, editable=False)
     name = models.CharField(max_length=100)
-    phone = models.CharField(max_length=15, null=True, blank=True, help_text='10-digit phone number')
+    phone = models.CharField(
+        max_length=20,
+        null=True,
+        blank=True,
+        help_text='E.164 phone (+91XXXXXXXXXX). Terminal PIN is stored separately via DeviceUserMapping.',
+    )
     email = models.EmailField(max_length=255, null=True, blank=True)
     email_verified = models.BooleanField(
         default=False,
@@ -190,6 +195,15 @@ class Member(models.Model):
         help_text='Cloudinary public_id (source of truth for member photo)',
     )
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['phone'],
+                condition=models.Q(phone__isnull=False) & ~models.Q(phone=''),
+                name='uniq_member_phone_nonempty',
+            ),
+        ]
+
     def __str__(self):
         return f"{self.reg_no} - {self.name}"
 
@@ -203,11 +217,114 @@ class Member(models.Model):
     def has_photo(self):
         return bool((self.photo_cloudinary_id or '').strip())
 
+    @property
+    def terminal_pin(self):
+        """10-digit eSSL User ID derived from phone, or None."""
+        from members.utils.phone import terminal_pin as to_terminal_pin
+        try:
+            return to_terminal_pin(self.phone)
+        except ValueError:
+            return None
+
+
 # Singleton Model for Backup Settings
 class BackupSettings(models.Model):
     # Deprecated: Auto backup removed. Kept for migration reference only.
     class Meta:
         abstract = True
+
+
+class Device(models.Model):
+    """Registered biometric / attendance terminal (single-gym)."""
+
+    serial_number = models.CharField(max_length=100, unique=True)
+    name = models.CharField(max_length=100, blank=True, default='')
+    model = models.CharField(max_length=100, blank=True, default='')
+    is_active = models.BooleanField(default=True)
+    last_seen_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name', 'serial_number']
+        verbose_name = 'Device'
+        verbose_name_plural = 'Devices'
+
+    def __str__(self):
+        label = (self.name or '').strip() or self.serial_number
+        return f'{label} ({self.serial_number})'
+
+
+class DeviceUserMapping(models.Model):
+    """Explicit terminal PIN ↔ member link (PIN is usually the 10-digit mobile)."""
+
+    SOURCE_MIGRATION = 'MIGRATION'
+    SOURCE_REGISTRATION = 'REGISTRATION'
+    SOURCE_MANUAL_LINK = 'MANUAL_LINK'
+    SOURCE_CHOICES = [
+        (SOURCE_MIGRATION, 'Migration'),
+        (SOURCE_REGISTRATION, 'Registration'),
+        (SOURCE_MANUAL_LINK, 'Manual link'),
+    ]
+
+    device = models.ForeignKey(
+        Device,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='user_mappings',
+    )
+    member = models.ForeignKey(
+        Member,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='device_mappings',
+    )
+    device_user_id = models.CharField(
+        max_length=50,
+        db_index=True,
+        help_text='Numeric terminal User ID / PIN (typically 10-digit phone)',
+    )
+    mapping_source = models.CharField(
+        max_length=32,
+        choices=SOURCE_CHOICES,
+        default=SOURCE_MIGRATION,
+    )
+    is_active = models.BooleanField(default=True)
+    linked_by = models.ForeignKey(
+        'auth.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='device_user_mappings',
+    )
+    linked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at']
+        verbose_name = 'Device user mapping'
+        verbose_name_plural = 'Device user mappings'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['device', 'device_user_id'],
+                condition=models.Q(device__isnull=False),
+                name='uniq_device_user_id_per_device',
+            ),
+            models.UniqueConstraint(
+                fields=['device_user_id'],
+                condition=models.Q(is_active=True),
+                name='uniq_active_device_user_id',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['member', 'is_active'], name='dum_member_active_idx'),
+        ]
+
+    def __str__(self):
+        who = self.member.reg_no if self.member_id else 'unlinked'
+        return f'{self.device_user_id} → {who}'
 
 class MemberMembership(models.Model):
     PLAN_CHOICES = [
@@ -774,6 +891,85 @@ class ActivityLog(models.Model):
         return f"{self.user.username}: {self.action} at {self.timestamp}"
 
 
+class WhatsAppReminderLog(models.Model):
+    """One automated WhatsApp expiry reminder per membership per stage (30 / 15 / 0)."""
+    STAGE_30 = '30'
+    STAGE_15 = '15'
+    STAGE_0 = '0'
+    STAGE_CHOICES = (
+        (STAGE_30, '30 days before'),
+        (STAGE_15, '15 days before'),
+        (STAGE_0, 'On expiry day'),
+    )
+
+    member = models.ForeignKey(
+        Member, on_delete=models.CASCADE, related_name='whatsapp_reminders'
+    )
+    membership = models.ForeignKey(
+        MemberMembership, on_delete=models.CASCADE, related_name='whatsapp_reminders'
+    )
+    stage = models.CharField(max_length=8, choices=STAGE_CHOICES)
+    message_id = models.CharField(max_length=128, blank=True)
+    sent_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-sent_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['membership', 'stage'],
+                name='uniq_wa_reminder_membership_stage',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['sent_at']),
+            models.Index(fields=['stage', 'sent_at']),
+        ]
+
+    def __str__(self):
+        return f'WA {self.stage}d → {self.member_id} / membership {self.membership_id}'
+
+
+class WhatsAppBirthdayLog(models.Model):
+    """One automated birthday WhatsApp per member per calendar year."""
+
+    member = models.ForeignKey(
+        Member, on_delete=models.CASCADE, related_name='whatsapp_birthdays'
+    )
+    year = models.PositiveIntegerField()
+    message_id = models.CharField(max_length=128, blank=True)
+    sent_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-sent_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['member', 'year'],
+                name='uniq_wa_birthday_member_year',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['year', 'sent_at']),
+        ]
+
+    def __str__(self):
+        return f'WA birthday {self.year} → {self.member_id}'
+
+
+class WhatsAppDailyJobState(models.Model):
+    """Singleton: last successful desk WhatsApp daily job (expiry + birthday)."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    last_run_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'WhatsApp daily job state'
+        verbose_name_plural = 'WhatsApp daily job state'
+
+    def __str__(self):
+        return f'WhatsApp daily job (last={self.last_run_at})'
+
+
 # --- Role-Based Access Control ---
 class Role(models.Model):
     """User roles with specific permissions"""
@@ -1305,3 +1501,47 @@ class AttendanceRecord(models.Model):
 
     def __str__(self):
         return f'{self.member.reg_no} {self.date} {self.status}'
+
+
+class PunchLog(models.Model):
+    """Raw punch from eSSL/ZKTeco ADMS ATTLOG (PIN matched via DeviceUserMapping)."""
+
+    device_sn = models.CharField(max_length=64, blank=True, default='', db_index=True)
+    pin = models.CharField(max_length=32, db_index=True, help_text='Device user ID / PIN from ATTLOG')
+    punched_at = models.DateTimeField(db_index=True)
+    status = models.PositiveSmallIntegerField(
+        default=0,
+        help_text='ATTLOG status: 0=check-in, 1=check-out, …',
+    )
+    verify_type = models.PositiveSmallIntegerField(
+        default=0,
+        help_text='ATTLOG verify type: 15=face, 1=fingerprint, …',
+    )
+    member = models.ForeignKey(
+        Member,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='punch_logs',
+    )
+    raw_line = models.CharField(max_length=255, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-punched_at']
+        verbose_name = 'Punch log'
+        verbose_name_plural = 'Punch logs'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['device_sn', 'pin', 'punched_at'],
+                name='uniq_punch_device_pin_time',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['member', 'punched_at']),
+            models.Index(fields=['pin', 'punched_at']),
+        ]
+
+    def __str__(self):
+        who = self.member.reg_no if self.member_id else 'unmapped'
+        return f'{self.pin} @ {self.punched_at} ({who})'

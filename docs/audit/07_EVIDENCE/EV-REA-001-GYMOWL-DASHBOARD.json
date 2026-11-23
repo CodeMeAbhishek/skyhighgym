@@ -1,0 +1,279 @@
+{
+  "evidence_id": "ev_8cab4e13601a8862e2bc68812519a18ea10b6f88167e7f8d43e964c83fa5571a",
+  "classification": "RUNTIME EVIDENCE",
+  "action": "REA connect-mode navigation from the already-authorized GymOwl Payments page to /dashboard, followed by a 1.5 second wait; no form values supplied and no business action submitted.",
+  "final_url": "https://admin.gymowl.in/dashboard",
+  "screenshot_sha256": "751337c394c23c6a44af9f4722b49cde89e1ce6584bd91f89c31af3fc00473fb",
+  "accessibility_sha256": "7079c3ee351e1260ae2ec0eedc7d819c4ac42a14d2195c8b1d798415000dc75e",
+  "navigation_links": [
+    {
+      "label": "dashboard",
+      "url": "https://admin.gymowl.in/dashboard?start_date=2026-11-23&end_date=2026-11-23"
+    },
+    {
+      "label": "record_voice_over",
+      "url": "https://admin.gymowl.in/enquiry/list?enq_type=0"
+    },
+    {
+      "label": "replay",
+      "url": "https://admin.gymowl.in/follow-up/list"
+    },
+    {
+      "label": "trip_origin Members",
+      "url": "https://admin.gymowl.in/members/list?member_type=all"
+    },
+    {
+      "label": "trip_origin Membership Packages",
+      "url": "https://admin.gymowl.in/membership-plan/list?plan_type=1"
+    },
+    {
+      "label": "trip_origin Memberships",
+      "url": "https://admin.gymowl.in/membership/list?plan_type_id=1&start_date=2026-01-01&end_date=2026-11-23"
+    },
+    {
+      "label": "trip_origin Members Workout Card",
+      "url": "https://admin.gymowl.in/workout/public-list"
+    },
+    {
+      "label": "trip_origin Membership Analytics",
+      "url": "https://admin.gymowl.in/membership-anlytics/list?plan_type_id=1&start_date=2026-11-01&end_date=2026-11-23"
+    },
+    {
+      "label": "sms_failed",
+      "url": "https://admin.gymowl.in/feedback/list"
+    },
+    {
+      "label": "trip_origin Balance Due Reports",
+      "url": "https://admin.gymowl.in/report/balance-due-report?start_date=2026-11-01&end_date=2026-11-23"
+    },
+    {
+      "label": "trip_origin Sales Reports",
+      "url": "https://admin.gymowl.in/report/sales-reports?start_date=2026-11-01&end_date=2026-11-23"
+    },
+    {
+      "label": "trip_origin Expired Member Report",
+      "url": "https://admin.gymowl.in/report/expired-member-report?start_date=2026-11-01&end_date=2026-11-22"
+    },
+    {
+      "label": "trip_origin Members Report Card",
+      "url": "https://admin.gymowl.in/report/member-report-card"
+    },
+    {
+      "label": "trip_origin Due Membership Report",
+      "url": "https://admin.gymowl.in/report/due-membership-report?start_date=2026-11-23&end_date=2026-11-30"
+    },
+    {
+      "label": "trip_origin SMS Report",
+      "url": "https://admin.gymowl.in/report/sms-report?start_date=2026-11-23&end_date=2026-11-23"
+    },
+    {
+      "label": "trip_origin Attendance Report",
+      "url": "https://admin.gymowl.in/report/sevenday-attendance-report?start_date=2026-11-23&end_date=2026-11-23"
+    },
+    {
+      "label": "trip_origin PT Report",
+      "url": "https://admin.gymowl.in/report/pt-sales-report?start_date=2026-11-01&end_date=2026-11-23"
+    },
+    {
+      "label": "trip_origin Referral Reports",
+      "url": "https://admin.gymowl.in/report/referral-list"
+    },
+    {
+      "label": "trip_origin Coupon Report",
+      "url": "https://admin.gymowl.in/report/coupon-report"
+    },
+    {
+      "label": "food_banksharp",
+      "url": "https://admin.gymowl.in/diet/public-list"
+    },
+    {
+      "label": "trip_origin Employees",
+      "url": "https://admin.gymowl.in/employees/list"
+    },
+    {
+      "label": "trip_origin Employee Attendance",
+      "url": "https://admin.gymowl.in/employees/employee-attendance"
+    },
+    {
+      "label": "payments",
+      "url": "https://admin.gymowl.in/payment/list?payment_type=all"
+    },
+    {
+      "label": "paid",
+      "url": "https://admin.gymowl.in/expenses/list"
+    },
+    {
+      "label": "dashboard",
+      "url": "https://admin.gymowl.in/slots/list"
+    },
+    {
+      "label": "record_voice_over",
+      "url": "https://admin.gymowl.in/coupon/coupon-list"
+    },
+    {
+      "label": "info",
+      "url": "https://admin.gymowl.in/trial/list"
+    },
+    {
+      "label": "payments",
+      "url": "https://admin.gymowl.in/group-classes/list"
+    },
+    {
+      "label": "fingerprints",
+      "url": "https://admin.gymowl.in/biometric/list"
+    },
+    {
+      "label": "info",
+      "url": "https://admin.gymowl.in/gym/details"
+    },
+    {
+      "label": "Krishil Lukka 8780509953",
+      "url": "https://admin.gymowl.in/members/profile/memberships?id=650994"
+    },
+    {
+      "label": "Subin R S 9072335567",
+      "url": "https://admin.gymowl.in/members/profile/memberships?id=792962"
+    },
+    {
+      "label": "Lavanya Ratnani 9727734820",
+      "url": "https://admin.gymowl.in/members/profile/memberships?id=831344"
+    },
+    {
+      "label": "Ginisha Ratnani 9510817939",
+      "url": "https://admin.gymowl.in/members/profile/memberships?id=831345"
+    },
+    {
+      "label": "Krunal Patel 9898699509",
+      "url": "https://admin.gymowl.in/members/profile/memberships?id=649931"
+    },
+    {
+      "label": "\u00ab Previous",
+      "url": "\"\""
+    },
+    {
+      "label": "1",
+      "url": "https://admin.gymowl.in/dashboard?auth_gym_id=875&auth_user_id=620289&is_hide_data=0&is_allow_sms=1&page=1"
+    },
+    {
+      "label": "7",
+      "url": "https://admin.gymowl.in/dashboard?auth_gym_id=875&auth_user_id=620289&is_hide_data=0&is_allow_sms=1&page=7"
+    },
+    {
+      "label": "Next \u00bb",
+      "url": "https://admin.gymowl.in/dashboard?auth_gym_id=875&auth_user_id=620289&is_hide_data=0&is_allow_sms=1&page=2"
+    },
+    {
+      "label": "0 Active",
+      "url": "https://admin.gymowl.in/members/list?member_type=active"
+    },
+    {
+      "label": "0 Upcoming",
+      "url": "https://admin.gymowl.in/members/list?member_type=upcoming"
+    },
+    {
+      "label": "0 Total",
+      "url": "https://admin.gymowl.in/follow-up/list"
+    },
+    {
+      "label": "0 Done",
+      "url": "https://admin.gymowl.in/follow-up/list?filter_follow_up_status=2"
+    },
+    {
+      "label": "0 New Enquiries",
+      "url": "https://admin.gymowl.in/enquiry/list?enq_type=0"
+    },
+    {
+      "label": "0 Sales",
+      "url": "https://admin.gymowl.in/report/sales-reports?sale_type=2"
+    },
+    {
+      "label": "0 Attendance",
+      "url": "https://admin.gymowl.in/members/present"
+    },
+    {
+      "label": "0 Absent",
+      "url": "https://admin.gymowl.in/members/absent"
+    },
+    {
+      "label": "0 Birthday",
+      "url": "https://admin.gymowl.in/members/birthday?birth_start_month=11"
+    },
+    {
+      "label": "0 Anniversary",
+      "url": "https://admin.gymowl.in/members/anniversary?anniversary_start_month=11"
+    },
+    {
+      "label": "0 Number",
+      "url": "https://admin.gymowl.in/report/sales-reports"
+    },
+    {
+      "label": "0 Amount",
+      "url": "https://admin.gymowl.in/report/sales-reports"
+    },
+    {
+      "label": "0 Number",
+      "url": "https://admin.gymowl.in/report/sales-reports?sale_type=2"
+    },
+    {
+      "label": "0 Amount",
+      "url": "https://admin.gymowl.in/report/sales-reports?sale_type=2"
+    },
+    {
+      "label": "0 Number",
+      "url": "https://admin.gymowl.in/report/sales-reports?sale_type=1"
+    },
+    {
+      "label": "0 Amount",
+      "url": "https://admin.gymowl.in/report/sales-reports?sale_type=1"
+    },
+    {
+      "label": "0 Paid",
+      "url": "https://admin.gymowl.in/report/balance-due-report"
+    },
+    {
+      "label": "0 Due",
+      "url": "https://admin.gymowl.in/report/balance-due-report"
+    },
+    {
+      "label": "0 Number",
+      "url": "https://admin.gymowl.in/report/sales-reports?membership_type=5"
+    },
+    {
+      "label": "0 Amount",
+      "url": "https://admin.gymowl.in/report/sales-reports?sale_type=5"
+    },
+    {
+      "label": "0 Number",
+      "url": "https://admin.gymowl.in/report/sales-reports?sale_type=5"
+    },
+    {
+      "label": "0 Number",
+      "url": "https://admin.gymowl.in/report/sales-reports?membership_type=2"
+    },
+    {
+      "label": "0 Amount",
+      "url": "https://admin.gymowl.in/report/sales-reports?membership_type=2"
+    },
+    {
+      "label": "0/0 Upgrade",
+      "url": "https://admin.gymowl.in/report/sales-reports?sale_type=4"
+    },
+    {
+      "label": "0/0 Transfer",
+      "url": "https://admin.gymowl.in/report/sales-reports?sale_type=5"
+    },
+    {
+      "label": "0 Number 0 Amount",
+      "url": "https://admin.gymowl.in/report/sales-reports?sale_type=2"
+    },
+    {
+      "label": "0 Number 0 Amount",
+      "url": "https://admin.gymowl.in/report/sales-reports?sale_type=1&membership_type=2"
+    },
+    {
+      "label": "Live Members LIVE 0 Live",
+      "url": "https://admin.gymowl.in/report/live-members"
+    }
+  ],
+  "retention_note": "This is a sanitized extract. Raw scenario output is not copied to the audit package because it contained private DOM data not needed for the audit."
+}

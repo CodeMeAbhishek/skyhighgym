@@ -35,6 +35,7 @@ from members.account_recovery import (
 )
 from members.profile_views import profile_view, profile_verify_view
 from members.resend_webhooks import resend_webhook
+from members.punch_webhooks import punch_webhook
 
 
 def healthz(_request):
@@ -45,6 +46,7 @@ def healthz(_request):
 urlpatterns = [
     path('healthz', healthz, name='healthz'),
     path('webhooks/resend/', resend_webhook, name='resend_webhook'),
+    path('webhooks/punch/', punch_webhook, name='punch_webhook'),
     path('', member_views.custom_login_view, name='landing_page'),
     path('admin/', admin.site.urls),
     path('members/', include('members.urls')),

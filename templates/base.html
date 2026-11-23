@@ -63,11 +63,31 @@
             font-weight: 700;
             font-size: 1.5rem;
             color: var(--text-light) !important;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding-top: 0.35rem;
+            padding-bottom: 0.35rem;
         }
 
         .navbar-brand i {
             color: var(--accent-orange);
             margin-right: 8px;
+        }
+
+        .navbar-brand-logo {
+            height: 52px;
+            width: auto;
+            max-width: min(280px, 55vw);
+            object-fit: contain;
+            display: block;
+        }
+
+        @media (max-width: 576px) {
+            .navbar-brand-logo {
+                height: 40px;
+                max-width: 70vw;
+            }
         }
 
         .nav-link {
@@ -325,8 +345,19 @@
         .badge.bg-warning { background-color: var(--accent-orange) !important; color: #000 !important; } /* Ensure text is readable */
         .badge.bg-danger { background-color: var(--accent-red) !important; }
 
-        /* Required field asterisk */
-        .required-asterisk::after {
+        /* Required field asterisk (class + auto via :has / sibling for common layouts) */
+        .required-asterisk::after,
+        .field-label.required::after,
+        label.form-label:has(+ input:required)::after,
+        label.form-label:has(+ select:required)::after,
+        label.form-label:has(+ textarea:required)::after,
+        label.form-label:has(+ .form-select:required)::after,
+        label.col-form-label:has(+ input:required)::after,
+        label.col-form-label:has(+ select:required)::after,
+        label.col-form-label:has(+ textarea:required)::after,
+        input:required + label.form-check-label::after,
+        label.form-check-label:has(> input:required)::after,
+        .form-check:has(> input:required) > label.form-check-label::after {
             content: ' *';
             color: #e74c3c;
             font-weight: 700;
@@ -475,7 +506,7 @@
     <nav class="navbar navbar-expand-lg navbar-dark fixed-top">
         <div class="container-fluid">
             <a class="navbar-brand" href="{% if user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'landing_page' %}{% endif %}">
-                <img src="{% static gym.logo %}" alt="{{ gym.name }}" style="height: 60px; width: 60px; margin-right: 8px; object-fit: contain; border-radius: 4px;"> {{ gym.short_name }}
+                <img src="{% static gym.logo %}" alt="{{ gym.name }}" class="navbar-brand-logo">
             </a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
                 <span class="navbar-toggler-icon"></span>
@@ -673,7 +704,7 @@
     <script src="https://unpkg.com/htmx.org@1.9.12"></script>
     <!-- Professional Notifications JS -->
     <script src="{% static 'notifications.js' %}"></script>
-    <script src="{% static 'vfg_loaders.js' %}"></script>
+    <script src="{% static 'shg_loaders.js' %}"></script>
     <!-- CRM Pipeline Drag & Drop removed -->
     <script>
       // Show/hide password - bind directly so icon clicks always work
@@ -1061,6 +1092,55 @@
       
     </script>
     
+    <script>
+    (function () {
+      function markRequiredLabels(root) {
+        var scope = root || document;
+        var controls = scope.querySelectorAll(
+          'input[required], select[required], textarea[required]'
+        );
+        controls.forEach(function (el) {
+          // Skip submit/buttons/hidden
+          if (el.type === 'hidden' || el.type === 'submit' || el.type === 'button') return;
+
+          var label = null;
+          if (el.id) {
+            label = scope.querySelector('label[for="' + el.id.replace(/"/g, '\\"') + '"]');
+          }
+          if (!label) {
+            label = el.closest('label');
+          }
+          // Radio/checkbox groups: mark the preceding group form-label in the same field wrapper
+          if (!label || (el.type === 'radio' && label.htmlFor === el.id)) {
+            var wrap = el.closest('.mb-3, .form-group, .col, .col-md-6, .col-md-4, .col-12, .wizard-field');
+            if (wrap) {
+              var groupLabel = wrap.querySelector('label.form-label, label.col-form-label');
+              if (groupLabel) label = groupLabel;
+            }
+          }
+          if (!label || label.classList.contains('required-asterisk')) return;
+          // Skip labels that already include a manual red asterisk
+          if (label.querySelector('.text-danger')) return;
+          var text = (label.textContent || '').replace(/\s+/g, ' ').trim();
+          if (/\*$/.test(text)) return;
+          label.classList.add('required-asterisk');
+        });
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () {
+          markRequiredLabels(document);
+        });
+      } else {
+        markRequiredLabels(document);
+      }
+      // Re-run after late DOM updates (Tom Select / modals)
+      document.addEventListener('shown.bs.modal', function (e) {
+        markRequiredLabels(e.target || document);
+      });
+      window.markRequiredFieldAsterisks = markRequiredLabels;
+    })();
+    </script>
     {% block extrajs %}{% endblock %}
 </body>
 </html>

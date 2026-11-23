@@ -219,10 +219,19 @@
                                     class="btn btn-sm btn-outline-secondary ms-2 js-allow-copy"
                                     data-copy-text="{{ member.phone }}"
                                     data-copy-label="Copy">Copy</button>
+                            <span class="badge bg-light text-dark border ms-2" title="Enroll this number as User ID on the eSSL X2008">
+                                Device PIN: {{ member.phone }}
+                            </span>
                         {% else %}
                             <span class="text-muted">Not provided</span>
+                            <span class="badge bg-warning text-dark ms-1">Add phone to link biometric punches</span>
                         {% endif %}
                     </p>
+                    {% if can_view_attendance and not membership_active_today %}
+                    <p class="mb-2"><span class="badge bg-danger">No active membership today</span>
+                        <span class="small text-muted">Punches still log; door block requires Phase-8 device commands.</span>
+                    </p>
+                    {% endif %}
                     {% if member.email %}
                         <p class="card-text"><strong>Email:</strong> <span id="memberEmailText">{{ member.email }}</span>
                             {% if member.email_verified %}
@@ -586,64 +595,70 @@
     <div class="row">
         <div class="col-md-12 mb-4">
             <div class="card shadow-sm">
-                <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <div class="d-flex align-items-center">
-                        <i class="fas fa-clipboard-check me-2"></i>
-                        <h5 class="card-title mb-0 text-white">Attendance</h5>
+                        <i class="fas fa-calendar-check me-2"></i>
+                        <h5 class="card-title mb-0 text-white">Attendance (last 30 days)</h5>
                     </div>
-                    <a href="{% url 'members:attendance' %}?search={{ member.reg_no|urlencode }}" class="btn btn-light btn-sm">
-                        Open attendance page
+                    <a href="{% url 'members:attendance' %}?search={{ member.phone|default:member.reg_no|urlencode }}" class="btn btn-light btn-sm">
+                        Desk view
                     </a>
                 </div>
                 <div class="card-body">
                     <div class="d-flex flex-wrap gap-2 gap-md-3 mb-3 align-items-center">
-                        {% if attendance_period.start and attendance_period.end %}
-                        <span class="badge bg-success fs-6">
-                            Present: {{ attendance_period.present }}/{{ attendance_period.elapsed_days }}
+                        <span class="badge bg-success fs-6">Present: {{ attendance_calendar.present_count }}</span>
+                        <span class="badge bg-danger fs-6">Absent: {{ attendance_calendar.absent_count }}</span>
+                        <span class="badge bg-dark fs-6">
+                            <i class="fas fa-fire me-1"></i>Max streak: {{ attendance_calendar.max_streak }} day{{ attendance_calendar.max_streak|pluralize }}
                         </span>
-                        <span class="badge bg-danger fs-6">
-                            Absent: {{ attendance_period.absent }}/{{ attendance_period.elapsed_days }}
+                        <span class="badge bg-warning text-dark fs-6">
+                            Current streak: {{ attendance_calendar.current_streak }}
                         </span>
-                        <span class="fw-semibold text-dark">
-                            GP {{ attendance_period.start|date:"d-m-Y" }} – {{ attendance_period.end|date:"d-m-Y" }}
-                            ({{ attendance_period.total_days }} days total)
-                        </span>
-                        {% else %}
-                        <span class="badge bg-secondary">No gym membership period found</span>
+                        {% if device_pin %}
+                        <span class="badge bg-light text-dark border">Device PIN: {{ device_pin }}</span>
                         {% endif %}
-                        <span class="badge bg-success-subtle text-success border border-success">This month present: {{ attendance_present_month }}</span>
-                        <span class="badge bg-danger-subtle text-danger border border-danger">This month absent: {{ attendance_absent_month }}</span>
                     </div>
-                    {% if recent_attendance %}
+
+                    <div class="attendance-calendar mb-3" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;">
+                        {% for cell in attendance_calendar.cells %}
+                        <div class="text-center rounded-2 py-2 px-1 small
+                            {% if cell.status == 'present' %}bg-success text-white
+                            {% elif cell.status == 'absent' %}bg-danger-subtle text-danger border border-danger-subtle
+                            {% else %}bg-light text-muted border{% endif %}"
+                             title="{{ cell.title }}">
+                            <div class="fw-semibold">{{ cell.label }}</div>
+                            <div style="font-size:0.65rem;opacity:0.85;">{{ cell.weekday }}</div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <p class="small text-muted mb-3">
+                        Green = present (face punch that day). Red = absent (no punch). From eSSL device via Fly.
+                    </p>
+
+                    <h6 class="mb-2"><i class="fas fa-fingerprint me-1"></i>Recent biometric punches</h6>
+                    {% if recent_punches %}
                     <div class="table-responsive">
                         <table class="table table-sm table-hover mb-0">
                             <thead>
                                 <tr>
-                                    <th>Date</th>
-                                    <th>Status</th>
-                                    <th>Marked by</th>
+                                    <th>Time</th>
+                                    <th>Verify</th>
+                                    <th>Device</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {% for rec in recent_attendance %}
+                                {% for punch in recent_punches %}
                                 <tr>
-                                    <td>{{ rec.date|date:"d-m-Y" }}</td>
-                                    <td>
-                                        {% if rec.status == 'present' %}
-                                        <span class="badge bg-success">Present</span>
-                                        {% else %}
-                                        <span class="badge bg-danger">Absent</span>
-                                        {% endif %}
-                                    </td>
-                                    <td>{{ rec.marked_by.username|default:"—" }}</td>
+                                    <td class="text-nowrap">{{ punch.punched_at|date:"d-m-Y H:i" }}</td>
+                                    <td><span class="badge bg-secondary">{{ punch.verify_label }}</span></td>
+                                    <td class="small text-muted">{{ punch.device_sn|default:"—" }}</td>
                                 </tr>
                                 {% endfor %}
                             </tbody>
                         </table>
                     </div>
-                    <p class="small text-dark mb-0 mt-2">Showing last 30 days with a mark.</p>
                     {% else %}
-                    <p class="text-muted mb-0">No attendance marked for this member yet.</p>
+                    <p class="text-muted mb-0 small">No punches in the log yet.</p>
                     {% endif %}
                 </div>
             </div>
@@ -971,6 +986,17 @@
                                                     </a>
                                                     {% endif %}
                                                     {% with whatsapp_link=membership_whatsapp_links|get_item:m.pk %}
+                                                    {% if whatsapp_api_ready and member.phone %}
+                                                    <form method="post" action="{% url 'members:send_whatsapp_reminder' member.pk %}" class="d-inline"
+                                                          onsubmit="return confirm('Send WhatsApp reminder for this membership to {{ member.name|escapejs }}?');">
+                                                        {% csrf_token %}
+                                                        <input type="hidden" name="membership_pk" value="{{ m.pk }}">
+                                                        <button type="submit" class="btn btn-sm btn-success"
+                                                                title="Send WhatsApp reminder via API for this membership">
+                                                            <i class="fab fa-whatsapp"></i>
+                                                        </button>
+                                                    </form>
+                                                    {% else %}
                                                     <a href="javascript:void(0)" 
                                                        {% if 'javascript:alert' in whatsapp_link %}
                                                            class="btn btn-sm btn-secondary"
@@ -994,6 +1020,7 @@
                                                        {% endif %}>
                                                         <i class="fab fa-whatsapp"></i>
                                                     </a>
+                                                    {% endif %}
                                                     {% endwith %}
                                                 </div>
                                             {% endif %}

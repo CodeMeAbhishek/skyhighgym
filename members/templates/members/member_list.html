@@ -246,7 +246,17 @@
                                              {{ member|renewal_count_badge|safe }}
                                         </a>
                                         {% if member.dob and member.dob.day == today.day and member.dob.month == today.month %}
-                                            {% if birthday_whatsapp_links|get_item:member.pk %}
+                                            {% if whatsapp_api_ready and member.phone %}
+                                                <form method="post" action="{% url 'members:send_whatsapp_birthday' member.pk %}" class="d-inline ms-2"
+                                                      onsubmit="return confirm('Send birthday WhatsApp to {{ member.name|escapejs }}?');">
+                                                    {% csrf_token %}
+                                                    <button type="submit" class="badge bg-danger border-0"
+                                                            style="cursor: pointer;"
+                                                            title="Send birthday wish via WhatsApp API">
+                                                        <i class="fas fa-birthday-cake"></i> Birthday!
+                                                    </button>
+                                                </form>
+                                            {% elif birthday_whatsapp_links|get_item:member.pk %}
                                                 <span class="badge bg-danger ms-2" 
                                                       style="cursor: pointer;" 
                                                       title="Click to send birthday wishes via WhatsApp! 🎉"
@@ -339,6 +349,16 @@
                                         <a href="{% url 'members:member_delete' member.pk %}" class="btn btn-sm btn-outline-danger" title="Delete Member"><i class="fas fa-trash"></i></a>
                                         {% endif %}
                                         {% if member.phone %}
+                                        {% if whatsapp_api_ready %}
+                                        <form method="post" action="{% url 'members:send_whatsapp_reminder' member.pk %}" class="d-inline"
+                                              onsubmit="return confirm('Send WhatsApp membership reminder to {{ member.name|escapejs }}?');">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-sm btn-outline-success"
+                                                    title="Send WhatsApp reminder via API">
+                                                <i class="fab fa-whatsapp"></i>
+                                            </button>
+                                        </form>
+                                        {% else %}
                                         <a href="javascript:void(0)" 
                                            {% if 'javascript:alert' in whatsapp_links|get_item:member.pk %}
                                                class="btn btn-sm btn-outline-secondary"
@@ -351,6 +371,7 @@
                                            {% endif %}>
                                             <i class="fab fa-whatsapp"></i>
                                         </a>
+                                        {% endif %}
                                         {% elif member.email %}
                                         <a href="{% url 'members:send_single_reminder' member.pk %}"
                                            class="btn btn-sm btn-outline-primary"
@@ -464,8 +485,8 @@
         // form.submit() skips the submit event (no progress bar). requestSubmit() keeps loaders.
         function submitFilterForm() {
             if (!filterForm) return;
-            if (typeof window.vfgStartProgress === 'function') {
-                window.vfgStartProgress();
+            if (typeof window.shgStartProgress === 'function') {
+                window.shgStartProgress();
             }
             if (typeof filterForm.requestSubmit === 'function') {
                 filterForm.requestSubmit();

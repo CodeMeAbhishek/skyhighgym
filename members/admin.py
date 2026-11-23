@@ -2,7 +2,20 @@ from django.contrib import admin
 from django.http import HttpResponseRedirect
 from django.contrib import messages
 from django.urls import path
-from .models import Member, PaymentHistory, MemberMembership, SMTPSettings, UserProfile, MemberBodyProfile, MemberPlan, MemberReferralReward, AttendanceRecord
+from .models import (
+    Member,
+    PaymentHistory,
+    MemberMembership,
+    SMTPSettings,
+    UserProfile,
+    MemberBodyProfile,
+    MemberPlan,
+    MemberReferralReward,
+    AttendanceRecord,
+    PunchLog,
+    Device,
+    DeviceUserMapping,
+)
 from .forms import MemberMembershipAdminForm
 from members import excel_utils as members_utils
 
@@ -103,6 +116,16 @@ class AttendanceRecordAdmin(admin.ModelAdmin):
     date_hierarchy = 'date'
     raw_id_fields = ('member', 'marked_by')
     ordering = ('-date', 'member__name')
+
+
+@admin.register(PunchLog)
+class PunchLogAdmin(admin.ModelAdmin):
+    list_display = ('punched_at', 'pin', 'member', 'device_sn', 'status', 'verify_type', 'created_at')
+    list_filter = ('status', 'verify_type')
+    search_fields = ('pin', 'device_sn', 'member__name', 'member__reg_no', 'member__phone')
+    date_hierarchy = 'punched_at'
+    raw_id_fields = ('member',)
+    ordering = ('-punched_at',)
 
 
 @admin.register(MemberReferralReward)
@@ -212,3 +235,33 @@ class MemberPlanAdmin(admin.ModelAdmin):
     @admin.display(description='Model', ordering='groq_model')
     def model_name(self, obj):
         return obj.groq_model or '—'
+
+
+@admin.register(Device)
+class DeviceAdmin(admin.ModelAdmin):
+    list_display = ('serial_number', 'name', 'model', 'is_active', 'last_seen_at')
+    list_filter = ('is_active',)
+    search_fields = ('serial_number', 'name', 'model')
+    readonly_fields = ('created_at',)
+
+
+@admin.register(DeviceUserMapping)
+class DeviceUserMappingAdmin(admin.ModelAdmin):
+    list_display = (
+        'device_user_id',
+        'member',
+        'device',
+        'mapping_source',
+        'is_active',
+        'linked_at',
+    )
+    list_filter = ('is_active', 'mapping_source')
+    search_fields = (
+        'device_user_id',
+        'member__name',
+        'member__reg_no',
+        'member__phone',
+        'device__serial_number',
+    )
+    raw_id_fields = ('member', 'device', 'linked_by')
+    readonly_fields = ('created_at', 'updated_at')

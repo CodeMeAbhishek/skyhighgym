@@ -112,22 +112,22 @@ if not DEBUG:
     # are already set to True by default for non-DEBUG above this block.
 
 # --- Brand / gym identity (env-driven for white-label deployments) ---
-GYM_NAME = os.environ.get('GYM_NAME', 'Vision Fitness GYM')
-GYM_SHORT_NAME = os.environ.get('GYM_SHORT_NAME', 'VFG')
-# Branch / location label (e.g. SAMA) — shown on OTP & login-alert emails
-GYM_BRANCH = os.environ.get('GYM_BRANCH', 'SAMA').strip() or 'SAMA'
-GYM_HOSTNAME = os.environ.get('GYM_HOSTNAME', 'visionfitness')
-GYM_LOGO_STATIC = os.environ.get('GYM_LOGO_STATIC', 'img/VFG.jpg')
-GYM_SIGNATURE_STATIC = os.environ.get('GYM_SIGNATURE_STATIC', 'img/authorized_signature.png')
+GYM_NAME = os.environ.get('GYM_NAME', 'Skyhigh Gym & Fitness')
+GYM_SHORT_NAME = os.environ.get('GYM_SHORT_NAME', 'SHG')
+# Branch / location label (e.g. Sama) — shown on OTP & login-alert emails
+GYM_BRANCH = os.environ.get('GYM_BRANCH', 'Sama').strip() or 'Sama'
+GYM_HOSTNAME = os.environ.get('GYM_HOSTNAME', 'skyhighgym')
+GYM_LOGO_STATIC = os.environ.get('GYM_LOGO_STATIC', 'img/skyhigh_logo.png')
+GYM_SIGNATURE_STATIC = os.environ.get('GYM_SIGNATURE_STATIC', '')
 GYM_ADDRESS = os.environ.get(
     'GYM_ADDRESS',
-    '5th Floor, Ashapura Square, Nizampura Rd, nr. Ghelani Petrol Pump, Pension Pura, Sardar Nagar, Nizampura, Vadodara, Gujarat 390002',
+    'SF-03, The Iconic, Opp. The Landmark, 30 Mtr Rd, Sama-Harni Link Rd, Vadodara, Gujarat 390022',
 )
-GYM_GSTIN = os.environ.get('GYM_GSTIN', '24AARFD1965E1ZE')
-GYM_CONTACT = os.environ.get('GYM_CONTACT', '078744 33563')
-GYM_TAGLINE = os.environ.get('GYM_TAGLINE', 'Empowering your fitness journey')
-GYM_ACCENT_COLOR = os.environ.get('GYM_ACCENT_COLOR', '#FFC107')
-EXE_NAME = os.environ.get('EXE_NAME', 'VisionFitnessGYM')
+GYM_GSTIN = os.environ.get('GYM_GSTIN', '')
+GYM_CONTACT = os.environ.get('GYM_CONTACT', '+91 85111 49051 / +91 85111 55051')
+GYM_TAGLINE = os.environ.get('GYM_TAGLINE', 'Elevate Together')
+GYM_ACCENT_COLOR = os.environ.get('GYM_ACCENT_COLOR', '#E53935')
+EXE_NAME = os.environ.get('EXE_NAME', 'SkyhighGym')
 
 # ALLOWED_HOSTS configuration
 ALLOWED_HOSTS = [GYM_HOSTNAME, '127.0.0.1', 'localhost', 'gymlocalserver']
@@ -139,7 +139,7 @@ if IS_ON_RENDER: # Check IS_ON_RENDER instead of getenv again
     if render_hostname:
         ALLOWED_HOSTS.append(render_hostname)
 
-# Comma-separated extra hosts (custom domains, e.g. app.visionfitnessgym.in)
+# Comma-separated extra hosts (custom domains, e.g. skyhighgym.fitness)
 _extra_hosts = os.environ.get('EXTRA_ALLOWED_HOSTS', '').strip()
 if _extra_hosts:
     ALLOWED_HOSTS.extend([h.strip() for h in _extra_hosts.split(',') if h.strip()])
@@ -192,14 +192,14 @@ MIDDLEWARE = [
     'gym_manager.middleware.perf_log.PerfLogMiddleware',
 ]
 
-# Set PERF_LOG=True on Render briefly to expose X-VFG-Query-Count / X-VFG-Time-Ms.
+# Set PERF_LOG=True on Render briefly to expose X-SHG-Query-Count / X-SHG-Time-Ms.
 PERF_LOG = os.environ.get('PERF_LOG', '').strip().lower() in ('1', 'true', 'yes', 'on')
 
 # LocMem is enough on Render Free (single worker); short TTLs for dashboard / backup banner.
 CACHES = {
     'default': {
         'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
-        'LOCATION': 'visionfitness-default',
+        'LOCATION': 'skyhighgym-default',
         'TIMEOUT': 120,
     }
 }
@@ -233,9 +233,14 @@ WSGI_APPLICATION = 'gym_manager.wsgi.application'
 DATABASE_URL = os.environ.get('DATABASE_URL')
 TEMP_DB_PATH = os.environ.get('TEMP_DB_PATH')
 APP_DB_PATH = os.environ.get('APP_DB_PATH')
-# Desk → cloud copy: set VisionFitnessGYM_FORCE_SQLITE=1 so dumpdata reads local db.sqlite3
+# Desk → cloud copy: set SkyhighGym_FORCE_SQLITE=1 so dumpdata reads local db.sqlite3
 # even when .env has DATABASE_URL for Supabase.
-if os.environ.get('VisionFitnessGYM_FORCE_SQLITE', '').strip().lower() in ('1', 'true', 'yes', 'on'):
+_force_sqlite = (
+    os.environ.get('SkyhighGym_FORCE_SQLITE')
+    or os.environ.get('VisionFitnessGYM_FORCE_SQLITE')  # legacy packaging flag
+    or ''
+)
+if _force_sqlite.strip().lower() in ('1', 'true', 'yes', 'on'):
     DATABASE_URL = None
 
 if DATABASE_URL:
@@ -354,7 +359,12 @@ STATIC_URL = 'static/'
 # entries for every {% static %} path. Build-time collectstatic often ran with DEBUG=True
 # (no manifest), while the frozen EXE forces DEBUG=False (manifest required) → ValueError.
 # Desktop/packaged builds always use CompressedStaticFilesStorage (no hashed-manifest).
-_USE_EXE_STATIC = getattr(sys, 'frozen', False) or os.environ.get('VisionFitnessGYM_PACKAGING') == '1'
+_PACKAGING = (
+    os.environ.get('SkyhighGym_PACKAGING')
+    or os.environ.get('VisionFitnessGYM_PACKAGING')  # legacy packaging flag
+    or ''
+)
+_USE_EXE_STATIC = getattr(sys, 'frozen', False) or _PACKAGING == '1'
 if _USE_EXE_STATIC:
     STATICFILES_STORAGE = 'whitenoise.storage.CompressedStaticFilesStorage'
 elif not DEBUG:
@@ -362,7 +372,7 @@ elif not DEBUG:
 # Never hard-crash page renders over a missing static path
 WHITENOISE_MANIFEST_STRICT = False
 
-# Media files (generic uploads if any; VFG has member photos disabled)
+# Media files (generic uploads if any; Skyhigh has member photos disabled by default)
 MEDIA_URL = '/media/'
 _media_base = None
 if APP_DB_PATH:
@@ -373,8 +383,8 @@ else:
     _media_base = BASE_DIR / 'media'
 MEDIA_ROOT = _media_base
 
-# Member photos / Cloudinary — disabled for Vision Fitness GYM (no photo upload).
-# Set MEMBER_PHOTOS_ENABLED=True and CLOUDINARY_URL only if a future client needs photos.
+# Member photos / Cloudinary — disabled for Skyhigh Gym by default (no photo upload).
+# Set MEMBER_PHOTOS_ENABLED=True and CLOUDINARY_URL only if the client needs photos.
 _photos_flag = os.environ.get('MEMBER_PHOTOS_ENABLED', 'False').strip().lower()
 MEMBER_PHOTOS_ENABLED = _photos_flag in ('1', 'true', 'yes', 'on')
 CLOUDINARY_URL = ''
@@ -391,8 +401,8 @@ if MEMBER_PHOTOS_ENABLED:
     CLOUDINARY_API_KEY = os.environ.get('CLOUDINARY_API_KEY', '').strip()
     CLOUDINARY_API_SECRET = os.environ.get('CLOUDINARY_API_SECRET', '').strip()
     CLOUDINARY_FOLDER = (
-        os.environ.get('CLOUDINARY_FOLDER', 'vfg-gym/members/photos').strip()
-        or 'vfg-gym/members/photos'
+        os.environ.get('CLOUDINARY_FOLDER', 'skyhigh-gym/members/photos').strip()
+        or 'skyhigh-gym/members/photos'
     )
     # Photos require Cloudinary; otherwise keep the feature off.
     if not CLOUDINARY_URL and not (CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET):
@@ -435,7 +445,7 @@ EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', _default_email_timeout))
 CLIENT_EMAIL_HOST = os.environ.get('CLIENT_EMAIL_HOST', 'smtp.gmail.com')
 CLIENT_EMAIL_PORT = int(os.environ.get('CLIENT_EMAIL_PORT', '587'))
 CLIENT_EMAIL_USE_TLS = os.environ.get('CLIENT_EMAIL_USE_TLS', 'True') == 'True'
-CLIENT_EMAIL_HOST_USER = os.environ.get('CLIENT_EMAIL_HOST_USER', os.environ.get('STAFF_EMAIL', 'visionfitness0605@gmail.com'))
+CLIENT_EMAIL_HOST_USER = os.environ.get('CLIENT_EMAIL_HOST_USER', os.environ.get('STAFF_EMAIL', 'skyhigh.gymfitness@gmail.com'))
 CLIENT_EMAIL_HOST_PASSWORD = os.environ.get('CLIENT_EMAIL_HOST_PASSWORD', '')
 CLIENT_DEFAULT_FROM_EMAIL = os.environ.get(
     'CLIENT_DEFAULT_FROM_EMAIL',
@@ -492,6 +502,15 @@ CLIENT_API_FROM_EMAIL = (
 # Dashboard → Webhooks → endpoint → Signing Secret.
 RESEND_WEBHOOK_SECRET = os.environ.get('RESEND_WEBHOOK_SECRET', '').strip()
 
+# eSSL / ADMS punch ingest
+# Shared secret in header X-Punch-Token (or Authorization: Bearer …).
+# Local desk: pull from Fly (device stays on Fly). Optional webhook push if URL set on Fly.
+PUNCH_WEBHOOK_TOKEN = os.environ.get('PUNCH_WEBHOOK_TOKEN', '').strip()
+PUNCH_FLY_BASE_URL = os.environ.get('PUNCH_FLY_BASE_URL', 'http://169.155.55.103').strip()
+_punch_pull = os.environ.get('PUNCH_FLY_PULL_ENABLED', 'True').strip().lower()
+PUNCH_FLY_PULL_ENABLED = _punch_pull in ('1', 'true', 'yes', 'on')
+PUNCH_FLY_PULL_INTERVAL_SECONDS = int(os.environ.get('PUNCH_FLY_PULL_INTERVAL_SECONDS', '5') or 5)
+
 # Login OTP email: True on desk/EXE; on Render Free without Brevo/Resend, password-only
 # (SMTP is blocked). Set LOGIN_OTP_VIA_EMAIL=True|False to override.
 _login_otp_flag = os.environ.get('LOGIN_OTP_VIA_EMAIL', '').strip().lower()
@@ -507,10 +526,52 @@ GROQ_API_KEY = os.environ.get('GROQ_API_KEY', '')
 GROQ_MODEL = os.environ.get('GROQ_MODEL', 'openai/gpt-oss-120b')
 GROQ_TIMEOUT_SECONDS = int(os.environ.get('GROQ_TIMEOUT_SECONDS', '60'))
 
+# ---------------------------------------------------------------------------
+# WhatsApp Cloud API (desk / EXE outbound only — webhooks not required)
+# ---------------------------------------------------------------------------
+_wa_flag = os.environ.get('WHATSAPP_ENABLED', 'False').strip().lower()
+WHATSAPP_ENABLED = _wa_flag in ('1', 'true', 'yes', 'on')
+WHATSAPP_ACCESS_TOKEN = os.environ.get('WHATSAPP_ACCESS_TOKEN', '').strip()
+WHATSAPP_PHONE_NUMBER_ID = os.environ.get('WHATSAPP_PHONE_NUMBER_ID', '').strip()
+WHATSAPP_WABA_ID = os.environ.get('WHATSAPP_WABA_ID', '').strip()
+WHATSAPP_APP_ID = os.environ.get('WHATSAPP_APP_ID', '').strip()
+WHATSAPP_APP_SECRET = os.environ.get('WHATSAPP_APP_SECRET', '').strip()
+WHATSAPP_API_VERSION = os.environ.get('WHATSAPP_API_VERSION', 'v22.0').strip() or 'v22.0'
+# Exact Meta template names (must match WhatsApp Manager → Message templates)
+# Three expiry templates: 30 days before, 15 days before, on expiry day.
+WHATSAPP_TEMPLATE_REMINDER_30 = os.environ.get(
+    'WHATSAPP_TEMPLATE_REMINDER_30', 'membership_reminder_30'
+).strip()
+WHATSAPP_TEMPLATE_REMINDER_15 = os.environ.get(
+    'WHATSAPP_TEMPLATE_REMINDER_15', 'membership_reminder_15'
+).strip()
+WHATSAPP_TEMPLATE_REMINDER_0 = os.environ.get(
+    'WHATSAPP_TEMPLATE_REMINDER_0', 'membership_reminder_0'
+).strip()
+# Legacy single-name fallback (maps to 15-day template if stage-specific unset)
+WHATSAPP_TEMPLATE_REMINDER = os.environ.get(
+    'WHATSAPP_TEMPLATE_REMINDER', WHATSAPP_TEMPLATE_REMINDER_15
+).strip()
+WHATSAPP_TEMPLATE_BIRTHDAY = os.environ.get('WHATSAPP_TEMPLATE_BIRTHDAY', 'birthday_wish').strip()
+# Invoice PDF templates (DOCUMENT header): welcome (first join) vs renewal
+WHATSAPP_TEMPLATE_INVOICE_WELCOME = os.environ.get(
+    'WHATSAPP_TEMPLATE_INVOICE_WELCOME', 'invoice_welcome'
+).strip()
+WHATSAPP_TEMPLATE_INVOICE_RENEWAL = os.environ.get(
+    'WHATSAPP_TEMPLATE_INVOICE_RENEWAL', 'invoice_renewal'
+).strip()
+WHATSAPP_TEMPLATE_LANG = os.environ.get('WHATSAPP_TEMPLATE_LANG', 'en').strip() or 'en'
+WHATSAPP_TIMEOUT = int(os.environ.get('WHATSAPP_TIMEOUT', '20'))
+# Auto expiry+birthday on desk open/login. Keep False in test phase; True for live.
+_wa_auto = os.environ.get('WHATSAPP_AUTO_DAILY', 'False').strip().lower()
+WHATSAPP_AUTO_DAILY = _wa_auto in ('1', 'true', 'yes', 'on')
+# If set (comma-separated mobiles), auto job only messages these numbers (manual UI still full).
+WHATSAPP_TEST_PHONES = os.environ.get('WHATSAPP_TEST_PHONES', '').strip()
+
 
 # Notification / role emails (recipients — not SMTP credentials)
-ADMIN_EMAIL = os.environ.get('ADMIN_EMAIL', 'Anshsharma0605@gmail.com')
-STAFF_EMAIL = os.environ.get('STAFF_EMAIL', 'visionfitness0605@gmail.com')
+ADMIN_EMAIL = os.environ.get('ADMIN_EMAIL', 'skyhigh.gymfitness@gmail.com')
+STAFF_EMAIL = os.environ.get('STAFF_EMAIL', 'skyhigh.gymfitness@gmail.com')
 DEVELOPER_EMAIL = os.environ.get('DEVELOPER_EMAIL', 'macwinproductions@gmail.com')
 LOGIN_NOTIFY_EMAIL = os.environ.get('LOGIN_NOTIFY_EMAIL', ADMIN_EMAIL)
 EXCEL_OTP_EMAIL = os.environ.get('EXCEL_OTP_EMAIL', ADMIN_EMAIL)
@@ -566,7 +627,7 @@ CSRF_TRUSTED_ORIGINS = list(dict.fromkeys(CSRF_TRUSTED_ORIGINS))
 
 # Packaged desktop EXE serves plain HTTP on localhost / gym hostname.
 # Without these origins, login POSTs can fail CSRF checks under DEBUG=False.
-if getattr(sys, 'frozen', False) or os.environ.get('VisionFitnessGYM_PACKAGING') == '1':
+if getattr(sys, 'frozen', False) or _PACKAGING == '1':
     _exe_csrf = [
         'http://127.0.0.1:8000',
         'http://localhost:8000',

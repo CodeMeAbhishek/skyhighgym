@@ -32,10 +32,14 @@ def filter_member_search(queryset, name, value):
     if re.fullmatch(r'\d+', term):
         q |= Q(reg_no__iregex=rf'^[A-Za-z]*{re.escape(term)}$')
 
-    # Phone typed with spaces/dashes — match digits-only against stored phone.
+    # Phone typed with spaces/dashes — match digits against E.164 storage (+91…).
     phone_digits = re.sub(r'\D+', '', term)
     if len(phone_digits) >= 7:
         q |= Q(phone__icontains=phone_digits)
+    if len(phone_digits) == 10:
+        q |= Q(phone=f'+91{phone_digits}')
+    elif len(phone_digits) == 12 and phone_digits.startswith('91'):
+        q |= Q(phone=f'+{phone_digits}')
 
     return queryset.filter(q).distinct()
 

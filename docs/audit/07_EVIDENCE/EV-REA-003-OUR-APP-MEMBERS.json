@@ -1,0 +1,70 @@
+{
+  "evidence_id": "EV-REA-003",
+  "rea_evidence_id": "ev_0352353f7f900acb34495d501345991b20363aaa0c20542fd1b74489fba0cf95",
+  "classification": "RUNTIME EVIDENCE",
+  "application": "Our Gym Management Application",
+  "route_path": "/members/",
+  "url": "http://localhost:8000/members/",
+  "action": "Passive REA page inspection with a 1.2s observation window; no navigation or mutation was performed.",
+  "retained_network_policy": {
+    "request_body": false,
+    "response_body": false,
+    "header_values": false
+  },
+  "sensitive_retention": "No cookies, storage values, tokens, headers, bodies, HAR files or raw session material copied to audit package.",
+  "observed_controls": [
+    "Email members",
+    "Add New Member",
+    "Search by Reg No., Name, or Contact",
+    "Membership Plan filter",
+    "Registration Number Series filter",
+    "Program Type filter",
+    "Gender filter",
+    "Birthday Today filter",
+    "Sort by",
+    "Filter",
+    "Clear",
+    "member table rows with View/Edit/Delete actions"
+  ],
+  "observed_table_columns": [
+    "Name",
+    "Contact",
+    "GP Status",
+    "GP Expires",
+    "PP Status",
+    "PP Expires",
+    "Actions"
+  ],
+  "static_bundle_names": [
+    "notifications.js",
+    "shg_loaders.js"
+  ],
+  "completeness": {
+    "status": "policy_filtered",
+    "conditions": [
+      "attach_limited",
+      "policy_filtered"
+    ],
+    "policy_filtered_sections": [
+      "metadata",
+      "resources",
+      "script_sources",
+      "scripts",
+      "storage_keys",
+      "workers"
+    ],
+    "attach_limited_sections": [
+      "console_events",
+      "metadata",
+      "network_requests",
+      "websocket_connections",
+      "websocket_frames"
+    ]
+  },
+  "limitations": [
+    "Passive attach-window observation only; prior network and console activity unavailable.",
+    "Network bodies/headers/cookies/storage not retained.",
+    "Backend behavior could not be verified from passive UI inspection alone.",
+    "No screenshot was captured in this passive pass; add one if required."
+  ]
+}

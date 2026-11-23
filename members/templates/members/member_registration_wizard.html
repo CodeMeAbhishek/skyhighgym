@@ -1,0 +1,276 @@
+{% extends 'base.html' %}
+
+{% block title %}Add Member — {{ step_title }} | {{ gym.short_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+  .wizard-radio-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .wizard-radio-group .form-check {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.65rem 0.85rem;
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 0.5rem;
+    background: #fff;
+  }
+  .wizard-radio-group .form-check-input {
+    margin: 0;
+    float: none;
+  }
+  .wizard-radio-group .form-check-label {
+    margin: 0;
+    cursor: pointer;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 720px;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h2 class="mb-1">Add new member</h2>
+            <p class="text-muted mb-0">Step {{ step_index }} of {{ step_count }}: {{ step_title }}</p>
+        </div>
+        <a href="{% url 'members:member_add' %}?reset=1" class="btn btn-sm btn-outline-secondary">Start over</a>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-4">
+        {% for s in steps %}
+        <span class="badge {% if s == step %}bg-primary{% else %}bg-secondary{% endif %}">
+            {{ forloop.counter }}. {% if s == 'personal' %}Personal{% elif s == 'plan' %}Plan{% elif s == 'payment' %}Payment{% else %}Device{% endif %}
+        </span>
+        {% endfor %}
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <form method="post" novalidate class="js-busy-on-submit" id="member-reg-wizard-form" data-step="{{ step }}">
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger">
+                    {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+                </div>
+                {% endif %}
+
+                {% if step == 'device' %}
+                <div class="alert alert-info">
+                    <div><strong>Phone:</strong> {{ phone_preview|default:"—" }}</div>
+                    <div><strong>Proposed terminal User ID / PIN:</strong>
+                        {% if pin_preview %}<code>{{ pin_preview }}</code>{% else %}— (no phone){% endif %}
+                    </div>
+                    <p class="small mb-0 mt-2">
+                        Confirming creates a device mapping. Enroll this PIN on the eSSL
+                        terminal separately (this app does not enroll live).
+                    </p>
+                </div>
+                {% endif %}
+
+                {% for field in form %}
+                <div class="mb-3 wizard-field
+                    {% if field.field.widget.input_type == 'checkbox' %}form-check{% endif %}
+                    {% if field.name == 'months_duration' %}js-custom-months{% endif %}
+                    {% if field.name == 'pp_months_duration' %}js-pp-custom-months{% endif %}
+                    {% if field.name == 'add_pp' %}js-add-pp-toggle{% endif %}
+                    {% if field.name == 'pp_plan' or field.name == 'pp_months_duration' or field.name == 'pp_start_date' or field.name == 'pp_end_date' %}js-pp-extra{% endif %}
+                    {% if field.name == 'pp_amount' or field.name == 'pp_rem_amount' or field.name == 'pp_payment_method' or field.name == 'pp_transaction_id' %}js-pp-payment{% endif %}
+                    "
+                    data-field="{{ field.name }}">
+                    {% if field.field.widget.input_type == 'checkbox' %}
+                        {{ field }}
+                        <label class="form-check-label{% if field.field.required %} required-asterisk{% endif %}" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {% elif field.name == 'program_selection' %}
+                        <label class="form-label d-block{% if field.field.required %} required-asterisk{% endif %}">{{ field.label }}</label>
+                        <div class="wizard-radio-group">
+                            {% for radio in field %}
+                            <div class="form-check">
+                                {{ radio.tag }}
+                                <label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <label class="form-label{% if field.field.required %} required-asterisk{% endif %}" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                    {% endif %}
+                    {% if field.help_text %}
+                    <div class="form-text">{{ field.help_text }}</div>
+                    {% endif %}
+                    {% for error in field.errors %}
+                    <div class="invalid-feedback d-block">{{ error }}</div>
+                    {% endfor %}
+                </div>
+                {% endfor %}
+
+                <div class="d-flex flex-wrap gap-2 justify-content-between mt-4">
+                    <div>
+                        {% if step != 'personal' %}
+                        <button type="submit" name="wizard_back" value="1" class="btn btn-outline-secondary">
+                            Back
+                        </button>
+                        {% else %}
+                        <a href="{% url 'members:member_list' %}" class="btn btn-outline-secondary">Cancel</a>
+                        {% endif %}
+                    </div>
+                    <div>
+                        {% if step == 'device' %}
+                        <button type="submit" class="btn btn-primary">Create member</button>
+                        {% else %}
+                        <button type="submit" class="btn btn-primary">Continue</button>
+                        {% endif %}
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+(function () {
+  var form = document.getElementById('member-reg-wizard-form');
+  if (!form) return;
+  var step = form.getAttribute('data-step');
+
+  function setVisible(selector, visible) {
+    document.querySelectorAll(selector).forEach(function (el) {
+      el.style.display = visible ? '' : 'none';
+      if (!visible) {
+        el.querySelectorAll('input, select, textarea').forEach(function (input) {
+          if (input.type === 'checkbox' || input.type === 'radio') return;
+          // Keep values; just hide. Clear custom months when hidden to avoid stale custom length.
+          if (input.name === 'months_duration' || input.name === 'pp_months_duration') {
+            input.value = '';
+          }
+        });
+      }
+    });
+  }
+
+  function pad(n) {
+    return (n < 10 ? '0' : '') + n;
+  }
+
+  function addMonths(d, months) {
+    var day = d.getDate();
+    var result = new Date(d.getTime());
+    result.setMonth(result.getMonth() + months);
+    // Clamp to last day of month if overflowed (e.g. Jan 31 + 1 month)
+    if (result.getDate() < day) {
+      result.setDate(0);
+    }
+    return result;
+  }
+
+  function calcEndDate(planValue, startInput, monthsInput, endInput) {
+    if (!startInput || !endInput || !startInput.value) return;
+    var parts = startInput.value.split('-');
+    if (parts.length !== 3) return;
+    var startDate = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+    if (isNaN(startDate.getTime())) return;
+
+    var endDate;
+    if (planValue === '1 Day') {
+      endDate = new Date(startDate.getTime());
+      endDate.setDate(endDate.getDate() + 1);
+    } else {
+      var months = 1;
+      if (planValue === 'Monthly') months = 1;
+      else if (planValue === 'Quarterly') months = 3;
+      else if (planValue === 'Annual') months = 12;
+      else if (planValue === 'Custom') {
+        months = parseInt(monthsInput && monthsInput.value ? monthsInput.value : '1', 10) || 1;
+      }
+      endDate = addMonths(startDate, months);
+    }
+    endInput.value =
+      endDate.getFullYear() + '-' + pad(endDate.getMonth() + 1) + '-' + pad(endDate.getDate());
+  }
+
+  function syncEndDates() {
+    calcEndDate(
+      (document.getElementById('id_membership_plan') || {}).value,
+      document.getElementById('id_membership_start_date'),
+      document.getElementById('id_months_duration'),
+      document.getElementById('id_membership_end_date')
+    );
+    calcEndDate(
+      (document.getElementById('id_pp_plan') || {}).value,
+      document.getElementById('id_pp_start_date'),
+      document.getElementById('id_pp_months_duration'),
+      document.getElementById('id_pp_end_date')
+    );
+  }
+
+  function syncPlanStep() {
+    var plan = document.getElementById('id_membership_plan');
+    var ppPlan = document.getElementById('id_pp_plan');
+    var addPp = document.getElementById('id_add_pp');
+    var programChecked = form.querySelector('input[name="program_selection"]:checked');
+    var program = programChecked ? programChecked.value : 'GP';
+
+    // One plan/date block for the chosen program (GP or PP).
+    setVisible('.js-custom-months', !!(plan && plan.value === 'Custom'));
+
+    // Extra Pp* fields only when GP + "Also add Personal Programme".
+    if (program === 'PP' && addPp) {
+      addPp.checked = false;
+    }
+    var showPpExtras = program === 'GP' && !!(addPp && addPp.checked);
+    setVisible('.js-add-pp-toggle', program === 'GP');
+    setVisible('.js-pp-extra', showPpExtras);
+    setVisible('.js-pp-custom-months', showPpExtras && !!(ppPlan && ppPlan.value === 'Custom'));
+    syncEndDates();
+  }
+
+  if (step === 'plan') {
+    var plan = document.getElementById('id_membership_plan');
+    var ppPlan = document.getElementById('id_pp_plan');
+    var addPp = document.getElementById('id_add_pp');
+    var startDate = document.getElementById('id_membership_start_date');
+    var months = document.getElementById('id_months_duration');
+    var endDate = document.getElementById('id_membership_end_date');
+    var ppStart = document.getElementById('id_pp_start_date');
+    var ppMonths = document.getElementById('id_pp_months_duration');
+    var ppEnd = document.getElementById('id_pp_end_date');
+
+    if (endDate) {
+      endDate.readOnly = true;
+      endDate.tabIndex = -1;
+    }
+    if (ppEnd) {
+      ppEnd.readOnly = true;
+      ppEnd.tabIndex = -1;
+    }
+
+    if (plan) plan.addEventListener('change', syncPlanStep);
+    if (ppPlan) ppPlan.addEventListener('change', syncPlanStep);
+    if (addPp) addPp.addEventListener('change', syncPlanStep);
+    if (startDate) startDate.addEventListener('change', syncEndDates);
+    if (months) months.addEventListener('input', syncEndDates);
+    if (ppStart) ppStart.addEventListener('change', syncEndDates);
+    if (ppMonths) ppMonths.addEventListener('input', syncEndDates);
+    form.querySelectorAll('input[name="program_selection"]').forEach(function (r) {
+      r.addEventListener('change', syncPlanStep);
+    });
+    syncPlanStep();
+    if (typeof window.markRequiredFieldAsterisks === 'function') {
+      window.markRequiredFieldAsterisks(form);
+    }
+  }
+
+  if (step === 'payment') {
+    // Extra PP payment fields only for GP + add-on PP (primary PP uses the main amount fields).
+    var showPpPayment = {% if values.add_pp and values.program_selection != 'PP' %}true{% else %}false{% endif %};
+    setVisible('.js-pp-payment', showPpPayment);
+  }
+})();
+</script>
+{% endblock %}

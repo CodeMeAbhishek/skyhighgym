@@ -5,7 +5,7 @@ from django.db.models.signals import post_migrate
 def _seed_default_roles(sender, **kwargs):
     """After migrate, ensure Access Levels exist (same idea as CRM sources)."""
     import os
-    if os.environ.get('VisionFitnessGYM_SKIP_SEED', '').strip().lower() in ('1', 'true', 'yes', 'on'):
+    if os.environ.get('SkyhighGym_SKIP_SEED', '').strip().lower() in ('1', 'true', 'yes', 'on'):
         return
     if kwargs.get('app_config') and kwargs['app_config'].name != 'members':
         return
@@ -33,3 +33,23 @@ class MembersConfig(AppConfig):
         import members.signals  # noqa: F401
         import members.smtp_signals  # noqa: F401
         post_migrate.connect(_seed_default_roles, sender=self)
+
+        # Real flow: device → Fly → local desk pull (no device Cloud Server change).
+        import os
+        import sys
+
+        run_main = os.environ.get('RUN_MAIN')
+        # Skip autoreload parent; allow EXE / --noreload / migrate-free runtime.
+        if 'migrate' in sys.argv or 'makemigrations' in sys.argv:
+            return
+        if run_main == 'false':
+            return
+        try:
+            from members.utils.punch_pull import start_background_puller
+
+            if start_background_puller():
+                import logging
+                logging.getLogger(__name__).info('Fly punch puller enabled')
+        except Exception as exc:  # noqa: BLE001
+            import logging
+            logging.getLogger(__name__).warning('Fly punch puller not started: %s', exc)

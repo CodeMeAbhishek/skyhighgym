@@ -1,0 +1,49 @@
+{
+  "evidence_id": "EV-REA-002",
+  "rea_evidence_id": "ev_b4fbdb27a97ab4163ce40937b3613b651eeb02fc494daeebbeff3fc2f577ce07",
+  "classification": "RUNTIME EVIDENCE",
+  "application": "GymOwl",
+  "route_path": "/members/list",
+  "action": "Controlled browser route opening followed by wait only. No form submission or record action.",
+  "retained_network_policy": {
+    "request_body": false,
+    "response_body": false,
+    "header_values": false
+  },
+  "sensitive_retention": "No cookies, storage values, tokens, request/response bodies or raw HAR copied to audit package.",
+  "observed_controls": [
+    "summary links for member/attendance occasions",
+    "Gender control",
+    "Apply",
+    "Clear",
+    "Search",
+    "Generate XLS Report",
+    "Send SMS",
+    "Send Notification",
+    "member table",
+    "pagination",
+    "rows-per-page selector",
+    "row action buttons"
+  ],
+  "observed_table_columns": [
+    "Client ID",
+    "Name & Mob. No.",
+    "Gender",
+    "Status",
+    "Customer Service Executive",
+    "actions"
+  ],
+  "static_bundle_names": [
+    "MembersList",
+    "MemberSMSModal",
+    "MemberNotificationModal",
+    "MemberVaccinationModal",
+    "MemberAddFollowupModal",
+    "MemberNoteModal"
+  ],
+  "limitations": [
+    "No create/edit/profile/action menus opened in this pass.",
+    "No export or communication action invoked.",
+    "Browser scenario capture itself is a read-only navigation action and not evidence of end-to-end backend workflows."
+  ]
+}

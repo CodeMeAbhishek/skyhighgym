@@ -107,6 +107,64 @@
     </div>
 </div>
 
+{% if today_punches is not None %}
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-dark text-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h6 class="m-0 font-weight-bold">
+                    <i class="fas fa-fingerprint me-2"></i>Today’s biometric check-ins
+                </h6>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <span class="badge bg-success">{{ today_checkin_count }} members</span>
+                    {% if unmapped_punch_count %}
+                    <a href="{% url 'members:unmapped_punches' %}" class="badge bg-warning text-dark text-decoration-none">
+                        {{ unmapped_punch_count }} unmapped
+                    </a>
+                    {% endif %}
+                    <a href="{% url 'members:attendance' %}" class="btn btn-sm btn-outline-light">Attendance</a>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                {% if today_punches %}
+                <div class="table-responsive" style="max-height: 260px; overflow-y: auto;">
+                    <table class="table table-sm table-hover mb-0 align-middle">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th>Time</th>
+                                <th>Member</th>
+                                <th>Verify</th>
+                                <th>PIN</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for punch in today_punches %}
+                            <tr {% if not punch.member_id %}class="table-warning"{% endif %}>
+                                <td class="text-nowrap">{{ punch.punched_at|date:"H:i" }}</td>
+                                <td>
+                                    {% if punch.member %}
+                                    <a href="{% url 'members:member_detail' punch.member.pk %}">{{ punch.member.name }}</a>
+                                    <span class="small text-muted">({{ punch.member.reg_no }})</span>
+                                    {% else %}
+                                    <span class="text-muted">Unmapped</span>
+                                    {% endif %}
+                                </td>
+                                <td><span class="badge bg-secondary">{{ punch.verify_label }}</span></td>
+                                <td><code>{{ punch.pin }}</code></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted mb-0 p-3">No punches received today yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
 <!-- Key Metrics Cards Row -->
 <div class="row">
     <!-- Total Members Card -->
@@ -652,8 +710,8 @@ document.addEventListener('DOMContentLoaded', function() {
         downloadExcelBtn.addEventListener('click', function(e) {
             e.preventDefault();
             if (downloadExcelBtn.dataset.loading === '1') return;
-            if (window.vfgSetBusy) {
-                window.vfgSetBusy(downloadExcelBtn, 'Sending OTP…');
+            if (window.shgSetBusy) {
+                window.shgSetBusy(downloadExcelBtn, 'Sending OTP…');
             } else {
                 downloadExcelBtn.dataset.loading = '1';
                 downloadExcelBtn.classList.add('is-loading');

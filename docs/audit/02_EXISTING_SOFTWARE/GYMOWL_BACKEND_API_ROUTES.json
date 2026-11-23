@@ -1,0 +1,3437 @@
+{
+  "sanctum.csrf-cookie": {
+    "uri": "sanctum/csrf-cookie",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "ignition.healthCheck": {
+    "uri": "_ignition/health-check",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "ignition.executeSolution": {
+    "uri": "_ignition/execute-solution",
+    "methods": [
+      "POST"
+    ]
+  },
+  "ignition.updateConfig": {
+    "uri": "_ignition/update-config",
+    "methods": [
+      "POST"
+    ]
+  },
+  "api.sent-otp": {
+    "uri": "api/send-otp",
+    "methods": [
+      "POST"
+    ]
+  },
+  "api.download-invoice": {
+    "uri": "api/v1/download-invoice",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "api.update-fcm-token": {
+    "uri": "api/v1/update-fcm-token",
+    "methods": [
+      "POST"
+    ]
+  },
+  "api.verify-otp": {
+    "uri": "api/verify-otp",
+    "methods": [
+      "POST"
+    ]
+  },
+  "api.user-memberships": {
+    "uri": "api/v1/memberships",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "api.diet-plan": {
+    "uri": "api/v1/dietplan",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "api.diet.delete": {
+    "uri": "api/v1/delete-diet",
+    "methods": [
+      "POST"
+    ]
+  },
+  "api.members.delete_workout": {
+    "uri": "api/v1/delete-workout",
+    "methods": [
+      "POST"
+    ]
+  },
+  "api.diet-plan-member": {
+    "uri": "api/v1/dietplan-member",
+    "methods": [
+      "POST"
+    ]
+  },
+  "api.assign-diet-plan": {
+    "uri": "api/v1/assign-diet-plan",
+    "methods": [
+      "POST"
+    ]
+  },
+  "api.my-diet-plan": {
+    "uri": "api/v1/my-diet-plan",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "admin.login": {
+    "uri": "/",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.notification": {
+    "uri": "admin-notification",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.store_enq": {
+    "uri": "enquiry/store-enq",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.get_enq_list": {
+    "uri": "enquiry/get-enq-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.get_trainer_detail": {
+    "uri": "enquiry/get-trainer-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.get_single_user": {
+    "uri": "enquiry/get-single-user",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.update_enq_type": {
+    "uri": "enquiry/update-enq-type",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.update_enq_status": {
+    "uri": "enquiry/update-enq-status",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.close": {
+    "uri": "enquiry/close",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.resale": {
+    "uri": "enquiry/resale",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.call-status": {
+    "uri": "enquiry/call-status",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.sms-selected-enquiry": {
+    "uri": "enquiry/sms-selected-enquiry",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.send-otp": {
+    "uri": "master/send-otp",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.logged_user.get-loggedin-user": {
+    "uri": "master/get-loggedin-user",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.get-attendance": {
+    "uri": "master/get-attendence",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.search-user-list": {
+    "uri": "master/search-users-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.user-list": {
+    "uri": "master/get-users-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.staff-list": {
+    "uri": "master/get-staff-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.closedby-user-list": {
+    "uri": "master/get-closedby_users-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.get_lead_type": {
+    "uri": "master/get-lead-type",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.get_fitness_goal": {
+    "uri": "master/get-fitness-goal",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.follow-up.folloe_up_type": {
+    "uri": "master/folloe-up-type",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.send_sms": {
+    "uri": "master/send-sms",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.punch_in": {
+    "uri": "master/punch-in",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.get_last_client_id": {
+    "uri": "master/get-last-client-id",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.permissions": {
+    "uri": "master/permissions",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.role-permissions": {
+    "uri": "master/role-permissions",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.get-configuration-detail": {
+    "uri": "master/get-configuration-detail",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.update-permissions": {
+    "uri": "master/update-permissions",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.change-gym": {
+    "uri": "master/change-gym",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.gym-analytics": {
+    "uri": "master/analytics",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.gym-details": {
+    "uri": "master/gym-details",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.diet-members": {
+    "uri": "master/diet-members",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.add-edit": {
+    "uri": "gym/add-edit",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.list": {
+    "uri": "gyms/gym-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.detail": {
+    "uri": "gyms/get-gym-data",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.import": {
+    "uri": "gym/import",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.get-gym-detail": {
+    "uri": "gym/get-gym-detail",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.admin-list": {
+    "uri": "gym/admin-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.admin-update": {
+    "uri": "gym/admin-update",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.branch-list": {
+    "uri": "gym/branch-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.branch-add-edit": {
+    "uri": "gym/branch-add-edit",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.bulk-push-essl": {
+    "uri": "gym/bulk-push-essl",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.bulk-push-employee-essl": {
+    "uri": "gym/bulk-push-employee-essl",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.bulk-update-employee-essl": {
+    "uri": "gym/bulk-update-essl",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.sms-history": {
+    "uri": "gym/sms-history",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.add-sms-unit": {
+    "uri": "gym/add-sms-unit",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.delete": {
+    "uri": "gym/delete",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.status": {
+    "uri": "gym/status",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.update-super-admin": {
+    "uri": "gym/update-super-admin",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "login": {
+    "uri": "login",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.forget-password": {
+    "uri": "forgot-password",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.reset-password": {
+    "uri": "reset-password/{code}",
+    "methods": [
+      "GET",
+      "POST",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "code"
+    ]
+  },
+  "register": {
+    "uri": "register",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "password.request": {
+    "uri": "forgot-password",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "password.reset": {
+    "uri": "reset-password/{token}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "token"
+    ]
+  },
+  "password.store": {
+    "uri": "reset-password",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "multi-login": {
+    "uri": "multi-login",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "verification.notice": {
+    "uri": "verify-email",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "verification.verify": {
+    "uri": "verify-email/{id}/{hash}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "id",
+      "hash"
+    ]
+  },
+  "verification.send": {
+    "uri": "email/verification-notification",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "password.confirm": {
+    "uri": "confirm-password",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "password.update": {
+    "uri": "password",
+    "methods": [
+      "PUT"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "logout": {
+    "uri": "logout",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "select-gym": {
+    "uri": "select-gym",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.user-enquiry-thanku": {
+    "uri": "enquiry-thanku",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.user-enquiry": {
+    "uri": "user-enquiry/{id}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "id"
+    ]
+  },
+  "razorpay.create-slot": {
+    "uri": "razorpay/create-slot",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "razorpay.update-slots": {
+    "uri": "update-slots",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.create-user-enquiry": {
+    "uri": "create-user-enquiry",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.generate-enquiry-qr": {
+    "uri": "generate-enquiry-qr",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.download-enquiry-qr": {
+    "uri": "download-enquiry-qr/{id}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "id"
+    ]
+  },
+  "admin.submit-reset-password": {
+    "uri": "submit-reset-password",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.send-reset-password-otp": {
+    "uri": "send-reset-password-otp",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "find-map-cordinates": {
+    "uri": "find-coordinates",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "admin.referral.user.list": {
+    "uri": "referral-user-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.pt.member.list": {
+    "uri": "pt-member-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.set-password": {
+    "uri": "set-password",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.update-web-token": {
+    "uri": "update-web-token",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.menu.index": {
+    "uri": "menu",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.workout.exercises": {
+    "uri": "exercises",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.dashboard.index": {
+    "uri": "dashboard",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "dashboard-count": {
+    "uri": "dashboard/counts",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "dashboard-lead-count": {
+    "uri": "dashboard/lead-counts",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "dashboard-member-count": {
+    "uri": "dashboard/member-counts",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "dashboard-analytics-count": {
+    "uri": "dashboard/analytics-counts",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.dashboard.search-user": {
+    "uri": "dashboard/search-user",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.dashboard.create-enquiry": {
+    "uri": "dashboard/create-enquiry",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.dashboard.add-enquiry": {
+    "uri": "dashboard/add-enquiry",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.list": {
+    "uri": "enquiry/list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.ratio": {
+    "uri": "enquiry/ratio",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.create-update": {
+    "uri": "enquiry/create",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.export-csv": {
+    "uri": "enquiry/export-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.delete": {
+    "uri": "enquiry/delete",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.upload-certificate": {
+    "uri": "enquiry/upload-certificate",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.sale": {
+    "uri": "enquiry/sale",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.assign": {
+    "uri": "enquiry/assign-trainer",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.interest.update": {
+    "uri": "enquiry/update-interest",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.enquiry.search-user-list": {
+    "uri": "enquiry/search-user-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.follow-up.list": {
+    "uri": "follow-up/list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.follow-up.export-csv": {
+    "uri": "follow-up/export-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.follow-up.mark-done": {
+    "uri": "follow-up/mark-done",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.follow-up.resolution": {
+    "uri": "follow-up/resolution",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.follow-up.followup-response": {
+    "uri": "follow-up/response",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.follow-up.store_follow_up": {
+    "uri": "follow-up/store-follow-up",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.follow-up.create": {
+    "uri": "follow-up/create-follow-up",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.follow-up.member-follow-up": {
+    "uri": "follow-up/member-follow-up",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.follow-up.types": {
+    "uri": "follow-up/type",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.feedback.list": {
+    "uri": "feedback/list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.feedback.response": {
+    "uri": "feedback/response",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.slots.list": {
+    "uri": "slots/list/{slot_type?}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "slot_type"
+    ]
+  },
+  "admin.slots.create": {
+    "uri": "slots/create-slot",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.slots.delete": {
+    "uri": "slots/delete-slot",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.slot.view": {
+    "uri": "slots/view-slot/{id}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "id"
+    ]
+  },
+  "admin.slot.member.list": {
+    "uri": "slots/view-member/{id}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "id"
+    ]
+  },
+  "admin.slots.edit": {
+    "uri": "slots/edit-slot/{id}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "id"
+    ]
+  },
+  "admin.slots.update": {
+    "uri": "slots/edit-update/{id}",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "id"
+    ]
+  },
+  "admin.slots.status": {
+    "uri": "slots/slot-status",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.slots.price.update": {
+    "uri": "slots/slot-price",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.slots.status.update": {
+    "uri": "slots/slot-payment-status",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.member.list": {
+    "uri": "slots/slot-member-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.slots.csv-export": {
+    "uri": "slots/csv-export",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.slots.activity": {
+    "uri": "slots/slot-activity",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.expenses.list": {
+    "uri": "expenses/list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.expenses.csv-export": {
+    "uri": "expenses/csv-export",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.expenses.create": {
+    "uri": "expenses/create",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.expenses.delete": {
+    "uri": "expenses/delete",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.expenses.import": {
+    "uri": "expenses/import",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.expenses.get-expense-detail": {
+    "uri": "expenses/details",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.list": {
+    "uri": "members/list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.list-csv": {
+    "uri": "members/list-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.present": {
+    "uri": "members/present",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.present-csv": {
+    "uri": "members/present-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.absent": {
+    "uri": "members/absent",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.absent-csv": {
+    "uri": "members/absent-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.sms-selected-members": {
+    "uri": "members/sms-selected-member",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.unblock-user-essl": {
+    "uri": "members/unblock-user-essl",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.add-user-essl": {
+    "uri": "members/add-user-essl",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.block-user-essl": {
+    "uri": "members/block-user-essl",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.update-document": {
+    "uri": "members/update_document",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.transfer-plan": {
+    "uri": "members/transfer-plan",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.freeze-plan": {
+    "uri": "members/freeze-plan",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.unfreeze": {
+    "uri": "members/unfreeze",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.upgrade-plan": {
+    "uri": "members/upgrade-plan",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.vaccination": {
+    "uri": "members/vaccination",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.enroll-user-essl": {
+    "uri": "members/enroll-user-essl",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.fingertprint-user-essl": {
+    "uri": "members/fingertprint-user-essl",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.get-attendance": {
+    "uri": "members/get-attendance",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.get_workout_card": {
+    "uri": "members/get-workout-card",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.create-member": {
+    "uri": "members/create-member",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.get-list": {
+    "uri": "members/get-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.workout_card_day": {
+    "uri": "members/workout-card-day",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.diet_card_day": {
+    "uri": "members/diet-card-day",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.get_members_list": {
+    "uri": "members/get-members-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.pt_members_list": {
+    "uri": "members/pt-members-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.get_members_count": {
+    "uri": "members/get-members-count",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.pt_members_count": {
+    "uri": "members/pt-members-count",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.get_member_detail": {
+    "uri": "members/get-member-detail",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.get_follow_ups_list": {
+    "uri": "members/get-follow-ups-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.get_memberships_payment_history_list": {
+    "uri": "members/get-memberships-payment-history-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.get_inovice_detail": {
+    "uri": "members/get-invoice-detail",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.store_member": {
+    "uri": "members/store-member",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.get_report_card_list": {
+    "uri": "members/get-report-card-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.add_report_card": {
+    "uri": "members/add-report-card",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.get_report_card": {
+    "uri": "members/get-report-card",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.get_member_report_card_list": {
+    "uri": "members/get-member-report-card-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.get_workout_card_list": {
+    "uri": "members/get-workout-card-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.add_workout_card": {
+    "uri": "members/add-workout-card",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.get_member_workout_card_list": {
+    "uri": "members/get-member-workout-card-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.update-profile-image": {
+    "uri": "members/update-profile",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.exercise-list": {
+    "uri": "members/exercise-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.assign-workout": {
+    "uri": "members/assign-workout",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.save-servicecall": {
+    "uri": "members/save-servicecall",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.servicecall-history": {
+    "uri": "members/servicecall-history",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.delete_workout": {
+    "uri": "members/delete-workout",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.trainer-members": {
+    "uri": "members/trainer-members",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.birthday": {
+    "uri": "members/birthday",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.birthday-csv": {
+    "uri": "members/birthday-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.anniversary": {
+    "uri": "members/anniversary",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.anniversary-csv": {
+    "uri": "members/anniversary-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.profile": {
+    "uri": "members/profile/view",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.edit-profile": {
+    "uri": "members/profile/edit",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.upload-profile-pic": {
+    "uri": "members/profile/upload-profile-pic",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.update-profile": {
+    "uri": "members/profile/update",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.attendance": {
+    "uri": "members/profile/attendance",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.document": {
+    "uri": "members/profile/document",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.memberships": {
+    "uri": "members/profile/memberships",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.followup": {
+    "uri": "members/profile/followup",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.payments": {
+    "uri": "members/profile/payments",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.reportcard": {
+    "uri": "members/profile/reportcard",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.workout": {
+    "uri": "members/profile/workout",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.diet": {
+    "uri": "members/profile/diet",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.biometric": {
+    "uri": "members/profile/biometric",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.transfer-membership": {
+    "uri": "members/profile/transfer-membership",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.upgrade-membership": {
+    "uri": "members/profile/upgrade-membership",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.freeze-membership": {
+    "uri": "members/profile/freeze-membership",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.id-card-print": {
+    "uri": "members/profile/id-card-print",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.id-card": {
+    "uri": "members/profile/id-card",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.member-notes.list": {
+    "uri": "members/profile/notes",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.member-notes.create": {
+    "uri": "members/profile/notes-create",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.health-assesment": {
+    "uri": "members/profile/health-assesment",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.health-assesment-add": {
+    "uri": "members/profile/health-assesment-add",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.members.health-assesment-view": {
+    "uri": "members/profile/health-assesment-view",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.member.create-health-assesment": {
+    "uri": "members/profile/create-health-assesment",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.member.group.membership.add": {
+    "uri": "members/profile/add-group-membership",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.member.group.membership.delete": {
+    "uri": "members/profile/delete-group-membership",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.member.group.parent.membership.delete": {
+    "uri": "members/profile/delete-group-parent-membership",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.balance-due-report": {
+    "uri": "report/balance-due-report",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.balance-due-report-csv": {
+    "uri": "report/balance-due-report-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.sales-report": {
+    "uri": "report/sales-reports",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.sales-report-csv": {
+    "uri": "report/sales-report-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.expired-member-report": {
+    "uri": "report/expired-member-report",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.expired-member-report-csv": {
+    "uri": "report/expired-member-report-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.due-membership-report": {
+    "uri": "report/due-membership-report",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.due-membership-report-csv": {
+    "uri": "report/due-membership-report-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.sms-report": {
+    "uri": "report/sms-report",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.report.sevenday-attendance-report": {
+    "uri": "report/sevenday-attendance-report",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.report.absent-report": {
+    "uri": "report/absent-report",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.report.absent-report-days": {
+    "uri": "report/absent-report-days",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.report.absent-report-csv": {
+    "uri": "report/absent-report-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.report.attendance-report-csv": {
+    "uri": "report/attendance-report-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.pt-sales-report": {
+    "uri": "report/pt-sales-report",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.pt-sales-report-csv": {
+    "uri": "report/pt-sales-report-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.pt-commission-report": {
+    "uri": "report/pt-commission-report",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.pt-commission-report-csv": {
+    "uri": "report/pt-commission-report-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.report.member-report-card": {
+    "uri": "report/member-report-card",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.report.add-update-report-card": {
+    "uri": "report/add-update-report-card",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.report.report-card-detail": {
+    "uri": "report/report-card-detail",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.report.referral.list": {
+    "uri": "report/referral-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.report.referral-report-csv": {
+    "uri": "report/referral-report-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.report.referral.status": {
+    "uri": "report/referral-status",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.report.live-members": {
+    "uri": "report/live-members",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.report.coupon": {
+    "uri": "report/coupon-report",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.report.coupon-report-csv": {
+    "uri": "report/coupon-report-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.list": {
+    "uri": "payment/list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.invoice-detail": {
+    "uri": "payment/invoice-detail",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.invoice-date-update": {
+    "uri": "payment/change-invoice-date",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.payment-date-update": {
+    "uri": "payment/change-payment-date",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.mail-invoice": {
+    "uri": "payment/mail-invoice",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.extend-due-date": {
+    "uri": "payment/extend-due-date",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.edit-invoice": {
+    "uri": "payment/edit-invoice",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.invoice-pdf": {
+    "uri": "payment/invoice-pdf",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "razorpay.create-order": {
+    "uri": "payment/razorpay/create-order",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "razorpay.update-order": {
+    "uri": "payment/update-subscription",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "razorpay.update-listing-order": {
+    "uri": "payment/listing-update-subscription",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.payment-log": {
+    "uri": "payment/payment-log",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.due_payment": {
+    "uri": "payment/due-payment",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.due": {
+    "uri": "payment/due-payment",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.payment.delete": {
+    "uri": "payment/delete",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.list": {
+    "uri": "employees/list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.access-control": {
+    "uri": "employees/access-control",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.submit-permissions": {
+    "uri": "employees/submit-permissions",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.create": {
+    "uri": "employees/create-edit",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.delete": {
+    "uri": "employees/delete",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.detail": {
+    "uri": "employees/detail",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.punch": {
+    "uri": "employees/punch",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.report.employee-attendance-report": {
+    "uri": "employees/employee-attendance",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.manual-attendance": {
+    "uri": "employees/manual-employee-attendance",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.attendance-csv-export": {
+    "uri": "employees/attendance-csv-export",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.update-status": {
+    "uri": "employees/update-status",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.trainer-of-month": {
+    "uri": "employees/trainer-of-month",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.trainer-subcategory": {
+    "uri": "employees/trainer-sub-categories",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.get-cities": {
+    "uri": "employees/get-cities",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.update": {
+    "uri": "employees/update",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.status": {
+    "uri": "employees/status",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.attendance-log-csv-export": {
+    "uri": "employees/attendance-log-csv-export",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.validate-attendance-log": {
+    "uri": "employees/validate-attendance-log",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.assign.trainer": {
+    "uri": "employees/assign-trainer",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.employees.trainer.list": {
+    "uri": "employees/trainer-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.membership.list": {
+    "uri": "membership/list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.membership.csv": {
+    "uri": "membership/csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.membership.addon-date-days": {
+    "uri": "membership/addon-date-days",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.membership.delete-membership-list": {
+    "uri": "membership/deleted-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.membership.edit-membership": {
+    "uri": "membership/edit_mebership",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.membership.delete-membership": {
+    "uri": "membership/delete-membership",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.membership.delete-referral-membership": {
+    "uri": "membership/delete-referral-membership",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.membership.is-due": {
+    "uri": "membership/is_due",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.membership.get_membership_detail": {
+    "uri": "membership/get-membership-detail",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.membership.remove-addon-days": {
+    "uri": "membership/remove-addon-days",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.membership-plan.list": {
+    "uri": "membership-plan/list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.membership-plan.update-status": {
+    "uri": "membership-plan/status",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.membership-plan.create": {
+    "uri": "membership-plan/create-edit",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.membership-plan.delete": {
+    "uri": "membership-plan/delete",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.sale.fresh": {
+    "uri": "members/profile/sale/fresh",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.sale.submit-fresh": {
+    "uri": "members/profile/sale/submit-fresh-sale",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.sale.resale": {
+    "uri": "members/profile/sale/resale",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.sale.submit-resale": {
+    "uri": "members/profile/sale/submit-resale",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.sale.renewsale": {
+    "uri": "members/profile/sale/renewsale",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.sale.submit-renewsale": {
+    "uri": "members/profile/sale/submit-renewsale",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.sale.create.sub.member": {
+    "uri": "members/profile/sale/create-sub-member",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.sale.submit-transfer": {
+    "uri": "members/profile/sale/submit-transfer",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.diet.public-list": {
+    "uri": "diet/public-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.diet.private-list": {
+    "uri": "diet/private-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.diet.member_list": {
+    "uri": "diet/member-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.diet.add-edit": {
+    "uri": "diet/submit",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.diet.member-assign": {
+    "uri": "diet/assign",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.diet.detail": {
+    "uri": "diet/detail",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.diet.pdf.export": {
+    "uri": "diet/export-diet-pdf",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.diet.delte": {
+    "uri": "diet/delete-diet",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.workout.list": {
+    "uri": "workout/list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.workout.public-list": {
+    "uri": "workout/public-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.workout.private-list": {
+    "uri": "workout/private-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.workout.member_list": {
+    "uri": "workout/member-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.workout.add-edit": {
+    "uri": "workout/submit",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.workout.assign": {
+    "uri": "workout/assign",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.workout.detail": {
+    "uri": "workout/detail",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.workout.detail.pdf": {
+    "uri": "workout/workout-pdf",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.workout.delete": {
+    "uri": "workout/delete-workout",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.configurations.get-terms-conditions": {
+    "uri": "configurations",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.configurations.update": {
+    "uri": "configurations/update",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.membership-anlytics.list": {
+    "uri": "membership-anlytics/list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.membership-anlytics.csv": {
+    "uri": "membership-anlytics/csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.biometric.list": {
+    "uri": "biometric/list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.biometric.delete": {
+    "uri": "biometric/delete",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.biometric.create-update": {
+    "uri": "biometric/create-update",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.details": {
+    "uri": "gym/details",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.edit-details": {
+    "uri": "gym/edit-details",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.update-details": {
+    "uri": "gym/update-details",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.create": {
+    "uri": "gyms/create-gym",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.create.add": {
+    "uri": "gyms/create-gym-add",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.detail.package": {
+    "uri": "gyms/get-gym-form-package",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.add.package": {
+    "uri": "gyms/gym-add-package",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.get.package": {
+    "uri": "gyms/gym-get-package",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.package.delete": {
+    "uri": "gyms/delete-gym-package",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.delete.images": {
+    "uri": "gyms/delete-gym-image",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.status.update": {
+    "uri": "gyms/update-status-gym",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.enquiry": {
+    "uri": "gyms/gym-enquiry",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.enquiry.export-csv": {
+    "uri": "gyms/export-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.gym.generate.qr": {
+    "uri": "gyms/gym-qr",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.offer.list": {
+    "uri": "offer/offer-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.offer.create": {
+    "uri": "offer/create-offer",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.offer.create.add": {
+    "uri": "offer/create-offer-add",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.offer.detail": {
+    "uri": "offer/get-offer-data",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.offer.delete": {
+    "uri": "offer/delete-offer",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.offer.status.update": {
+    "uri": "offer/update-status-offer",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.list": {
+    "uri": "store/store-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.create": {
+    "uri": "store/create-store",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.create.add": {
+    "uri": "store/create-store-add",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.detail": {
+    "uri": "store/get-store-data/{storeid}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "storeid"
+    ]
+  },
+  "admin.store.delete": {
+    "uri": "store/delete-store",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.delete.images": {
+    "uri": "store/delete-image",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.status.update": {
+    "uri": "store/update-status",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.product_list": {
+    "uri": "store/product-List",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.product.form": {
+    "uri": "store/view-create-form",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.master.product.create": {
+    "uri": "store/create-master-product",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.master.product.detail": {
+    "uri": "store/get-master-product-data/{productid}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "productid"
+    ]
+  },
+  "admin.master.status.update": {
+    "uri": "store/update-master-status",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.product.delete": {
+    "uri": "store/delete-product",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.product.update": {
+    "uri": "store/update-Product",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.product.view.list": {
+    "uri": "store/view-product-list/{productid}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "productid"
+    ]
+  },
+  "admin.store.product.view.form": {
+    "uri": "store/view-product-form/{productid}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "productid"
+    ]
+  },
+  "admin.store.product.spec.create": {
+    "uri": "store/create-product-specification",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.product.spec.detail": {
+    "uri": "store/get-product-data/{productspecid}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "productspecid"
+    ]
+  },
+  "admin.prodspecs.status.update": {
+    "uri": "store/update-prodspec-status",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.productspces.delete": {
+    "uri": "store/delete-productspecs",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.product.delete.images": {
+    "uri": "store/delete-product-image",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.create_Brand": {
+    "uri": "store/create-Brand",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.brand.list": {
+    "uri": "store/brand-List",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.enquiry_list": {
+    "uri": "store/Enquiry-List",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.view.enquiry": {
+    "uri": "equipment/view-enquiry",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.store.enquiry.export-csv": {
+    "uri": "store/export-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.store.list": {
+    "uri": "equipment/list-store",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.store.create": {
+    "uri": "equipment/create-store",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.store.form": {
+    "uri": "equipment/create-store-add",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.store.detail": {
+    "uri": "equipment/get-store-data/{storeid}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "storeid"
+    ]
+  },
+  "admin.equipment.store.delete": {
+    "uri": "equipment/delete-store",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.store.delete.images": {
+    "uri": "equipment/delete-image",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.store.status.update": {
+    "uri": "equipment/update-status",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.list": {
+    "uri": "equipment/list-equipment",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.create": {
+    "uri": "equipment/create-equipment",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.form": {
+    "uri": "equipment/create-equipment-add",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.detail": {
+    "uri": "equipment/get-equipment-data/{equipmentid}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "equipmentid"
+    ]
+  },
+  "admin.equipment.delete": {
+    "uri": "equipment/delete-equipment",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.status.update": {
+    "uri": "equipment/update-equipment-status",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.specs.list": {
+    "uri": "equipment/list-equipment-specs",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.specs.create": {
+    "uri": "equipment/create-equipment-specs",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.specs.form": {
+    "uri": "equipment/create-equipment-specs-form",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.specs.detail": {
+    "uri": "equipment/get-equipment-specs-data/{equipmentSpecId}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "equipmentSpecId"
+    ]
+  },
+  "admin.equipment.specs.delete": {
+    "uri": "equipment/delete-equipment-specs",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.specs.delete.images": {
+    "uri": "equipment/delete-equipment-specs-image",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.specs.status.update": {
+    "uri": "equipment/update-equipment-specs",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.store.enquiry_list": {
+    "uri": "equipment/enquiry-List",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.equipment.store.enquiry.export-csv": {
+    "uri": "equipment/export-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.coupon.list": {
+    "uri": "coupon/coupon-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.coupon.create": {
+    "uri": "coupon/create-coupon",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.coupon.update": {
+    "uri": "coupon/update-coupon",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.coupon.delete": {
+    "uri": "coupon/delete-coupon",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.coupon.status.update": {
+    "uri": "coupon/update-status",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.coupon.export-csv": {
+    "uri": "coupon/export-csv",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.coupon.apply": {
+    "uri": "coupon/coupon-apply",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.coupon.remove": {
+    "uri": "coupon/coupon-remove",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.trial.slot.list": {
+    "uri": "trial/list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.trial.slots.create": {
+    "uri": "trial/create-slot",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.trial.slots.delete": {
+    "uri": "trial/delete-slot",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.trial.slot.view": {
+    "uri": "trial/view-slot/{id}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "id"
+    ]
+  },
+  "admin.slot.update.interest": {
+    "uri": "trial/update-interest",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.trial.slots.status": {
+    "uri": "trial/trial-status",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.trial.member.list": {
+    "uri": "trial/slot-member-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.group.classes.list": {
+    "uri": "group-classes/list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.group.classes.create": {
+    "uri": "group-classes/create-class",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.group.classes.delete": {
+    "uri": "group-classes/delete-class",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.group.classes.view": {
+    "uri": "group-classes/view-class/{id}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in",
+    "parameters": [
+      "id"
+    ]
+  },
+  "admin.group.update.interest": {
+    "uri": "group-classes/update-interest",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.group.classes.status": {
+    "uri": "group-classes/class-status",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.member.status.update": {
+    "uri": "group-classes/member-status",
+    "methods": [
+      "POST"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.group.member.list": {
+    "uri": "group-classes/slot-member-list",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.whatsappweb.index": {
+    "uri": "whatsapp",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.whatsappweb.numbers": {
+    "uri": "get-whatsapp-numbers",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.whatsappweb.count": {
+    "uri": "get-group-numbers",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "admin.product.subcategory": {
+    "uri": "product-subcategory",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "domain": "admin.gymowl.in"
+  },
+  "gymlist-view": {
+    "uri": "enquiry-gym-form",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "gymlist-form": {
+    "uri": "gym-form",
+    "methods": [
+      "POST"
+    ]
+  },
+  "enquiry-gym.package": {
+    "uri": "gym-form-package",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "slot.mobile.verification": {
+    "uri": "slot-mobile-verify",
+    "methods": [
+      "POST"
+    ]
+  },
+  "slot.book": {
+    "uri": "slot-book",
+    "methods": [
+      "POST"
+    ]
+  },
+  "slot.activity": {
+    "uri": "slot-activity",
+    "methods": [
+      "POST"
+    ]
+  },
+  "slot.list": {
+    "uri": "slot-list",
+    "methods": [
+      "POST"
+    ]
+  },
+  "gym-pacakge-form": {
+    "uri": "gym-pacakge-form",
+    "methods": [
+      "POST"
+    ]
+  },
+  "equipmentlist-form": {
+    "uri": "equipmentlist-form",
+    "methods": [
+      "POST"
+    ]
+  },
+  "supplementlist-form": {
+    "uri": "supplementlist-form",
+    "methods": [
+      "POST"
+    ]
+  },
+  "site.privacy": {
+    "uri": "privacy",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "site.appprivacy": {
+    "uri": "privacy/app-privacy",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "site.terms": {
+    "uri": "terms",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "blog.two": {
+    "uri": "blog/prepare-gym-for-reopening",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "formm.index": {
+    "uri": "form",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "form.submit": {
+    "uri": "form",
+    "methods": [
+      "POST"
+    ]
+  },
+  "formm.feedback": {
+    "uri": "review",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "feedback.submit": {
+    "uri": "review",
+    "methods": [
+      "POST"
+    ]
+  },
+  "yogi.blog": {
+    "uri": "blog/fitness-trends-2023",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "blog.one": {
+    "uri": "blog/physical-fitness-vs-corona-pandemic",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "blog.three": {
+    "uri": "blog/impact-of-nasal-breathing-on-athletic-performance",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "blog.four": {
+    "uri": "blog/proven-tips-for-gym-management",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "blog.five": {
+    "uri": "blog/top-features-in-gym-software",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "blog.six": {
+    "uri": "blog/boost-members-engagement-by-gym-software",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "thak": {
+    "uri": "thank-you",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "booking-confirmed": {
+    "uri": "booking-confirmed",
+    "methods": [
+      "GET",
+      "HEAD"
+    ]
+  },
+  "contactform.submit": {
+    "uri": "contact-form",
+    "methods": [
+      "POST"
+    ]
+  }
+}

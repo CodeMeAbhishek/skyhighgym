@@ -1,3 +1,5 @@
+from datetime import date
+
 from django import forms
 from .models import Member, PaymentHistory, MemberMembership, MemberBodyProfile
 
@@ -134,7 +136,7 @@ class MemberForm(forms.ModelForm):
         self.disable_dates = disable_dates
         self.member_instance = member_instance
 
-        # Vision Fitness GYM: no member photo / Cloudinary
+        # Skyhigh Gym & Fitness: no member photo / Cloudinary
         from django.conf import settings as dj_settings
         if not getattr(dj_settings, 'MEMBER_PHOTOS_ENABLED', False):
             for field_name in ('photo', 'photo_data', 'clear_photo'):
@@ -196,11 +198,22 @@ class MemberForm(forms.ModelForm):
         }
 
     def clean_phone(self):
-        phone = self.cleaned_data.get('phone')
+        from members.utils.phone import normalize_member_phone
+
+        raw = self.cleaned_data.get('phone')
+        try:
+            phone = normalize_member_phone(raw)
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc)) from exc
         if phone:
-            digits = ''.join([c for c in str(phone) if c.isdigit()])
-            if len(digits) != 10:
-                raise forms.ValidationError('Phone number must be exactly 10 digits when provided.')
+            qs = Member.objects.filter(phone=phone)
+            if self.instance and self.instance.pk:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise forms.ValidationError(
+                    'This phone number is already used by another member. '
+                    'Phone must be unique (E.164). Device PIN is linked via DeviceUserMapping.'
+                )
         return phone
 
     def clean_email(self):
@@ -976,3 +989,257 @@ class MemberBodyProfileForm(forms.ModelForm):
         if w < 30 or w > 250:
             raise forms.ValidationError('Weight must be between 30 and 250 kg.')
         return w
+
+
+# --- Multi-step member registration wizard forms ---
+
+class MemberRegistrationPersonalForm(forms.Form):
+    REG_NO_SERIES_CHOICES = MemberForm.REG_NO_SERIES_CHOICES
+    name = forms.CharField(max_length=100, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    phone = forms.CharField(
+        required=False,
+        max_length=20,
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': '10-digit mobile (stored as +91…)',
+            'inputmode': 'numeric',
+        }),
+        help_text='Indian mobile. Saved as E.164 (+91…). Device PIN uses the 10 digits.',
+    )
+    email = forms.EmailField(required=False, widget=forms.EmailInput(attrs={'class': 'form-control'}))
+    gender = forms.ChoiceField(
+        required=False,
+        choices=[('', '---------')] + list(Member.GENDER_CHOICES),
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    dob = forms.DateField(
+        required=False,
+        widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+    )
+    aadhaar_number = forms.CharField(
+        required=False,
+        max_length=12,
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'inputmode': 'numeric',
+            'maxlength': '12',
+        }),
+    )
+    reg_no_series = forms.ChoiceField(
+        choices=REG_NO_SERIES_CHOICES,
+        initial='A',
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    referred_by = ReferrerChoiceField(
+        queryset=Member.objects.none(),
+        required=False,
+        empty_label='--------- (optional)',
+        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_referred_by'}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['referred_by'].queryset = Member.objects.order_by('name', 'reg_no')
+
+    def clean_phone(self):
+        from members.utils.phone import normalize_member_phone
+
+        raw = self.cleaned_data.get('phone')
+        try:
+            phone = normalize_member_phone(raw)
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc)) from exc
+        if phone and Member.objects.filter(phone=phone).exists():
+            raise forms.ValidationError('This phone number is already used by another member.')
+        return phone
+
+    def clean_aadhaar_number(self):
+        aadhaar = self.cleaned_data.get('aadhaar_number')
+        if aadhaar:
+            digits = ''.join(c for c in str(aadhaar) if c.isdigit())
+            if len(digits) != 12:
+                raise forms.ValidationError('Aadhaar number must be exactly 12 digits when provided.')
+            return digits
+        return aadhaar
+
+
+class MemberRegistrationPlanForm(forms.Form):
+    PROGRAM_CHOICES = MemberForm.PROGRAM_CHOICES
+    MEMBERSHIP_CHOICES = MemberForm.MEMBERSHIP_CHOICES
+    program_selection = forms.ChoiceField(
+        label='Program to create',
+        choices=PROGRAM_CHOICES,
+        initial='GP',
+        widget=forms.RadioSelect(attrs={'class': 'form-check-input'}),
+    )
+    membership_plan = forms.ChoiceField(
+        label='Plan',
+        choices=MEMBERSHIP_CHOICES,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    months_duration = forms.IntegerField(
+        label='Months duration (Custom plan only)',
+        required=False,
+        min_value=1,
+        widget=forms.NumberInput(attrs={'class': 'form-control'}),
+    )
+    membership_start_date = forms.DateField(
+        label='Start date',
+        initial=date.today,
+        input_formats=['%Y-%m-%d'],
+        widget=forms.DateInput(
+            format='%Y-%m-%d',
+            attrs={'class': 'form-control', 'type': 'date'},
+        ),
+    )
+    membership_end_date = forms.DateField(
+        label='End date',
+        required=False,
+        input_formats=['%Y-%m-%d'],
+        widget=forms.DateInput(
+            format='%Y-%m-%d',
+            attrs={
+                'class': 'form-control',
+                'type': 'date',
+                'readonly': 'readonly',
+            },
+        ),
+        help_text='Filled automatically from plan and start date.',
+    )
+    add_pp = forms.BooleanField(
+        required=False,
+        label='Also add a Personal Programme (PP) on top of this?',
+        help_text='Only for General Programme. Shows a second plan/date block for PP.',
+    )
+    pp_plan = forms.ChoiceField(
+        label='PP plan',
+        choices=MEMBERSHIP_CHOICES,
+        required=False,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    pp_months_duration = forms.IntegerField(
+        label='PP months duration (Custom only)',
+        required=False,
+        min_value=1,
+        widget=forms.NumberInput(attrs={'class': 'form-control'}),
+    )
+    pp_start_date = forms.DateField(
+        label='PP start date',
+        required=False,
+        initial=date.today,
+        input_formats=['%Y-%m-%d'],
+        widget=forms.DateInput(
+            format='%Y-%m-%d',
+            attrs={'class': 'form-control', 'type': 'date'},
+        ),
+    )
+    pp_end_date = forms.DateField(
+        label='PP end date',
+        required=False,
+        input_formats=['%Y-%m-%d'],
+        widget=forms.DateInput(
+            format='%Y-%m-%d',
+            attrs={
+                'class': 'form-control',
+                'type': 'date',
+                'readonly': 'readonly',
+            },
+        ),
+        help_text='Filled automatically from PP plan and start date.',
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        start = cleaned.get('membership_start_date')
+        end = cleaned.get('membership_end_date')
+        plan = cleaned.get('membership_plan')
+        if start and not end and plan:
+            from dateutil.relativedelta import relativedelta
+            from datetime import timedelta
+
+            if plan == '1 Day':
+                end = start + timedelta(days=1)
+            elif plan == 'Monthly':
+                end = start + relativedelta(months=1)
+            elif plan == 'Quarterly':
+                end = start + relativedelta(months=3)
+            elif plan == 'Annual':
+                end = start + relativedelta(months=12)
+            elif plan == 'Custom':
+                end = start + relativedelta(months=cleaned.get('months_duration') or 1)
+            cleaned['membership_end_date'] = end
+        if start and cleaned.get('membership_end_date'):
+            ok, msg = MemberMembership.validate_date_range(start, cleaned['membership_end_date'])
+            if not ok:
+                self.add_error('membership_end_date', msg)
+        return cleaned
+
+
+class MemberRegistrationPaymentForm(forms.Form):
+    PAYMENT_METHODS = [
+        ('', 'Select Payment Method'),
+        ('CASH', 'Cash'),
+        ('CARD', 'Card'),
+        ('UPI', 'UPI'),
+        ('BANK_TRANSFER', 'Bank Transfer'),
+    ]
+    amount = forms.DecimalField(
+        required=False,
+        max_digits=10,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={'class': 'form-control'}),
+    )
+    rem_amount = forms.DecimalField(
+        required=False,
+        max_digits=10,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={'class': 'form-control'}),
+    )
+    payment_method = forms.ChoiceField(
+        choices=PAYMENT_METHODS,
+        required=False,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    transaction_id = forms.CharField(
+        required=False,
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Optional reference'}),
+    )
+    pp_amount = forms.DecimalField(
+        required=False,
+        max_digits=10,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={'class': 'form-control'}),
+    )
+    pp_rem_amount = forms.DecimalField(
+        required=False,
+        max_digits=10,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={'class': 'form-control'}),
+    )
+    pp_payment_method = forms.ChoiceField(
+        choices=PAYMENT_METHODS,
+        required=False,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    pp_transaction_id = forms.CharField(
+        required=False,
+        widget=forms.TextInput(attrs={'class': 'form-control'}),
+    )
+
+
+class MemberRegistrationDeviceForm(forms.Form):
+    confirm_device_mapping = forms.BooleanField(
+        required=True,
+        label='Confirm device User ID / PIN mapping',
+        help_text=(
+            'Creates an explicit DeviceUserMapping. Terminal User ID will be the '
+            '10-digit mobile (no +91). Leave unchecked only if this member has no phone.'
+        ),
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+    )
+
+    def __init__(self, *args, phone=None, require_confirm=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.phone = phone
+        if not require_confirm:
+            self.fields['confirm_device_mapping'].required = False
