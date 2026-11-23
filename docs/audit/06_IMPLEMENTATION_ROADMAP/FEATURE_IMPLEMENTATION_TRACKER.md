@@ -10,9 +10,9 @@
 | PAY-001 | GST Tax Invoicing Ledger | P0 | Phase 2 | DONE | Payments |
 | ATT-001 | ADMS Ingress (Fly `/iclock` + desk ingest ledger) | P0 | Phase 3 | DONE | Attendance |
 | ATT-002 | Unmapped Punch Resolution Queue | P0 | Phase 3 | DONE | Attendance |
-| REP-001 | Filtered Sales Report & Exports | P1 | Phase 4 | PENDING | Reports |
-| REP-002 | Multi-Day Attendance Report | P1 | Phase 4 | PENDING | Reports |
-| REP-003 | Balance Due Report | P1 | Phase 4 | PENDING | Reports |
+| REP-001 | Filtered Sales Report & Exports | P1 | Phase 4 | DONE | Reports |
+| REP-002 | Multi-Day Attendance Report | P1 | Phase 4 | DONE | Reports |
+| REP-003 | Balance Due Report | P1 | Phase 4 | DONE | Reports |
 | EMP-001 | Staff & Trainer Management | P1 | Phase 5 | PENDING | Staff |
 | EMP-002 | Employee Shift Tracking | P2 | Phase 5 | PENDING | Staff |
 | CRM-001 | Lead Pipeline & Follow-Up Queue | P2 | Phase 6 | PENDING | CRM |

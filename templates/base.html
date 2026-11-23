@@ -876,6 +876,30 @@
                 </a>
             </nav>
 
+            {% has_permission user 'PaymentHistory' 'view' as can_view_payment_reports %}
+            {% has_permission user 'AttendanceRecord' 'view' as can_view_attendance_reports %}
+            {% if can_view_payment_reports or can_view_attendance_reports or can_view_members_nav or user.is_superuser %}
+            <p class="app-sidebar-section">Reports</p>
+            <nav class="nav flex-column gap-1">
+                {% if can_view_payment_reports or can_view_members_nav or user.is_superuser %}
+                <a class="nav-link {% if request.resolver_match.view_name == 'members:report_sales' %}active{% endif %}" href="{% url 'members:report_sales' %}">
+                    <i class="fas fa-chart-line"></i> <span>Sales</span>
+                </a>
+                <a class="nav-link {% if request.resolver_match.view_name == 'members:report_balance_due' %}active{% endif %}" href="{% url 'members:report_balance_due' %}">
+                    <i class="fas fa-rupee-sign"></i> <span>Balance due</span>
+                </a>
+                <a class="nav-link {% if request.resolver_match.view_name == 'members:report_expired' %}active{% endif %}" href="{% url 'members:report_expired' %}">
+                    <i class="fas fa-user-clock"></i> <span>Expired report</span>
+                </a>
+                {% endif %}
+                {% if can_view_attendance_reports or can_view_members_nav or user.is_superuser %}
+                <a class="nav-link {% if request.resolver_match.view_name == 'members:report_attendance' %}active{% endif %}" href="{% url 'members:report_attendance' %}">
+                    <i class="fas fa-calendar-check"></i> <span>Attendance history</span>
+                </a>
+                {% endif %}
+            </nav>
+            {% endif %}
+
             {% has_permission user 'Lead' 'view' as can_view_crm %}
             {% if can_view_crm %}
             <p class="app-sidebar-section">CRM</p>

@@ -1,0 +1,108 @@
+"""Phase 4: sales, balance due, expired, attendance reports + export."""
+
+from datetime import date, timedelta
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.test import Client, TestCase, override_settings
+from django.urls import reverse
+
+from members.models import AttendanceRecord, Member, MemberMembership, PaymentHistory
+
+
+User = get_user_model()
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class Phase4ReportsTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_superuser('report_admin', 'r@b.com', 'pass')
+        self.client = Client()
+        self.client.force_login(self.user)
+
+        self.active = Member.objects.create(
+            reg_no='R1',
+            name='Active Member',
+            phone='+919900011122',
+        )
+        MemberMembership.objects.create(
+            member=self.active,
+            membership_type='Gym',
+            program_type='GP',
+            plan='Monthly',
+            start_date=date.today() - timedelta(days=5),
+            end_date=date.today() + timedelta(days=25),
+        )
+        self.payment = PaymentHistory.objects.create(
+            member=self.active,
+            payment_date=date.today(),
+            amount=Decimal('1180.00'),
+            rem_amount=Decimal('180.00'),
+            payment_type='GYM',
+            payment_method='UPI',
+            invoice_number='INV-R1',
+            cgst_amount=Decimal('90.00'),
+            sgst_amount=Decimal('90.00'),
+        )
+
+        self.expired = Member.objects.create(
+            reg_no='R2',
+            name='Expired Member',
+            phone='+919900033344',
+        )
+        MemberMembership.objects.create(
+            member=self.expired,
+            membership_type='Gym',
+            program_type='GP',
+            plan='Monthly',
+            start_date=date.today() - timedelta(days=60),
+            end_date=date.today() - timedelta(days=10),
+        )
+
+        AttendanceRecord.objects.create(
+            member=self.active,
+            date=date.today(),
+            status=AttendanceRecord.STATUS_PRESENT,
+            notes='punch test',
+        )
+
+    def test_sales_report_lists_payment(self):
+        resp = self.client.get(reverse('members:report_sales'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Active Member')
+        self.assertContains(resp, 'INV-R1')
+        self.assertContains(resp, '₹1180.00')
+
+    def test_sales_export_xlsx(self):
+        resp = self.client.get(reverse('members:report_sales'), {'format': 'xlsx'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn(
+            'spreadsheetml',
+            resp['Content-Type'],
+        )
+        self.assertTrue(resp['Content-Disposition'].endswith('.xlsx"'))
+
+    def test_sales_export_csv(self):
+        resp = self.client.get(reverse('members:report_sales'), {'format': 'csv'})
+        self.assertEqual(resp.status_code, 200)
+        body = resp.content.decode('utf-8')
+        self.assertIn('Invoice', body)
+        self.assertIn('Active Member', body)
+
+    def test_balance_due_report(self):
+        resp = self.client.get(reverse('members:report_balance_due'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Active Member')
+        self.assertContains(resp, '₹180.00')
+
+    def test_expired_report(self):
+        resp = self.client.get(reverse('members:report_expired'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Expired Member')
+        self.assertNotContains(resp, 'Active Member')
+
+    def test_attendance_report(self):
+        resp = self.client.get(reverse('members:report_attendance'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Active Member')
+        self.assertContains(resp, 'Present')

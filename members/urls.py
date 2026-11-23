@@ -51,6 +51,12 @@ from .attendance_views import attendance_desk, attendance_mark, attendance_clear
 from .punch_views import unmapped_punches
 from .registration_views import member_registration_wizard
 from .package_views import package_list, package_create, package_edit, package_toggle_active
+from .report_views import (
+    sales_report,
+    balance_due_report,
+    expired_members_report,
+    attendance_report,
+)
 
 app_name = 'members'
 
@@ -69,6 +75,10 @@ urlpatterns = [
     path('packages/add/', package_create, name='package_create'),
     path('packages/<int:pk>/edit/', package_edit, name='package_edit'),
     path('packages/<int:pk>/toggle/', package_toggle_active, name='package_toggle'),
+    path('reports/sales/', sales_report, name='report_sales'),
+    path('reports/balance-due/', balance_due_report, name='report_balance_due'),
+    path('reports/expired/', expired_members_report, name='report_expired'),
+    path('reports/attendance/', attendance_report, name='report_attendance'),
     path('<int:pk>/', MemberDetailView.as_view(), name='member_detail'),
     path('add/', member_registration_wizard, name='member_add'),
     path('add/legacy/', MemberCreateView.as_view(), name='member_add_legacy'),
