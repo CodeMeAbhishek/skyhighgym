@@ -1,18 +1,25 @@
-"""Ingest ADMS punches: match PIN via DeviceUserMapping (fallback phone), store PunchLog."""
+"""Ingest ADMS punches: append AttendanceIngestEvent, project PunchLog, mark Present."""
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from datetime import datetime, timedelta
 from typing import Any, Optional
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from members.models import AttendanceRecord, Member, MemberMembership, PunchLog
+from members.models import (
+    AttendanceIngestEvent,
+    AttendanceRecord,
+    Member,
+    MemberMembership,
+    PunchLog,
+)
 from members.utils.device_mapping import find_mapping_by_pin, upsert_device_from_sn
 from members.utils.phone import phone_lookup_candidates
 
@@ -58,6 +65,27 @@ def parse_punched_at(raw: Any) -> datetime:
     return dt
 
 
+def compute_raw_event_hash(
+    *,
+    device_sn: str,
+    pin: str,
+    punched_at: datetime,
+    status: int,
+    verify_type: int,
+) -> str:
+    """Stable SHA-256 for exact punch identity (device + PIN + time + status + verify)."""
+    payload = '|'.join(
+        [
+            (device_sn or '').strip(),
+            (pin or '').strip(),
+            punched_at.isoformat(),
+            str(int(status)),
+            str(int(verify_type)),
+        ]
+    )
+    return hashlib.sha256(payload.encode('utf-8')).hexdigest()
+
+
 def find_member_by_pin(pin: str) -> Optional[Member]:
     """
     Resolve ATTLOG PIN to a Member.
@@ -97,6 +125,21 @@ def member_has_active_membership(member: Member, on_date) -> bool:
     ).exists()
 
 
+def _duplicate_result(punch: PunchLog | None, *, dedup_window: bool = False) -> dict[str, Any]:
+    return {
+        'created': False,
+        'duplicate': True,
+        'punch_id': punch.pk if punch else None,
+        'ingest_event_id': (
+            punch.ingest_event_id if punch and punch.ingest_event_id else None
+        ),
+        'member_id': punch.member_id if punch else None,
+        'mapped': bool(punch and punch.member_id),
+        'membership_active': None,
+        'dedup_window': dedup_window,
+    }
+
+
 @transaction.atomic
 def ingest_punch(
     *,
@@ -106,12 +149,16 @@ def ingest_punch(
     status: int = 0,
     verify_type: int = 0,
     raw_line: str = '',
+    source_event_id: str = '',
 ) -> dict[str, Any]:
     """
-    Store a punch and mark Present when the PIN matches a mapped member.
+    Append an AttendanceIngestEvent, project PunchLog, mark Present when mapped.
 
-    Idempotent on (device_sn, pin, punched_at). Also skips near-duplicate
-    scans within DEDUP_SECONDS for the same device + PIN.
+    Idempotent on:
+    - source_event_id (Fly queue id) when provided
+    - raw_event_hash of (device_sn, pin, punched_at, status, verify_type)
+    - existing PunchLog (device_sn, pin, punched_at)
+    - near-duplicate scans within DEDUP_SECONDS for the same device + PIN
     """
     pin_s = str(pin or '').strip()
     if not pin_s:
@@ -119,6 +166,7 @@ def ingest_punch(
 
     sn = str(device_sn or '').strip()[:64]
     when = parse_punched_at(punched_at)
+    source_id = str(source_event_id or '').strip()[:64]
     try:
         status_i = int(status)
     except (TypeError, ValueError):
@@ -128,8 +176,39 @@ def ingest_punch(
     except (TypeError, ValueError):
         verify_i = 0
 
-    if sn:
-        upsert_device_from_sn(sn)
+    device = upsert_device_from_sn(sn) if sn else None
+    event_hash = compute_raw_event_hash(
+        device_sn=sn,
+        pin=pin_s,
+        punched_at=when,
+        status=status_i,
+        verify_type=verify_i,
+    )
+
+    if source_id:
+        existing_by_source = (
+            AttendanceIngestEvent.objects.filter(source_event_id=source_id)
+            .select_related('punch_log')
+            .first()
+        )
+        if existing_by_source:
+            punch = getattr(existing_by_source, 'punch_log', None)
+            if punch is None:
+                punch = PunchLog.objects.filter(source_event_id=source_id).first()
+            return _duplicate_result(punch)
+
+    existing_by_hash = (
+        AttendanceIngestEvent.objects.filter(raw_event_hash=event_hash)
+        .select_related('punch_log')
+        .first()
+    )
+    if existing_by_hash:
+        punch = getattr(existing_by_hash, 'punch_log', None)
+        if punch is None:
+            punch = PunchLog.objects.filter(
+                device_sn=sn, pin=pin_s, punched_at=when
+            ).first()
+        return _duplicate_result(punch)
 
     existing = PunchLog.objects.filter(
         device_sn=sn,
@@ -137,14 +216,7 @@ def ingest_punch(
         punched_at=when,
     ).first()
     if existing:
-        return {
-            'created': False,
-            'duplicate': True,
-            'punch_id': existing.pk,
-            'member_id': existing.member_id,
-            'mapped': existing.member_id is not None,
-            'membership_active': None,
-        }
+        return _duplicate_result(existing)
 
     window_start = when - timedelta(seconds=DEDUP_SECONDS)
     near = (
@@ -158,17 +230,42 @@ def ingest_punch(
         .first()
     )
     if near:
-        return {
-            'created': False,
-            'duplicate': True,
-            'punch_id': near.pk,
-            'member_id': near.member_id,
-            'mapped': near.member_id is not None,
-            'membership_active': None,
-            'dedup_window': True,
-        }
+        return _duplicate_result(near, dedup_window=True)
 
     member = find_member_by_pin(pin_s)
+    match_state = (
+        AttendanceIngestEvent.MATCH_MAPPED
+        if member
+        else AttendanceIngestEvent.MATCH_UNMAPPED
+    )
+
+    try:
+        ingest_event = AttendanceIngestEvent.objects.create(
+            device=device,
+            device_sn=sn,
+            device_user_id=pin_s,
+            occurred_at_device=when,
+            event_kind=AttendanceIngestEvent.EVENT_PUNCH,
+            verify_type=verify_i,
+            status=status_i,
+            raw_event_hash=event_hash,
+            source_event_id=source_id,
+            raw_line=(raw_line or '')[:255],
+            match_state=match_state,
+            member=member,
+        )
+    except IntegrityError:
+        # Race: another worker inserted the same hash / source id.
+        raced = AttendanceIngestEvent.objects.filter(raw_event_hash=event_hash).first()
+        if source_id and raced is None:
+            raced = AttendanceIngestEvent.objects.filter(source_event_id=source_id).first()
+        punch = None
+        if raced:
+            punch = getattr(raced, 'punch_log', None) or PunchLog.objects.filter(
+                device_sn=sn, pin=pin_s, punched_at=when
+            ).first()
+        return _duplicate_result(punch)
+
     punch = PunchLog.objects.create(
         device_sn=sn,
         pin=pin_s,
@@ -177,6 +274,8 @@ def ingest_punch(
         verify_type=verify_i,
         member=member,
         raw_line=(raw_line or '')[:255],
+        source_event_id=source_id,
+        ingest_event=ingest_event,
     )
 
     membership_active = None
@@ -190,6 +289,7 @@ def ingest_punch(
                 'status': AttendanceRecord.STATUS_PRESENT,
                 'marked_by': None,
                 'notes': _attendance_note(when, verify_i, expired=not membership_active),
+                'ingest_event': ingest_event,
             },
         )
         if not membership_active:
@@ -203,6 +303,7 @@ def ingest_punch(
         'created': True,
         'duplicate': False,
         'punch_id': punch.pk,
+        'ingest_event_id': ingest_event.pk,
         'member_id': member.pk if member else None,
         'mapped': member is not None,
         'membership_active': membership_active,
@@ -213,6 +314,11 @@ def link_punch_to_member(punch: PunchLog, member: Member) -> PunchLog:
     """Map an unmapped punch to a member and mark that day Present."""
     punch.member = member
     punch.save(update_fields=['member'])
+    if punch.ingest_event_id:
+        AttendanceIngestEvent.objects.filter(pk=punch.ingest_event_id).update(
+            member=member,
+            match_state=AttendanceIngestEvent.MATCH_MAPPED,
+        )
     day = timezone.localtime(punch.punched_at, _app_tz()).date()
     active = member_has_active_membership(member, day)
     AttendanceRecord.objects.update_or_create(
@@ -226,6 +332,7 @@ def link_punch_to_member(punch: PunchLog, member: Member) -> PunchLog:
                 punch.verify_type,
                 expired=not active,
             ),
+            'ingest_event': punch.ingest_event,
         },
     )
     return punch

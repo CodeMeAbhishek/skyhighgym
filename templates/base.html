@@ -854,6 +854,9 @@
                 <a class="nav-link {% if 'attendance' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:attendance' %}">
                     <i class="fas fa-clipboard-check"></i> <span>Attendance</span>
                 </a>
+                <a class="nav-link {% if request.resolver_match.view_name == 'members:unmapped_punches' %}active{% endif %}" href="{% url 'members:unmapped_punches' %}">
+                    <i class="fas fa-unlink"></i> <span>Unmapped punches</span>
+                </a>
                 {% endif %}
             </nav>
 

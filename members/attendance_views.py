@@ -113,7 +113,7 @@ def attendance_desk(request):
     paginator = Paginator(rows, 50)
     page_obj = paginator.get_page(request.GET.get('page'))
 
-    from members.models import PunchLog
+    from members.models import AttendanceIngestEvent, PunchLog
     from members.utils.punch_ingest import verify_label
 
     day_start = timezone.make_aware(datetime.combine(attendance_date, datetime.min.time()))
@@ -126,6 +126,15 @@ def attendance_desk(request):
     for punch in day_punches:
         punch.verify_label = verify_label(punch.verify_type)
     unmapped_punch_count = PunchLog.objects.filter(member__isnull=True).count()
+    day_ingest_count = AttendanceIngestEvent.objects.filter(
+        occurred_at_device__gte=day_start,
+        occurred_at_device__lte=day_end,
+    ).count()
+    day_unmapped_ingest_count = AttendanceIngestEvent.objects.filter(
+        occurred_at_device__gte=day_start,
+        occurred_at_device__lte=day_end,
+        match_state=AttendanceIngestEvent.MATCH_UNMAPPED,
+    ).count()
 
     return render(request, 'members/attendance.html', {
         'attendance_date': attendance_date,
@@ -140,6 +149,8 @@ def attendance_desk(request):
         'can_export': _can_export_attendance(request.user),
         'day_punches': day_punches,
         'unmapped_punch_count': unmapped_punch_count,
+        'day_ingest_count': day_ingest_count,
+        'day_unmapped_ingest_count': day_unmapped_ingest_count,
     })
 
 

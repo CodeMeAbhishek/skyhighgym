@@ -12,6 +12,7 @@ from .models import (
     MemberPlan,
     MemberReferralReward,
     AttendanceRecord,
+    AttendanceIngestEvent,
     PunchLog,
     Device,
     DeviceUserMapping,
@@ -109,23 +110,73 @@ class MemberAdmin(StaffRestrictedAdmin):
         return super().get_queryset(request).prefetch_related('memberships').select_related('referred_by')
 
 
+@admin.register(AttendanceIngestEvent)
+class AttendanceIngestEventAdmin(admin.ModelAdmin):
+    list_display = (
+        'occurred_at_device',
+        'device_user_id',
+        'match_state',
+        'member',
+        'device_sn',
+        'source_event_id',
+        'received_at_server',
+    )
+    list_filter = ('match_state', 'event_kind', 'verify_type')
+    search_fields = (
+        'device_user_id',
+        'device_sn',
+        'source_event_id',
+        'raw_event_hash',
+        'member__name',
+        'member__reg_no',
+        'member__phone',
+    )
+    date_hierarchy = 'occurred_at_device'
+    raw_id_fields = ('device', 'member')
+    readonly_fields = (
+        'raw_event_hash',
+        'received_at_server',
+        'occurred_at_device',
+        'device_user_id',
+        'device_sn',
+        'source_event_id',
+    )
+    ordering = ('-occurred_at_device',)
+
+
 @admin.register(AttendanceRecord)
 class AttendanceRecordAdmin(admin.ModelAdmin):
     list_display = ('date', 'member', 'status', 'marked_by', 'marked_at')
     list_filter = ('status', 'date')
     search_fields = ('member__name', 'member__reg_no', 'notes')
     date_hierarchy = 'date'
-    raw_id_fields = ('member', 'marked_by')
+    raw_id_fields = ('member', 'marked_by', 'ingest_event')
     ordering = ('-date', 'member__name')
 
 
 @admin.register(PunchLog)
 class PunchLogAdmin(admin.ModelAdmin):
-    list_display = ('punched_at', 'pin', 'member', 'device_sn', 'status', 'verify_type', 'created_at')
+    list_display = (
+        'punched_at',
+        'pin',
+        'member',
+        'device_sn',
+        'status',
+        'verify_type',
+        'source_event_id',
+        'created_at',
+    )
     list_filter = ('status', 'verify_type')
-    search_fields = ('pin', 'device_sn', 'member__name', 'member__reg_no', 'member__phone')
+    search_fields = (
+        'pin',
+        'device_sn',
+        'source_event_id',
+        'member__name',
+        'member__reg_no',
+        'member__phone',
+    )
     date_hierarchy = 'punched_at'
-    raw_id_fields = ('member',)
+    raw_id_fields = ('member', 'ingest_event')
     ordering = ('-punched_at',)
 
 

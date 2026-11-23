@@ -9,10 +9,11 @@ X2008
   → Fly skyhighgym-punch (169.155.55.103:80)   [unchanged]
   → queue on Fly
   → local Skyhigh polls /gym/punches/pending every few seconds
+  → AttendanceIngestEvent (append-only, hash + Fly id dedupe)
   → PunchLog + Present on member
 ```
 
-No LAN retarget. No curl simulation for day-to-day use.
+Device-facing `/iclock` stays on Fly — the desk app does **not** host ADMS. No LAN retarget. No curl simulation for day-to-day use.
 
 ## Device (leave as verified)
 

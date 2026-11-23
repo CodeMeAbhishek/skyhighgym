@@ -4,7 +4,7 @@ Punch ingest webhook from skyhighgym-punch (ADMS ATTLOG forwarder).
 POST /webhooks/punch/
 Header: X-Punch-Token: <PUNCH_WEBHOOK_TOKEN>
 Body JSON (single):
-  { "pin", "punched_at", "device_sn?", "status?", "verify_type?", "raw_line?" }
+  { "pin", "punched_at", "device_sn?", "status?", "verify_type?", "raw_line?", "id?" }
 Or batch:
   { "punches": [ {...}, ... ] }
 """
@@ -44,6 +44,12 @@ def _token_ok(request) -> bool:
 
 
 def _ingest_one(item: dict) -> dict:
+    source_id = (
+        item.get('id')
+        or item.get('source_event_id')
+        or item.get('event_id')
+        or ''
+    )
     result = ingest_punch(
         pin=item.get('pin') or item.get('PIN') or '',
         punched_at=item.get('punched_at') or item.get('timestamp') or '',
@@ -51,6 +57,7 @@ def _ingest_one(item: dict) -> dict:
         status=item.get('status', 0),
         verify_type=item.get('verify_type', item.get('verify', 0)),
         raw_line=item.get('raw_line') or '',
+        source_event_id=str(source_id or ''),
     )
     return result
 

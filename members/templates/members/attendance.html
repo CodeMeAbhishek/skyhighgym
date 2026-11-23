@@ -9,6 +9,14 @@
         <div>
             <h2 class="mb-1"><i class="fas fa-clipboard-check me-2"></i>Attendance</h2>
             <p class="text-muted mb-0">Biometric only — Present/Absent comes from eSSL face punches (no manual marking).</p>
+            {% if day_ingest_count %}
+            <p class="text-muted small mb-0 mt-1">
+                Ingest ledger today: {{ day_ingest_count }} event{{ day_ingest_count|pluralize }}
+                {% if day_unmapped_ingest_count %}
+                · {{ day_unmapped_ingest_count }} unmapped
+                {% endif %}
+            </p>
+            {% endif %}
         </div>
         <div class="d-flex flex-wrap gap-2">
             {% if unmapped_punch_count %}

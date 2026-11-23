@@ -62,6 +62,7 @@ def pull_once(timeout: float = 15.0) -> dict[str, Any]:
                 status=item.get('status', 0),
                 verify_type=item.get('verify_type', 0),
                 raw_line=item.get('raw_line') or '',
+                source_event_id=punch_id,
             )
             if punch_id:
                 ingested_ids.append(punch_id)

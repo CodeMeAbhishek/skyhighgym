@@ -1643,6 +1643,81 @@ class MemberReferralReward(models.Model):
         )
 
 
+class AttendanceIngestEvent(models.Model):
+    """
+    Append-only ledger for punches arriving from Fly ADMS / webhook.
+
+    Device-facing /iclock stays on the Fly relay; this table records every
+    accepted desk-side ingest with hash + optional Fly source id for dedupe.
+    """
+
+    EVENT_PUNCH = 'punch'
+    EVENT_KIND_CHOICES = [
+        (EVENT_PUNCH, 'Punch'),
+    ]
+
+    MATCH_MAPPED = 'mapped'
+    MATCH_UNMAPPED = 'unmapped'
+    MATCH_CHOICES = [
+        (MATCH_MAPPED, 'Mapped'),
+        (MATCH_UNMAPPED, 'Unmapped'),
+    ]
+
+    device = models.ForeignKey(
+        Device,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='ingest_events',
+    )
+    device_sn = models.CharField(max_length=64, blank=True, default='', db_index=True)
+    device_user_id = models.CharField(max_length=32, db_index=True)
+    occurred_at_device = models.DateTimeField(db_index=True)
+    received_at_server = models.DateTimeField(auto_now_add=True, db_index=True)
+    event_kind = models.CharField(max_length=16, choices=EVENT_KIND_CHOICES, default=EVENT_PUNCH)
+    verify_type = models.PositiveSmallIntegerField(default=0)
+    status = models.PositiveSmallIntegerField(default=0)
+    raw_event_hash = models.CharField(max_length=64, unique=True)
+    source_event_id = models.CharField(
+        max_length=64,
+        blank=True,
+        default='',
+        help_text='Fly punch queue id (or other upstream idempotency key)',
+    )
+    raw_line = models.CharField(max_length=255, blank=True, default='')
+    match_state = models.CharField(
+        max_length=16,
+        choices=MATCH_CHOICES,
+        default=MATCH_UNMAPPED,
+    )
+    member = models.ForeignKey(
+        Member,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='attendance_ingest_events',
+    )
+
+    class Meta:
+        ordering = ['-occurred_at_device', '-id']
+        verbose_name = 'Attendance ingest event'
+        verbose_name_plural = 'Attendance ingest events'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['source_event_id'],
+                condition=~models.Q(source_event_id=''),
+                name='uniq_ingest_source_event_id',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['device_user_id', 'occurred_at_device']),
+            models.Index(fields=['match_state', 'received_at_server']),
+        ]
+
+    def __str__(self):
+        return f'{self.device_user_id} @ {self.occurred_at_device} ({self.match_state})'
+
+
 class AttendanceRecord(models.Model):
     """One Present/Absent mark per member per calendar day (no check-in/out times)."""
 
@@ -1669,6 +1744,14 @@ class AttendanceRecord(models.Model):
     )
     marked_at = models.DateTimeField(auto_now=True)
     notes = models.CharField(max_length=255, blank=True, default='')
+    ingest_event = models.ForeignKey(
+        'AttendanceIngestEvent',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='attendance_records',
+        help_text='Last ingest event that set this daily record',
+    )
 
     class Meta:
         ordering = ['-date', 'member__name']
@@ -1690,7 +1773,7 @@ class AttendanceRecord(models.Model):
 
 
 class PunchLog(models.Model):
-    """Raw punch from eSSL/ZKTeco ADMS ATTLOG (PIN matched via DeviceUserMapping)."""
+    """Operational punch projection from eSSL/ZKTeco ATTLOG (via Fly → desk ingest)."""
 
     device_sn = models.CharField(max_length=64, blank=True, default='', db_index=True)
     pin = models.CharField(max_length=32, db_index=True, help_text='Device user ID / PIN from ATTLOG')
@@ -1711,6 +1794,20 @@ class PunchLog(models.Model):
         related_name='punch_logs',
     )
     raw_line = models.CharField(max_length=255, blank=True, default='')
+    source_event_id = models.CharField(
+        max_length=64,
+        blank=True,
+        default='',
+        db_index=True,
+        help_text='Upstream Fly / webhook event id when provided',
+    )
+    ingest_event = models.OneToOneField(
+        AttendanceIngestEvent,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='punch_log',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
