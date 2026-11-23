@@ -358,7 +358,7 @@ def _pause_on_exit(message: str | None = None, seconds: int = 30):
     if not getattr(sys, 'frozen', False):
         return
     print(f"\nWindow will stay open for {seconds} seconds (or press Ctrl+C)...")
-    print("Also check app.log next to VisionFitnessGYM.exe for details.")
+    print("Also check app.log next to SkyhighGym.exe for details.")
     try:
         time.sleep(seconds)
     except KeyboardInterrupt:
@@ -551,8 +551,8 @@ def main():
         logging.warning(f"Database file not found (path masked for security). The application will not start.")
         if is_frozen:
             _pause_on_exit(
-                "Error: Database file (db.sqlite3) not found next to VisionFitnessGYM.exe.\n"
-                "Run the full dist/VisionFitnessGYM folder, not the .exe alone."
+                "Error: Database file (db.sqlite3) not found next to SkyhighGym.exe.\n"
+                "Run the full dist/SkyhighGym folder, not the .exe alone."
             )
         else:
             print("Error: Database file not found in the application directory. Please ensure it exists.")
@@ -560,24 +560,23 @@ def main():
     else:
         logging.info(f"Database file found (path masked for security).")
 
-    # Skip migrations for frozen app - they should be done during build
-    if not is_frozen:
-        try:
-            logging.info("Attempting to run migrations...")
+    # Apply DB migrations (dev + EXE). EXE clients need this when updating builds
+    # that add tables (e.g. WhatsApp daily job / birthday log).
+    try:
+        logging.info("Attempting to run migrations...")
+        if not is_frozen:
             execute_from_command_line([sys.argv[0], 'makemigrations', '--noinput'])
-            execute_from_command_line([sys.argv[0], 'migrate', '--noinput'])
-            logging.info("Migrations completed.")
-        except Exception as e:
-            logging.error(f"Error running migrations: {e}")
-    else:
-        logging.info("Skipping migrations for frozen executable (already completed during build)")
+        execute_from_command_line([sys.argv[0], 'migrate', '--noinput'])
+        logging.info("Migrations completed.")
+    except Exception as e:
+        logging.error(f"Error running migrations: {e}")
 
     # NOTE: Do NOT call django.setup() here before the WSGI server starts.
     # A failed/partial setup leaves apps.loading=True and the next setup()
     # raises RuntimeError: populate() isn't reentrant (EXE fails to bind :8000).
 
     server_port = 8000
-    local_hostname = getattr(settings, "GYM_HOSTNAME", os.environ.get("GYM_HOSTNAME", "visionfitness"))
+    local_hostname = getattr(settings, "GYM_HOSTNAME", os.environ.get("GYM_HOSTNAME", "skyhighgym"))
     open_browser = not bool(os.environ.get('_PYIBoot_SPLASH_PID'))
 
     if is_frozen:
@@ -607,6 +606,20 @@ def main():
                 logging.info(f"CRM daily reminders check: {reminder_result.get('reason') or reminder_result}")
             except Exception as e:
                 logging.warning(f"CRM daily reminders check skipped: {e}")
+
+            # WhatsApp expiry + birthday (packed in EXE — no Task Scheduler)
+            try:
+                from members.utils.whatsapp_jobs import (
+                    maybe_run_whatsapp_daily,
+                    start_whatsapp_daily_scheduler,
+                )
+                wa_result = maybe_run_whatsapp_daily()
+                logging.info(
+                    f"WhatsApp daily job: {wa_result.get('reason') or wa_result}"
+                )
+                start_whatsapp_daily_scheduler(interval_seconds=3600)
+            except Exception as e:
+                logging.warning(f"WhatsApp daily job skipped: {e}")
             
             # Create and start the WSGI server
             try:
@@ -652,8 +665,15 @@ def main():
             from crm.utils.notify import maybe_run_daily_task_reminders
             reminder_result = maybe_run_daily_task_reminders()
             logging.info(f"CRM daily reminders check: {reminder_result.get('reason') or reminder_result}")
+            from members.utils.whatsapp_jobs import (
+                maybe_run_whatsapp_daily,
+                start_whatsapp_daily_scheduler,
+            )
+            wa_result = maybe_run_whatsapp_daily()
+            logging.info(f"WhatsApp daily job: {wa_result.get('reason') or wa_result}")
+            start_whatsapp_daily_scheduler(interval_seconds=3600)
         except Exception as e:
-            logging.warning(f"CRM daily reminders check skipped: {e}")
+            logging.warning(f"CRM/WhatsApp daily jobs skipped: {e}")
 
         # Determine if a specific Django management command was provided by the user.
         # A command is assumed if sys.argv[1] exists and doesn't start with '-' (i.e., isn't an option).

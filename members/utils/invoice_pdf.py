@@ -118,8 +118,8 @@ def signature_data_uri(static_path: str, max_width: int = 220) -> str | None:
 
 
 # Bundled under static/docs/ — attached with every invoice email.
-MEMBER_RULES_STATIC_PATH = 'docs/VFG_Member_Rules_Acknowledgement.pdf'
-MEMBER_RULES_ATTACHMENT_NAME = 'VFG_Member_Rules_Acknowledgement.pdf'
+MEMBER_RULES_STATIC_PATH = 'docs/SHG_Member_Rules_Acknowledgement.pdf'
+MEMBER_RULES_ATTACHMENT_NAME = 'SHG_Member_Rules_Acknowledgement.pdf'
 
 
 def member_rules_pdf_bytes() -> bytes | None:

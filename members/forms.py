@@ -1,7 +1,13 @@
 from datetime import date
 
 from django import forms
-from .models import Member, PaymentHistory, MemberMembership, MemberBodyProfile
+from .models import (
+    Member,
+    PaymentHistory,
+    MemberMembership,
+    MemberBodyProfile,
+    MembershipPackage,
+)
 
 
 class ReferrerChoiceField(forms.ModelChoiceField):
@@ -476,17 +482,26 @@ class RenewalForm(forms.Form):
         initial=True,  # Default to True
         widget=forms.CheckboxInput(attrs={'class': 'form-check-input', 'checked': 'checked'})
     )
-    
+
+    package = forms.ModelChoiceField(
+        label='Membership package',
+        queryset=MembershipPackage.objects.none(),
+        required=False,
+        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_renewal_package'}),
+        help_text='Duration and suggested price come from the package.',
+    )
+    # Legacy plan label kept for MemberMembership.plan; set from package in clean().
     plan = forms.ChoiceField(
         choices=MEMBERSHIP_CHOICES,
-        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_renewal_plan'})
+        required=False,
+        widget=forms.HiddenInput(attrs={'id': 'id_renewal_plan'}),
     )
     months_duration = forms.IntegerField(
         label='Months duration',
         min_value=1,
         required=False,
         widget=forms.NumberInput(attrs={'class': 'form-control', 'id': 'id_renewal_months_duration'}),
-        help_text='Number of months for the plan (only for Custom)'
+        help_text='Number of months for the plan (only for Custom packages)'
     )
     renewal_start_date = forms.DateField(
         label='Renewal start date',
@@ -498,7 +513,15 @@ class RenewalForm(forms.Form):
         label='Renewal end date',
         required=False,
         widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date', 'readonly': 'readonly', 'id': 'id_renewal_end_date'}),
-        help_text='Calculated end date for the renewal'
+        help_text='Filled automatically from package duration and start date'
+    )
+    add_on_days = forms.IntegerField(
+        label='Add-on days',
+        required=False,
+        min_value=0,
+        initial=0,
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'id': 'id_renewal_add_on_days'}),
+        help_text='Optional extra days beyond the package duration',
     )
     amount = forms.DecimalField(label='Amount', max_digits=10, decimal_places=2, required=False, widget=forms.NumberInput(attrs={'class': 'form-control'}))
     rem_amount = forms.DecimalField(label='Rem Amount', max_digits=10, decimal_places=2, required=False, widget=forms.NumberInput(attrs={'class': 'form-control'}))
@@ -535,9 +558,20 @@ class RenewalForm(forms.Form):
         required=False,
         widget=forms.CheckboxInput(attrs={'class': 'form-check-input'})
     )
-    pp_plan = forms.ChoiceField(label='PP Plan', choices=MEMBERSHIP_CHOICES, required=False, widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_pp_renewal_plan'}))
+    pp_package = forms.ModelChoiceField(
+        label='PP package',
+        queryset=MembershipPackage.objects.none(),
+        required=False,
+        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_pp_renewal_package'}),
+    )
+    pp_plan = forms.ChoiceField(
+        label='PP Plan',
+        choices=MEMBERSHIP_CHOICES,
+        required=False,
+        widget=forms.HiddenInput(attrs={'id': 'id_pp_renewal_plan'}),
+    )
     pp_start_date = forms.DateField(label='Renewal start date', required=False, widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date', 'id': 'id_pp_renewal_start_date'}), help_text='Start date for the renewal')
-    pp_end_date = forms.DateField(label='Renewal end date', required=False, widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date', 'readonly': 'readonly', 'id': 'id_pp_renewal_end_date'}), help_text='Calculated end date for the renewal')
+    pp_end_date = forms.DateField(label='Renewal end date', required=False, widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date', 'readonly': 'readonly', 'id': 'id_pp_renewal_end_date'}), help_text='Filled automatically from PP package and start date')
     pp_amount = forms.DecimalField(label='Amount', max_digits=10, decimal_places=2, required=False, widget=forms.NumberInput(attrs={'class': 'form-control'}))
     pp_rem_amount = forms.DecimalField(label='Rem Amount', max_digits=10, decimal_places=2, required=False, widget=forms.NumberInput(attrs={'class': 'form-control'}))
     pp_notes = forms.CharField(label='Notes', widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 3}), required=False, help_text="Optional notes about this renewal")
@@ -559,6 +593,18 @@ class RenewalForm(forms.Form):
         widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Optional transaction reference'})
     )
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        active = MembershipPackage.objects.filter(is_active=True).order_by('sort_order', 'name')
+        self.fields['package'].queryset = active.filter(program_type='GP')
+        self.fields['pp_package'].queryset = active.filter(program_type='PP')
+        self.fields['package'].label_from_instance = (
+            lambda obj: f'{obj.name} — ₹{obj.base_rate} / {obj.get_duration_display_label()}'
+        )
+        self.fields['pp_package'].label_from_instance = (
+            lambda obj: f'{obj.name} — ₹{obj.base_rate} / {obj.get_duration_display_label()}'
+        )
+
     def clean(self):
         cleaned_data = super().clean()
         
@@ -575,8 +621,16 @@ class RenewalForm(forms.Form):
         
         # Validate GP fields ONLY if GP is selected
         if selected_program == 'GP':
-            # Validate GP renewal dates
+            package = cleaned_data.get('package')
             gp_start_date = cleaned_data.get('renewal_start_date')
+            add_on = cleaned_data.get('add_on_days') or 0
+            if not package:
+                self.add_error('package', 'Select a membership package.')
+            elif gp_start_date:
+                cleaned_data['plan'] = package.legacy_plan_label()
+                cleaned_data['renewal_end_date'] = package.compute_end_date(
+                    gp_start_date, add_on_days=add_on
+                )
             gp_end_date = cleaned_data.get('renewal_end_date')
             if gp_start_date and gp_end_date:
                 is_valid, error_msg = MemberMembership.validate_date_range(gp_start_date, gp_end_date)
@@ -593,8 +647,13 @@ class RenewalForm(forms.Form):
         
         # Validate PP fields ONLY if PP is selected
         if selected_program == 'PP':
-            # Validate PP dates if provided
+            pp_package = cleaned_data.get('pp_package')
             pp_start_date = cleaned_data.get('pp_start_date')
+            if not pp_package:
+                self.add_error('pp_package', 'Select a PP package.')
+            elif pp_start_date:
+                cleaned_data['pp_plan'] = pp_package.legacy_plan_label()
+                cleaned_data['pp_end_date'] = pp_package.compute_end_date(pp_start_date)
             pp_end_date = cleaned_data.get('pp_end_date')
             if pp_start_date and pp_end_date:
                 is_valid, error_msg = MemberMembership.validate_date_range(pp_start_date, pp_end_date)
@@ -1063,6 +1122,37 @@ class MemberRegistrationPersonalForm(forms.Form):
         return aadhaar
 
 
+class MembershipPackageForm(forms.ModelForm):
+    class Meta:
+        model = MembershipPackage
+        fields = [
+            'name',
+            'category',
+            'program_type',
+            'duration_value',
+            'duration_unit',
+            'session_limit',
+            'rack_rate',
+            'base_rate',
+            'tax_rate_percent',
+            'is_active',
+            'sort_order',
+        ]
+        widgets = {
+            'name': forms.TextInput(attrs={'class': 'form-control'}),
+            'category': forms.Select(attrs={'class': 'form-select'}),
+            'program_type': forms.Select(attrs={'class': 'form-select'}),
+            'duration_value': forms.NumberInput(attrs={'class': 'form-control', 'min': 1}),
+            'duration_unit': forms.Select(attrs={'class': 'form-select'}),
+            'session_limit': forms.NumberInput(attrs={'class': 'form-control', 'min': 1}),
+            'rack_rate': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
+            'base_rate': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
+            'tax_rate_percent': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
+            'is_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'sort_order': forms.NumberInput(attrs={'class': 'form-control', 'min': 0}),
+        }
+
+
 class MemberRegistrationPlanForm(forms.Form):
     PROGRAM_CHOICES = MemberForm.PROGRAM_CHOICES
     MEMBERSHIP_CHOICES = MemberForm.MEMBERSHIP_CHOICES
@@ -1072,13 +1162,22 @@ class MemberRegistrationPlanForm(forms.Form):
         initial='GP',
         widget=forms.RadioSelect(attrs={'class': 'form-check-input'}),
     )
+    package = forms.ModelChoiceField(
+        label='Membership package',
+        queryset=MembershipPackage.objects.none(),
+        required=True,
+        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_package'}),
+        help_text='Duration and suggested price come from the package.',
+    )
+    # Kept for backward-compatible session/create pipeline; set from package in clean().
     membership_plan = forms.ChoiceField(
-        label='Plan',
+        label='Legacy plan label',
         choices=MEMBERSHIP_CHOICES,
-        widget=forms.Select(attrs={'class': 'form-select'}),
+        required=False,
+        widget=forms.HiddenInput(),
     )
     months_duration = forms.IntegerField(
-        label='Months duration (Custom plan only)',
+        label='Months duration (Custom package only)',
         required=False,
         min_value=1,
         widget=forms.NumberInput(attrs={'class': 'form-control'}),
@@ -1104,18 +1203,32 @@ class MemberRegistrationPlanForm(forms.Form):
                 'readonly': 'readonly',
             },
         ),
-        help_text='Filled automatically from plan and start date.',
+        help_text='Filled automatically from package duration and start date.',
+    )
+    add_on_days = forms.IntegerField(
+        label='Add-on days',
+        required=False,
+        min_value=0,
+        initial=0,
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'min': 0}),
+        help_text='Optional extra days beyond the package duration.',
     )
     add_pp = forms.BooleanField(
         required=False,
         label='Also add a Personal Programme (PP) on top of this?',
-        help_text='Only for General Programme. Shows a second plan/date block for PP.',
+        help_text='Only for General Programme. Shows a second package block for PP.',
+    )
+    pp_package = forms.ModelChoiceField(
+        label='PP package',
+        queryset=MembershipPackage.objects.none(),
+        required=False,
+        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_pp_package'}),
     )
     pp_plan = forms.ChoiceField(
-        label='PP plan',
+        label='PP legacy plan',
         choices=MEMBERSHIP_CHOICES,
         required=False,
-        widget=forms.Select(attrs={'class': 'form-select'}),
+        widget=forms.HiddenInput(),
     )
     pp_months_duration = forms.IntegerField(
         label='PP months duration (Custom only)',
@@ -1145,33 +1258,83 @@ class MemberRegistrationPlanForm(forms.Form):
                 'readonly': 'readonly',
             },
         ),
-        help_text='Filled automatically from PP plan and start date.',
+        help_text='Filled automatically from PP package and start date.',
     )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        active = MembershipPackage.objects.filter(is_active=True).order_by('sort_order', 'name')
+        self.fields['package'].queryset = active
+        self.fields['pp_package'].queryset = active.filter(program_type='PP')
+        # Prefill package list labels with price hint
+        self.fields['package'].label_from_instance = (
+            lambda obj: f'{obj.name} — ₹{obj.base_rate} / {obj.get_duration_display_label()}'
+        )
+        self.fields['pp_package'].label_from_instance = (
+            lambda obj: f'{obj.name} — ₹{obj.base_rate} / {obj.get_duration_display_label()}'
+        )
 
     def clean(self):
         cleaned = super().clean()
+        program = cleaned.get('program_selection') or 'GP'
+        package = cleaned.get('package')
         start = cleaned.get('membership_start_date')
-        end = cleaned.get('membership_end_date')
-        plan = cleaned.get('membership_plan')
-        if start and not end and plan:
+        add_on = cleaned.get('add_on_days') or 0
+
+        if package:
+            if package.program_type and package.program_type != program and not cleaned.get('add_pp'):
+                # Soft preference: allow override but sync program from package when mismatch is obvious
+                pass
+            cleaned['membership_plan'] = package.legacy_plan_label()
+            if start and not cleaned.get('membership_end_date'):
+                cleaned['membership_end_date'] = package.compute_end_date(start, add_on_days=add_on)
+            elif start and package and cleaned.get('membership_end_date') is None:
+                cleaned['membership_end_date'] = package.compute_end_date(start, add_on_days=add_on)
+            # Always recompute end from package when package+start present (authoritative)
+            if start:
+                cleaned['membership_end_date'] = package.compute_end_date(start, add_on_days=add_on)
+            cleaned['package_id'] = package.pk
+            cleaned['suggested_amount'] = package.base_rate
+        elif cleaned.get('membership_plan') and start and not cleaned.get('membership_end_date'):
             from dateutil.relativedelta import relativedelta
             from datetime import timedelta
 
+            plan = cleaned.get('membership_plan')
             if plan == '1 Day':
-                end = start + timedelta(days=1)
+                cleaned['membership_end_date'] = start + timedelta(days=1)
             elif plan == 'Monthly':
-                end = start + relativedelta(months=1)
+                cleaned['membership_end_date'] = start + relativedelta(months=1)
             elif plan == 'Quarterly':
-                end = start + relativedelta(months=3)
+                cleaned['membership_end_date'] = start + relativedelta(months=3)
             elif plan == 'Annual':
-                end = start + relativedelta(months=12)
+                cleaned['membership_end_date'] = start + relativedelta(months=12)
             elif plan == 'Custom':
-                end = start + relativedelta(months=cleaned.get('months_duration') or 1)
-            cleaned['membership_end_date'] = end
+                cleaned['membership_end_date'] = start + relativedelta(
+                    months=cleaned.get('months_duration') or 1
+                )
+
         if start and cleaned.get('membership_end_date'):
             ok, msg = MemberMembership.validate_date_range(start, cleaned['membership_end_date'])
             if not ok:
                 self.add_error('membership_end_date', msg)
+
+        if cleaned.get('add_pp') or program == 'PP':
+            pp_package = cleaned.get('pp_package')
+            if program == 'PP' and package:
+                pp_package = package
+                cleaned['pp_package'] = package
+            pp_start = cleaned.get('pp_start_date') or start
+            cleaned['pp_start_date'] = pp_start
+            if pp_package and pp_start:
+                cleaned['pp_plan'] = pp_package.legacy_plan_label()
+                cleaned['pp_end_date'] = pp_package.compute_end_date(pp_start)
+                cleaned['pp_package_id'] = pp_package.pk
+                cleaned['suggested_pp_amount'] = pp_package.base_rate
+            elif program == 'PP' and not package:
+                self.add_error('package', 'Select a Personal Training package.')
+            elif cleaned.get('add_pp') and not pp_package:
+                self.add_error('pp_package', 'Select a PP package or uncheck add PP.')
+
         return cleaned
 
 

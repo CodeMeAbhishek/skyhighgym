@@ -4,7 +4,7 @@
 
 services:
   - type: web
-    name: vfg-gym
+    name: skyhigh-gym
     runtime: python
     plan: free
     buildCommand: chmod +x build.sh && ./build.sh

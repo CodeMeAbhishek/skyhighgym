@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Render (and similar PaaS) build script for VFG web deploy.
+# Render (and similar PaaS) build script for SHG web deploy.
 set -o errexit
 set -o pipefail
 

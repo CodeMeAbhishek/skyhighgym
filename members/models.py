@@ -24,6 +24,15 @@ class PaymentHistory(models.Model):
         ('BANK_TRANSFER', 'Bank Transfer')
     ])
     transaction_id = models.CharField(max_length=100, blank=True)
+    invoice_number = models.CharField(
+        max_length=100,
+        blank=True,
+        default='',
+        db_index=True,
+        help_text='Sequential tax invoice / receipt number when issued',
+    )
+    cgst_amount = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, default=None)
+    sgst_amount = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, default=None)
 
     # Optional link for refunds to reference the original successful payment
     refers_to = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL, related_name='refunds')
@@ -326,7 +335,135 @@ class DeviceUserMapping(models.Model):
         who = self.member.reg_no if self.member_id else 'unlinked'
         return f'{self.device_user_id} → {who}'
 
+class MembershipPackage(models.Model):
+    """Configurable sellable membership package (single-gym)."""
+
+    CATEGORY_GENERAL = 'GENERAL_TRAINING'
+    CATEGORY_PT = 'PT'
+    CATEGORY_COMPLETE = 'COMPLETE_FITNESS'
+    CATEGORY_GROUP = 'GROUP_EX'
+    CATEGORY_CHOICES = [
+        (CATEGORY_GENERAL, 'General Training'),
+        (CATEGORY_PT, 'Personal Training'),
+        (CATEGORY_COMPLETE, 'Complete Fitness'),
+        (CATEGORY_GROUP, 'Group Exercise'),
+    ]
+    UNIT_DAYS = 'DAYS'
+    UNIT_WEEKS = 'WEEKS'
+    UNIT_MONTHS = 'MONTHS'
+    UNIT_CHOICES = [
+        (UNIT_DAYS, 'Days'),
+        (UNIT_WEEKS, 'Weeks'),
+        (UNIT_MONTHS, 'Months'),
+    ]
+
+    name = models.CharField(max_length=100)
+    category = models.CharField(
+        max_length=32,
+        choices=CATEGORY_CHOICES,
+        default=CATEGORY_GENERAL,
+    )
+    duration_value = models.PositiveIntegerField(default=1)
+    duration_unit = models.CharField(
+        max_length=16,
+        choices=UNIT_CHOICES,
+        default=UNIT_MONTHS,
+    )
+    session_limit = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text='Optional session cap (null = unlimited)',
+    )
+    rack_rate = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        help_text='List / MRP price before discounts',
+    )
+    base_rate = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        help_text='Default sell price used when creating a sale',
+    )
+    tax_rate_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=18.00,
+        help_text='GST % applied on taxable amount (split CGST/SGST later)',
+    )
+    program_type = models.CharField(
+        max_length=2,
+        choices=[('GP', 'General Programme'), ('PP', 'Personal Programme')],
+        default='GP',
+        help_text='Which programme this package belongs to by default',
+    )
+    is_active = models.BooleanField(default=True)
+    sort_order = models.PositiveIntegerField(default=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['sort_order', 'name']
+        verbose_name = 'Membership package'
+        verbose_name_plural = 'Membership packages'
+
+    def __str__(self):
+        return f'{self.name} ({self.get_duration_display_label()})'
+
+    def get_duration_display_label(self) -> str:
+        unit = (self.duration_unit or self.UNIT_MONTHS).lower()
+        return f'{self.duration_value} {unit}'
+
+    def legacy_plan_label(self) -> str:
+        """Map package duration onto historic MemberMembership.plan choices."""
+        if self.duration_unit == self.UNIT_DAYS and self.duration_value == 1:
+            return '1 Day'
+        if self.duration_unit == self.UNIT_MONTHS and self.duration_value == 1:
+            return 'Monthly'
+        if self.duration_unit == self.UNIT_MONTHS and self.duration_value == 3:
+            return 'Quarterly'
+        if self.duration_unit == self.UNIT_MONTHS and self.duration_value == 12:
+            return 'Annual'
+        if self.duration_unit == self.UNIT_WEEKS and self.duration_value == 4:
+            return 'Monthly'
+        return 'Custom'
+
+    def compute_end_date(self, start_date, add_on_days: int = 0):
+        """Return end_date from start_date using package duration (+ optional add-on days)."""
+        from datetime import timedelta
+        from dateutil.relativedelta import relativedelta
+
+        if not start_date:
+            return None
+        if self.duration_unit == self.UNIT_DAYS:
+            end = start_date + timedelta(days=self.duration_value)
+        elif self.duration_unit == self.UNIT_WEEKS:
+            end = start_date + timedelta(weeks=self.duration_value)
+        else:
+            end = start_date + relativedelta(months=self.duration_value)
+        if add_on_days:
+            end = end + timedelta(days=int(add_on_days))
+        return end
+
+    def tax_split(self, amount):
+        """Return (cgst, sgst) for a taxable amount using package tax rate."""
+        from decimal import Decimal, ROUND_HALF_UP
+
+        amt = Decimal(str(amount or 0))
+        rate = Decimal(str(self.tax_rate_percent or 0))
+        if amt <= 0 or rate <= 0:
+            zero = Decimal('0.00')
+            return zero, zero
+        # Inclusive GST split equally into CGST/SGST
+        tax_total = (amt - (amt / (Decimal('1') + (rate / Decimal('100'))))).quantize(
+            Decimal('0.01'), rounding=ROUND_HALF_UP
+        )
+        half = (tax_total / Decimal('2')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        return half, (tax_total - half)
+
+
 class MemberMembership(models.Model):
+    """Subscription / membership period ledger (historic rows are never deleted on renew)."""
+
     PLAN_CHOICES = [
         ('1 Day', '1 Day'),
         ('Monthly', 'Monthly'),
@@ -343,12 +480,40 @@ class MemberMembership(models.Model):
         ('GP', 'General Programme'),
         ('PP', 'Personal Programme'),
     ]
+    STATUS_ACTIVE = 'ACTIVE'
+    STATUS_EXPIRED = 'EXPIRED'
+    STATUS_FROZEN = 'FROZEN'
+    STATUS_TRANSFERRED = 'TRANSFERRED'
+    STATUS_CHOICES = [
+        (STATUS_ACTIVE, 'Active'),
+        (STATUS_EXPIRED, 'Expired'),
+        (STATUS_FROZEN, 'Frozen'),
+        (STATUS_TRANSFERRED, 'Transferred'),
+    ]
     member = models.ForeignKey('Member', on_delete=models.CASCADE, related_name='memberships')
+    package = models.ForeignKey(
+        MembershipPackage,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='subscriptions',
+        help_text='Configurable package this period was sold from (null for legacy rows)',
+    )
     membership_type = models.CharField(max_length=32, choices=MEMBERSHIP_TYPE_CHOICES)
     plan = models.CharField(max_length=50, choices=PLAN_CHOICES)
     program_type = models.CharField(max_length=2, choices=PROGRAM_TYPE_CHOICES, default='GP')
     start_date = models.DateField(null=True, blank=True)
     end_date = models.DateField(null=True, blank=True)
+    add_on_days = models.PositiveIntegerField(
+        default=0,
+        help_text='Extra days added on top of the package duration',
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_ACTIVE,
+        db_index=True,
+    )
     # Membership-level notes (operational)
     notes = models.TextField(blank=True, help_text="Optional notes about this membership period")
     
@@ -374,10 +539,31 @@ class MemberMembership(models.Model):
                 name='mm_type_prog_end_idx',
             ),
             models.Index(fields=['end_date'], name='mm_end_date_idx'),
+            models.Index(fields=['status', 'end_date'], name='mm_status_end_idx'),
         ]
 
     def __str__(self):
-        return f"{self.member.name} - {self.membership_type} ({self.plan}, {self.program_type})"
+        pkg = f', {self.package.name}' if self.package_id else ''
+        return f"{self.member.name} - {self.membership_type} ({self.plan}{pkg}, {self.program_type})"
+
+    def refresh_status(self, on_date=None, save=True):
+        """Derive status from transfer / freeze / dates (does not delete history)."""
+        from django.utils import timezone as dj_tz
+
+        on_date = on_date or dj_tz.localdate()
+        if self.transferred_to_id:
+            new_status = self.STATUS_TRANSFERRED
+        elif self.is_suspended:
+            new_status = self.STATUS_FROZEN
+        elif self.end_date and self.end_date < on_date:
+            new_status = self.STATUS_EXPIRED
+        else:
+            new_status = self.STATUS_ACTIVE
+        if self.status != new_status:
+            self.status = new_status
+            if save and self.pk:
+                self.save(update_fields=['status'])
+        return self.status
 
     # --- Centralized validation helpers ---
     @staticmethod

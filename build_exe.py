@@ -1,15 +1,15 @@
 """
-Build script to package the Vision Fitness GYM (VFG) Django application into a standalone executable.
+Build script to package the Skyhigh Gym & Fitness (SHG) Django application into a standalone executable.
 This script uses PyInstaller to create a distributable package.
 
 Usage:
-    python build_exe.py              # 64-bit package -> dist/VisionFitnessGYM/
-    python build_exe.py --arch x86   # 32-bit package -> dist/VisionFitnessGYM32/
+    python build_exe.py              # 64-bit package -> dist/SkyhighGym/
+    python build_exe.py --arch x86   # 32-bit package -> dist/SkyhighGym32/
       (must run under a 32-bit Python; use build_exe_32bit.ps1)
 
 Output:
-    dist/VisionFitnessGYM/ or dist/VisionFitnessGYM32/ containing:
-    - VisionFitnessGYM.exe or VisionFitnessGYM32.exe
+    dist/SkyhighGym/ or dist/SkyhighGym32/ containing:
+    - SkyhighGym.exe or SkyhighGym32.exe
     - db.sqlite3, .env, _internal/, etc.
 """
 
@@ -21,9 +21,9 @@ import shutil
 import subprocess
 from pathlib import Path
 
-# Set in main() from --arch / VisionFitnessGYM_ARCH
-APP_NAME = "VisionFitnessGYM"
-DIST_DIR = Path("dist") / "VisionFitnessGYM"
+# Set in main() from --arch / SkyhighGym_ARCH
+APP_NAME = "SkyhighGym"
+DIST_DIR = Path("dist") / "SkyhighGym"
 ARCH_LABEL = "64-bit (x64)"
 
 
@@ -42,8 +42,8 @@ def configure_arch(arch: str) -> None:
                 file=sys.stderr,
             )
             sys.exit(1)
-        APP_NAME = "VisionFitnessGYM32"
-        DIST_DIR = Path("dist") / "VisionFitnessGYM32"
+        APP_NAME = "SkyhighGym32"
+        DIST_DIR = Path("dist") / "SkyhighGym32"
         ARCH_LABEL = "32-bit (x86)"
     else:
         if bits != 64:
@@ -51,8 +51,8 @@ def configure_arch(arch: str) -> None:
                 f"This interpreter is {bits}-bit. Default build expects 64-bit Python "
                 "for 64-bit clients. Continuing anyway."
             )
-        APP_NAME = "VisionFitnessGYM"
-        DIST_DIR = Path("dist") / "VisionFitnessGYM"
+        APP_NAME = "SkyhighGym"
+        DIST_DIR = Path("dist") / "SkyhighGym"
         ARCH_LABEL = "64-bit (x64)"
 
 
@@ -168,10 +168,10 @@ def run_collectstatic():
     env.setdefault('DJANGO_SETTINGS_MODULE', 'gym_manager.settings')
     # Match EXE runtime: DEBUG=False + packaging storage (no Manifest).
     env['DEBUG'] = 'False'
-    env['VisionFitnessGYM_PACKAGING'] = '1'
+    env['SkyhighGym_PACKAGING'] = '1'
 
     cmd = [sys.executable, 'manage.py', 'collectstatic', '--noinput', '--clear']
-    print_info(f"Command: {' '.join(cmd)} (DEBUG=False, VisionFitnessGYM_PACKAGING=1)")
+    print_info(f"Command: {' '.join(cmd)} (DEBUG=False, SkyhighGym_PACKAGING=1)")
 
     try:
         result = subprocess.run(cmd, check=True, capture_output=True, text=True, env=env)
@@ -196,7 +196,7 @@ def validate_packaged_app():
     env = os.environ.copy()
     env['DJANGO_SETTINGS_MODULE'] = 'gym_manager.settings'
     env['DEBUG'] = 'False'
-    env['VisionFitnessGYM_PACKAGING'] = '1'
+    env['SkyhighGym_PACKAGING'] = '1'
     script = str(Path('packaging') / 'validate_packaged_app.py')
     cmd = [sys.executable, script]
     print_info(f"Command: {' '.join(cmd)}")
@@ -227,9 +227,8 @@ def verify_dist_static_bundle():
         'favicon.ico',
         'notifications.css',
         'notifications.js',
-        'vfg_loaders.js',
-        'img/VFG.jpg',
-        'img/authorized_signature.png',
+        'shg_loaders.js',
+        'img/skyhigh_logo.png',
     ]
     missing = []
     for rel in required_static:
@@ -315,7 +314,7 @@ def run_pyinstaller():
         f'--name={APP_NAME}',
         '--onedir',  # Create a folder with executable and dependencies
         '--console',  # Show console window for debugging (change to --windowed for production)
-        '--icon=icon.ico',  # Vision Fitness GYM (VFG) logo
+        '--icon=icon.ico',  # Skyhigh Gym & Fitness (SHG) logo
         '--runtime-hook', rthook,
         '--add-data', 'templates;templates',
         '--add-data', 'staticfiles;staticfiles',
@@ -420,7 +419,7 @@ def run_pyinstaller():
         '--hidden-import', 'email_validator',
         '--hidden-import', 'dns',
         '--hidden-import', 'dns.resolver',
-        # Resend (domain From for invoices) + AI plans — no Cloudinary for VFG
+        # Resend (domain From for invoices) + AI plans — no Cloudinary for SHG
         '--hidden-import', 'anymail',
         '--hidden-import', 'anymail.backends.resend',
         '--hidden-import', 'groq',
@@ -495,7 +494,7 @@ def copy_client_setup_guide():
     """Ensure client setup PDF exists and copy it into the packed folder."""
     print_header("Client Setup Guide PDF")
 
-    pdf_source = Path('docs') / 'VFG_Client_Setup_Guide.pdf'
+    pdf_source = Path('docs') / 'SHG_Client_Setup_Guide.pdf'
     generator = Path('scripts') / 'generate_client_setup_pdf.py'
 
     if generator.exists():
@@ -510,7 +509,7 @@ def copy_client_setup_guide():
         return
 
     DIST_DIR.mkdir(parents=True, exist_ok=True)
-    dest = DIST_DIR / 'VFG_Client_Setup_Guide.pdf'
+    dest = DIST_DIR / 'SHG_Client_Setup_Guide.pdf'
     shutil.copy2(pdf_source, dest)
     print_success(f"Copied setup guide to {dest}")
 
@@ -522,25 +521,31 @@ def create_env_template():
     if sample_path.exists():
         env_template = sample_path.read_text(encoding='utf-8')
     else:
-        env_template = """# VFG Application Configuration
+        env_template = """# SHG Application Configuration
 SECRET_KEY=your-secret-key-here
 DEBUG=False
-GYM_NAME=Vision Fitness GYM
-GYM_SHORT_NAME=VFG
-GYM_BRANCH=SAMA
-GYM_HOSTNAME=visionfitness
+GYM_NAME=Skyhigh Gym & Fitness
+GYM_SHORT_NAME=SHG
+GYM_BRANCH=Sama
+GYM_HOSTNAME=skyhighgym
+GYM_LOGO_STATIC=img/skyhigh_logo.png
+GYM_ADDRESS=SF-03, The Iconic, Opp. The Landmark, 30 Mtr Rd, Sama-Harni Link Rd, Vadodara, Gujarat 390022
+GYM_CONTACT=+91 85111 49051 / +91 85111 55051
+GYM_TAGLINE=Elevate Together
+GYM_ACCENT_COLOR=#E53935
+EXE_NAME=SkyhighGym
 EMAIL_HOST=smtp.gmail.com
 EMAIL_PORT=587
 EMAIL_USE_TLS=True
-EMAIL_HOST_USER=visionfitness0605@gmail.com
+EMAIL_HOST_USER=skyhigh.gymfitness@gmail.com
 EMAIL_HOST_PASSWORD=your-app-password
-DEFAULT_FROM_EMAIL=visionfitness0605@gmail.com
-ADMIN_EMAIL=Anshsharma0605@gmail.com
-STAFF_EMAIL=visionfitness0605@gmail.com
+DEFAULT_FROM_EMAIL=skyhigh.gymfitness@gmail.com
+ADMIN_EMAIL=skyhigh.gymfitness@gmail.com
+STAFF_EMAIL=skyhigh.gymfitness@gmail.com
 DEVELOPER_EMAIL=macwinproductions@gmail.com
-LOGIN_NOTIFY_EMAIL=Anshsharma0605@gmail.com
-EXCEL_OTP_EMAIL=Anshsharma0605@gmail.com
-BACKUP_EMAIL=Anshsharma0605@gmail.com
+LOGIN_NOTIFY_EMAIL=skyhigh.gymfitness@gmail.com
+EXCEL_OTP_EMAIL=skyhigh.gymfitness@gmail.com
+BACKUP_EMAIL=skyhigh.gymfitness@gmail.com
 DEVELOPER_USERNAME=macwinadmin
 DEVELOPER_PASSWORD=replace_me
 DEVELOPER_ALT_USERNAME=macwinadmin@1812
@@ -577,21 +582,21 @@ def create_readme():
 
     exe = f"{APP_NAME}.exe"
     folder = DIST_DIR.name
-    bat = "Start_VisionFitnessGYM.bat"
+    bat = "Start_SkyhighGym.bat"
 
-    readme_content = f"""# Vision Fitness GYM (VFG) Management System - Standalone Version
+    readme_content = f"""# Skyhigh Gym & Fitness (SHG) Management System - Standalone Version
 
 ## Package Contents
 
 - `{exe}` - Main application executable
 - `db.sqlite3` - Database
-- `VFG_Client_Setup_Guide.pdf` - Step-by-step setup on the client PC
+- `SHG_Client_Setup_Guide.pdf` - Step-by-step setup on the client PC
 - `.env` - Configuration file with credentials
 - `_internal/` - Application dependencies (DO NOT DELETE)
 
 ## How to Run
 
-1. Read **VFG_Client_Setup_Guide.pdf** first (recommended).
+1. Read **SHG_Client_Setup_Guide.pdf** first (recommended).
 
 2. **Configure Credentials** (if needed):
    - Open `.env` file in a text editor
@@ -601,7 +606,7 @@ def create_readme():
 3. **Run Application**:
    - Double-click `{exe}` or `{bat}`
    - The application will automatically open in your default browser
-   - Access URL: http://127.0.0.1:8000/ (or http://visionfitness:8000/ if hosts is configured)
+   - Access URL: http://127.0.0.1:8000/ (or http://skyhighgym:8000/ if hosts is configured)
 
 4. **Login / first-time setup**:
    - Complete Admin and Staff first-time setup with OTP emails
@@ -701,10 +706,10 @@ For issues or questions, check `app.log` for detailed error messages.
 def create_startup_script():
     """Create a launcher .bat that keeps the console open on failure."""
     print_header("Creating Startup Script")
-    bat_path = DIST_DIR / 'Start_VisionFitnessGYM.bat'
+    bat_path = DIST_DIR / 'Start_SkyhighGym.bat'
     bat_content = f"""@echo off
 cd /d "%~dp0"
-echo Starting VFG ({ARCH_LABEL})...
+echo Starting Skyhigh Gym ({ARCH_LABEL})...
 echo.
 
 if not exist "_internal\\python311.dll" (
@@ -757,7 +762,7 @@ def finalize_package():
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description='Package VFG as a standalone Windows EXE')
+    parser = argparse.ArgumentParser(description='Package SHG as a standalone Windows EXE')
     parser.add_argument(
         '--arch',
         default=None,
@@ -770,10 +775,10 @@ def parse_args():
 def main():
     """Main build process."""
     args = parse_args()
-    arch = args.arch or os.environ.get('VisionFitnessGYM_ARCH') or 'x64'
+    arch = args.arch or os.environ.get('SkyhighGym_ARCH') or 'x64'
     configure_arch(arch)
 
-    print_header("Vision Fitness GYM (VFG) Application Packaging Tool")
+    print_header("Skyhigh Gym & Fitness (SHG) Application Packaging Tool")
     print_info(f"Architecture: {ARCH_LABEL}")
     print_info(f"Output folder: {DIST_DIR}/\n")
 
@@ -819,13 +824,13 @@ def main():
     print_info("\nNext steps:")
     print_info(f"1. Navigate to {DIST_DIR}/")
     print_info("2. Edit .env file with your credentials")
-    print_info(f"3. Run {APP_NAME}.exe or Start_VisionFitnessGYM.bat")
+    print_info(f"3. Run {APP_NAME}.exe or Start_SkyhighGym.bat")
     print_info(f"\nDistribute the entire {DIST_DIR}/ folder to your client.")
     print_info(f"IMPORTANT: Client PC must be Windows 10/11 {ARCH_LABEL}.")
     print_info("Zip the whole folder (include _internal). Never send only the .exe.")
     print_info("Make sure to include:")
     print_info(f"  - {APP_NAME}.exe")
-    print_info("  - Start_VisionFitnessGYM.bat")
+    print_info("  - Start_SkyhighGym.bat")
     print_info("  - db.sqlite3")
     print_info("  - .env (configured)")
     print_info("  - _internal/ folder")

@@ -253,7 +253,8 @@ def profile_verify_view(request):
             return redirect('user_profile')
         except Exception as e:
             logging.exception('Failed applying profile changes: %s', e)
-            messages.error(request, f'Could not apply changes: {e}')
+            from members.utils.client_messages import client_safe_error
+            messages.error(request, client_safe_error(e, action='apply these changes'))
             return redirect('user_profile')
 
     return render(request, 'profile_verify.html', {

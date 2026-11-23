@@ -78,7 +78,7 @@ def _hydrate_cleaned(values: dict) -> dict:
     """Rebuild Python objects from session JSON for create_member_from_cleaned_data."""
     from decimal import Decimal, InvalidOperation
 
-    from members.models import Member
+    from members.models import Member, MembershipPackage
 
     cleaned = dict(values)
     for date_key in (
@@ -94,7 +94,7 @@ def _hydrate_cleaned(values: dict) -> dict:
         elif not raw:
             cleaned[date_key] = None
 
-    for money_key in ('amount', 'rem_amount', 'pp_amount', 'pp_rem_amount'):
+    for money_key in ('amount', 'rem_amount', 'pp_amount', 'pp_rem_amount', 'suggested_amount', 'suggested_pp_amount'):
         raw = cleaned.get(money_key)
         if raw in (None, ''):
             cleaned[money_key] = None
@@ -109,6 +109,16 @@ def _hydrate_cleaned(values: dict) -> dict:
         cleaned['referred_by'] = Member.objects.filter(pk=ref_id).first()
     else:
         cleaned['referred_by'] = None
+
+    pkg_id = cleaned.get('package') or cleaned.get('package_id')
+    cleaned['package'] = MembershipPackage.objects.filter(pk=pkg_id).first() if pkg_id else None
+    cleaned['package_id'] = cleaned['package'].pk if cleaned['package'] else None
+
+    pp_pkg_id = cleaned.get('pp_package') or cleaned.get('pp_package_id')
+    cleaned['pp_package'] = (
+        MembershipPackage.objects.filter(pk=pp_pkg_id).first() if pp_pkg_id else None
+    )
+    cleaned['pp_package_id'] = cleaned['pp_package'].pk if cleaned['pp_package'] else None
     return cleaned
 
 
@@ -185,6 +195,7 @@ def member_registration_wizard(request):
             today = _date.today().isoformat()
             initial.setdefault('membership_start_date', today)
             initial.setdefault('pp_start_date', today)
+            initial.setdefault('add_on_days', 0)
         form = MemberRegistrationPlanForm(
             request.POST or None,
             initial=initial if request.method == 'GET' else None,
@@ -202,6 +213,11 @@ def member_registration_wizard(request):
 
     elif step == 'payment':
         initial = {k: values[k] for k in values if k in MemberRegistrationPaymentForm.base_fields}
+        if request.method == 'GET':
+            if not initial.get('amount') and values.get('suggested_amount'):
+                initial['amount'] = values.get('suggested_amount')
+            if not initial.get('pp_amount') and values.get('suggested_pp_amount'):
+                initial['pp_amount'] = values.get('suggested_pp_amount')
         form = MemberRegistrationPaymentForm(
             request.POST or None,
             initial=initial if request.method == 'GET' else None,
@@ -259,6 +275,25 @@ def member_registration_wizard(request):
                         return redirect('members:member_add')
 
     step_index = STEPS.index(step) + 1
+    package_meta = {}
+    if step == 'plan':
+        import json
+        from members.models import MembershipPackage
+
+        package_meta = {
+            str(p.pk): {
+                'duration_value': p.duration_value,
+                'duration_unit': p.duration_unit,
+                'base_rate': str(p.base_rate),
+                'program_type': p.program_type,
+                'legacy_plan': p.legacy_plan_label(),
+            }
+            for p in MembershipPackage.objects.filter(is_active=True)
+        }
+        package_meta_json = json.dumps(package_meta)
+    else:
+        package_meta_json = '{}'
+
     return render(
         request,
         'members/member_registration_wizard.html',
@@ -273,5 +308,6 @@ def member_registration_wizard(request):
             'values': values,
             'pin_preview': pin_preview,
             'phone_preview': values.get('phone'),
+            'package_meta_json': package_meta_json,
         },
     )

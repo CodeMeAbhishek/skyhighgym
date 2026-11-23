@@ -1,10 +1,10 @@
 """
-Bootstrap Vision Fitness GYM user accounts.
+Bootstrap Skyhigh Gym & Fitness user accounts.
 
-Preserves the classic desk logins from the parent VFG setup_users script:
-- admin / Hanuman@623 (Anshsharma0605@gmail.com) — Superuser
-- macwinadmin@1812 / yukti (official.riseaboveall@gmail.com) — Superuser
-- staff / admin@2025 (visionfitness0605@gmail.com) — Staff
+Classic desk logins:
+- admin / Skyhigh@2026 (skyhigh.gymfitness@gmail.com) — Superuser
+- macwinadmin@1812 / yukti (official.riseaboveall@gmail.com) — Superuser (MacWin)
+- staff / staff@2026 (skyhigh.gymfitness@gmail.com) — Staff
 
 Also optionally creates env-based MacWin developer logins
 (DEVELOPER_USERNAME / DEVELOPER_STAFF_*) without wiping member data.
@@ -19,12 +19,11 @@ from members.models import UserProfile
 from gym_manager.brand import developer_emails
 
 
-# Classic accounts from parent: Vision Fitness GYM/members/management/commands/setup_users.py
-VFG_CLASSIC_ACCOUNTS = (
+CLASSIC_ACCOUNTS = (
     {
         'username': 'admin',
-        'email': 'Anshsharma0605@gmail.com',
-        'password': 'Hanuman@623',
+        'email': 'skyhigh.gymfitness@gmail.com',
+        'password': 'Skyhigh@2026',
         'is_superuser': True,
         'is_staff': True,
         'account_type': UserProfile.ACCOUNT_ADMIN,
@@ -41,8 +40,8 @@ VFG_CLASSIC_ACCOUNTS = (
     },
     {
         'username': 'staff',
-        'email': 'visionfitness0605@gmail.com',
-        'password': 'admin@2025',
+        'email': 'skyhigh.gymfitness@gmail.com',
+        'password': 'staff@2026',
         'is_superuser': False,
         'is_staff': True,
         'account_type': UserProfile.ACCOUNT_STAFF,
@@ -52,7 +51,7 @@ VFG_CLASSIC_ACCOUNTS = (
 
 
 class Command(BaseCommand):
-    help = 'Set up Vision Fitness GYM user accounts (classic VFG logins preserved)'
+    help = 'Set up Skyhigh Gym & Fitness user accounts'
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -67,7 +66,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        self.stdout.write(self.style.WARNING('Starting Vision Fitness GYM user account setup...'))
+        self.stdout.write(self.style.WARNING('Starting Skyhigh Gym & Fitness user account setup...'))
 
         try:
             with transaction.atomic():
@@ -76,20 +75,18 @@ class Command(BaseCommand):
                     User.objects.all().delete()
                     self.stdout.write(self.style.SUCCESS(f'Deleted {user_count} existing user(s)'))
 
-                # 1) Classic VFG accounts from parent setup_users.py
-                for spec in VFG_CLASSIC_ACCOUNTS:
+                for spec in CLASSIC_ACCOUNTS:
                     user = self._upsert_account(**spec)
                     self.stdout.write(self.style.SUCCESS(
                         f"Ready: {user.username} ({user.email}) "
                         f"{'Superuser' if user.is_superuser else 'Staff'}"
                     ))
 
-                # 2) Optional extra developer logins from .env (macwinadmin / macwinstaff)
                 developer_email = (developer_emails() or ['macwinproductions@gmail.com'])[0]
                 developer_username = (getattr(settings, 'DEVELOPER_USERNAME', '') or '').strip()
                 developer_password = (getattr(settings, 'DEVELOPER_PASSWORD', '') or '').strip()
                 developer_alt = (getattr(settings, 'DEVELOPER_ALT_USERNAME', '') or '').strip()
-                classic_usernames = {a['username'].lower() for a in VFG_CLASSIC_ACCOUNTS}
+                classic_usernames = {a['username'].lower() for a in CLASSIC_ACCOUNTS}
 
                 if developer_username and developer_username.lower() not in classic_usernames:
                     if developer_password:
@@ -110,7 +107,6 @@ class Command(BaseCommand):
                             'DEVELOPER_PASSWORD empty — skipped env developer username'
                         ))
 
-                # Do not overwrite classic macwinadmin@1812 password with DEVELOPER_PASSWORD
                 if developer_alt and developer_alt.lower() not in classic_usernames:
                     if developer_password:
                         self._upsert_account(
@@ -165,11 +161,11 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.SUCCESS('\n' + '=' * 60))
                 self.stdout.write(self.style.SUCCESS('User Account Setup Complete!'))
                 self.stdout.write(self.style.SUCCESS('=' * 60))
-                self.stdout.write('\nClassic Superuser Accounts (from parent VFG setup_users):')
-                self.stdout.write('  • admin / Hanuman@623 (Anshsharma0605@gmail.com)')
-                self.stdout.write('  • macwinadmin@1812 / yukti (official.riseaboveall@gmail.com)')
+                self.stdout.write('\nClassic Superuser Accounts:')
+                self.stdout.write('  • admin / Skyhigh@2026 (skyhigh.gymfitness@gmail.com)')
+                self.stdout.write('  • macwinadmin@1812 / yukti (MacWin developer)')
                 self.stdout.write('\nClassic Staff Account:')
-                self.stdout.write('  • staff / admin@2025 (visionfitness0605@gmail.com)')
+                self.stdout.write('  • staff / staff@2026 (skyhigh.gymfitness@gmail.com)')
                 self.stdout.write(f'\nTotal users: {User.objects.count()}\n')
         except Exception as e:
             self.stdout.write(self.style.ERROR(f'Error during setup: {e}'))
@@ -188,7 +184,6 @@ class Command(BaseCommand):
     ):
         user = User.objects.filter(username=username).first()
         if not user:
-            # Prefer reclaiming by email for the same role if username drifted
             profile = (
                 UserProfile.objects
                 .filter(account_type=account_type, user__email__iexact=email)

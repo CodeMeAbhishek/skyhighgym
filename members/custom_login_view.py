@@ -67,6 +67,12 @@ def _finish_login(request, user, login_type, reason):
         description=f'{login_type.capitalize()} {user.username} logged in successfully',
         request=request,
     )
+    # Desk: once-per-day WhatsApp expiry + birthday (no Task Scheduler)
+    try:
+        from members.utils.whatsapp_jobs import maybe_run_whatsapp_daily
+        maybe_run_whatsapp_daily()
+    except Exception:
+        pass
     return redirect('landing_page')
 
 
@@ -217,7 +223,7 @@ def custom_login_view(request):
                         masked_email = mask_email(user.email)
                         messages.info(
                             request,
-                            f'OTP for {gym_branch()} branch sent to {masked_email}. Copy it from the email, then paste here.',
+                            f'OTP for {gym_branch()} branch sent to {masked_email}. Enter the code below.',
                         )
                     except Exception as e:
                         logging.exception(f"Failed to send superuser OTP email to {user.email}: {e}")
@@ -256,7 +262,7 @@ def custom_login_view(request):
                         masked_email = mask_email(user.email)
                         messages.info(
                             request,
-                            f'OTP for {gym_branch()} branch sent to {masked_email}. Copy it from the email, then paste here.',
+                            f'OTP for {gym_branch()} branch sent to {masked_email}. Enter the code below.',
                         )
                     except Exception as e:
                         logging.exception(f"Failed to send staff OTP email to {user.email}: {e}")

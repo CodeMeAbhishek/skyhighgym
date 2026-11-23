@@ -5,7 +5,7 @@ from django.db.models.signals import post_migrate
 def _seed_crm_defaults(sender, **kwargs):
     """After migrate/flush, ensure CRM dropdown data exists."""
     import os
-    if os.environ.get('VisionFitnessGYM_SKIP_SEED', '').strip().lower() in ('1', 'true', 'yes', 'on'):
+    if os.environ.get('SkyhighGym_SKIP_SEED', '').strip().lower() in ('1', 'true', 'yes', 'on'):
         return
     if kwargs.get('app_config') and kwargs['app_config'].name != 'crm':
         return

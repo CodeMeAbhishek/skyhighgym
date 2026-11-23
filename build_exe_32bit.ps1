@@ -1,4 +1,4 @@
-# Build VFG as a 32-bit (x86) Windows EXE for clients on 32-bit Windows.
+# Build Skyhigh Gym as a 32-bit (x86) Windows EXE for clients on 32-bit Windows.
 #
 # Prerequisites:
 #   1. Install Python 3.11 Windows installer (32-bit) from
@@ -12,7 +12,7 @@
 #   .\build_exe_32bit.ps1 -Python32 "C:\Path\To\Python311-32\python.exe"
 #
 # Output:
-#   dist\VisionFitnessGYM32\   (32-bit package — give this folder to 32-bit Windows clients)
+#   dist\SkyhighGym32\   (32-bit package — give this folder to 32-bit Windows clients)
 
 param(
     [string]$Python32 = ""
@@ -35,8 +35,8 @@ function Find-Python32 {
     if ($Python32 -and (Test-Path $Python32)) {
         return (Resolve-Path $Python32).Path
     }
-    if ($env:VisionFitnessGYM_PYTHON32 -and (Test-Path $env:VisionFitnessGYM_PYTHON32)) {
-        return (Resolve-Path $env:VisionFitnessGYM_PYTHON32).Path
+    if ($env:SkyhighGym_PYTHON32 -and (Test-Path $env:SkyhighGym_PYTHON32)) {
+        return (Resolve-Path $env:SkyhighGym_PYTHON32).Path
     }
 
     $candidates = @(
@@ -126,8 +126,8 @@ If a specific package fails (e.g. cryptography/numpy), paste the pip error.
     exit 1
 }
 
-Write-Step "Building 32-bit EXE (dist\VisionFitnessGYM32)"
-$env:VisionFitnessGYM_ARCH = "x86"
+Write-Step "Building 32-bit EXE (dist\SkyhighGym32)"
+$env:SkyhighGym_ARCH = "x86"
 $env:PYTHONUTF8 = "1"
 $env:PYTHONIOENCODING = "utf-8"
 & $venvPython (Join-Path $PSScriptRoot "build_exe.py") --arch x86
@@ -137,6 +137,6 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Step "Done"
-Write-Host "Package: $(Join-Path $PSScriptRoot 'dist\VisionFitnessGYM32')" -ForegroundColor Green
-Write-Host "Give the ENTIRE dist\VisionFitnessGYM32 folder to the 32-bit Windows client." -ForegroundColor Green
-Write-Host "Keep dist\VisionFitnessGYM for 64-bit clients." -ForegroundColor Yellow
+Write-Host "Package: $(Join-Path $PSScriptRoot 'dist\SkyhighGym32')" -ForegroundColor Green
+Write-Host "Give the ENTIRE dist\SkyhighGym32 folder to the 32-bit Windows client." -ForegroundColor Green
+Write-Host "Keep dist\SkyhighGym for 64-bit clients." -ForegroundColor Yellow

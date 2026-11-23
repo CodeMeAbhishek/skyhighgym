@@ -57,9 +57,6 @@
     font-size: 0.85rem;
     color: #6b7280;
   }
-  #otp-copy-toast {
-    display: none;
-  }
 </style>
 {% endblock %}
 {% block content %}
@@ -93,7 +90,7 @@
                 <p class="mb-0">
                     <i class="fas fa-envelope me-2"></i>
                     OTP emailed for the <strong>{{ gym.branch }}</strong> branch.
-                    Copy it from the mail, then paste here.
+                    Enter the 6-digit code below.
                 </p>
             </div>
 
@@ -112,21 +109,12 @@
                 </div>
 
                 <div class="otp-actions d-grid gap-2">
-                    <button type="button" class="btn btn-outline-dark" id="btn-paste-otp">
-                        <i class="fas fa-paste me-2"></i> Paste OTP from clipboard
-                    </button>
                     <button type="submit" class="btn btn-success" id="btn-verify-otp" data-loading-text="Verifying...">
                         <i class="fas fa-check-circle me-2"></i> Verify &amp; sign in
                     </button>
                     <a href="{% url 'custom_login' %}" class="btn btn-light border">
                         <i class="fas fa-arrow-left me-2"></i> Back to Login
                     </a>
-                </div>
-                <p class="otp-hint text-center mt-3 mb-0">
-                    Tip: in the email, select the code → Copy, then use Paste above.
-                </p>
-                <div class="alert alert-success mt-3 py-2 mb-0" id="otp-copy-toast" role="status">
-                    OTP pasted — ready to verify.
                 </div>
             </form>
         </div>
@@ -136,8 +124,6 @@
 (function () {
   var hidden = document.getElementById('otp');
   var digits = Array.prototype.slice.call(document.querySelectorAll('.otp-digit'));
-  var toast = document.getElementById('otp-copy-toast');
-  var pasteBtn = document.getElementById('btn-paste-otp');
   var form = document.getElementById('otp-form');
 
   function syncHidden() {
@@ -150,9 +136,6 @@
       el.value = clean[i] || '';
     });
     syncHidden();
-    if (clean.length === 6 && toast) {
-      toast.style.display = 'block';
-    }
     return clean.length;
   }
 
@@ -183,23 +166,6 @@
       digits[Math.min(String(text).replace(/\D/g, '').length, digits.length) - 1].focus();
     });
   });
-
-  if (pasteBtn) {
-    pasteBtn.addEventListener('click', async function () {
-      try {
-        var text = await navigator.clipboard.readText();
-        var n = fillDigits(text);
-        if (!n) {
-          alert('Clipboard has no digits. Copy the OTP from the email first.');
-          return;
-        }
-        digits[Math.min(n, digits.length) - 1].focus();
-      } catch (err) {
-        alert('Could not read clipboard. Paste into a digit box with Ctrl+V instead.');
-        digits[0].focus();
-      }
-    });
-  }
 
   if (form) {
     form.addEventListener('submit', function (e) {

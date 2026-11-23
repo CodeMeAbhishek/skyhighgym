@@ -23,13 +23,13 @@ if (-not $DatabaseUrl) {
 }
 
 Write-Host "==== 1) dump from local SQLite ====" -ForegroundColor Cyan
-$env:VisionFitnessGYM_FORCE_SQLITE = "1"
+$env:SkyhighGym_FORCE_SQLITE = "1"
 $env:PYTHONUTF8 = "1"
 $env:PYTHONIOENCODING = "utf-8"
 Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
 py -3 manage.py dumpdata contenttypes auth.Permission auth.User auth.Group members crm --natural-foreign --natural-primary --indent 2 --output $Snapshot
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-Remove-Item Env:VisionFitnessGYM_FORCE_SQLITE -ErrorAction SilentlyContinue
+Remove-Item Env:SkyhighGym_FORCE_SQLITE -ErrorAction SilentlyContinue
 
 if (-not (Test-Path $Snapshot)) { Write-Error "Snapshot not created: $Snapshot" }
 $size = (Get-Item $Snapshot).Length
@@ -40,7 +40,7 @@ $env:DATABASE_URL = $DatabaseUrl
 $env:DATABASE_SSL_REQUIRE = "True"
 $env:DEBUG = "False"
 # Avoid post_migrate re-seeding roles/CRM that conflict with loaddata
-$env:VisionFitnessGYM_SKIP_SEED = "1"
+$env:SkyhighGym_SKIP_SEED = "1"
 
 py -3 manage.py migrate --noinput
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -48,7 +48,7 @@ py -3 manage.py flush --noinput
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 py -3 manage.py loaddata $Snapshot
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-Remove-Item Env:VisionFitnessGYM_SKIP_SEED -ErrorAction SilentlyContinue
+Remove-Item Env:SkyhighGym_SKIP_SEED -ErrorAction SilentlyContinue
 # Preserve Admin/Staff usernames+passwords from the desk dump; only fill gaps / sync developer env passwords
 py -3 manage.py setup_users --keep-existing
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -57,5 +57,5 @@ Write-Host "==== 3) verify counts on Postgres ====" -ForegroundColor Cyan
 py -3 manage.py shell -c "from django.contrib.auth import get_user_model; from members.models import Member, MemberMembership, PaymentHistory; U=get_user_model(); print('users', U.objects.count()); print('members', Member.objects.count()); print('memberships', MemberMembership.objects.count()); print('payments', PaymentHistory.objects.count())"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "Done. Desk data is on Supabase. Log in at https://visionfitness.onrender.com" -ForegroundColor Green
+Write-Host "Done. Desk data is on Supabase. Log in at https://skyhighgym.onrender.com" -ForegroundColor Green
 Write-Host "Snapshot left at $Snapshot (gitignored; delete when done)." -ForegroundColor Yellow

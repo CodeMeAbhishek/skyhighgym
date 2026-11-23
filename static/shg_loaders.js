@@ -3,9 +3,9 @@
  * Kept as an external file so HTML parsers cannot corrupt inline <script> content.
  */
 (function () {
-  var DOWNLOAD_COOKIE = 'vfg_file_download';
-  var progressWrap = document.getElementById('vfg-top-progress');
-  var progressBar = progressWrap ? progressWrap.querySelector('.vfg-top-progress-bar') : null;
+  var DOWNLOAD_COOKIE = 'shg_file_download';
+  var progressWrap = document.getElementById('shg-top-progress');
+  var progressBar = progressWrap ? progressWrap.querySelector('.shg-top-progress-bar') : null;
   var progressValue = 0;
   var progressTimer = null;
   var active = false;
@@ -13,7 +13,7 @@
   function startProgress() {
     if (!progressWrap || !progressBar) return;
     active = true;
-    document.documentElement.classList.add('vfg-loading');
+    document.documentElement.classList.add('shg-loading');
     progressWrap.classList.add('is-active');
     progressValue = 12;
     progressBar.style.width = progressValue + '%';
@@ -28,7 +28,7 @@
 
   function finishProgress() {
     active = false;
-    document.documentElement.classList.remove('vfg-loading');
+    document.documentElement.classList.remove('shg-loading');
     if (progressTimer) {
       clearInterval(progressTimer);
       progressTimer = null;
@@ -42,8 +42,8 @@
     }, 180);
   }
 
-  window.vfgStartProgress = startProgress;
-  window.vfgFinishProgress = finishProgress;
+  window.shgStartProgress = startProgress;
+  window.shgFinishProgress = finishProgress;
 
   window.addEventListener('pageshow', function () {
     finishProgress();
@@ -200,8 +200,8 @@
     return true;
   }
 
-  window.vfgSetBusy = setBusy;
-  window.vfgClearBusy = clearBusy;
+  window.shgSetBusy = setBusy;
+  window.shgClearBusy = clearBusy;
 
   document.addEventListener(
     'click',

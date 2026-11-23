@@ -1,0 +1,73 @@
+{% extends 'base.html' %}
+
+{% block title %}Membership packages | {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 960px;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h2 class="mb-1">Membership packages</h2>
+            <p class="text-muted mb-0">Configurable plans used when adding or renewing members.</p>
+        </div>
+        <div class="d-flex gap-2">
+            {% if show_inactive %}
+            <a href="{% url 'members:package_list' %}" class="btn btn-outline-secondary btn-sm">Hide inactive</a>
+            {% else %}
+            <a href="{% url 'members:package_list' %}?all=1" class="btn btn-outline-secondary btn-sm">Show inactive</a>
+            {% endif %}
+            <a href="{% url 'members:package_create' %}" class="btn btn-primary btn-sm">
+                <i class="fas fa-plus me-1"></i>Add package
+            </a>
+        </div>
+    </div>
+
+    <div class="table-responsive card shadow-sm">
+        <table class="table table-hover mb-0 align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>Name</th>
+                    <th>Category</th>
+                    <th>Program</th>
+                    <th>Duration</th>
+                    <th>Price</th>
+                    <th>Tax %</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pkg in packages %}
+                <tr>
+                    <td>{{ pkg.name }}</td>
+                    <td>{{ pkg.get_category_display }}</td>
+                    <td>{{ pkg.get_program_type_display }}</td>
+                    <td>{{ pkg.get_duration_display_label }}</td>
+                    <td>₹{{ pkg.base_rate }}</td>
+                    <td>{{ pkg.tax_rate_percent }}%</td>
+                    <td>
+                        {% if pkg.is_active %}
+                        <span class="badge bg-success">Active</span>
+                        {% else %}
+                        <span class="badge bg-secondary">Inactive</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-nowrap text-end">
+                        <a href="{% url 'members:package_edit' pkg.pk %}" class="btn btn-sm btn-outline-primary">Edit</a>
+                        <form method="post" action="{% url 'members:package_toggle' pkg.pk %}" class="d-inline">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-outline-secondary">
+                                {% if pkg.is_active %}Deactivate{% else %}Activate{% endif %}
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="text-center text-muted py-4">No packages yet. Add one to use in member registration.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

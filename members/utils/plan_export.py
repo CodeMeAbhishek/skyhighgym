@@ -150,7 +150,7 @@ def normalize_plan_content(content) -> dict:
     return out
 
 
-def build_full_plan_text(*, member, plan, gym_name: str = 'VFG') -> str:
+def build_full_plan_text(*, member, plan, gym_name: str = 'SHG') -> str:
     """Full plan text for clipboard paste into WhatsApp (no URL length limit)."""
     content = normalize_plan_content(plan.plan_json or {})
     health = plan.health_targets or {}
@@ -285,7 +285,7 @@ def _add_docx_hyperlink(paragraph, url: str, text: str | None = None):
     return paragraph
 
 
-def build_plan_docx_bytes(*, member, plan, gym_name: str = 'VFG', sources=None, disclaimer: str = '') -> bytes:
+def build_plan_docx_bytes(*, member, plan, gym_name: str = 'SHG', sources=None, disclaimer: str = '') -> bytes:
     """Build a client-friendly .docx for the saved member plan."""
     from io import BytesIO
 

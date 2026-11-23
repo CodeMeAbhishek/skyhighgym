@@ -2,7 +2,7 @@
 Resend delivery webhooks → alert the gym Gmail on bounce/failure.
 
 Configure in Resend dashboard:
-  URL: https://app.visionfitnessgym.in/webhooks/resend/
+  URL: https://app.skyhighgymgym.in/webhooks/resend/
   Events: email.bounced, email.failed
   Signing secret → RESEND_WEBHOOK_SECRET in env
 """
@@ -78,7 +78,7 @@ def _format_bounce_alert(event_type: str, data: dict) -> tuple[str, str]:
         bounce_type = ''
         label = 'failed'
 
-    alert_subject = f'[VFG] Email {label}: {to_display}'
+    alert_subject = f'[SHG] Email {label}: {to_display}'
     lines = [
         f'A member-facing email {label} and could not be delivered.',
         '',
@@ -97,7 +97,7 @@ def _format_bounce_alert(event_type: str, data: dict) -> tuple[str, str]:
         lines.append(f'Plan id: {plan_id}')
     if bounce_type:
         lines.append(f'Bounce type: {bounce_type}')
-    lines.extend(['', f'Reason: {reason}', '', 'Please check / update the member email address in VFG.'])
+    lines.extend(['', f'Reason: {reason}', '', 'Please check / update the member email address in SHG.'])
     return alert_subject, '\n'.join(lines)
 
 

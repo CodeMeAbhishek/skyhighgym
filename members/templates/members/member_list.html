@@ -45,9 +45,9 @@
 {% endblock %}
 
 {% block content %}
-	<div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h2 class="mb-0">
+	<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4">
+        <div class="min-w-0">
+            <h2 class="mb-0 h3">
                 {% if page_type == 'renewal' %}
                     <i class="fas fa-clock text-warning me-2"></i>
                     <span class="badge bg-warning text-dark me-2">Due for Renewal</span>
@@ -75,23 +75,23 @@
                 {% endif %}
             </p>
         </div>
-        <div>
+        <div class="d-flex flex-wrap gap-2">
             {% if page_type %}
-                <a href="{% url 'members:member_list' %}" class="btn btn-outline-secondary me-2">
+                <a href="{% url 'members:member_list' %}" class="btn btn-outline-secondary btn-sm">
                     <i class="fas fa-list"></i> Show All Members
                 </a>
             {% endif %}
             {% has_permission request.user 'Member' 'bulk_email' as can_bulk_email %}
             {% if can_bulk_email %}
             <a href="{% url 'members:bulk_bcc_email' %}?page_type={{ page_type|default:'' }}{% if filter_params %}&amp;{{ filter_params }}{% endif %}"
-               class="btn btn-outline-primary me-2"
+               class="btn btn-outline-primary btn-sm"
                title="Email the current filtered member list via BCC">
                 <i class="fas fa-envelope"></i> Email members
             </a>
             {% endif %}
             {% has_permission request.user 'Member' 'add' as can_add_member %}
             {% if can_add_member %}
-            <a href="{% url 'members:member_add' %}" class="btn btn-primary" title="Add a new member">
+            <a href="{% url 'members:member_add' %}" class="btn btn-primary btn-sm" title="Add a new member">
                 <i class="fas fa-plus"></i> Add New Member
             </a>
             {% endif %}
@@ -101,7 +101,7 @@
     <div class="card mb-4">
         <div class="card-body">            <form method="get" class="row g-3" id="filterForm">
                 {% if filter.form.search %}
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-xl-3">
                     <label for="{{ filter.form.search.id_for_label }}" class="form-label">
                         <i class="fas fa-search"></i> {{ filter.form.search.label }}
                     </label>
@@ -109,27 +109,27 @@
                 </div>
                 {% endif %}
                 {% if filter.form.name %}
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-xl-3">
                     <label for="{{ filter.form.name.id_for_label }}" class="form-label">
                         <i class="fas fa-user"></i> {{ filter.form.name.label }}
                     </label>
                     {{ filter.form.name }}
                 </div>
                 {% endif %}
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-xl-3">
                     <label for="{{ filter.form.membership_plan.id_for_label }}" class="form-label">
                         <i class="fas fa-tag"></i> {{ filter.form.membership_plan.label }}
                     </label>
                     {{ filter.form.membership_plan }}
                 </div>
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-xl-3">
                     <label for="{{ filter.form.reg_no_series.id_for_label }}" class="form-label">
                         <i class="fas fa-hashtag"></i> {{ filter.form.reg_no_series.label }}
                     </label>
                     {{ filter.form.reg_no_series }}
                 </div>
                 {% if not page_type %}
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-xl-3">
                     <label for="{{ filter.form.program_type.id_for_label }}" class="form-label">
                         <i class="fas fa-dumbbell"></i> {{ filter.form.program_type.label }}
                     </label>
@@ -137,7 +137,7 @@
                 </div>
                 {% endif %}
                 {% if filter.form.gender %}
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-xl-3">
                     <label for="{{ filter.form.gender.id_for_label }}" class="form-label">
                         <i class="fas fa-venus-mars"></i> {{ filter.form.gender.label }}
                     </label>
@@ -145,7 +145,7 @@
                 </div>
                 {% endif %}
                 {% if page_type == 'renewal' %}
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-xl-3">
                     <label class="form-label">Renewal in (upcoming months)</label>
                     <select name="months" class="form-select form-select-sm live-filter">
                         {% for i in "123456789012"|make_list %}
@@ -164,7 +164,7 @@
                 </div>
                 {% endif %}                  {% comment %} Removed 'Expires in (months)' filter for active members page {% endcomment %}
                   {% comment %} Removed 'Expired within (months)' filter for expired members page {% endcomment %}
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-xl-3">
                     <div class="form-check form-switch mb-2 d-flex align-items-center">
                         {{ filter.form.birthday_today }}
                         <label for="{{ filter.form.birthday_today.id_for_label }}" class="form-check-label ms-2">
@@ -172,7 +172,7 @@
                         </label>
                     </div>
                 </div>
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-xl-3">
                     <label for="id_sort" class="form-label">
                         <i class="fas fa-sort"></i> Sort by
                     </label>
@@ -182,7 +182,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-3 d-flex align-items-end">
+                <div class="col-12 col-sm-6 col-xl-3 d-flex align-items-end">
                     <button type="submit" class="btn btn-info me-2" id="filterButton">
                         <i class="fas fa-filter"></i> Filter
                     </button>

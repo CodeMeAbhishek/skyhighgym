@@ -133,6 +133,22 @@ def to_json(value):
 
 
 @register.filter
+def client_friendly(message):
+    """Sanitize flash messages so technical JSON/exception text never reaches the UI."""
+    from members.utils.client_messages import client_safe_error, looks_technical
+
+    text = str(message or '').strip()
+    if not text:
+        return text
+    if looks_technical(text) or text.startswith('Please fix the highlighted fields:'):
+        return client_safe_error(
+            None,
+            fallback='Please check the highlighted fields and try again.',
+        )
+    return text
+
+
+@register.filter
 def friendly_permissions(permissions):
     """
     Turn role.permissions JSON into client-friendly groups for display.

@@ -49,7 +49,7 @@ class Command(BaseCommand):
         # Get or create a user for assignment
         user, created = User.objects.get_or_create(
             username='staff',
-            defaults={'email': 'staff@visionfitness0605.example', 'first_name': 'Staff', 'last_name': 'User'}
+            defaults={'email': 'staff@skyhighgym0605.example', 'first_name': 'Staff', 'last_name': 'User'}
         )
         if created:
             user.set_password('password123')

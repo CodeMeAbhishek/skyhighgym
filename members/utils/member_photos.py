@@ -83,7 +83,7 @@ def resize_image_to_jpeg(uploaded_file, max_edge: int = MAX_PHOTO_EDGE) -> Conte
 
 
 def build_photo_public_id(member) -> str:
-    folder = (getattr(settings, 'CLOUDINARY_FOLDER', '') or 'vfg-gym/members/photos').strip('/')
+    folder = (getattr(settings, 'CLOUDINARY_FOLDER', '') or 'skyhigh-gym/members/photos').strip('/')
     return f"{folder}/{member.reg_no}_{member.pk}"
 
 

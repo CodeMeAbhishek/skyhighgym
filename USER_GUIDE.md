@@ -11,7 +11,7 @@ Gym Management Software is an all-in-one platform designed to simplify and autom
 **About MacWin Productions**  
 MacWin Productions specializes in robust, user-friendly business applications for the fitness industry, committed to reliable and secure software solutions with proactive customer support.
 
-**Client build: Vision Fitness GYM (VFG)
+**Client build:** Skyhigh Gym & Fitness (SHG)
 
 **System Requirements & Supported Platforms**
 - **Operating System:** Windows 7 or later
@@ -194,10 +194,10 @@ MacWin Productions specializes in robust, user-friendly business applications fo
 
 ## **13. Version & Update History**
 
-- **Current Version: 2.0 (VFG white-label / advanced)
-- **Build Path: `C:\Clients\VFG-SAMA\Vision Fitness GYM 2.0`
+- **Current Version: 2.0 (SHG white-label / advanced)
+- **Build Path: `C:\Clients\skyhighgym`
 - **Latest Changes:**
-  - Rebranded for Vision Fitness GYM (VFG)
+  - Rebranded for Skyhigh Gym & Fitness (SHG)
   - Env-driven brand, SMTP, Excel password, and notification emails
   - First-time username/password setup for Admin & Staff
   - Developer login alerts skipped

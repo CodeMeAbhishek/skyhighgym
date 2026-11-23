@@ -50,6 +50,7 @@ from .email_verification_views import (
 from .attendance_views import attendance_desk, attendance_mark, attendance_clear
 from .punch_views import unmapped_punches
 from .registration_views import member_registration_wizard
+from .package_views import package_list, package_create, package_edit, package_toggle_active
 
 app_name = 'members'
 
@@ -64,6 +65,10 @@ urlpatterns = [
     path('attendance/mark/', attendance_mark, name='attendance_mark'),
     path('attendance/clear/', attendance_clear, name='attendance_clear'),
     path('punches/unmapped/', unmapped_punches, name='unmapped_punches'),
+    path('packages/', package_list, name='package_list'),
+    path('packages/add/', package_create, name='package_create'),
+    path('packages/<int:pk>/edit/', package_edit, name='package_edit'),
+    path('packages/<int:pk>/toggle/', package_toggle_active, name='package_toggle'),
     path('<int:pk>/', MemberDetailView.as_view(), name='member_detail'),
     path('add/', member_registration_wizard, name='member_add'),
     path('add/legacy/', MemberCreateView.as_view(), name='member_add_legacy'),

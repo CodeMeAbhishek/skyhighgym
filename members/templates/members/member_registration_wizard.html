@@ -78,8 +78,9 @@
                     {% if field.name == 'months_duration' %}js-custom-months{% endif %}
                     {% if field.name == 'pp_months_duration' %}js-pp-custom-months{% endif %}
                     {% if field.name == 'add_pp' %}js-add-pp-toggle{% endif %}
-                    {% if field.name == 'pp_plan' or field.name == 'pp_months_duration' or field.name == 'pp_start_date' or field.name == 'pp_end_date' %}js-pp-extra{% endif %}
+                    {% if field.name == 'pp_package' or field.name == 'pp_plan' or field.name == 'pp_months_duration' or field.name == 'pp_start_date' or field.name == 'pp_end_date' %}js-pp-extra{% endif %}
                     {% if field.name == 'pp_amount' or field.name == 'pp_rem_amount' or field.name == 'pp_payment_method' or field.name == 'pp_transaction_id' %}js-pp-payment{% endif %}
+                    {% if field.name == 'membership_plan' or field.name == 'pp_plan' %}d-none{% endif %}
                     "
                     data-field="{{ field.name }}">
                     {% if field.field.widget.input_type == 'checkbox' %}
@@ -169,76 +170,96 @@
     return result;
   }
 
-  function calcEndDate(planValue, startInput, monthsInput, endInput) {
-    if (!startInput || !endInput || !startInput.value) return;
+  var PACKAGE_META = {{ package_meta_json|safe }};
+
+  function calcEndFromPackage(packageId, startInput, addOnInput, endInput) {
+    if (!startInput || !endInput || !startInput.value || !packageId) return;
+    var meta = PACKAGE_META[String(packageId)];
+    if (!meta) return;
     var parts = startInput.value.split('-');
     if (parts.length !== 3) return;
     var startDate = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
     if (isNaN(startDate.getTime())) return;
 
     var endDate;
-    if (planValue === '1 Day') {
+    var value = parseInt(meta.duration_value, 10) || 1;
+    if (meta.duration_unit === 'DAYS') {
       endDate = new Date(startDate.getTime());
-      endDate.setDate(endDate.getDate() + 1);
+      endDate.setDate(endDate.getDate() + value);
+    } else if (meta.duration_unit === 'WEEKS') {
+      endDate = new Date(startDate.getTime());
+      endDate.setDate(endDate.getDate() + value * 7);
     } else {
-      var months = 1;
-      if (planValue === 'Monthly') months = 1;
-      else if (planValue === 'Quarterly') months = 3;
-      else if (planValue === 'Annual') months = 12;
-      else if (planValue === 'Custom') {
-        months = parseInt(monthsInput && monthsInput.value ? monthsInput.value : '1', 10) || 1;
-      }
-      endDate = addMonths(startDate, months);
+      endDate = addMonths(startDate, value);
     }
+    var addOn = parseInt(addOnInput && addOnInput.value ? addOnInput.value : '0', 10) || 0;
+    if (addOn) endDate.setDate(endDate.getDate() + addOn);
     endInput.value =
       endDate.getFullYear() + '-' + pad(endDate.getMonth() + 1) + '-' + pad(endDate.getDate());
   }
 
   function syncEndDates() {
-    calcEndDate(
-      (document.getElementById('id_membership_plan') || {}).value,
+    var pkg = document.getElementById('id_package');
+    var ppPkg = document.getElementById('id_pp_package');
+    calcEndFromPackage(
+      pkg && pkg.value,
       document.getElementById('id_membership_start_date'),
-      document.getElementById('id_months_duration'),
+      document.getElementById('id_add_on_days'),
       document.getElementById('id_membership_end_date')
     );
-    calcEndDate(
-      (document.getElementById('id_pp_plan') || {}).value,
+    calcEndFromPackage(
+      ppPkg && ppPkg.value,
       document.getElementById('id_pp_start_date'),
-      document.getElementById('id_pp_months_duration'),
+      null,
       document.getElementById('id_pp_end_date')
     );
   }
 
+  function filterPackagesByProgram() {
+    var programChecked = form.querySelector('input[name="program_selection"]:checked');
+    var program = programChecked ? programChecked.value : 'GP';
+    var pkg = document.getElementById('id_package');
+    if (!pkg) return;
+    Array.prototype.forEach.call(pkg.options, function (opt) {
+      if (!opt.value) return;
+      var meta = PACKAGE_META[String(opt.value)];
+      if (!meta) return;
+      // Show GP packages for GP; PP packages for PP. Always keep current selection visible.
+      var match = meta.program_type === program;
+      opt.hidden = !match && opt.value !== pkg.value;
+    });
+  }
+
   function syncPlanStep() {
-    var plan = document.getElementById('id_membership_plan');
-    var ppPlan = document.getElementById('id_pp_plan');
     var addPp = document.getElementById('id_add_pp');
     var programChecked = form.querySelector('input[name="program_selection"]:checked');
     var program = programChecked ? programChecked.value : 'GP';
+    var pkg = document.getElementById('id_package');
+    var meta = pkg && pkg.value ? PACKAGE_META[String(pkg.value)] : null;
 
-    // One plan/date block for the chosen program (GP or PP).
-    setVisible('.js-custom-months', !!(plan && plan.value === 'Custom'));
+    setVisible('.js-custom-months', !!(meta && meta.legacy_plan === 'Custom'));
 
-    // Extra Pp* fields only when GP + "Also add Personal Programme".
     if (program === 'PP' && addPp) {
       addPp.checked = false;
     }
     var showPpExtras = program === 'GP' && !!(addPp && addPp.checked);
     setVisible('.js-add-pp-toggle', program === 'GP');
     setVisible('.js-pp-extra', showPpExtras);
-    setVisible('.js-pp-custom-months', showPpExtras && !!(ppPlan && ppPlan.value === 'Custom'));
+    var ppPkg = document.getElementById('id_pp_package');
+    var ppMeta = ppPkg && ppPkg.value ? PACKAGE_META[String(ppPkg.value)] : null;
+    setVisible('.js-pp-custom-months', showPpExtras && !!(ppMeta && ppMeta.legacy_plan === 'Custom'));
+    filterPackagesByProgram();
     syncEndDates();
   }
 
   if (step === 'plan') {
-    var plan = document.getElementById('id_membership_plan');
-    var ppPlan = document.getElementById('id_pp_plan');
+    var pkg = document.getElementById('id_package');
+    var ppPkg = document.getElementById('id_pp_package');
     var addPp = document.getElementById('id_add_pp');
     var startDate = document.getElementById('id_membership_start_date');
-    var months = document.getElementById('id_months_duration');
+    var addOn = document.getElementById('id_add_on_days');
     var endDate = document.getElementById('id_membership_end_date');
     var ppStart = document.getElementById('id_pp_start_date');
-    var ppMonths = document.getElementById('id_pp_months_duration');
     var ppEnd = document.getElementById('id_pp_end_date');
 
     if (endDate) {
@@ -250,13 +271,12 @@
       ppEnd.tabIndex = -1;
     }
 
-    if (plan) plan.addEventListener('change', syncPlanStep);
-    if (ppPlan) ppPlan.addEventListener('change', syncPlanStep);
+    if (pkg) pkg.addEventListener('change', syncPlanStep);
+    if (ppPkg) ppPkg.addEventListener('change', syncPlanStep);
     if (addPp) addPp.addEventListener('change', syncPlanStep);
     if (startDate) startDate.addEventListener('change', syncEndDates);
-    if (months) months.addEventListener('input', syncEndDates);
+    if (addOn) addOn.addEventListener('input', syncEndDates);
     if (ppStart) ppStart.addEventListener('change', syncEndDates);
-    if (ppMonths) ppMonths.addEventListener('input', syncEndDates);
     form.querySelectorAll('input[name="program_selection"]').forEach(function (r) {
       r.addEventListener('change', syncPlanStep);
     });

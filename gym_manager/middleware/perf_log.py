@@ -51,6 +51,6 @@ class PerfLogMiddleware:
             elapsed_ms,
             counter.count,
         )
-        response['X-VFG-Query-Count'] = str(counter.count)
-        response['X-VFG-Time-Ms'] = f'{elapsed_ms:.0f}'
+        response['X-SHG-Query-Count'] = str(counter.count)
+        response['X-SHG-Time-Ms'] = f'{elapsed_ms:.0f}'
         return response

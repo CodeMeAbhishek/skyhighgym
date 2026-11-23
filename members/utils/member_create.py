@@ -11,9 +11,28 @@ from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
-from members.models import DeviceUserMapping, Member, MemberMembership, PaymentHistory
+from members.models import DeviceUserMapping, Member, MemberMembership, MembershipPackage, PaymentHistory
 from members.utils.device_mapping import ensure_member_device_mapping
 from members.utils.phone import terminal_pin
+
+
+def next_invoice_number() -> str:
+    """Allocate a simple sequential invoice number: INV-000001."""
+    from django.db.models import Max
+    import re
+
+    latest = (
+        PaymentHistory.objects.exclude(invoice_number='')
+        .exclude(invoice_number__isnull=True)
+        .aggregate(m=Max('invoice_number'))
+        .get('m')
+    )
+    n = 1
+    if latest:
+        match = re.search(r'(\d+)$', str(latest))
+        if match:
+            n = int(match.group(1)) + 1
+    return f'INV-{n:06d}'
 
 
 def allocate_reg_no(selected_series: str) -> str:
@@ -153,12 +172,34 @@ def create_member_from_cleaned_data(
     start_date = cleaned.get('membership_start_date')
     months_duration = cleaned.get('months_duration') if plan == 'Custom' else None
     end_date = cleaned.get('membership_end_date')
-    if start_date and not end_date:
+    add_on_days = int(cleaned.get('add_on_days') or 0)
+    package = cleaned.get('package')
+    if package is None and cleaned.get('package_id'):
+        package = MembershipPackage.objects.filter(pk=cleaned['package_id']).first()
+    if package and start_date:
+        plan = package.legacy_plan_label()
+        end_date = package.compute_end_date(start_date, add_on_days=add_on_days)
+    elif start_date and not end_date:
         end_date = _end_date_for_plan(plan, start_date, months_duration)
 
-    def _create_payment(*, period, amount, rem_amount, payment_type, payment_method, transaction_id, payment_date, notes):
+    def _create_payment(
+        *,
+        period,
+        amount,
+        rem_amount,
+        payment_type,
+        payment_method,
+        transaction_id,
+        payment_date,
+        notes,
+        package_for_tax=None,
+    ):
         if amount in [None, '']:
             return
+        cgst = sgst = None
+        tax_pkg = package_for_tax or (period.package if period and getattr(period, 'package_id', None) else None)
+        if tax_pkg:
+            cgst, sgst = tax_pkg.tax_split(amount)
         PaymentHistory.objects.create(
             member=member,
             period=period,
@@ -168,6 +209,9 @@ def create_member_from_cleaned_data(
             payment_type=payment_type,
             payment_method=payment_method or 'CASH',
             transaction_id=transaction_id or '',
+            invoice_number=next_invoice_number(),
+            cgst_amount=cgst,
+            sgst_amount=sgst,
             notes=notes,
         )
 
@@ -186,11 +230,14 @@ def create_member_from_cleaned_data(
         if selected_program == 'GP':
             MemberMembership.objects.create(
                 member=member,
+                package=package if package and package.program_type == 'GP' else package,
                 membership_type='Gym',
                 program_type='GP',
                 plan=plan,
                 start_date=start_date,
                 end_date=end_date,
+                add_on_days=add_on_days,
+                status=MemberMembership.STATUS_ACTIVE,
             )
             gp_period = member.memberships.filter(
                 membership_type='Gym', start_date=start_date, end_date=end_date
@@ -204,16 +251,20 @@ def create_member_from_cleaned_data(
                 transaction_id=cleaned.get('transaction_id'),
                 payment_date=timezone.now().date(),
                 notes='Initial payment on member creation',
+                package_for_tax=package,
             )
         else:
             # Personal Programme as the primary program — reuse the same plan fields.
             pp_membership = MemberMembership.objects.create(
                 member=member,
+                package=package,
                 membership_type='Personal Programme',
                 program_type='PP',
                 plan=plan,
                 start_date=start_date,
                 end_date=end_date,
+                add_on_days=add_on_days,
+                status=MemberMembership.STATUS_ACTIVE,
             )
             _create_payment(
                 period=pp_membership,
@@ -224,14 +275,21 @@ def create_member_from_cleaned_data(
                 transaction_id=cleaned.get('transaction_id'),
                 payment_date=start_date,
                 notes='Initial PP payment on member creation',
+                package_for_tax=package,
             )
 
     # Optional add-on PP when primary program is GP.
     if selected_program == 'GP' and cleaned.get('add_pp'):
-        pp_plan = cleaned.get('pp_plan')
+        pp_package = cleaned.get('pp_package')
+        if pp_package is None and cleaned.get('pp_package_id'):
+            pp_package = MembershipPackage.objects.filter(pk=cleaned['pp_package_id']).first()
+        pp_plan = cleaned.get('pp_plan') or (pp_package.legacy_plan_label() if pp_package else None)
         pp_start_date = cleaned.get('pp_start_date')
         pp_end_date = cleaned.get('pp_end_date')
         pp_months_duration = cleaned.get('pp_months_duration') if pp_plan == 'Custom' else None
+        if pp_package and pp_start_date:
+            pp_end_date = pp_package.compute_end_date(pp_start_date)
+            pp_plan = pp_package.legacy_plan_label()
         if pp_plan and pp_start_date:
             if not pp_end_date:
                 pp_end_date = _end_date_for_plan(pp_plan, pp_start_date, pp_months_duration)
@@ -246,11 +304,13 @@ def create_member_from_cleaned_data(
                 raise ValueError(error_message)
             pp_membership = MemberMembership.objects.create(
                 member=member,
+                package=pp_package,
                 membership_type='Personal Programme',
                 plan=pp_plan,
                 program_type='PP',
                 start_date=pp_start_date,
                 end_date=pp_end_date,
+                status=MemberMembership.STATUS_ACTIVE,
             )
             _create_payment(
                 period=pp_membership,
@@ -261,6 +321,7 @@ def create_member_from_cleaned_data(
                 transaction_id=cleaned.get('pp_transaction_id'),
                 payment_date=pp_start_date,
                 notes='Initial PP payment on member creation',
+                package_for_tax=pp_package,
             )
 
     if lead_id:
@@ -286,7 +347,7 @@ def create_member_from_cleaned_data(
         except Exception as exc:
             messages.warning(
                 request,
-                f'Member created successfully, but lead conversion failed: {exc}',
+                'Member created successfully, but the linked lead could not be marked as converted. You can update the lead manually in CRM.',
             )
 
     log_audit(

@@ -10,20 +10,13 @@
     <div class="card-body">
         {% if form.errors %}
         <div class="alert alert-danger">
-            <h6 class="alert-heading">Please correct the following errors:</h6>
+            <h6 class="alert-heading">Please check these details:</h6>
             <ul class="mb-0">
-                {% for field, errors in form.errors.items %}
-                    {% for error in errors %}
-                        <li><strong>{{ field|title }}:</strong> {{ error }}</li>
+                {% for field in form %}
+                    {% for error in field.errors %}
+                        <li><strong>{{ field.label }}:</strong> {{ error }}</li>
                     {% endfor %}
                 {% endfor %}
-            </ul>
-        </div>
-        {% endif %}
-        
-        {% if form.non_field_errors %}
-        <div class="alert alert-danger">
-            <ul class="mb-0">
                 {% for error in form.non_field_errors %}
                     <li>{{ error }}</li>
                 {% endfor %}

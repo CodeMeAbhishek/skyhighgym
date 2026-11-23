@@ -417,7 +417,8 @@ def add_interaction(request, lead_id):
             
             messages.success(request, 'Interaction recorded successfully!')
         else:
-            messages.error(request, 'Please correct the errors below.')
+            from members.utils.client_messages import flash_form_errors
+            flash_form_errors(request, form)
     else:
         form = LeadInteractionForm()
     
@@ -473,7 +474,8 @@ def add_task(request, lead_id):
             
             messages.success(request, 'Task created successfully!')
         else:
-            messages.error(request, 'Please correct the errors below.')
+            from members.utils.client_messages import flash_form_errors
+            flash_form_errors(request, form)
     else:
         form = LeadTaskForm()
     
@@ -521,7 +523,8 @@ def add_follow_up(request, lead_id):
             
             messages.success(request, 'Follow-up scheduled successfully!')
         else:
-            messages.error(request, 'Please correct the errors below.')
+            from members.utils.client_messages import flash_form_errors
+            flash_form_errors(request, form)
     else:
         form = LeadFollowUpForm()
     
@@ -568,7 +571,8 @@ def add_note(request, lead_id):
             
             messages.success(request, 'Note added successfully!')
         else:
-            messages.error(request, 'Please correct the errors below.')
+            from members.utils.client_messages import flash_form_errors
+            flash_form_errors(request, form)
     else:
         form = CRMNoteForm()
     

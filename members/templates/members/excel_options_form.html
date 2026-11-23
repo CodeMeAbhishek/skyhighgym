@@ -99,8 +99,8 @@
 
   function showBusy() {
     if (btn.dataset.loading === '1') return;
-    if (window.vfgSetBusy) {
-      window.vfgSetBusy(btn, btn.getAttribute('data-loading-text') || 'Generating Excel…');
+    if (window.shgSetBusy) {
+      window.shgSetBusy(btn, btn.getAttribute('data-loading-text') || 'Generating Excel…');
     } else {
       btn.dataset.loading = '1';
       btn.dataset.originalHtml = btn.innerHTML;

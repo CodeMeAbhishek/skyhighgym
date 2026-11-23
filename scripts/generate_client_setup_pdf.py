@@ -1,4 +1,4 @@
-"""Generate VFG client setup guide PDF into docs/."""
+"""Generate SHG client setup guide PDF into docs/."""
 
 from pathlib import Path
 
@@ -17,7 +17,7 @@ def build_pdf(output_path: Path) -> None:
         rightMargin=2 * cm,
         topMargin=1.8 * cm,
         bottomMargin=1.8 * cm,
-        title='VFG — Client Setup Guide',
+        title='SHG — Client Setup Guide',
         author='MacWin Productions',
     )
 
@@ -54,7 +54,7 @@ def build_pdf(output_path: Path) -> None:
     )
 
     story = []
-    story.append(Paragraph('Vision Fitness GYM (VFG)', title))
+    story.append(Paragraph('Skyhigh Gym & Fitness (SHG)', title))
     story.append(Paragraph('Client Computer Setup Guide', styles['Heading2']))
     story.append(Paragraph(
         'Prepared by MacWin Productions — keep this PDF with the application folder.',
@@ -64,11 +64,11 @@ def build_pdf(output_path: Path) -> None:
 
     story.append(Paragraph('1. What you received', h2))
     story.append(Paragraph(
-        'You should have a folder named <b>VisionFitnessGYM</b> containing at least:',
+        'You should have a folder named <b>SkyhighGym</b> containing at least:',
         body,
     ))
     story.append(ListFlowable([
-        ListItem(Paragraph('<b>VisionFitnessGYM.exe</b> — main application', body)),
+        ListItem(Paragraph('<b>SkyhighGym.exe</b> — main application', body)),
         ListItem(Paragraph('<b>db.sqlite3</b> — empty starter database (no member data)', body)),
         ListItem(Paragraph('<b>.env</b> — configuration (emails, passwords, brand settings)', body)),
         ListItem(Paragraph('This setup guide PDF', body)),
@@ -76,17 +76,17 @@ def build_pdf(output_path: Path) -> None:
 
     story.append(Paragraph('2. Install / place the software', h2))
     story.append(ListFlowable([
-        ListItem(Paragraph('Copy the entire <b>VisionFitnessGYM</b> folder to a permanent location '
-                           '(example: <b>C:\\VisionFitnessGYM</b> or Documents).', body)),
+        ListItem(Paragraph('Copy the entire <b>SkyhighGym</b> folder to a permanent location '
+                           '(example: <b>C:\\SkyhighGym</b> or Documents).', body)),
         ListItem(Paragraph('Do not move only the .exe — keep all files in the same folder.', body)),
-        ListItem(Paragraph('Optional: create a desktop shortcut to <b>VisionFitnessGYM.exe</b>.', body)),
+        ListItem(Paragraph('Optional: create a desktop shortcut to <b>SkyhighGym.exe</b>.', body)),
         ListItem(Paragraph('Windows may ask for firewall/network permission the first time — allow it '
                            'so the app can send emails and open in the browser.', body)),
     ], bulletType='bullet', leftIndent=15))
 
     story.append(Paragraph('3. First launch', h2))
     story.append(ListFlowable([
-        ListItem(Paragraph('Double-click <b>VisionFitnessGYM.exe</b>.', body)),
+        ListItem(Paragraph('Double-click <b>SkyhighGym.exe</b>.', body)),
         ListItem(Paragraph('On first run the database may be encrypted for security. '
                            'Follow any on-screen message; this is normal.', body)),
         ListItem(Paragraph('The app opens in your default web browser '
@@ -115,7 +115,7 @@ def build_pdf(output_path: Path) -> None:
 
     story.append(Paragraph('5. Email / invoice setup (important)', h2))
     story.append(Paragraph(
-        'VFG uses two email channels. Your installer may already include a configured <b>.env</b>. '
+        'SHG uses two email channels. Your installer may already include a configured <b>.env</b>. '
         'If invoices or gym reminders fail, check:',
         body,
     ))
@@ -143,14 +143,14 @@ def build_pdf(output_path: Path) -> None:
     story.append(Paragraph(
         'Use <b>Dashboard → Email Backup → Take Backup / Send Backup Now</b> at least once a week. '
         'The backup is emailed to the configured backup address. '
-        'Also keep a copy of the whole <b>VisionFitnessGYM</b> folder (including <b>db.sqlite3</b>) on an external drive.',
+        'Also keep a copy of the whole <b>SkyhighGym</b> folder (including <b>db.sqlite3</b>) on an external drive.',
         body,
     ))
 
     story.append(Paragraph('8. Troubleshooting', h2))
     story.append(ListFlowable([
         ListItem(Paragraph('<b>App won’t open / blank page:</b> wait a few seconds, refresh the browser, '
-                           'or restart VisionFitnessGYM.exe.', body)),
+                           'or restart SkyhighGym.exe.', body)),
         ListItem(Paragraph('<b>Login OTP not arriving:</b> check spam folder and internet; contact MacWin '
                            'if system SMTP is down.', body)),
         ListItem(Paragraph('<b>Invoice email fails:</b> confirm CLIENT email App Password in <b>.env</b>.', body)),
@@ -162,12 +162,12 @@ def build_pdf(output_path: Path) -> None:
     story.append(Paragraph(
         'Design, Developed &amp; Maintained by <b>MacWin Productions</b><br/>'
         'Email: macwinproductions@gmail.com<br/>'
-        'For Vision Fitness GYM (VFG) installations.',
+        'For Skyhigh Gym & Fitness (SHG) installations.',
         body,
     ))
     story.append(Spacer(1, 0.5 * cm))
     story.append(Paragraph(
-        '© Vision Fitness GYM / MacWin Productions. For authorized client use only.',
+        '© Skyhigh Gym & Fitness / MacWin Productions. For authorized client use only.',
         note,
     ))
 
@@ -176,6 +176,6 @@ def build_pdf(output_path: Path) -> None:
 
 if __name__ == '__main__':
     root = Path(__file__).resolve().parent.parent
-    out = root / 'docs' / 'VFG_Client_Setup_Guide.pdf'
+    out = root / 'docs' / 'SHG_Client_Setup_Guide.pdf'
     build_pdf(out)
     print(f'Wrote {out}')

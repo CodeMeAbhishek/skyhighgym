@@ -42,7 +42,7 @@ $env:DATABASE_URL = $DatabaseUrl
 $env:DATABASE_SSL_REQUIRE = "True"
 $env:EXCEL_PASSWORD = $ExcelPassword
 $env:DEBUG = "False"
-$env:VisionFitnessGYM_PACKAGING = ""
+$env:SkyhighGym_PACKAGING = ""
 
 Write-Host "==== migrate ====" -ForegroundColor Cyan
 & $Python manage.py migrate --noinput

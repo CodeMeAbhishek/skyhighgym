@@ -1,4 +1,4 @@
-# VFG — Web deploy (Render Free) + desk EXE
+# SHG — Web deploy (Render Free) + desk EXE
 
 Dual target:
 
@@ -62,9 +62,10 @@ postgresql://postgres.xxxx:PASSWORD@aws-0-ap-south-1.pooler.supabase.com:5432/po
 | Brand / Cloudinary / Groq / `EXCEL_PASSWORD` | same as desk `.env` |
 | `EMAIL_*` / `CLIENT_EMAIL_*` | optional on web (desk EXE SMTP only) |
 | `BREVO_API_KEY` or `RESEND_API_KEY` | **Required** for all web email — OTP, invoices, plans, bulk BCC (Render Free blocks SMTP) |
-| `RESEND_FROM_EMAIL` | e.g. `noreply@mail.visionfitness.in` (must be on a Resend-verified domain) |
+| `RESEND_FROM_EMAIL` | e.g. `noreply@mail.skyhighgym.fitness` (must be on a Resend-verified domain) |
 | `CLIENT_API_FROM_EMAIL` | optional invoice From; defaults to `RESEND_FROM_EMAIL` |
 | `RESEND_WEBHOOK_SECRET` | `whsec_...` for bounce alerts to gym Gmail |
+| `PUNCH_WEBHOOK_TOKEN` | Shared secret for `POST /webhooks/punch/` (eSSL ATTLOG ingest) |
 | `LOGIN_OTP_VIA_EMAIL` | Auto-enabled when `RESEND_API_KEY` / `BREVO_API_KEY` is set |
 | `WEB_CONCURRENCY` | `1` on Free (512 MB) to reduce 502s |
 | `DEVELOPER_*` / role emails | as needed |
@@ -75,20 +76,20 @@ postgresql://postgres.xxxx:PASSWORD@aws-0-ap-south-1.pooler.supabase.com:5432/po
 
 ### Resend (recommended for login OTP on Render)
 
-Render Free blocks Gmail SMTP. Use Resend’s HTTPS API with your VFG domain:
+Render Free blocks Gmail SMTP. Use Resend’s HTTPS API with your Skyhigh domain:
 
 1. Sign up at [resend.com](https://resend.com) → **API Keys** → create key → copy `re_...`.
-2. **Domains** → **Add Domain** → enter `mail.visionfitness.in` (subdomain; recommended over bare `visionfitness.in`).
-3. In **Namecheap** → Domain List → `visionfitness.in` → **Advanced DNS** → **Add New Record** for each row Resend shows (copy Host / Value exactly; often 2–3 CNAMEs for DKIM + a TXT for SPF). Keep your existing `@` A and `www` CNAME as-is.
+2. **Domains** → **Add Domain** → enter `mail.skyhighgym.fitness` (subdomain; recommended over bare `skyhighgym.fitness`).
+3. In **Namecheap** → Domain List → `skyhighgym.fitness` → **Advanced DNS** → **Add New Record** for each row Resend shows (copy Host / Value exactly; often 2–3 CNAMEs for DKIM + a TXT for SPF). Keep your existing `@` A and `www` CNAME as-is.
 4. In Resend, click **Verify**. Wait until status is **Verified** (DNS can take a few minutes).
 5. On Render (and in `render.env`), set:
 
 ```text
 RESEND_API_KEY=re_xxxxxxxx
-RESEND_FROM_EMAIL=noreply@mail.visionfitness.in
-DEFAULT_FROM_EMAIL=noreply@mail.visionfitness.in
+RESEND_FROM_EMAIL=noreply@mail.skyhighgym.fitness
+DEFAULT_FROM_EMAIL=noreply@mail.skyhighgym.fitness
 # optional distinct From for invoices (same verified domain):
-# CLIENT_API_FROM_EMAIL=invoices@mail.visionfitness.in
+# CLIENT_API_FROM_EMAIL=invoices@mail.skyhighgym.fitness
 # Bounce alerts to gym Gmail (see Webhooks below):
 # RESEND_WEBHOOK_SECRET=whsec_xxxxxxxx
 ```
@@ -104,7 +105,7 @@ On web, invoices/plans/bulk BCC use the same Resend API; **Reply-To** and **CC**
 When a member address bounces, Resend can notify the app, which emails the gym inbox:
 
 1. Resend dashboard → **Webhooks** → **Add Endpoint**
-2. URL: `https://app.visionfitness.in/webhooks/resend/`
+2. URL: `https://skyhighgym.fitness/webhooks/resend/`
 3. Events: `email.bounced`, `email.failed`
 4. Copy the **Signing Secret** (`whsec_...`) → Render env `RESEND_WEBHOOK_SECRET`
 5. Redeploy so the secret is live, then send a test from Resend if available
@@ -130,7 +131,7 @@ After the first successful deploy:
 2. On your PC, with the **same** `DATABASE_URL` and `EXCEL_PASSWORD` in a temporary `.env` (or exported env vars):
 
 ```powershell
-cd "C:\Clients\VFG\vfg-gym"
+cd "C:\Clients\skyhighgym"
 # Use a venv that has requirements-web.txt (or at least Django + psycopg2-binary + openpyxl + msoffcrypto)
 $env:DATABASE_URL = "postgresql://...supabase..."
 $env:EXCEL_PASSWORD = "your_excel_password"

@@ -1,6 +1,6 @@
 """Mark file-download responses so the browser can clear busy UI."""
 
-FILE_DOWNLOAD_COOKIE = 'vfg_file_download'
+FILE_DOWNLOAD_COOKIE = 'shg_file_download'
 
 
 def mark_file_download(response, request=None):

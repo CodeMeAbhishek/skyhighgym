@@ -240,7 +240,7 @@ class MemberListView(LoginRequiredMixin, FilterView):
                 whatsapp_links[m.pk] = get_whatsapp_reminder_link(m)
             except Exception as e:
                 # Fallback to an alert in case of unexpected errors
-                whatsapp_links[m.pk] = f"javascript:alert('Error generating WhatsApp link: {str(e)}');"
+                whatsapp_links[m.pk] = "javascript:alert('Could not open WhatsApp for this member. Please try again.');"
         
         context['whatsapp_links'] = whatsapp_links
         
@@ -252,7 +252,7 @@ class MemberListView(LoginRequiredMixin, FilterView):
                 if m.dob and m.dob.day == today.day and m.dob.month == today.month:
                     birthday_whatsapp_links[m.pk] = get_whatsapp_birthday_link(m)
             except Exception as e:
-                birthday_whatsapp_links[m.pk] = f"javascript:alert('Error generating birthday WhatsApp link: {str(e)}');"
+                birthday_whatsapp_links[m.pk] = "javascript:alert('Could not open birthday WhatsApp for this member. Please try again.');"
         
         context['birthday_whatsapp_links'] = birthday_whatsapp_links
         context['today'] = today
@@ -298,7 +298,7 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
             context['whatsapp_link'] = get_whatsapp_reminder_link(self.object)
         except Exception as e:
             # Fallback to an alert in case of unexpected errors
-            context['whatsapp_link'] = f"javascript:alert('Error generating WhatsApp link: {str(e)}');"
+            context['whatsapp_link'] = "javascript:alert('Could not open WhatsApp for this member. Please try again.');"
         
         # Get current date for reference
         today = timezone.now().date()
@@ -516,7 +516,7 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
                 )
             except Exception as e:
                 membership_whatsapp_links[membership.pk] = (
-                    f"javascript:alert('Error generating WhatsApp link: {str(e)}');"
+                    "javascript:alert('Could not open WhatsApp for this member. Please try again.');"
                 )
         context['membership_whatsapp_links'] = membership_whatsapp_links
 
@@ -1488,11 +1488,17 @@ def send_single_reminder(request, pk):
                     fail_silently=False,
                 )
                 messages.info(request, f"Admin notification sent successfully to {len(admin_emails)} admin(s).")
-            except Exception as e:
-                 messages.error(request, f"Member reminder sent, but failed to send admin notification to {admin_email}: {e}")
+            except Exception:
+                 messages.error(
+                     request,
+                     'Reminder sent to the member, but the admin copy could not be delivered. Please try again later.',
+                 )
 
-    except Exception as e:
-        messages.error(request, f"Failed to send reminder to {member.name}: {e}")
+    except Exception:
+        messages.error(
+            request,
+            f'Could not send the reminder to {member.name}. Please check the email settings and try again.',
+        )
 
     # Redirect back to the referring page or member list
     referer_url = request.META.get('HTTP_REFERER', reverse_lazy('members:member_list'))
@@ -1544,7 +1550,14 @@ def send_whatsapp_reminder(request, pk):
         except Exception:
             pass
     else:
-        messages.error(request, f'WhatsApp reminder failed: {result.message}')
+        from members.utils.client_messages import client_safe_error, looks_technical
+        wa_msg = result.message or ''
+        messages.error(
+            request,
+            wa_msg if wa_msg and not looks_technical(wa_msg) else client_safe_error(
+                None, action='send the WhatsApp reminder'
+            ),
+        )
     return redirect(referer)
 
 
@@ -1580,7 +1593,14 @@ def send_whatsapp_birthday(request, pk):
         except Exception:
             pass
     else:
-        messages.error(request, f'Birthday WhatsApp failed: {result.message}')
+        from members.utils.client_messages import client_safe_error, looks_technical
+        wa_msg = result.message or ''
+        messages.error(
+            request,
+            wa_msg if wa_msg and not looks_technical(wa_msg) else client_safe_error(
+                None, action='send the birthday WhatsApp'
+            ),
+        )
     return redirect(referer)
 
 
@@ -1681,7 +1701,8 @@ def edit_payment(request, pk, payment_pk):
                         messages.success(request, "Payment record updated successfully")
                 return redirect('members:member_detail', pk=pk)
             except Exception as e:
-                messages.error(request, f"Error updating payment: {str(e)}")
+                from members.utils.client_messages import client_safe_error
+                messages.error(request, client_safe_error(e, action='update this payment'))
     else:
         form = PaymentHistoryForm(instance=payment, member=payment.member, is_adding=False)
     
@@ -1771,7 +1792,8 @@ def collect_member_dues(request, pk):
             f"Collected ₹{total_collected:,.2f} from {member.name}. Pending balance cleared.",
         )
     except Exception as exc:
-        messages.error(request, f"Could not collect dues: {exc}")
+        from members.utils.client_messages import client_safe_error
+        messages.error(request, client_safe_error(exc, action='collect dues'))
 
     return redirect('members:incomplete_info_members')
 
@@ -1847,10 +1869,11 @@ def add_payment(request, pk):
                 # Validation errors are already added to form, just pass
                 pass
             except Exception as e:
-                messages.error(request, f"Error adding payment: {str(e)}")
+                from members.utils.client_messages import client_safe_error
+                messages.error(request, client_safe_error(e, action='add this payment'))
         else:
-            # Form is invalid, show errors
-            messages.error(request, "Please correct the errors below.")
+            from members.utils.client_messages import flash_form_errors
+            flash_form_errors(request, form)
     else:
         form = PaymentHistoryForm(member=member, is_adding=True)
     
@@ -1986,7 +2009,8 @@ def add_refund(request, pk, payment_pk):
                 messages.success(request, f"Refund of ₹{amount} recorded.")
                 return redirect('members:member_detail', pk=pk)
             except Exception as e:
-                messages.error(request, f"Failed to record refund: {e}")
+                from members.utils.client_messages import client_safe_error
+                messages.error(request, client_safe_error(e, action='record this refund'))
     else:
         form = PaymentRefundForm()
 
@@ -1995,6 +2019,24 @@ def add_refund(request, pk, payment_pk):
         'member': original.member,
         'payment': original,
     })
+
+def _renewal_package_meta_json():
+    import json
+    from members.models import MembershipPackage
+
+    return json.dumps(
+        {
+            str(p.pk): {
+                'duration_value': p.duration_value,
+                'duration_unit': p.duration_unit,
+                'base_rate': str(p.base_rate),
+                'program_type': p.program_type,
+                'legacy_plan': p.legacy_plan_label(),
+            }
+            for p in MembershipPackage.objects.filter(is_active=True)
+        }
+    )
+
 
 @login_required
 def renew_member(request, pk):
@@ -2005,6 +2047,7 @@ def renew_member(request, pk):
         raise ValueError("The `request` object is missing. Ensure it is passed correctly.")
         
     member = get_object_or_404(Member, pk=pk)
+    package_meta_json = _renewal_package_meta_json()
     today = timezone.now().date()
     # Check if member has any previous PP membership
     pp_membership = member.memberships.filter(membership_type='Personal Programme').first()
@@ -2030,16 +2073,31 @@ def renew_member(request, pk):
                 transaction_id = ''
                 notes = ''
                 
+                package = form.cleaned_data.get('package')
+                add_on_days = int(form.cleaned_data.get('add_on_days') or 0)
                 if selected_program == 'GP':
                     plan = form.cleaned_data.get('plan')
+                    if package:
+                        plan = package.legacy_plan_label()
                     months_duration = form.cleaned_data.get('months_duration') if plan == 'Custom' else None
                     renewal_start_date = form.cleaned_data.get('renewal_start_date')
                     renewal_end_date = form.cleaned_data.get('renewal_end_date')
+                    if package and renewal_start_date:
+                        renewal_end_date = package.compute_end_date(
+                            renewal_start_date, add_on_days=add_on_days
+                        )
                     amount = form.cleaned_data.get('amount', 0) if form.cleaned_data.get('amount') not in [None, ''] else 0
                     rem_amount = form.cleaned_data.get('rem_amount', 0) if form.cleaned_data.get('rem_amount') not in [None, ''] else 0
                     payment_method = form.cleaned_data.get('payment_method', 'CASH')
                     transaction_id = form.cleaned_data.get('transaction_id', '')
                     notes = form.cleaned_data.get('notes', '')
+
+                from members.utils.member_create import next_invoice_number
+
+                def _tax_for(pkg, amt):
+                    if not pkg:
+                        return None, None
+                    return pkg.tax_split(amt)
 
                 # Check if renew_gp is in the form data
                 renew_gp_value = form.cleaned_data.get('renew_gp', True)  # Default to True if not in form
@@ -2062,18 +2120,23 @@ def renew_member(request, pk):
                             'member': member, 
                             'has_pp': has_pp,
                             'membership_status': get_membership_status_data(member),
+                            'package_meta_json': _renewal_package_meta_json(),
                         })
 
                     # Create a new Gym membership period instead of a separate renewal record
                     new_gp_period = MemberMembership.objects.create(
                         member=member,
+                        package=package,
                         membership_type='Gym',
                         plan=(f"{months_duration} Months" if plan == 'Custom' and months_duration else plan),
                         program_type='GP',
                         start_date=renewal_start_date,
-                        end_date=renewal_end_date
+                        end_date=renewal_end_date,
+                        add_on_days=add_on_days,
+                        status=MemberMembership.STATUS_ACTIVE,
                     )
 
+                    cgst, sgst = _tax_for(package, amount)
                     # Create payment record for GP renewal using renewal start date
                     invoice_payment = PaymentHistory.objects.create(
                         member=member,
@@ -2084,14 +2147,21 @@ def renew_member(request, pk):
                         payment_type='GYM',
                         payment_method=payment_method,
                         transaction_id=transaction_id,
+                        invoice_number=next_invoice_number(),
+                        cgst_amount=cgst,
+                        sgst_amount=sgst,
                         notes=notes
                     )
 
                 if selected_program == 'PP' and has_pp:
                     if form.cleaned_data.get('renew_pp'):
+                        pp_package = form.cleaned_data.get('pp_package')
                         pp_plan = form.cleaned_data.get('pp_plan')
                         pp_start_date = form.cleaned_data.get('pp_start_date')
                         pp_end_date = form.cleaned_data.get('pp_end_date')
+                        if pp_package and pp_start_date:
+                            pp_plan = pp_package.legacy_plan_label()
+                            pp_end_date = pp_package.compute_end_date(pp_start_date)
                         pp_amount = form.cleaned_data.get('pp_amount')
                         pp_rem_amount = form.cleaned_data.get('pp_rem_amount') if form.cleaned_data.get('pp_rem_amount') not in [None, ''] else 0
                         pp_payment_method = form.cleaned_data.get('pp_payment_method', 'CASH')
@@ -2114,19 +2184,23 @@ def renew_member(request, pk):
                             'member': member, 
                             'has_pp': has_pp,
                             'membership_status': get_membership_status_data(member),
+                            'package_meta_json': _renewal_package_meta_json(),
                         })
                             # Create a new PP membership period
                             new_pp_period = MemberMembership.objects.create(
                                 member=member,
+                                package=pp_package,
                                 membership_type='Personal Programme',
                                 plan=pp_plan,
                                 program_type='PP',
                                 start_date=pp_start_date,
-                                end_date=pp_end_date
+                                end_date=pp_end_date,
+                                status=MemberMembership.STATUS_ACTIVE,
                             )
                             # Create or update payment for PP using PP start date
                             pp_payment = member.payments.filter(payment_type='PP', payment_date=pp_start_date).first()
                         if pp_amount not in [None, '']:
+                            cgst, sgst = _tax_for(pp_package, pp_amount)
                             if pp_payment:
                                 pp_payment.amount = pp_amount
                                 pp_payment.rem_amount = pp_rem_amount
@@ -2134,6 +2208,10 @@ def renew_member(request, pk):
                                 pp_payment.payment_method = pp_payment_method
                                 pp_payment.transaction_id = pp_transaction_id
                                 pp_payment.notes = pp_notes
+                                if not pp_payment.invoice_number:
+                                    pp_payment.invoice_number = next_invoice_number()
+                                pp_payment.cgst_amount = cgst
+                                pp_payment.sgst_amount = sgst
                                 pp_payment.save()
                             else:
                                 # Use module-level PaymentHistory import
@@ -2146,6 +2224,9 @@ def renew_member(request, pk):
                                     payment_type='PP',
                                     payment_method=pp_payment_method,
                                     transaction_id=pp_transaction_id,
+                                    invoice_number=next_invoice_number(),
+                                    cgst_amount=cgst,
+                                    sgst_amount=sgst,
                                     notes=pp_notes
                                 )
                             if invoice_payment is None and pp_payment:
@@ -2153,9 +2234,13 @@ def renew_member(request, pk):
                             messages.success(request, f"Personal Programme membership renewed successfully for {member.name}!")
                 elif selected_program == 'PP' and not has_pp:
                     if form.cleaned_data.get('add_pp'):
+                        pp_package = form.cleaned_data.get('pp_package')
                         pp_plan = form.cleaned_data.get('pp_plan')
                         pp_start_date = form.cleaned_data.get('pp_start_date')
                         pp_end_date = form.cleaned_data.get('pp_end_date')
+                        if pp_package and pp_start_date:
+                            pp_plan = pp_package.legacy_plan_label()
+                            pp_end_date = pp_package.compute_end_date(pp_start_date)
                         pp_amount = form.cleaned_data.get('pp_amount')
                         pp_rem_amount = form.cleaned_data.get('pp_rem_amount') if form.cleaned_data.get('pp_rem_amount') not in [None, ''] else 0
                         pp_payment_method = form.cleaned_data.get('pp_payment_method', 'CASH')
@@ -2178,16 +2263,20 @@ def renew_member(request, pk):
                             'member': member, 
                             'has_pp': has_pp,
                             'membership_status': get_membership_status_data(member),
+                            'package_meta_json': _renewal_package_meta_json(),
                         })
                             new_pp_period = MemberMembership.objects.create(
                                 member=member,
+                                package=pp_package,
                                 membership_type='Personal Programme',
                                 plan=pp_plan,
                                 program_type='PP',
                                 start_date=pp_start_date,
-                                end_date=pp_end_date
+                                end_date=pp_end_date,
+                                status=MemberMembership.STATUS_ACTIVE,
                             )
                             if pp_amount not in [None, '']:
+                                cgst, sgst = _tax_for(pp_package, pp_amount)
                                 invoice_payment = PaymentHistory.objects.create(
                                     member=member,
                                     period=new_pp_period,
@@ -2197,6 +2286,9 @@ def renew_member(request, pk):
                                     payment_type='PP',
                                     payment_method=pp_payment_method,
                                     transaction_id=pp_transaction_id,
+                                    invoice_number=next_invoice_number(),
+                                    cgst_amount=cgst,
+                                    sgst_amount=sgst,
                                     notes=pp_notes
                                 )
                 
@@ -2210,54 +2302,58 @@ def renew_member(request, pk):
                     )
                 return redirect('members:member_detail', pk=pk)
             except Exception as e:
-                messages.error(request, f"Failed to renew membership: {str(e)}")
+                from members.utils.client_messages import client_safe_error
+                messages.error(
+                    request,
+                    client_safe_error(e, action='renew this membership'),
+                )
         else:
-            # Form is invalid, render with user-friendly messages
+            # Form is invalid — always client-friendly wording (never JSON dumps).
             if form.errors:
-                # Build a concise, readable message for common fields
-                readable_messages = []
-                error_keys = set(form.errors.keys())
-                if 'amount' in error_keys:
-                    readable_messages.append("Please enter the payment amount.")
-                if 'renewal_start_date' in error_keys:
-                    readable_messages.append("Please select a valid renewal start date.")
-                if 'renewal_end_date' in error_keys:
-                    readable_messages.append("The end date must be after the start date.")
-                if 'plan' in error_keys:
-                    readable_messages.append("Please choose a membership plan.")
-                if not readable_messages:
-                    # Fallback to the raw errors if we don't have a mapping
-                    import json
-                    messages.error(request, f"Please fix the highlighted fields: {json.dumps(form.errors)}")
-                else:
-                    messages.error(request, " ".join(readable_messages))
-            
+                from members.utils.client_messages import flash_form_errors
+                flash_form_errors(request, form)
+
             membership_status = get_membership_status_data(member)
             return render(request, 'members/renewal_form.html', {
                 'form': form,
                 'member': member,
                 'has_pp': has_pp,
                 'membership_status': membership_status,
+                'package_meta_json': package_meta_json,
             })
     else:
         # Get the latest membership plan
         latest_membership = member.memberships.filter(membership_type='Gym').order_by('-end_date').first()
+        initial_package = latest_membership.package if latest_membership else None
         initial = {
-            'plan': latest_membership.plan if latest_membership else 'Monthly',
+            'plan': (
+                initial_package.legacy_plan_label()
+                if initial_package
+                else (latest_membership.plan if latest_membership else 'Monthly')
+            ),
+            'package': initial_package.pk if initial_package else None,
             'renewal_start_date': today,
-            'renewal_end_date': '',
+            'renewal_end_date': (
+                initial_package.compute_end_date(today) if initial_package else ''
+            ),
+            'add_on_days': 0,
+            'amount': initial_package.base_rate if initial_package else None,
         }
         if pp_membership:
+            pp_pkg = pp_membership.package
             initial.update({
-                'pp_plan': pp_membership.plan,
-                'pp_start_date': pp_membership.start_date,
-                'pp_end_date': pp_membership.end_date,
+                'pp_plan': pp_pkg.legacy_plan_label() if pp_pkg else pp_membership.plan,
+                'pp_package': pp_pkg.pk if pp_pkg else None,
+                'pp_start_date': today,
+                'pp_end_date': pp_pkg.compute_end_date(today) if pp_pkg else '',
             })
             if pp_payment:
                 initial.update({
                     'pp_amount': pp_payment.amount,
                     'pp_rem_amount': pp_payment.rem_amount,
                 })
+            elif pp_pkg:
+                initial['pp_amount'] = pp_pkg.base_rate
         form = RenewalForm(initial=initial)
     # Use centralized membership status utility for consistent data
     membership_status = get_membership_status_data(member)
@@ -2267,6 +2363,7 @@ def renew_member(request, pk):
         'member': member,
         'has_pp': has_pp,
         'membership_status': membership_status,
+        'package_meta_json': package_meta_json,
     })
 
 @login_required
@@ -2589,7 +2686,7 @@ def request_otp_for_excel_download(request):
         )
         messages.info(request, f'An OTP has been sent to the configured email addresses.')
     except Exception as e:
-        messages.error(request, f'Failed to send OTP: {e}')
+        messages.error(request, 'Could not send the OTP. Please try again in a moment.')
         return redirect('members:member_list') # Or dashboard
     return render(request, 'members/excel_otp_form.html')
 
@@ -2675,7 +2772,7 @@ def download_excel_with_options(request):
             )
             excel_buffer.seek(0)
         except Exception as e:
-            messages.error(request, f'Failed to generate Excel: {e}')
+            messages.error(request, 'Could not generate the Excel file. Please try again.')
             return redirect('members:excel_options_form')
 
         # Encrypt the Excel file using msoffcrypto
@@ -3372,12 +3469,16 @@ def role_management(request):
                 # Map manage permissions for Role/UserRole models
                 sync_matrix('Role', permissions.get('Role', {}))
                 sync_matrix('UserRole', permissions.get('UserRole', {}))
-            except Exception as e:
-                messages.warning(request, f"Saved role, but failed to sync permission matrix: {e}")
+            except Exception:
+                messages.warning(
+                    request,
+                    'Access level saved, but some detailed permissions may need a refresh. Please review the Access Levels screen.',
+                )
             
             messages.success(request, f"Role '{role_name}' {'created' if created else 'updated'} successfully.")
         except Exception as e:
-            messages.error(request, f"Error saving role: {e}")
+            from members.utils.client_messages import client_safe_error
+            messages.error(request, client_safe_error(e, action='save this access level'))
         
         return redirect('members:role_management')
     
@@ -3437,7 +3538,8 @@ def user_roles(request):
                 UserRole.objects.filter(user=user, role=role).delete()
                 messages.success(request, f"Role '{role.name}' removed from {user.username}.")
         except Exception as e:
-            messages.error(request, f"Error managing user role: {e}")
+            from members.utils.client_messages import client_safe_error
+            messages.error(request, client_safe_error(e, action='update user access'))
         
         return redirect('members:user_roles')
     
@@ -3634,7 +3736,9 @@ def send_invoice_email(request, pk, payment_pk):
             pdf_bytes = html_to_pdf(html_content)
         except Exception as e:
             logging.exception('Invoice PDF render failed: %s', e)
-            request.session['invoice_email_error'] = f'Could not create invoice PDF: {e}'
+            request.session['invoice_email_error'] = (
+                'Could not create the invoice PDF. Please try again.'
+            )
             return redirect('members:generate_invoice', pk=pk, payment_pk=payment_pk)
 
         gym = invoice_data['gym']
@@ -3773,7 +3877,9 @@ def send_invoice_whatsapp(request, pk, payment_pk):
             pdf_bytes = html_to_pdf(html_content)
         except Exception as e:
             logging.exception('Invoice PDF render failed (WhatsApp): %s', e)
-            request.session['invoice_whatsapp_error'] = f'Could not create invoice PDF: {e}'
+            request.session['invoice_whatsapp_error'] = (
+                'Could not create the invoice PDF. Please try again.'
+            )
             return redirect(redirect_to)
 
         period_label = 'your membership period'
@@ -3810,7 +3916,9 @@ def send_invoice_whatsapp(request, pk, payment_pk):
             request.session.pop('invoice_whatsapp_sent', None)
     except Exception as e:
         logging.exception('Failed to send invoice WhatsApp: %s', e)
-        request.session['invoice_whatsapp_error'] = f'Failed to send WhatsApp invoice: {e}'
+        request.session['invoice_whatsapp_error'] = (
+            'Could not send the WhatsApp invoice. Please try again.'
+        )
 
     return redirect(redirect_to)
 
@@ -4020,7 +4128,7 @@ def member_plan_pdf(request, pk, plan_pk):
         pdf_bytes = _render_plan_pdf_bytes(request, member, plan)
     except Exception as e:
         logging.exception('Plan PDF render failed: %s', e)
-        messages.error(request, f'Could not create PDF ({e}). Please try again.')
+        messages.error(request, 'Could not create the PDF. Please try again.')
         return redirect('members:member_plan_detail', pk=pk, plan_pk=plan_pk)
 
     log_audit(
@@ -4141,7 +4249,7 @@ def member_plan_email(request, pk, plan_pk):
     except Exception as e:
         logging.exception('Plan PDF render failed while emailing: %s', e)
         request.session['plan_email_error'] = (
-            f'Could not create PDF attachment ({e}). Plan is still saved.'
+            'Could not create the PDF attachment. The plan is still saved — please try emailing again.'
         )
         return redirect('members:member_plan_detail', pk=pk, plan_pk=plan_pk)
 
@@ -4204,7 +4312,7 @@ def member_plan_email(request, pk, plan_pk):
     except Exception as e:
         logging.exception('Failed to email member plan: %s', e)
         request.session['plan_email_error'] = (
-            f'Failed to send email ({e}). The plan is still saved — check SMTP settings.'
+            'Could not send the email. The plan is still saved — please check email settings and try again.'
         )
 
     return redirect('members:member_plan_detail', pk=pk, plan_pk=plan_pk)

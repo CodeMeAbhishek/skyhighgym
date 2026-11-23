@@ -1,5 +1,7 @@
-Vision Fitness GYM — desk logins (from parent setup_users)
-Superuser: admin / Hanuman@623
-Superuser: macwinadmin@1812 / yukti
-Staff: staff / admin@2025
-Hostname: visionfitness
+Skyhigh Gym & Fitness â€” desk logins (after setup_users)
+Superuser: admin / Skyhigh@2026
+Staff: staff / staff@2026
+Developer: macwinadmin@1812 (MacWin)
+Hostname: skyhighgym
+Email: skyhigh.gymfitness@gmail.com
+Website: https://skyhighgym.fitness/

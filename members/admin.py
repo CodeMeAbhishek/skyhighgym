@@ -15,6 +15,7 @@ from .models import (
     PunchLog,
     Device,
     DeviceUserMapping,
+    MembershipPackage,
 )
 from .forms import MemberMembershipAdminForm
 from members import excel_utils as members_utils
@@ -235,6 +236,24 @@ class MemberPlanAdmin(admin.ModelAdmin):
     @admin.display(description='Model', ordering='groq_model')
     def model_name(self, obj):
         return obj.groq_model or '—'
+
+
+@admin.register(MembershipPackage)
+class MembershipPackageAdmin(admin.ModelAdmin):
+    list_display = (
+        'name',
+        'category',
+        'program_type',
+        'duration_value',
+        'duration_unit',
+        'base_rate',
+        'tax_rate_percent',
+        'is_active',
+        'sort_order',
+    )
+    list_filter = ('is_active', 'category', 'program_type', 'duration_unit')
+    search_fields = ('name',)
+    ordering = ('sort_order', 'name')
 
 
 @admin.register(Device)

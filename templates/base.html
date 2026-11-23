@@ -29,15 +29,28 @@
             --border-color: #dee2e6;     /* Subtle border color */
             --bg-light: #f8f9fa;         /* Light background */
             --bg-lighter: #ffffff;       /* White background */
+            --sidebar-width: 248px;
+            --sidebar-collapsed-width: 64px;
+            --topbar-height: 56px;
+        }
+
+        html {
+            overflow-x: clip;
         }
         
         body { 
-            padding-top: 80px; /* Adjusted for fixed navbar */
+            padding-top: 0;
             background-color: var(--bg-light);
             color: var(--text-dark);
             display: flex;
             flex-direction: column;
             min-height: 100vh;
+            overflow-x: clip;
+            max-width: 100%;
+        }
+
+        body.app-shell-auth {
+            padding-top: var(--topbar-height);
         }
         
         /* Style for readonly fields */
@@ -51,64 +64,242 @@
 
         .main-container {
             flex: 1;
+            min-width: 0;
+            max-width: 100%;
         }
 
-        /* Navbar Styling */
-        .navbar {
-            background: var(--primary-dark) !important;
-            box-shadow: 0 2px 4px rgba(0,0,0,.1);
+        /* Critical: margin-left alone on width:100% causes page-level horizontal scroll on laptops */
+        body.app-shell-auth .main-container,
+        body.app-shell-auth .footer {
+            margin-left: var(--sidebar-width);
+            width: calc(100% - var(--sidebar-width));
+            max-width: calc(100% - var(--sidebar-width));
+            box-sizing: border-box;
+            transition: margin-left 0.2s ease, width 0.2s ease, max-width 0.2s ease;
         }
 
-        .navbar-brand {
-            font-weight: 700;
-            font-size: 1.5rem;
-            color: var(--text-light) !important;
+        body.app-shell-auth.sidebar-collapsed .main-container,
+        body.app-shell-auth.sidebar-collapsed .footer {
+            margin-left: var(--sidebar-collapsed-width);
+            width: calc(100% - var(--sidebar-collapsed-width));
+            max-width: calc(100% - var(--sidebar-collapsed-width));
+        }
+
+        body.app-shell-auth .main-container.container,
+        body.app-shell-auth .main-container.container-fluid {
+            /* Override Bootstrap container max-width so it never exceeds the shell */
+            max-width: calc(100% - var(--sidebar-width)) !important;
+        }
+
+        body.app-shell-auth.sidebar-collapsed .main-container.container,
+        body.app-shell-auth.sidebar-collapsed .main-container.container-fluid {
+            max-width: calc(100% - var(--sidebar-collapsed-width)) !important;
+        }
+
+        /* Keep wide tables scrolling inside their wrapper, not the whole page */
+        .table-responsive {
+            max-width: 100%;
+            overflow-x: auto;
+        }
+
+        .card,
+        .card-body,
+        main {
+            min-width: 0;
+            max-width: 100%;
+        }
+
+        /* Laptop / mid screens: slightly narrower sidebar for more content room */
+        @media (max-width: 1399.98px) and (min-width: 992px) {
+            :root {
+                --sidebar-width: 200px;
+            }
+            .app-sidebar .nav-link {
+                font-size: 0.86rem;
+                padding: 0.45rem 0.55rem !important;
+                gap: 0.5rem;
+            }
+            .app-sidebar-section {
+                padding-left: 0.55rem;
+                padding-right: 0.55rem;
+            }
+            .navbar-brand-logo {
+                max-width: 140px;
+            }
+        }
+
+        /* —— App shell: slim top bar + vertical scrollable sidebar —— */
+        .app-topbar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: var(--topbar-height);
+            z-index: 1040;
+            background: var(--primary-dark);
+            color: var(--text-light);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 0.85rem 0 0;
+            box-shadow: 0 1px 4px rgba(0,0,0,.15);
+        }
+
+        .app-topbar-brand {
             display: inline-flex;
             align-items: center;
-            gap: 0.5rem;
-            padding-top: 0.35rem;
-            padding-bottom: 0.35rem;
+            gap: 0.65rem;
+            text-decoration: none;
+            color: var(--text-light);
+            padding: 0 0.85rem;
+            height: 100%;
         }
 
-        .navbar-brand i {
-            color: var(--accent-orange);
-            margin-right: 8px;
-        }
+        .app-topbar-brand:hover { color: var(--text-light); }
 
         .navbar-brand-logo {
-            height: 52px;
+            height: 40px;
             width: auto;
-            max-width: min(280px, 55vw);
+            max-width: 180px;
             object-fit: contain;
             display: block;
         }
 
-        @media (max-width: 576px) {
-            .navbar-brand-logo {
-                height: 40px;
-                max-width: 70vw;
-            }
+        .app-topbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-left: auto;
+            padding-right: 0.35rem;
         }
 
-        .nav-link {
-            color: var(--text-light) !important;
+        .app-sidebar-toggle {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border: 0;
+            background: transparent;
+            color: var(--text-light);
+            font-size: 1.25rem;
+            padding: 0.4rem 0.65rem;
+            line-height: 1;
+            border-radius: 6px;
+            flex-shrink: 0;
+        }
+
+        .app-sidebar-toggle:hover {
+            background: rgba(255,255,255,.1);
+        }
+
+        .app-sidebar {
+            position: fixed;
+            top: var(--topbar-height);
+            left: 0;
+            bottom: 0;
+            width: var(--sidebar-width);
+            z-index: 1030;
+            background: #fff;
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: width 0.2s ease;
+        }
+
+        /* Desktop collapsed: icon rail (like previous GymOwl layout) */
+        body.sidebar-collapsed .app-sidebar {
+            width: var(--sidebar-collapsed-width);
+        }
+
+        body.sidebar-collapsed .app-sidebar-section,
+        body.sidebar-collapsed .app-sidebar .nav-link > span {
+            display: none;
+        }
+
+        body.sidebar-collapsed .app-sidebar-scroll {
+            padding: 0.65rem 0.4rem 1rem;
+        }
+
+        body.sidebar-collapsed .app-sidebar .nav-link {
+            justify-content: center;
+            padding: 0.65rem 0.35rem !important;
+            gap: 0;
+        }
+
+        body.sidebar-collapsed .app-sidebar .nav-link i {
+            width: auto;
+            font-size: 1.05rem;
+        }
+
+        body.sidebar-collapsed .nav-backup-dot {
+            top: 0.2rem;
+            right: 0.15rem;
+        }
+
+        .app-sidebar-scroll {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            -webkit-overflow-scrolling: touch;
+            padding: 0.75rem 0.65rem 1.25rem;
+        }
+
+        .app-sidebar-section {
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: #94a3b8;
+            padding: 0.85rem 0.75rem 0.35rem;
+            margin: 0;
+        }
+
+        .app-sidebar .nav-link {
+            color: #475569 !important;
             font-weight: 500;
-            padding: 0.5rem 1rem !important;
-            transition: all 0.3s ease;
+            font-size: 0.92rem;
+            padding: 0.55rem 0.75rem !important;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            transition: background 0.15s ease, color 0.15s ease;
         }
 
-        .nav-link:hover, .nav-link.active { /* Added .active for consistency */
+        .app-sidebar .nav-link i {
+            width: 1.15rem;
+            text-align: center;
+            color: #64748b;
+            flex-shrink: 0;
+        }
+
+        .app-sidebar .nav-link:hover {
+            background: #f1f5f9;
+            color: var(--primary-dark) !important;
+        }
+
+        .app-sidebar .nav-link:hover i {
+            color: var(--accent-blue);
+        }
+
+        .app-sidebar .nav-link.active {
+            background: rgba(52, 152, 219, 0.12);
             color: var(--accent-blue) !important;
+            font-weight: 600;
         }
 
-        .nav-link.nav-dashboard {
+        .app-sidebar .nav-link.active i {
+            color: var(--accent-blue);
+        }
+
+        .app-sidebar .nav-link.nav-dashboard {
             position: relative;
         }
 
         .nav-backup-dot {
             position: absolute;
-            top: 0.15rem;
-            right: 0.2rem;
+            top: 0.35rem;
+            right: 0.45rem;
             width: 0.85rem;
             height: 0.85rem;
             line-height: 0.85rem;
@@ -122,6 +313,100 @@
             pointer-events: auto;
         }
 
+        .app-sidebar .nav-status .badge {
+            font-size: 0.72rem;
+            font-weight: 600;
+        }
+
+        .app-sidebar .collapse .nav-link {
+            padding-left: 2.35rem !important;
+            font-size: 0.88rem;
+        }
+
+        .app-sidebar-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.45);
+            z-index: 1025;
+            border: 0;
+            padding: 0;
+            margin: 0;
+            cursor: pointer;
+        }
+
+        body.sidebar-open .app-sidebar-backdrop {
+            display: block;
+        }
+
+        /* Guest / login pages keep a simple top strip */
+        .guest-navbar {
+            background: var(--primary-dark) !important;
+            box-shadow: 0 2px 4px rgba(0,0,0,.1);
+        }
+
+        .guest-navbar .navbar-brand-logo {
+            height: 44px;
+            max-width: min(240px, 60vw);
+        }
+
+        body:not(.app-shell-auth) {
+            padding-top: 72px;
+        }
+
+        @media (max-width: 991.98px) {
+            .app-topbar-brand { min-width: 0; padding-left: 0.25rem; }
+            .app-sidebar {
+                width: var(--sidebar-width);
+                transform: translateX(-105%);
+                transition: transform 0.2s ease, width 0.2s ease;
+                box-shadow: 4px 0 24px rgba(0,0,0,.12);
+            }
+            /* On phones, ignore desktop collapsed rail — use drawer instead */
+            body.sidebar-collapsed .app-sidebar {
+                width: var(--sidebar-width);
+            }
+            body.sidebar-collapsed .app-sidebar-section {
+                display: block;
+            }
+            body.sidebar-collapsed .app-sidebar .nav-link > span {
+                display: inline;
+            }
+            body.sidebar-collapsed .app-sidebar-scroll {
+                padding: 0.75rem 0.65rem 1.25rem;
+            }
+            body.sidebar-collapsed .app-sidebar .nav-link {
+                justify-content: flex-start;
+                padding: 0.55rem 0.75rem !important;
+                gap: 0.65rem;
+            }
+            body.sidebar-collapsed .app-sidebar .nav-link i {
+                width: 1.15rem;
+                font-size: inherit;
+            }
+            body.sidebar-open .app-sidebar {
+                transform: translateX(0);
+            }
+            body.app-shell-auth .main-container,
+            body.app-shell-auth .footer,
+            body.app-shell-auth.sidebar-collapsed .main-container,
+            body.app-shell-auth.sidebar-collapsed .footer {
+                margin-left: 0;
+                width: 100%;
+                max-width: 100%;
+            }
+            body.app-shell-auth .main-container.container,
+            body.app-shell-auth .main-container.container-fluid,
+            body.app-shell-auth.sidebar-collapsed .main-container.container,
+            body.app-shell-auth.sidebar-collapsed .main-container.container-fluid {
+                max-width: 100% !important;
+            }
+            .navbar-brand-logo {
+                height: 36px;
+                max-width: 150px;
+            }
+        }
+
         /* Card Styling */
         .card {
             border: none;
@@ -131,8 +416,9 @@
             transition: transform 0.3s ease;
         }
 
+        /* Avoid hover lift — it can create page-level horizontal overflow on laptops */
         .card:hover {
-            transform: translateY(-5px);
+            transform: none;
         }
 
         .card-header {
@@ -496,169 +782,175 @@
         */
     </style>
 </head>
-<body>
+<body class="{% if user.is_authenticated %}app-shell-auth{% endif %}">
     <div id="vfg-top-progress" aria-hidden="true">
         <div class="vfg-top-progress-bar"></div>
     </div>
-    <!-- Security Watermark Overlay - COMMENTED OUT TO ALLOW SCREENSHOTS -->
-    <!-- <div class="security-watermark"></div> -->
-    <!-- Bootstrap Navbar -->
-    <nav class="navbar navbar-expand-lg navbar-dark fixed-top">
-        <div class="container-fluid">
-            <a class="navbar-brand" href="{% if user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'landing_page' %}{% endif %}">
-                <img src="{% static gym.logo %}" alt="{{ gym.name }}" class="navbar-brand-logo">
-            </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav me-auto mb-2 mb-lg-0">
-                    {% if user.is_authenticated %}
-                        {% load members_extras %}
-                        <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.view_name == 'members:member_list' %}active{% endif %}" href="{% url 'members:member_list' %}">
-                                <i class="fas fa-users"></i> Members
-                            </a>
-                        </li>
-                        {% has_permission user 'AttendanceRecord' 'view' as can_view_attendance %}
-                        {% has_permission user 'Member' 'view' as can_view_members_nav %}
-                        {% if can_view_attendance or can_view_members_nav or user.is_superuser %}
-                        <li class="nav-item">
-                            <a class="nav-link {% if 'attendance' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:attendance' %}">
-                                <i class="fas fa-clipboard-check"></i> Attendance
-                            </a>
-                        </li>
-                        {% endif %}
-                        <li class="nav-item dropdown">
-                            {% has_permission user 'Lead' 'view' as can_view_crm %}
-                            {% if can_view_crm %}
-                            <a class="nav-link dropdown-toggle {% if 'crm' in request.resolver_match.view_name %}active{% endif %}" href="#" id="crmMenu" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                <i class="fas fa-users-cog"></i> CRM
-                            </a>
-                            <ul class="dropdown-menu" aria-labelledby="crmMenu">
-                                <li><a class="dropdown-item" href="{% url 'crm:dashboard' %}"><i class="fas fa-tachometer-alt me-2"></i>CRM Dashboard</a></li>
-                                <li><a class="dropdown-item" href="{% url 'crm:lead_list' %}"><i class="fas fa-users me-2"></i>All Leads</a></li>
-                                {% has_permission user 'Lead' 'add' as can_add_lead %}
-                                {% if can_add_lead %}
-                                <li><a class="dropdown-item" href="{% url 'crm:lead_add' %}"><i class="fas fa-plus me-2"></i>Add Lead</a></li>
-                                {% endif %}
-                                <li><hr class="dropdown-divider"></li>
-                                <li><a class="dropdown-item" href="{% url 'crm:analytics' %}"><i class="fas fa-chart-bar me-2"></i>Analytics</a></li>
-                                {% has_permission user 'Lead' 'manage' as can_manage_crm %}
-                                {% if can_manage_crm %}
-                                <li><a class="dropdown-item" href="{% url 'crm:settings' %}"><i class="fas fa-cog me-2"></i>CRM Settings</a></li>
-                                {% endif %}
-                            </ul>
-                            {% endif %}
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link nav-dashboard {% if request.resolver_match.view_name == 'dashboard' %}active{% endif %}"
-                               href="{% if backup_overdue %}{% url 'dashboard' %}#email-backup{% else %}{% url 'dashboard' %}{% endif %}">
-                                <i class="fas fa-chart-line"></i> Dashboard
-                                {% if backup_overdue %}
-                                <span class="nav-backup-dot"
-                                      title="Cloud backup is due. Please take a backup."
-                                      data-bs-toggle="tooltip"
-                                      data-bs-placement="bottom"
-                                      aria-label="Backup due">
-                                    <i class="fas fa-info-circle"></i>
-                                </span>
-                                {% endif %}
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.view_name == 'members:active_members' %}active{% endif %}" href="{% url 'members:active_members' %}">
-                                <i class="fas fa-check-circle"></i>
-                                <span class="badge bg-success">Active</span>
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.view_name == 'members:renewal_members' %}active{% endif %}" href="{% url 'members:renewal_members' %}">
-                                <i class="fas fa-clock"></i>
-                                <span class="badge bg-warning text-dark">Renewal</span>
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.view_name == 'members:expired_members' %}active{% endif %}" href="{% url 'members:expired_members' %}">
-                                <i class="fas fa-exclamation-circle"></i>
-                                <span class="badge bg-danger">Expired</span>
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.view_name == 'members:incomplete_info_members' %}active{% endif %}" href="{% url 'members:incomplete_info_members' %}">
-                                <i class="fas fa-money-bill"></i>
-                                <span class="badge bg-warning text-dark">Dues</span>
-                            </a>
-                        </li>
-                        {% if user|has_audit_permission %}
-                        <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle {% if 'audit' in request.resolver_match.view_name %}active{% endif %}" href="#" id="auditMenu" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                <i class="fas fa-shield-alt"></i> Audit & Security
-                            </a>
-                            <ul class="dropdown-menu" aria-labelledby="auditMenu">
-                                {% has_permission user 'AuditLog' 'view' as can_view_audit %}
-                                {% if can_view_audit %}
-                                <li><a class="dropdown-item" href="{% url 'members:audit_dashboard' %}"><i class="fas fa-chart-line me-2"></i>Audit Dashboard</a></li>
-                                <li><a class="dropdown-item" href="{% url 'members:audit_log' %}"><i class="fas fa-clipboard-list me-2"></i>Audit Logs</a></li>
-                                <li><a class="dropdown-item" href="{% url 'members:activity_log' %}"><i class="fas fa-user-clock me-2"></i>Activity Logs</a></li>
-                                {% endif %}
-                                {% has_permission user 'Role' 'manage' as can_manage_roles %}
-                                {% has_permission user 'UserRole' 'manage' as can_manage_user_roles %}
-                                {% if can_manage_roles or can_manage_user_roles or user.is_superuser %}
-                                <li><hr class="dropdown-divider"></li>
-                                {% if can_manage_roles %}
-                                <li><a class="dropdown-item" href="{% url 'members:role_management' %}"><i class="fas fa-user-shield me-2"></i>Access Levels</a></li>
-                                {% endif %}
-                                {% if can_manage_user_roles %}
-                                <li><a class="dropdown-item" href="{% url 'members:user_roles' %}"><i class="fas fa-users me-2"></i>User Access</a></li>
-                                {% endif %}
-                                {% if user.is_superuser or can_manage_roles %}
-                                <li><a class="dropdown-item" href="{% url 'members:security_settings' %}"><i class="fas fa-lock me-2"></i>Security Settings</a></li>
-                                {% endif %}
-                                {% endif %}
-                            </ul>
-                        </li>
-                        {% endif %}
-                        
-                    {% endif %}
-                </ul>
-                <ul class="navbar-nav ms-auto">
-                    {% if user.is_authenticated %}
-                         <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle" href="#" id="userMenu" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                <i class="fas fa-user-circle"></i> {{ user.username|truncatechars:15 }}
-                            </a>
-                            <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userMenu">
-                                <li><span class="dropdown-item-text"><i class="fas fa-user"></i> {{ user.username }}</span></li>
-                                <li><hr class="dropdown-divider"></li>
-                                <li>
-                                    <a class="dropdown-item" href="{% url 'user_profile' %}">
-                                        <i class="fas fa-id-card"></i> My Profile
-                                    </a>
-                                </li>
-                                <li>
-                                    <form action="{% url 'logout' %}" method="post" class="px-2">
-                                        {% csrf_token %}
-                                        <button type="submit" class="dropdown-item">
-                                            <i class="fas fa-sign-out-alt"></i> Logout
-                                        </button>
-                                    </form>
-                                </li>
-                            </ul>
-                        </li>
-                    {% else %}
-                        <li class="nav-item">
-                            <a href="{% url 'custom_login' %}?next={{ request.path }}" class="btn btn-outline-light">
-                                <i class="fas fa-sign-in-alt"></i> Login
-                            </a>
-                        </li>
-                    {% endif %}
+    {% if user.is_authenticated %}
+    {% load members_extras %}
+    <header class="app-topbar">
+        <button type="button" class="app-sidebar-toggle" id="appSidebarToggle" aria-label="Collapse sidebar" aria-controls="appSidebar" aria-expanded="true" title="Collapse / expand sidebar">
+            <i class="fas fa-bars"></i>
+        </button>
+        <a class="app-topbar-brand" href="{% url 'dashboard' %}">
+            <img src="{% static gym.logo %}" alt="{{ gym.name }}" class="navbar-brand-logo">
+        </a>
+        <div class="app-topbar-actions">
+            <div class="dropdown">
+                <button class="btn btn-sm btn-outline-light dropdown-toggle" type="button" id="userMenu" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="fas fa-user-circle"></i> {{ user.username|truncatechars:15 }}
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userMenu">
+                    <li><span class="dropdown-item-text"><i class="fas fa-user"></i> {{ user.username }}</span></li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                        <a class="dropdown-item" href="{% url 'user_profile' %}">
+                            <i class="fas fa-id-card me-2"></i> My Profile
+                        </a>
+                    </li>
+                    <li>
+                        <form action="{% url 'logout' %}" method="post" class="px-2">
+                            {% csrf_token %}
+                            <button type="submit" class="dropdown-item">
+                                <i class="fas fa-sign-out-alt me-2"></i> Logout
+                            </button>
+                        </form>
+                    </li>
                 </ul>
             </div>
         </div>
-    </nav>
+    </header>
 
-    <div class="container mt-4 main-container">
+    <button type="button" class="app-sidebar-backdrop" id="appSidebarBackdrop" hidden aria-label="Close menu"></button>
+    <aside class="app-sidebar" id="appSidebar" aria-label="Main navigation">
+        <div class="app-sidebar-scroll">
+            <p class="app-sidebar-section">Main</p>
+            <nav class="nav flex-column gap-1">
+                <a class="nav-link nav-dashboard {% if request.resolver_match.view_name == 'dashboard' %}active{% endif %}"
+                   href="{% if backup_overdue %}{% url 'dashboard' %}#email-backup{% else %}{% url 'dashboard' %}{% endif %}">
+                    <i class="fas fa-chart-line"></i> <span>Dashboard</span>
+                    {% if backup_overdue %}
+                    <span class="nav-backup-dot"
+                          title="Cloud backup is due. Please take a backup."
+                          data-bs-toggle="tooltip"
+                          data-bs-placement="right"
+                          aria-label="Backup due">
+                        <i class="fas fa-info-circle"></i>
+                    </span>
+                    {% endif %}
+                </a>
+                <a class="nav-link {% if request.resolver_match.view_name == 'members:member_list' %}active{% endif %}" href="{% url 'members:member_list' %}">
+                    <i class="fas fa-users"></i> <span>Members</span>
+                </a>
+                {% has_permission user 'Member' 'add' as can_manage_packages_nav %}
+                {% if can_manage_packages_nav or user.is_superuser %}
+                <a class="nav-link {% if request.resolver_match and 'package' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:package_list' %}">
+                    <i class="fas fa-box-open"></i> <span>Packages</span>
+                </a>
+                {% endif %}
+                {% has_permission user 'AttendanceRecord' 'view' as can_view_attendance %}
+                {% has_permission user 'Member' 'view' as can_view_members_nav %}
+                {% if can_view_attendance or can_view_members_nav or user.is_superuser %}
+                <a class="nav-link {% if 'attendance' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:attendance' %}">
+                    <i class="fas fa-clipboard-check"></i> <span>Attendance</span>
+                </a>
+                {% endif %}
+            </nav>
+
+            <p class="app-sidebar-section">Member status</p>
+            <nav class="nav flex-column gap-1 nav-status">
+                <a class="nav-link {% if request.resolver_match.view_name == 'members:active_members' %}active{% endif %}" href="{% url 'members:active_members' %}">
+                    <i class="fas fa-check-circle text-success"></i> <span>Active</span>
+                </a>
+                <a class="nav-link {% if request.resolver_match.view_name == 'members:renewal_members' %}active{% endif %}" href="{% url 'members:renewal_members' %}">
+                    <i class="fas fa-clock text-warning"></i> <span>Renewal</span>
+                </a>
+                <a class="nav-link {% if request.resolver_match.view_name == 'members:expired_members' %}active{% endif %}" href="{% url 'members:expired_members' %}">
+                    <i class="fas fa-exclamation-circle text-danger"></i> <span>Expired</span>
+                </a>
+                <a class="nav-link {% if request.resolver_match.view_name == 'members:incomplete_info_members' %}active{% endif %}" href="{% url 'members:incomplete_info_members' %}">
+                    <i class="fas fa-money-bill text-warning"></i> <span>Dues</span>
+                </a>
+            </nav>
+
+            {% has_permission user 'Lead' 'view' as can_view_crm %}
+            {% if can_view_crm %}
+            <p class="app-sidebar-section">CRM</p>
+            <nav class="nav flex-column gap-1">
+                <a class="nav-link {% if request.resolver_match.view_name == 'crm:dashboard' %}active{% endif %}" href="{% url 'crm:dashboard' %}">
+                    <i class="fas fa-tachometer-alt"></i> <span>CRM Dashboard</span>
+                </a>
+                <a class="nav-link {% if request.resolver_match.view_name == 'crm:lead_list' %}active{% endif %}" href="{% url 'crm:lead_list' %}">
+                    <i class="fas fa-users"></i> <span>All Leads</span>
+                </a>
+                {% has_permission user 'Lead' 'add' as can_add_lead %}
+                {% if can_add_lead %}
+                <a class="nav-link {% if request.resolver_match.view_name == 'crm:lead_add' %}active{% endif %}" href="{% url 'crm:lead_add' %}">
+                    <i class="fas fa-plus"></i> <span>Add Lead</span>
+                </a>
+                {% endif %}
+                <a class="nav-link {% if request.resolver_match.view_name == 'crm:analytics' %}active{% endif %}" href="{% url 'crm:analytics' %}">
+                    <i class="fas fa-chart-bar"></i> <span>Analytics</span>
+                </a>
+                {% has_permission user 'Lead' 'manage' as can_manage_crm %}
+                {% if can_manage_crm %}
+                <a class="nav-link {% if request.resolver_match.view_name == 'crm:settings' %}active{% endif %}" href="{% url 'crm:settings' %}">
+                    <i class="fas fa-cog"></i> <span>CRM Settings</span>
+                </a>
+                {% endif %}
+            </nav>
+            {% endif %}
+
+            {% if user|has_audit_permission %}
+            <p class="app-sidebar-section">Settings</p>
+            <nav class="nav flex-column gap-1">
+                {% has_permission user 'AuditLog' 'view' as can_view_audit %}
+                {% if can_view_audit %}
+                <a class="nav-link {% if request.resolver_match.view_name == 'members:audit_dashboard' %}active{% endif %}" href="{% url 'members:audit_dashboard' %}">
+                    <i class="fas fa-chart-line"></i> <span>Audit Dashboard</span>
+                </a>
+                <a class="nav-link {% if request.resolver_match.view_name == 'members:audit_log' %}active{% endif %}" href="{% url 'members:audit_log' %}">
+                    <i class="fas fa-clipboard-list"></i> <span>Audit Logs</span>
+                </a>
+                <a class="nav-link {% if request.resolver_match.view_name == 'members:activity_log' %}active{% endif %}" href="{% url 'members:activity_log' %}">
+                    <i class="fas fa-user-clock"></i> <span>Activity Logs</span>
+                </a>
+                {% endif %}
+                {% has_permission user 'Role' 'manage' as can_manage_roles %}
+                {% has_permission user 'UserRole' 'manage' as can_manage_user_roles %}
+                {% if can_manage_roles %}
+                <a class="nav-link {% if request.resolver_match.view_name == 'members:role_management' %}active{% endif %}" href="{% url 'members:role_management' %}">
+                    <i class="fas fa-user-shield"></i> <span>Access Levels</span>
+                </a>
+                {% endif %}
+                {% if can_manage_user_roles %}
+                <a class="nav-link {% if request.resolver_match.view_name == 'members:user_roles' %}active{% endif %}" href="{% url 'members:user_roles' %}">
+                    <i class="fas fa-users-cog"></i> <span>User Access</span>
+                </a>
+                {% endif %}
+                {% if user.is_superuser or can_manage_roles %}
+                <a class="nav-link {% if request.resolver_match.view_name == 'members:security_settings' %}active{% endif %}" href="{% url 'members:security_settings' %}">
+                    <i class="fas fa-lock"></i> <span>Security Settings</span>
+                </a>
+                {% endif %}
+            </nav>
+            {% endif %}
+        </div>
+    </aside>
+    {% else %}
+    <nav class="navbar navbar-expand-lg navbar-dark fixed-top guest-navbar">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="{% url 'landing_page' %}">
+                <img src="{% static gym.logo %}" alt="{{ gym.name }}" class="navbar-brand-logo">
+            </a>
+            <a href="{% url 'custom_login' %}?next={{ request.path }}" class="btn btn-outline-light btn-sm">
+                <i class="fas fa-sign-in-alt"></i> Login
+            </a>
+        </div>
+    </nav>
+    {% endif %}
+
+    <div class="container-fluid px-3 px-md-4 mt-3 mt-md-4 main-container">
         <!-- Professional Notification System -->
         {% include 'notifications.html' %}
 
@@ -669,7 +961,7 @@
     </div>
 
     <footer class="footer">
-        <div class="container">
+        <div class="container-fluid px-3 px-md-4">
             <div class="row">
                 <div class="col-md-6 text-center text-md-start mb-3 mb-md-0">
                     <h5><i class="fas fa-dumbbell"></i> {{ gym.name }}</h5>
@@ -705,6 +997,87 @@
     <!-- Professional Notifications JS -->
     <script src="{% static 'notifications.js' %}"></script>
     <script src="{% static 'shg_loaders.js' %}"></script>
+    <script>
+      // Sidebar: desktop collapse to icon rail; mobile drawer
+      (function () {
+        var STORAGE_KEY = 'shg_sidebar_collapsed';
+        var toggle = document.getElementById('appSidebarToggle');
+        var backdrop = document.getElementById('appSidebarBackdrop');
+        var sidebar = document.getElementById('appSidebar');
+        if (!toggle || !sidebar) return;
+
+        function isMobile() {
+          return window.matchMedia('(max-width: 991.98px)').matches;
+        }
+
+        function syncToggleLabel() {
+          var collapsed = document.body.classList.contains('sidebar-collapsed');
+          var drawerOpen = document.body.classList.contains('sidebar-open');
+          if (isMobile()) {
+            toggle.setAttribute('aria-expanded', drawerOpen ? 'true' : 'false');
+            toggle.setAttribute('aria-label', drawerOpen ? 'Close menu' : 'Open menu');
+          } else {
+            toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+            toggle.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+          }
+        }
+
+        function setCollapsed(collapsed) {
+          document.body.classList.toggle('sidebar-collapsed', !!collapsed);
+          try {
+            localStorage.setItem(STORAGE_KEY, collapsed ? '1' : '0');
+          } catch (e) {}
+          syncToggleLabel();
+        }
+
+        function setDrawerOpen(open) {
+          document.body.classList.toggle('sidebar-open', !!open);
+          if (backdrop) {
+            if (open) backdrop.removeAttribute('hidden');
+            else backdrop.setAttribute('hidden', '');
+          }
+          syncToggleLabel();
+        }
+
+        // Tooltips when rail is collapsed (title from label text)
+        document.querySelectorAll('#appSidebar a.nav-link').forEach(function (link) {
+          var label = link.querySelector('span');
+          if (label && !link.getAttribute('title')) {
+            link.setAttribute('title', label.textContent.trim());
+          }
+          link.addEventListener('click', function () {
+            if (isMobile()) setDrawerOpen(false);
+          });
+        });
+
+        // Restore desktop preference
+        try {
+          if (localStorage.getItem(STORAGE_KEY) === '1') {
+            document.body.classList.add('sidebar-collapsed');
+          }
+        } catch (e) {}
+        syncToggleLabel();
+
+        toggle.addEventListener('click', function () {
+          if (isMobile()) {
+            setDrawerOpen(!document.body.classList.contains('sidebar-open'));
+          } else {
+            setCollapsed(!document.body.classList.contains('sidebar-collapsed'));
+          }
+        });
+
+        if (backdrop) {
+          backdrop.addEventListener('click', function () { setDrawerOpen(false); });
+        }
+
+        window.addEventListener('resize', function () {
+          if (!isMobile()) {
+            setDrawerOpen(false);
+          }
+          syncToggleLabel();
+        });
+      })();
+    </script>
     <!-- CRM Pipeline Drag & Drop removed -->
     <script>
       // Show/hide password - bind directly so icon clicks always work

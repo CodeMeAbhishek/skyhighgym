@@ -2,7 +2,7 @@
 Pre-flight checks for the packaged desktop EXE.
 
 Run with the same env the EXE uses:
-  DEBUG=False VisionFitnessGYM_PACKAGING=1
+  DEBUG=False SkyhighGym_PACKAGING=1
 
 Fails the build if templates / static / brand assets would 500 under DEBUG=False.
 """
@@ -37,7 +37,7 @@ def main() -> int:
         sys.path.insert(0, str(root))
     os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'gym_manager.settings')
     os.environ['DEBUG'] = 'False'
-    os.environ['VisionFitnessGYM_PACKAGING'] = '1'
+    os.environ['SkyhighGym_PACKAGING'] = '1'
 
     # Keep DB path local so Django can boot without EXE decrypt flow
     if not os.environ.get('APP_DB_PATH') and (root / 'db.sqlite3').exists():
@@ -65,8 +65,8 @@ def main() -> int:
 
     # Brand paths used via {% static gym.logo %} / {% static gym.signature %}
     brand_paths = {
-        getattr(settings, 'GYM_LOGO_STATIC', 'img/VFG.jpg'),
-        getattr(settings, 'GYM_SIGNATURE_STATIC', 'img/authorized_signature.png'),
+        getattr(settings, 'GYM_LOGO_STATIC', 'img/skyhigh_logo.png'),
+        getattr(settings, 'GYM_SIGNATURE_STATIC', '') or 'img/skyhigh_logo.png',
     }
 
     required = collect_literal_static_paths(root) | brand_paths
@@ -130,7 +130,7 @@ def main() -> int:
         from members.utils.invoice_pdf import html_to_pdf, sanitize_html_for_pdf
 
         sample = sanitize_html_for_pdf(
-            '<html><body><h1>VFG PDF smoke test</h1><p>OK</p></body></html>'
+            '<html><body><h1>SHG PDF smoke test</h1><p>OK</p></body></html>'
         )
         pdf_bytes = html_to_pdf(sample)
         if not pdf_bytes or len(pdf_bytes) < 50:
