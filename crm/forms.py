@@ -258,6 +258,69 @@ class CRMNoteForm(forms.ModelForm):
         self.fields['lead'].required = False
 
 
+class InquiryIntakeForm(forms.ModelForm):
+    """Minimal walk-in / phone inquiry capture."""
+
+    class Meta:
+        model = Lead
+        fields = [
+            'first_name', 'last_name', 'phone', 'email',
+            'source', 'priority', 'interested_in', 'notes',
+        ]
+        widgets = {
+            'first_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'First name'}),
+            'last_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Last name'}),
+            'phone': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': '10-digit mobile',
+                'pattern': '[0-9]{10}',
+            }),
+            'email': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'Email (optional)'}),
+            'source': forms.Select(attrs={'class': 'form-select'}),
+            'priority': forms.Select(attrs={'class': 'form-select'}),
+            'interested_in': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Interested in (e.g. Gym, PT, Zumba)',
+            }),
+            'notes': forms.Textarea(attrs={
+                'class': 'form-control',
+                'rows': 3,
+                'placeholder': 'Quick notes from the inquiry',
+            }),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from crm.bootstrap import ensure_crm_defaults
+        ensure_crm_defaults()
+        settings = CRMSettings.get_settings()
+        self.fields['source'].queryset = LeadSource.objects.filter(is_active=True).order_by('name')
+        self.fields['phone'].required = True
+        self.fields['first_name'].required = True
+        self.fields['last_name'].required = True
+        if settings.default_lead_source_id:
+            self.fields['source'].initial = settings.default_lead_source_id
+        self.fields['priority'].initial = 'MEDIUM'
+
+    def clean_phone(self):
+        phone = self.cleaned_data.get('phone') or ''
+        phone = ''.join(filter(str.isdigit, phone))
+        if len(phone) != 10:
+            raise forms.ValidationError('Phone number must be exactly 10 digits.')
+        return phone
+
+    def save(self, commit=True):
+        lead = super().save(commit=False)
+        settings = CRMSettings.get_settings()
+        if not lead.status_id and settings.default_lead_status_id:
+            lead.status = settings.default_lead_status
+        if not lead.status_id:
+            lead.status = LeadStatus.objects.order_by('order', 'name').first()
+        if commit:
+            lead.save()
+        return lead
+
+
 class LeadSearchForm(forms.Form):
     """Form for searching leads"""
     search = forms.CharField(
@@ -282,6 +345,11 @@ class LeadSearchForm(forms.Form):
     )
     priority = forms.ChoiceField(
         choices=[('', 'All Priorities')] + Lead.PRIORITY_CHOICES,
+        required=False,
+        widget=forms.Select(attrs={'class': 'form-select'})
+    )
+    score_tier = forms.ChoiceField(
+        choices=[('', 'All Scores')] + Lead.SCORE_TIER_CHOICES,
         required=False,
         widget=forms.Select(attrs={'class': 'form-select'})
     )

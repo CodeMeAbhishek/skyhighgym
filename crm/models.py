@@ -41,6 +41,15 @@ class Lead(models.Model):
         ('HIGH', 'High'),
         ('URGENT', 'Urgent'),
     ]
+
+    SCORE_HOT = 'HOT'
+    SCORE_WARM = 'WARM'
+    SCORE_COLD = 'COLD'
+    SCORE_TIER_CHOICES = [
+        (SCORE_HOT, 'Hot'),
+        (SCORE_WARM, 'Warm'),
+        (SCORE_COLD, 'Cold'),
+    ]
     
     GENDER_CHOICES = [
         ('M', 'Male'),
@@ -69,6 +78,13 @@ class Lead(models.Model):
     source = models.ForeignKey(LeadSource, on_delete=models.PROTECT, related_name='leads')
     status = models.ForeignKey(LeadStatus, on_delete=models.PROTECT, related_name='leads')
     priority = models.CharField(max_length=10, choices=PRIORITY_CHOICES, default='MEDIUM')
+    score_tier = models.CharField(
+        max_length=10,
+        choices=SCORE_TIER_CHOICES,
+        default=SCORE_WARM,
+        db_index=True,
+        help_text='Hot / Warm / Cold pipeline score',
+    )
     assigned_to = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='assigned_leads')
     
     # Lead Details
@@ -92,12 +108,15 @@ class Lead(models.Model):
             models.Index(fields=['status', 'priority']),
             models.Index(fields=['assigned_to', 'status']),
             models.Index(fields=['source', 'created_at']),
+            models.Index(fields=['score_tier', 'status']),
         ]
     
-    def save(self, *args, **kwargs):
+    def save(self, *args, skip_score_refresh=False, **kwargs):
         if not self.lead_id:
             # Generate unique lead ID
             self.lead_id = f"L{str(uuid.uuid4())[:8].upper()}"
+        if not skip_score_refresh:
+            self.score_tier = self.compute_score_tier()
         super().save(*args, **kwargs)
     
     def __str__(self):
@@ -109,6 +128,8 @@ class Lead(models.Model):
     
     @property
     def days_since_created(self):
+        if not self.created_at:
+            return 0
         return (timezone.now().date() - self.created_at.date()).days
     
     @property
@@ -119,6 +140,28 @@ class Lead(models.Model):
     
     def is_stale(self, days=7):
         return self.days_since_created > days
+
+    def compute_score_tier(self) -> str:
+        """Derive Hot/Warm/Cold from priority, age, and contact recency."""
+        if self.converted_to_member_id:
+            return self.SCORE_HOT
+        status_name = (getattr(self.status, 'name', '') or '').strip().lower()
+        if status_name in {'lost', 'closed lost'}:
+            return self.SCORE_COLD
+        if self.priority in {'URGENT', 'HIGH'} and self.days_since_created <= 5:
+            return self.SCORE_HOT
+        if self.priority == 'URGENT':
+            return self.SCORE_HOT
+        stale_days = 7
+        try:
+            stale_days = int(CRMSettings.get_settings().stale_lead_days or 7)
+        except Exception:
+            pass
+        if self.is_stale(stale_days) or self.priority == 'LOW':
+            return self.SCORE_COLD
+        if self.days_since_last_contact is not None and self.days_since_last_contact <= 2:
+            return self.SCORE_HOT
+        return self.SCORE_WARM
 
 
 class LeadInteraction(models.Model):
@@ -221,6 +264,10 @@ class LeadFollowUp(models.Model):
     @property
     def is_due(self):
         return timezone.now() >= self.scheduled_date and not self.completed
+
+    @property
+    def is_overdue(self):
+        return (not self.completed) and timezone.now() > self.scheduled_date
 
 
 class LeadConversion(models.Model):

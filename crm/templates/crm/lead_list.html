@@ -168,8 +168,11 @@
             <div class="col-md-2">
                 {{ search_form.source }}
             </div>
-            <div class="col-md-2">
+            <div class="col-md-1">
                 {{ search_form.priority }}
+            </div>
+            <div class="col-md-1">
+                {{ search_form.score_tier }}
             </div>
             <div class="col-md-2">
                 {{ search_form.assigned_to }}
@@ -240,6 +243,7 @@
                             <th>Contact</th>
                             <th>Source</th>
                             <th>Status</th>
+                            <th>Score</th>
                             <th>Priority</th>
                             <th>Assigned To</th>
                             <th>Created</th>
@@ -279,6 +283,11 @@
                             <td>
                                 <span class="status-badge" style="background-color: {{ lead.status.color }}; color: white;">
                                     {{ lead.status.name }}
+                                </span>
+                            </td>
+                            <td>
+                                <span class="badge {% if lead.score_tier == 'HOT' %}bg-danger{% elif lead.score_tier == 'WARM' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+                                    {{ lead.get_score_tier_display }}
                                 </span>
                             </td>
                             <td>

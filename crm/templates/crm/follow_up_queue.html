@@ -1,0 +1,40 @@
+{% extends 'crm/base_crm.html' %}
+
+{% block title %}Follow-up Queue - CRM - {{ gym.short_name }}{% endblock %}
+
+{% block crm_content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1><i class="fas fa-phone-volume me-2"></i> Follow-up Queue</h1>
+    <div class="btn-group">
+        <a href="?{% if not mine_only %}mine=1{% endif %}" class="btn btn-outline-primary {% if mine_only %}active{% endif %}">
+            {% if mine_only %}All follow-ups{% else %}My queue{% endif %}
+        </a>
+        <a href="{% url 'crm:inquiry_intake' %}" class="btn btn-primary">
+            <i class="fas fa-bolt me-1"></i> Quick inquiry
+        </a>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="card lead-card text-center">
+            <div class="card-body">
+                <h3 class="text-danger">{{ overdue_count }}</h3>
+                <p class="mb-0">Overdue</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card lead-card text-center">
+            <div class="card-body">
+                <h3 class="text-warning">{{ due_today_count }}</h3>
+                <p class="mb-0">Due today</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% include 'crm/_follow_up_section.html' with title='Overdue' items=overdue badge='danger' empty='No overdue follow-ups.' %}
+{% include 'crm/_follow_up_section.html' with title='Due today' items=due_today badge='warning' empty='Nothing due today.' %}
+{% include 'crm/_follow_up_section.html' with title='Upcoming' items=upcoming badge='info' empty='No upcoming follow-ups scheduled.' %}
+{% endblock %}

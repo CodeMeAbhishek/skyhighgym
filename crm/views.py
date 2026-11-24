@@ -44,6 +44,7 @@ class LeadListView(LoginRequiredMixin, LeadPermissionMixin, ListView):
         status = self.request.GET.get('status')
         source = self.request.GET.get('source')
         priority = self.request.GET.get('priority')
+        score_tier = self.request.GET.get('score_tier')
         assigned_to = self.request.GET.get('assigned_to')
         date_from = self.request.GET.get('date_from')
         date_to = self.request.GET.get('date_to')
@@ -65,6 +66,9 @@ class LeadListView(LoginRequiredMixin, LeadPermissionMixin, ListView):
         
         if priority:
             queryset = queryset.filter(priority=priority)
+
+        if score_tier:
+            queryset = queryset.filter(score_tier=score_tier)
         
         if assigned_to:
             queryset = queryset.filter(assigned_to_id=assigned_to)
@@ -90,6 +94,9 @@ class LeadListView(LoginRequiredMixin, LeadPermissionMixin, ListView):
         context['converted_leads'] = Lead.objects.filter(converted_to_member__isnull=False).count()
         context['stale_leads'] = Lead.objects.filter(
             last_contacted__lt=timezone.now() - timedelta(days=7)
+        ).count()
+        context['hot_leads'] = Lead.objects.filter(
+            score_tier=Lead.SCORE_HOT, converted_to_member__isnull=True
         ).count()
         
         return context
@@ -128,7 +135,6 @@ class LeadCreateView(LoginRequiredMixin, LeadPermissionMixin, CreateView):
     template_name = 'crm/lead_form.html'
     
     def form_valid(self, form):
-        form.instance.created_by = self.request.user
         response = super().form_valid(form)
         messages.success(self.request, f'Lead {form.instance.full_name} created successfully!')
         
@@ -581,60 +587,45 @@ def add_note(request, lead_id):
 
 @login_required
 def convert_lead(request, lead_id):
+    """Confirm conversion, then open member registration with lead pre-fill."""
     require_lead_permission(request.user, 'change')
-    """Convert lead to member - redirect to member creation form with pre-filled data"""
     lead = get_object_or_404(Lead, pk=lead_id)
-    
-    # Check if lead is already converted
+
     if lead.converted_to_member:
-        messages.info(request, f'This lead has already been converted to member {lead.converted_to_member.name} (Reg ID: {lead.converted_to_member.reg_no})')
+        messages.info(
+            request,
+            f'This lead has already been converted to member '
+            f'{lead.converted_to_member.name} (Reg ID: {lead.converted_to_member.reg_no})',
+        )
         return redirect('crm:lead_detail', pk=lead.pk)
-    
-    # Redirect to member creation form with lead data
-    member_create_url = reverse('members:member_add')
-    
-    # Prepare lead data for pre-filling
-    lead_data = {
-        'name': f"{lead.first_name} {lead.last_name}".strip(),
-        'phone': lead.phone or '',
-        'email': lead.email or '',
-        'from_lead': lead.pk,  # Custom parameter to identify this came from a lead
-        'lead_id': lead.pk,
-    }
-    
-    # Log the lead conversion attempt
-    log_audit(
-        model_name='Lead',
-        object_id=lead.pk,
-        action='UPDATE',
-        before_data={
-            'converted_to_member_id': lead.converted_to_member_id,
-            'converted_at': lead.converted_at.isoformat() if lead.converted_at else None,
-        },
-        after_data={
-            'converted_to_member_id': lead.converted_to_member_id,
-            'converted_at': lead.converted_at.isoformat() if lead.converted_at else None,
-            'conversion_initiated': True,
-        },
-        user=request.user,
-        request=request,
-        reason='Lead conversion initiated'
-    )
-    
-    # Log activity
-    log_activity(
-        user=request.user,
-        action='Lead Conversion Initiated',
-        description=f'Initiated conversion of lead: {lead.full_name} ({lead.lead_id}) to member',
-        request=request
-    )
-    
-    # Build URL with query parameters
-    from urllib.parse import urlencode
-    query_params = urlencode(lead_data)
-    redirect_url = f"{member_create_url}?{query_params}"
-    
-    return redirect(redirect_url)
+
+    if request.method == 'POST':
+        log_audit(
+            model_name='Lead',
+            object_id=lead.pk,
+            action='UPDATE',
+            before_data={
+                'converted_to_member_id': lead.converted_to_member_id,
+                'converted_at': lead.converted_at.isoformat() if lead.converted_at else None,
+            },
+            after_data={'conversion_initiated': True},
+            user=request.user,
+            request=request,
+            reason='Lead conversion initiated',
+        )
+        member_create_url = reverse('members:member_add')
+        from urllib.parse import urlencode
+
+        qs = urlencode({
+            'name': lead.full_name,
+            'phone': lead.phone or '',
+            'email': lead.email or '',
+            'lead_id': lead.pk,
+            'from_lead': lead.pk,
+        })
+        return redirect(f'{member_create_url}?{qs}')
+
+    return render(request, 'crm/convert_lead.html', {'lead': lead})
 
 
 @login_required
@@ -900,3 +891,64 @@ def lead_export(request):
     
     wb.save(response)
     return response
+
+
+@login_required
+def follow_up_queue(request):
+    """Due / overdue / upcoming follow-up work queue."""
+    require_lead_permission(request.user, 'view')
+    now = timezone.now()
+    mine = request.GET.get('mine') == '1'
+    qs = (
+        LeadFollowUp.objects.filter(completed=False)
+        .select_related('lead', 'lead__status', 'lead__assigned_to', 'created_by')
+        .order_by('scheduled_date')
+    )
+    if mine:
+        qs = qs.filter(
+            Q(lead__assigned_to=request.user) | Q(created_by=request.user)
+        )
+
+    overdue = qs.filter(scheduled_date__lt=now)
+    due_today = qs.filter(
+        scheduled_date__date=now.date(),
+        scheduled_date__gte=now,
+    )
+    upcoming = qs.filter(scheduled_date__date__gt=now.date())[:50]
+
+    return render(
+        request,
+        'crm/follow_up_queue.html',
+        {
+            'overdue': overdue,
+            'due_today': due_today,
+            'upcoming': upcoming,
+            'mine_only': mine,
+            'overdue_count': overdue.count(),
+            'due_today_count': due_today.count(),
+        },
+    )
+
+
+@login_required
+def inquiry_intake(request):
+    """Fast walk-in / phone inquiry capture."""
+    require_lead_permission(request.user, 'add')
+    from .forms import InquiryIntakeForm
+
+    if request.method == 'POST':
+        form = InquiryIntakeForm(request.POST)
+        if form.is_valid():
+            lead = form.save()
+            messages.success(
+                request,
+                f'Inquiry captured for {lead.full_name} ({lead.lead_id}) — score {lead.get_score_tier_display()}.',
+            )
+            return redirect('crm:lead_detail', pk=lead.pk)
+        from members.utils.client_messages import flash_form_errors
+
+        flash_form_errors(request, form)
+    else:
+        form = InquiryIntakeForm()
+
+    return render(request, 'crm/inquiry_intake.html', {'form': form})

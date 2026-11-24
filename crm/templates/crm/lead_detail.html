@@ -99,6 +99,13 @@
                         {{ lead.get_priority_display }}
                     </span>
                 </div>
+
+                <div class="mb-3">
+                    <strong>Score:</strong><br>
+                    <span class="badge {% if lead.score_tier == 'HOT' %}bg-danger{% elif lead.score_tier == 'WARM' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+                        {{ lead.get_score_tier_display }}
+                    </span>
+                </div>
                 
                 {% if lead.assigned_to %}
                 <div class="mb-3">

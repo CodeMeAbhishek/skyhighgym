@@ -209,6 +209,12 @@
                 <a class="nav-link {% if 'lead_add' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'crm:lead_add' %}">
                     <i class="fas fa-plus"></i> Add Lead
                 </a>
+                <a class="nav-link {% if request.resolver_match.view_name == 'crm:inquiry_intake' %}active{% endif %}" href="{% url 'crm:inquiry_intake' %}">
+                    <i class="fas fa-bolt"></i> Quick Inquiry
+                </a>
+                <a class="nav-link {% if request.resolver_match.view_name == 'crm:follow_up_queue' %}active{% endif %}" href="{% url 'crm:follow_up_queue' %}">
+                    <i class="fas fa-phone-volume"></i> Follow-up Queue
+                </a>
                 <a class="nav-link {% if request.resolver_match.view_name == 'crm:analytics' %}active{% endif %}" href="{% url 'crm:analytics' %}">
                     <i class="fas fa-chart-bar"></i> Analytics
                 </a>

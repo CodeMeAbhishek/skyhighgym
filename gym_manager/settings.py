@@ -174,6 +174,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'members.apps.MembersConfig',
     'crm.apps.CrmConfig',  # CRM — seeds sources/statuses on migrate
+    'classes.apps.ClassesConfig',  # Group class schedule & booking
     'django_filters',
     'django_extensions',
     'sslserver',  # Added for HTTPS in development

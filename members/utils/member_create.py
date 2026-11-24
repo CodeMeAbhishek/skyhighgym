@@ -326,25 +326,16 @@ def create_member_from_cleaned_data(
 
     if lead_id:
         try:
-            from crm.models import Lead, LeadConversion
+            from crm.models import Lead
+            from crm.services.conversion import mark_lead_converted
 
             lead = Lead.objects.get(pk=lead_id)
-            LeadConversion.objects.create(
-                lead=lead,
-                converted_to_member=member,
-                conversion_value=0,
-                conversion_date=timezone.now().date(),
-                notes=f'Converted to member {member.name} (Reg: {member.reg_no})',
-                created_by=request.user,
-            )
-            lead.converted_to_member = member
-            lead.converted_at = timezone.now()
-            lead.save()
+            mark_lead_converted(lead=lead, member=member, user=request.user)
             messages.success(
                 request,
                 f'Lead converted to member {member.name} (Reg: {member.reg_no}) successfully!',
             )
-        except Exception as exc:
+        except Exception:
             messages.warning(
                 request,
                 'Member created successfully, but the linked lead could not be marked as converted. You can update the lead manually in CRM.',

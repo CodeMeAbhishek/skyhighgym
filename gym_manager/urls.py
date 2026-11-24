@@ -51,6 +51,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('members/', include('members.urls')),
     path('crm/', include('crm.urls')),
+    path('classes/', include('classes.urls')),
     path('accounts/login/', member_views.custom_login_view, name='custom_login'),
     path('accounts/setup/', first_time_setup_view, name='first_time_setup'),
     path('accounts/setup/otp/', first_time_setup_otp_view, name='first_time_setup_otp'),

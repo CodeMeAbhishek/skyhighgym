@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+
+{% block title %}Class Bookings - {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1 class="h3 mb-0"><i class="fas fa-users me-2"></i> Class Bookings</h1>
+        <a href="{% url 'classes:class_list' %}" class="btn btn-outline-secondary btn-sm">Class schedule</a>
+    </div>
+
+    {% if bookings %}
+    <div class="table-responsive">
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    <th>Class</th>
+                    <th>When</th>
+                    <th>Member</th>
+                    <th>Instructor</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for b in bookings %}
+                <tr>
+                    <td>{{ b.group_class.name }}</td>
+                    <td>{{ b.group_class.session_date|date:"M d, Y" }} {{ b.group_class.start_time|time:"H:i" }}</td>
+                    <td>{{ b.member.name }} ({{ b.member.reg_no }})</td>
+                    <td>{{ b.group_class.instructor.name|default:"—" }}</td>
+                    <td class="text-end">
+                        <a href="{% url 'classes:class_detail' b.group_class_id %}" class="btn btn-sm btn-outline-primary">Open</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="text-muted">No upcoming bookings.</p>
+    {% endif %}
+</div>
+{% endblock %}

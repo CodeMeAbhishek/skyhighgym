@@ -1,0 +1,87 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ group_class.name }} - {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-2">
+        <div>
+            <h1 class="h3 mb-1">{{ group_class.name }}</h1>
+            <p class="text-muted mb-0">
+                {{ group_class.session_date|date:"D, M d, Y" }}
+                · {{ group_class.start_time|time:"H:i" }}–{{ group_class.end_time|time:"H:i" }}
+                · {{ group_class.instructor.name|default:"No instructor" }}
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'classes:class_list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+            {% if can_manage %}
+            <a href="{% url 'classes:class_edit' group_class.pk %}" class="btn btn-outline-primary btn-sm">Edit</a>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if group_class.description %}
+    <p>{{ group_class.description }}</p>
+    {% endif %}
+
+    <p>
+        <strong>{{ bookings|length }}</strong> / {{ group_class.capacity }} booked
+        {% if group_class.is_full %}<span class="badge bg-danger ms-1">Full</span>{% endif %}
+    </p>
+
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <h2 class="h5">Booked members</h2>
+            {% if bookings %}
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead>
+                        <tr><th>Member</th><th>Phone</th><th>Booked</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        {% for b in bookings %}
+                        <tr>
+                            <td>{{ b.member.name }} <small class="text-muted">({{ b.member.reg_no }})</small></td>
+                            <td>{{ b.member.phone }}</td>
+                            <td>{{ b.booked_at|date:"M d, H:i" }}</td>
+                            <td class="text-end">
+                                {% if can_manage %}
+                                <form method="post" action="{% url 'classes:booking_cancel' b.pk %}" class="d-inline">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
+                                </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="text-muted">No bookings yet.</p>
+            {% endif %}
+        </div>
+        {% if can_manage and form and not group_class.is_past %}
+        <div class="col-lg-5">
+            <h2 class="h5">Book a member</h2>
+            <form method="post">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label" for="{{ form.member.id_for_label }}">Member</label>
+                    {{ form.member }}
+                    {{ form.member.errors }}
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="{{ form.notes.id_for_label }}">Notes</label>
+                    {{ form.notes }}
+                </div>
+                <button type="submit" class="btn btn-primary" {% if group_class.is_full %}disabled{% endif %}>
+                    Book
+                </button>
+            </form>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

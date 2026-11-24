@@ -24,12 +24,37 @@ def _table_columns(schema_editor, table_name):
         return {row[1] for row in cursor.fetchall()}
 
 
+def _drop_sqlite_indexes_for_column(schema_editor, table_name, column_name):
+    """SQLite keeps indexes that reference a dropped column and fails DROP COLUMN."""
+    connection = schema_editor.connection
+    if connection.vendor != 'sqlite':
+        return
+    qn = connection.ops.quote_name
+    with connection.cursor() as cursor:
+        cursor.execute(f'PRAGMA index_list({qn(table_name)})')
+        indexes = list(cursor.fetchall())
+        to_drop = []
+        for row in indexes:
+            # PRAGMA index_list: seq, name, unique, origin, partial
+            index_name = row[1]
+            origin = row[3] if len(row) > 3 else None
+            # Only drop manually-created / auto indexes we can safely remove;
+            # recreate path is handled by later model state.
+            cursor.execute(f'PRAGMA index_info({qn(index_name)})')
+            cols = {info[2] for info in cursor.fetchall()}
+            if column_name in cols:
+                to_drop.append(index_name)
+        for index_name in to_drop:
+            schema_editor.execute(f'DROP INDEX IF EXISTS {qn(index_name)}')
+
+
 def _drop_column_if_exists(schema_editor, table_name, column_name):
     connection = schema_editor.connection
     columns = _table_columns(schema_editor, table_name)
     if column_name not in columns:
         return
     qn = connection.ops.quote_name
+    _drop_sqlite_indexes_for_column(schema_editor, table_name, column_name)
     # IF EXISTS is Postgres-safe; SQLite 3.35+ also supports it.
     schema_editor.execute(
         f'ALTER TABLE {qn(table_name)} DROP COLUMN {qn(column_name)}'

@@ -875,27 +875,15 @@ class MemberCreateView(LoginRequiredMixin, CreateView):
         lead_id = self.request.GET.get('lead_id')
         if lead_id:
             try:
-                from crm.models import Lead, LeadConversion
+                from crm.models import Lead
+                from crm.services.conversion import mark_lead_converted
+
                 lead = Lead.objects.get(pk=lead_id)
-                
-                # Create conversion record
-                LeadConversion.objects.create(
-                    lead=lead,
-                    converted_to_member=member,
-                    conversion_value=0,  # Default value, can be updated later
-                    conversion_date=timezone.now().date(),
-                    notes=f'Converted to member {member.name} (Reg: {member.reg_no})',
-                    created_by=self.request.user
+                mark_lead_converted(lead=lead, member=member, user=self.request.user)
+                messages.success(
+                    self.request,
+                    f'Lead converted to member {member.name} (Reg: {member.reg_no}) successfully!',
                 )
-                
-                # Update lead status
-                lead.converted_to_member = member
-                lead.converted_at = timezone.now()
-                lead.save()
-                
-                # Add conversion success message
-                messages.success(self.request, f'Lead converted to member {member.name} (Reg: {member.reg_no}) successfully!')
-                
             except Exception as e:
                 # If lead conversion fails, still show member creation success
                 messages.warning(self.request, f'Member created successfully, but lead conversion failed: {str(e)}')

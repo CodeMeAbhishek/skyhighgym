@@ -1,8 +1,23 @@
-from django.db.models.signals import pre_delete
+from django.db.models.signals import post_save, pre_delete
 from django.dispatch import receiver
 
 from members.models import Member
 from .models import Lead
+
+
+@receiver(post_save, sender=Lead)
+def lead_created_automation(sender, instance: Lead, created: bool, **kwargs):
+    """Auto-assign and schedule the first follow-up for new leads."""
+    if not created:
+        return
+    try:
+        from crm.services.automation import ensure_default_follow_up, maybe_auto_assign
+
+        lead = maybe_auto_assign(instance)
+        ensure_default_follow_up(lead, created_by=lead.assigned_to)
+    except Exception:
+        # Never block lead creation on automation failure
+        pass
 
 
 @receiver(pre_delete, sender=Member)
