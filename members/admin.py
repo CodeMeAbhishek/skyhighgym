@@ -17,6 +17,8 @@ from .models import (
     Device,
     DeviceUserMapping,
     MembershipPackage,
+    Employee,
+    StaffShift,
 )
 from .forms import MemberMembershipAdminForm
 from members import excel_utils as members_utils
@@ -335,3 +337,21 @@ class DeviceUserMappingAdmin(admin.ModelAdmin):
     )
     raw_id_fields = ('member', 'device', 'linked_by')
     readonly_fields = ('created_at', 'updated_at')
+
+
+@admin.register(Employee)
+class EmployeeAdmin(admin.ModelAdmin):
+    list_display = ('name', 'job_role', 'phone', 'email', 'is_active', 'updated_at')
+    list_filter = ('job_role', 'is_active')
+    search_fields = ('name', 'phone', 'email', 'activities')
+    raw_id_fields = ('user',)
+    readonly_fields = ('created_at', 'updated_at')
+
+
+@admin.register(StaffShift)
+class StaffShiftAdmin(admin.ModelAdmin):
+    list_display = ('work_date', 'employee', 'start_time', 'end_time', 'recorded_by', 'created_at')
+    list_filter = ('work_date',)
+    search_fields = ('employee__name', 'notes')
+    raw_id_fields = ('employee', 'recorded_by')
+    date_hierarchy = 'work_date'

@@ -900,6 +900,19 @@
             </nav>
             {% endif %}
 
+            {% has_permission user 'Employee' 'view' as can_view_staff %}
+            {% if can_view_staff or can_view_members_nav or user.is_superuser %}
+            <p class="app-sidebar-section">Staff</p>
+            <nav class="nav flex-column gap-1">
+                <a class="nav-link {% if request.resolver_match.view_name == 'members:employee_list' or request.resolver_match.view_name == 'members:employee_add' or request.resolver_match.view_name == 'members:employee_edit' %}active{% endif %}" href="{% url 'members:employee_list' %}">
+                    <i class="fas fa-id-badge"></i> <span>Staff & trainers</span>
+                </a>
+                <a class="nav-link {% if 'staff_shift' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:staff_shift_list' %}">
+                    <i class="fas fa-clock"></i> <span>Staff shifts</span>
+                </a>
+            </nav>
+            {% endif %}
+
             {% has_permission user 'Lead' 'view' as can_view_crm %}
             {% if can_view_crm %}
             <p class="app-sidebar-section">CRM</p>

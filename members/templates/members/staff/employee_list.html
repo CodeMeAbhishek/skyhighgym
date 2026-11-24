@@ -1,0 +1,110 @@
+{% extends 'base.html' %}
+
+{% block title %}Staff | {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 1100px;">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+            <h2 class="mb-1"><i class="fas fa-id-badge me-2"></i>Staff & trainers</h2>
+            <p class="text-muted mb-0">{{ trainer_count }} active trainer{{ trainer_count|pluralize }} · directory for gym roles (separate from login access levels).</p>
+        </div>
+        {% if can_manage %}
+        <a href="{% url 'members:employee_add' %}" class="btn btn-primary btn-sm">
+            <i class="fas fa-plus me-1"></i>Add staff
+        </a>
+        {% endif %}
+    </div>
+
+    <div class="card shadow-sm mb-3">
+        <div class="card-body">
+            <form method="get" class="row g-3 align-items-end">
+                <div class="col-12 col-md-4">
+                    <label class="form-label" for="search">Search</label>
+                    <input type="text" class="form-control" id="search" name="search" value="{{ search }}" placeholder="Name, phone, activity">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="role">Role</label>
+                    <select class="form-select" id="role" name="role">
+                        <option value="">All</option>
+                        {% for value, label in job_role_choices %}
+                        <option value="{{ value }}" {% if job_role == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="form-check mt-4">
+                        <input class="form-check-input" type="checkbox" name="all" value="1" id="all" {% if show_inactive %}checked{% endif %}>
+                        <label class="form-check-label" for="all">Include inactive</label>
+                    </div>
+                </div>
+                <div class="col-12 col-md-2">
+                    <button type="submit" class="btn btn-primary w-100">Go</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Role</th>
+                    <th>Contact</th>
+                    <th>Activities</th>
+                    <th>Status</th>
+                    {% if can_manage %}<th></th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for emp in page_obj %}
+                <tr>
+                    <td class="fw-semibold">{{ emp.name }}</td>
+                    <td>{{ emp.get_job_role_display }}</td>
+                    <td>
+                        {{ emp.phone|default:"—" }}
+                        {% if emp.email %}<div class="text-muted small">{{ emp.email }}</div>{% endif %}
+                    </td>
+                    <td>{{ emp.activities|default:"—" }}</td>
+                    <td>
+                        {% if emp.is_active %}
+                        <span class="badge bg-success">Active</span>
+                        {% else %}
+                        <span class="badge bg-secondary">Inactive</span>
+                        {% endif %}
+                    </td>
+                    {% if can_manage %}
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'members:employee_edit' emp.pk %}" class="btn btn-sm btn-outline-primary">Edit</a>
+                        <form method="post" action="{% url 'members:employee_toggle' emp.pk %}" class="d-inline">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-outline-secondary">
+                                {% if emp.is_active %}Deactivate{% else %}Activate{% endif %}
+                            </button>
+                        </form>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="text-muted text-center py-4">No staff found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+    <nav class="mt-3">
+        <ul class="pagination pagination-sm">
+            {% if page_obj.has_previous %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&search={{ search|urlencode }}&role={{ job_role }}{% if show_inactive %}&all=1{% endif %}">Prev</a></li>
+            {% endif %}
+            <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
+            {% if page_obj.has_next %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&search={{ search|urlencode }}&role={{ job_role }}{% if show_inactive %}&all=1{% endif %}">Next</a></li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+</div>
+{% endblock %}

@@ -7,6 +7,8 @@ from .models import (
     MemberMembership,
     MemberBodyProfile,
     MembershipPackage,
+    Employee,
+    StaffShift,
 )
 
 
@@ -790,17 +792,19 @@ class EditMembershipForm(forms.ModelForm):
     
     class Meta:
         model = MemberMembership
-        fields = ['plan', 'start_date', 'end_date', 'notes']
+        fields = ['plan', 'start_date', 'end_date', 'assigned_trainer', 'notes']
         widgets = {
             'plan': forms.Select(attrs={'class': 'form-select', 'id': 'id_plan'}),
             'start_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date', 'id': 'id_start_date'}),
             'end_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date', 'id': 'id_end_date'}),
+            'assigned_trainer': forms.Select(attrs={'class': 'form-select', 'id': 'id_assigned_trainer'}),
             'notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
         }
         labels = {
             'plan': 'Plan',
             'start_date': 'Start Date',
             'end_date': 'End Date',
+            'assigned_trainer': 'Assigned trainer',
             'notes': 'Notes',
         }
     
@@ -808,7 +812,13 @@ class EditMembershipForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         # Set plan choices
         self.fields['plan'].choices = MemberMembership.PLAN_CHOICES
-        
+        self.fields['assigned_trainer'].queryset = Employee.objects.filter(
+            is_active=True,
+            job_role=Employee.JOB_TRAINER,
+        ).order_by('name')
+        self.fields['assigned_trainer'].required = False
+        self.fields['assigned_trainer'].empty_label = 'No trainer assigned'
+
         # Pre-fill months_duration if plan is Custom and we have dates
         if self.instance and self.instance.pk:
             if self.instance.plan == 'Custom' and self.instance.start_date and self.instance.end_date:
@@ -1406,3 +1416,44 @@ class MemberRegistrationDeviceForm(forms.Form):
         self.phone = phone
         if not require_confirm:
             self.fields['confirm_device_mapping'].required = False
+
+
+class EmployeeForm(forms.ModelForm):
+    class Meta:
+        model = Employee
+        fields = ['name', 'phone', 'email', 'job_role', 'activities', 'is_active', 'notes']
+        widgets = {
+            'name': forms.TextInput(attrs={'class': 'form-control'}),
+            'phone': forms.TextInput(attrs={'class': 'form-control'}),
+            'email': forms.EmailInput(attrs={'class': 'form-control'}),
+            'job_role': forms.Select(attrs={'class': 'form-select'}),
+            'activities': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'PT, Yoga, …'}),
+            'is_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
+        }
+
+
+class StaffShiftForm(forms.ModelForm):
+    class Meta:
+        model = StaffShift
+        fields = ['employee', 'work_date', 'start_time', 'end_time', 'notes']
+        widgets = {
+            'employee': forms.Select(attrs={'class': 'form-select'}),
+            'work_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'start_time': forms.TimeInput(attrs={'class': 'form-control', 'type': 'time'}),
+            'end_time': forms.TimeInput(attrs={'class': 'form-control', 'type': 'time'}),
+            'notes': forms.TextInput(attrs={'class': 'form-control'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['employee'].queryset = Employee.objects.filter(is_active=True).order_by('name')
+        self.fields['end_time'].required = False
+
+    def clean(self):
+        cleaned = super().clean()
+        start = cleaned.get('start_time')
+        end = cleaned.get('end_time')
+        if start and end and end == start:
+            self.add_error('end_time', 'End time must be different from start time.')
+        return cleaned

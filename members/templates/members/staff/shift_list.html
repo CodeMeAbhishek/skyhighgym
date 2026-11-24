@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+
+{% block title %}Staff Shifts | {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 1100px;">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+            <h2 class="mb-1"><i class="fas fa-clock me-2"></i>Staff shifts</h2>
+            <p class="text-muted mb-0">Manual timesheet — clock in / out hours for staff.</p>
+        </div>
+        {% if can_manage %}
+        <a href="{% url 'members:staff_shift_add' %}" class="btn btn-primary btn-sm">
+            <i class="fas fa-plus me-1"></i>Record shift
+        </a>
+        {% endif %}
+    </div>
+
+    <div class="card shadow-sm mb-3">
+        <div class="card-body">
+            <form method="get" class="row g-3 align-items-end">
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="from">From</label>
+                    <input type="date" class="form-control" id="from" name="from" value="{{ date_from }}">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="to">To</label>
+                    <input type="date" class="form-control" id="to" name="to" value="{{ date_to }}">
+                </div>
+                <div class="col-12 col-md-4">
+                    <label class="form-label" for="employee">Staff</label>
+                    <select class="form-select" id="employee" name="employee">
+                        <option value="">All</option>
+                        {% for emp in employees %}
+                        <option value="{{ emp.pk }}" {% if employee_id == emp.pk|stringformat:"s" %}selected{% endif %}>{{ emp.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12 col-md-2">
+                    <button type="submit" class="btn btn-primary w-100">Go</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Staff</th>
+                    <th>In</th>
+                    <th>Out</th>
+                    <th>Duration</th>
+                    <th>Notes</th>
+                    {% if can_manage %}<th></th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for shift in page_obj %}
+                <tr>
+                    <td class="text-nowrap">{{ shift.work_date|date:"d M Y" }}</td>
+                    <td>{{ shift.employee.name }}</td>
+                    <td>{{ shift.start_time|time:"H:i" }}</td>
+                    <td>{% if shift.end_time %}{{ shift.end_time|time:"H:i" }}{% else %}—{% endif %}</td>
+                    <td>{{ shift.duration_label }}</td>
+                    <td class="text-muted small">{{ shift.notes|default:"—" }}</td>
+                    {% if can_manage %}
+                    <td class="text-end">
+                        <a href="{% url 'members:staff_shift_edit' shift.pk %}" class="btn btn-sm btn-outline-primary">Edit</a>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="text-muted text-center py-4">No shifts in this range.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+    <nav class="mt-3">
+        <ul class="pagination pagination-sm">
+            {% if page_obj.has_previous %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&from={{ date_from }}&to={{ date_to }}&employee={{ employee_id }}">Prev</a></li>
+            {% endif %}
+            <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
+            {% if page_obj.has_next %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&from={{ date_from }}&to={{ date_to }}&employee={{ employee_id }}">Next</a></li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+</div>
+{% endblock %}

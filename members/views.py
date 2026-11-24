@@ -287,7 +287,12 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
             super()
             .get_queryset()
             .prefetch_related(
-                Prefetch('memberships', queryset=MemberMembership.objects.order_by('-end_date', '-pk')),
+                Prefetch(
+                    'memberships',
+                    queryset=MemberMembership.objects.select_related('assigned_trainer').order_by(
+                        '-end_date', '-pk'
+                    ),
+                ),
                 Prefetch('payments', queryset=PaymentHistory.objects.order_by('payment_date', 'pk')),
             )
         )
@@ -3430,6 +3435,17 @@ def role_management(request):
                     'export': 'lead_export' in selected_permissions,
                     'manage': 'lead_manage' in selected_permissions,
                 },
+                'Employee': {
+                    'view': 'employee_view' in selected_permissions,
+                    'add': 'employee_add' in selected_permissions,
+                    'change': 'employee_change' in selected_permissions,
+                    'delete': 'employee_delete' in selected_permissions,
+                },
+                'StaffShift': {
+                    'view': 'staff_shift_view' in selected_permissions,
+                    'add': 'staff_shift_add' in selected_permissions,
+                    'change': 'staff_shift_change' in selected_permissions,
+                },
             }
             
             role, created = Role.objects.get_or_create(
@@ -3464,6 +3480,8 @@ def role_management(request):
                 sync_matrix('MemberPlan', permissions.get('MemberPlan', {}))
                 sync_matrix('AttendanceRecord', permissions.get('AttendanceRecord', {}))
                 sync_matrix('Lead', permissions.get('Lead', {}))
+                sync_matrix('Employee', permissions.get('Employee', {}))
+                sync_matrix('StaffShift', permissions.get('StaffShift', {}))
                 sync_matrix('AuditLog', permissions.get('AuditLog', {}))
                 sync_matrix('ActivityLog', permissions.get('ActivityLog', {}))
                 # Map manage permissions for Role/UserRole models

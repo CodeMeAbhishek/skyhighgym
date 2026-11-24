@@ -13,7 +13,7 @@
 | REP-001 | Filtered Sales Report & Exports | P1 | Phase 4 | DONE | Reports |
 | REP-002 | Multi-Day Attendance Report | P1 | Phase 4 | DONE | Reports |
 | REP-003 | Balance Due Report | P1 | Phase 4 | DONE | Reports |
-| EMP-001 | Staff & Trainer Management | P1 | Phase 5 | PENDING | Staff |
-| EMP-002 | Employee Shift Tracking | P2 | Phase 5 | PENDING | Staff |
+| EMP-001 | Staff & Trainer Management | P1 | Phase 5 | DONE | Staff |
+| EMP-002 | Employee Shift Tracking | P2 | Phase 5 | DONE | Staff |
 | CRM-001 | Lead Pipeline & Follow-Up Queue | P2 | Phase 6 | PENDING | CRM |
 | GRP-001 | Group Class Booking | P2 | Phase 6 | PENDING | Classes |

@@ -57,6 +57,15 @@ from .report_views import (
     expired_members_report,
     attendance_report,
 )
+from .staff_views import (
+    employee_list,
+    employee_create,
+    employee_edit,
+    employee_toggle_active,
+    staff_shift_list,
+    staff_shift_create,
+    staff_shift_edit,
+)
 
 app_name = 'members'
 
@@ -79,6 +88,13 @@ urlpatterns = [
     path('reports/balance-due/', balance_due_report, name='report_balance_due'),
     path('reports/expired/', expired_members_report, name='report_expired'),
     path('reports/attendance/', attendance_report, name='report_attendance'),
+    path('staff/', employee_list, name='employee_list'),
+    path('staff/add/', employee_create, name='employee_add'),
+    path('staff/<int:pk>/edit/', employee_edit, name='employee_edit'),
+    path('staff/<int:pk>/toggle/', employee_toggle_active, name='employee_toggle'),
+    path('staff/shifts/', staff_shift_list, name='staff_shift_list'),
+    path('staff/shifts/add/', staff_shift_create, name='staff_shift_add'),
+    path('staff/shifts/<int:pk>/edit/', staff_shift_edit, name='staff_shift_edit'),
     path('<int:pk>/', MemberDetailView.as_view(), name='member_detail'),
     path('add/', member_registration_wizard, name='member_add'),
     path('add/legacy/', MemberCreateView.as_view(), name='member_add_legacy'),

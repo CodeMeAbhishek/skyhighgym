@@ -919,6 +919,7 @@
                                     <th>End Date</th>
                                     <th>Duration</th>
                                     <th>Type</th>
+                                    <th>Trainer</th>
                                     <th>Status</th>
                                     <th>Actions</th>
                                 </tr>
@@ -932,6 +933,7 @@
                                         <td>
                                             {% if m.program_type == 'PP' or m.membership_type == 'Personal Programme' %}Personal Programme{% else %}Gym (GP){% endif %}
                                         </td>
+                                        <td>{{ m.assigned_trainer.name|default:"—" }}</td>
                                         <td>
                                             <span class="badge 
                                                 {% if m.get_status == 'Active' %}bg-success

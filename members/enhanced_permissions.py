@@ -333,6 +333,12 @@ def create_default_roles():
                     'view': True, 'add': True, 'change': True, 'delete': True, 'export': True,
                     'manage': True,
                 },
+                'Employee': {
+                    'view': True, 'add': True, 'change': True, 'delete': True,
+                },
+                'StaffShift': {
+                    'view': True, 'add': True, 'change': True,
+                },
                 'AuditLog': {'view': True, 'export': True},
                 'ActivityLog': {'view': True, 'export': True},
                 'Role': {'manage': True},
@@ -363,6 +369,12 @@ def create_default_roles():
                     'view': True, 'add': True, 'change': True, 'delete': False, 'export': True,
                     'manage': False,
                 },
+                'Employee': {
+                    'view': True, 'add': True, 'change': True, 'delete': False,
+                },
+                'StaffShift': {
+                    'view': True, 'add': True, 'change': True,
+                },
                 'ActivityLog': {'view': False},
                 'AuditLog': {'view': False},
                 'Role': {'manage': False},
@@ -392,6 +404,12 @@ def create_default_roles():
                 'Lead': {
                     'view': True, 'add': False, 'change': False, 'delete': False, 'export': False,
                     'manage': False,
+                },
+                'Employee': {
+                    'view': True, 'add': False, 'change': False, 'delete': False,
+                },
+                'StaffShift': {
+                    'view': True, 'add': False, 'change': False,
                 },
             }
         }
@@ -455,6 +473,18 @@ def ensure_permission_matrices():
             'can_export': True, 'can_audit': False
         },
         {
+            'role': admin_role,
+            'model_name': 'Employee',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': True,
+            'can_export': True, 'can_audit': False
+        },
+        {
+            'role': admin_role,
+            'model_name': 'StaffShift',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': True,
+            'can_export': True, 'can_audit': False
+        },
+        {
             'role': staff_role,
             'model_name': 'Member',
             'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': False,
@@ -491,6 +521,18 @@ def ensure_permission_matrices():
             'can_export': True, 'can_audit': False
         },
         {
+            'role': staff_role,
+            'model_name': 'Employee',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': False,
+            'can_export': False, 'can_audit': False
+        },
+        {
+            'role': staff_role,
+            'model_name': 'StaffShift',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': False,
+            'can_export': False, 'can_audit': False
+        },
+        {
             'role': viewer_role,
             'model_name': 'Member',
             'can_view': True, 'can_add': False, 'can_change': False, 'can_delete': False,
@@ -517,6 +559,18 @@ def ensure_permission_matrices():
         {
             'role': viewer_role,
             'model_name': 'Lead',
+            'can_view': True, 'can_add': False, 'can_change': False, 'can_delete': False,
+            'can_export': False, 'can_audit': False
+        },
+        {
+            'role': viewer_role,
+            'model_name': 'Employee',
+            'can_view': True, 'can_add': False, 'can_change': False, 'can_delete': False,
+            'can_export': False, 'can_audit': False
+        },
+        {
+            'role': viewer_role,
+            'model_name': 'StaffShift',
             'can_view': True, 'can_add': False, 'can_change': False, 'can_delete': False,
             'can_export': False, 'can_audit': False
         },

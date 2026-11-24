@@ -530,6 +530,14 @@ class MemberMembership(models.Model):
     transferred_from = models.ForeignKey('Member', null=True, blank=True, on_delete=models.SET_NULL, related_name='transferred_to_memberships', help_text="Member this membership was transferred from")
     transferred_at = models.DateTimeField(null=True, blank=True, help_text="When the transfer was performed")
     transferred_by = models.ForeignKey('auth.User', null=True, blank=True, on_delete=models.SET_NULL, related_name='transferred_memberships', help_text="User who performed the transfer")
+    assigned_trainer = models.ForeignKey(
+        'Employee',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='assigned_memberships',
+        help_text='Trainer assigned to this membership period (optional)',
+    )
 
     class Meta:
         indexes = [
@@ -1154,6 +1162,120 @@ class WhatsAppDailyJobState(models.Model):
 
     def __str__(self):
         return f'WhatsApp daily job (last={self.last_run_at})'
+
+
+# --- Staff / trainers (Phase 5) ---
+class Employee(models.Model):
+    """Gym staff roster (single-gym). Job title is separate from login Access Levels."""
+
+    JOB_TRAINER = 'trainer'
+    JOB_FRONT_DESK = 'front_desk'
+    JOB_MANAGER = 'manager'
+    JOB_HOUSEKEEPING = 'housekeeping'
+    JOB_OTHER = 'other'
+    JOB_ROLE_CHOICES = [
+        (JOB_TRAINER, 'Trainer'),
+        (JOB_FRONT_DESK, 'Front desk'),
+        (JOB_MANAGER, 'Manager'),
+        (JOB_HOUSEKEEPING, 'Housekeeping'),
+        (JOB_OTHER, 'Other'),
+    ]
+
+    name = models.CharField(max_length=100)
+    phone = models.CharField(max_length=20, blank=True, default='')
+    email = models.EmailField(blank=True, default='')
+    job_role = models.CharField(max_length=32, choices=JOB_ROLE_CHOICES, default=JOB_TRAINER, db_index=True)
+    activities = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        help_text='Optional specialties, e.g. PT, Yoga, Zumba',
+    )
+    is_active = models.BooleanField(default=True, db_index=True)
+    user = models.OneToOneField(
+        'auth.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='employee_profile',
+        help_text='Optional login account for this employee',
+    )
+    notes = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name']
+        verbose_name = 'Employee'
+        verbose_name_plural = 'Employees'
+        indexes = [
+            models.Index(fields=['job_role', 'is_active'], name='emp_role_active_idx'),
+        ]
+
+    def __str__(self):
+        return f'{self.name} ({self.get_job_role_display()})'
+
+    @property
+    def is_trainer(self) -> bool:
+        return self.job_role == self.JOB_TRAINER and self.is_active
+
+
+class StaffShift(models.Model):
+    """Manual staff shift / timesheet row (clock-in / clock-out)."""
+
+    employee = models.ForeignKey(
+        Employee,
+        on_delete=models.CASCADE,
+        related_name='shifts',
+    )
+    work_date = models.DateField(db_index=True)
+    start_time = models.TimeField()
+    end_time = models.TimeField(null=True, blank=True)
+    notes = models.CharField(max_length=255, blank=True, default='')
+    recorded_by = models.ForeignKey(
+        'auth.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='recorded_staff_shifts',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-work_date', '-start_time']
+        verbose_name = 'Staff shift'
+        verbose_name_plural = 'Staff shifts'
+        indexes = [
+            models.Index(fields=['employee', 'work_date'], name='staff_shift_emp_date_idx'),
+        ]
+
+    def __str__(self):
+        return f'{self.employee.name} {self.work_date} {self.start_time}'
+
+    @property
+    def duration_minutes(self):
+        if not self.end_time:
+            return None
+        from datetime import datetime, timedelta
+
+        start = datetime.combine(self.work_date, self.start_time)
+        end = datetime.combine(self.work_date, self.end_time)
+        if end < start:
+            end += timedelta(days=1)
+        return int((end - start).total_seconds() // 60)
+
+    @property
+    def duration_label(self) -> str:
+        minutes = self.duration_minutes
+        if minutes is None:
+            return 'Open'
+        hours, mins = divmod(minutes, 60)
+        if hours and mins:
+            return f'{hours}h {mins}m'
+        if hours:
+            return f'{hours}h'
+        return f'{mins}m'
 
 
 # --- Role-Based Access Control ---

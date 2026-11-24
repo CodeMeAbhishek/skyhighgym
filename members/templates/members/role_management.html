@@ -303,6 +303,40 @@
                                     </div>
                                 </div>
                             </div>
+
+                            <div class="permission-section">
+                                <h6 class="permission-title">Staff & Shifts</h6>
+                                <div class="permission-checkboxes">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="employee_view" id="employee_view">
+                                        <label class="form-check-label" for="employee_view">View staff directory</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="employee_add" id="employee_add">
+                                        <label class="form-check-label" for="employee_add">Add staff</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="employee_change" id="employee_change">
+                                        <label class="form-check-label" for="employee_change">Edit staff</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="employee_delete" id="employee_delete">
+                                        <label class="form-check-label" for="employee_delete">Deactivate staff</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="staff_shift_view" id="staff_shift_view">
+                                        <label class="form-check-label" for="staff_shift_view">View staff shifts</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="staff_shift_add" id="staff_shift_add">
+                                        <label class="form-check-label" for="staff_shift_add">Record staff shifts</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="staff_shift_change" id="staff_shift_change">
+                                        <label class="form-check-label" for="staff_shift_change">Edit staff shifts</label>
+                                    </div>
+                                </div>
+                            </div>
                             
                             <div class="permission-section">
                                 <h6 class="permission-title">Security & Logs</h6>
@@ -621,6 +655,40 @@
                                     </div>
                                 </div>
                             </div>
+
+                            <div class="permission-section">
+                                <h6 class="permission-title">Staff & Shifts</h6>
+                                <div class="permission-checkboxes">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="employee_view" id="edit_employee_view{{ role.id }}">
+                                        <label class="form-check-label" for="edit_employee_view{{ role.id }}">View staff directory</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="employee_add" id="edit_employee_add{{ role.id }}">
+                                        <label class="form-check-label" for="edit_employee_add{{ role.id }}">Add staff</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="employee_change" id="edit_employee_change{{ role.id }}">
+                                        <label class="form-check-label" for="edit_employee_change{{ role.id }}">Edit staff</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="employee_delete" id="edit_employee_delete{{ role.id }}">
+                                        <label class="form-check-label" for="edit_employee_delete{{ role.id }}">Deactivate staff</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="staff_shift_view" id="edit_staff_shift_view{{ role.id }}">
+                                        <label class="form-check-label" for="edit_staff_shift_view{{ role.id }}">View staff shifts</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="staff_shift_add" id="edit_staff_shift_add{{ role.id }}">
+                                        <label class="form-check-label" for="edit_staff_shift_add{{ role.id }}">Record staff shifts</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="permissions" value="staff_shift_change" id="edit_staff_shift_change{{ role.id }}">
+                                        <label class="form-check-label" for="edit_staff_shift_change{{ role.id }}">Edit staff shifts</label>
+                                    </div>
+                                </div>
+                            </div>
                             
                             <div class="permission-section">
                                 <h6 class="permission-title">Security & Logs</h6>
@@ -875,6 +943,40 @@ function populateRolePermissions(roleId, permissions) {
         }
         if (permissions.Lead.manage) {
             const checkbox = document.getElementById(`edit_lead_manage${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+    }
+
+    if (permissions.Employee) {
+        if (permissions.Employee.view) {
+            const checkbox = document.getElementById(`edit_employee_view${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.Employee.add) {
+            const checkbox = document.getElementById(`edit_employee_add${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.Employee.change) {
+            const checkbox = document.getElementById(`edit_employee_change${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.Employee.delete) {
+            const checkbox = document.getElementById(`edit_employee_delete${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+    }
+
+    if (permissions.StaffShift) {
+        if (permissions.StaffShift.view) {
+            const checkbox = document.getElementById(`edit_staff_shift_view${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.StaffShift.add) {
+            const checkbox = document.getElementById(`edit_staff_shift_add${roleId}`);
+            if (checkbox) checkbox.checked = true;
+        }
+        if (permissions.StaffShift.change) {
+            const checkbox = document.getElementById(`edit_staff_shift_change${roleId}`);
             if (checkbox) checkbox.checked = true;
         }
     }
