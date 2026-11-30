@@ -3552,7 +3552,7 @@ def transfer_membership(request, pk, membership_pk):
                         cgst, sgst = membership.package.tax_split(fee_amount)
                     else:
                         from decimal import ROUND_HALF_UP
-                        rate = Decimal('18')
+                        rate = Decimal('6')
                         tax_total = (
                             fee_amount - (fee_amount / (Decimal('1') + (rate / Decimal('100'))))
                         ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)

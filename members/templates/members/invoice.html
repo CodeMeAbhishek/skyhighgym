@@ -15,7 +15,7 @@
     {% else %}
     @page { size: A4; margin: 0; }
     {% endif %}
-    .shg-inv { --inv-brand-override: {{ gym.accent_color|default:'#E53935' }}; }
+    .shg-inv { --inv-brand-override: {{ gym.accent_color|default:'#1a1a1a' }}; }
     .invoice-toast-success {
         background: #d4edda;
         color: #155724;
@@ -54,7 +54,7 @@
         overflow: hidden;
     }
     .confirm-dialog-header {
-        background: {{ gym.accent_color|default:'#E53935' }};
+        background: {{ gym.accent_color|default:'#1a1a1a' }};
         color: #1a1a1a;
         padding: 14px 18px;
         font-size: 16px;

@@ -7,7 +7,7 @@
     --inv-muted: #5a6570;
     --inv-line: #d8dee6;
     --inv-soft: #f4f6f8;
-    --inv-brand: var(--inv-brand-override, #e53935);
+    --inv-brand: var(--inv-brand-override, #1a1a1a);
     color: var(--inv-ink);
     font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
     font-size: 12.5px;
@@ -366,8 +366,12 @@
     font-size: 0.92em;
 }
 
-.shg-inv__member-sign {
+.shg-inv__auth-by {
     text-align: right;
+}
+
+.shg-inv__member-sign {
+    text-align: left;
 }
 
 .shg-inv__member-sign-line {
@@ -458,6 +462,9 @@
         grid-template-columns: 1fr;
     }
     .shg-inv__member-sign {
+        text-align: left;
+    }
+    .shg-inv__auth-by {
         text-align: left;
     }
 }

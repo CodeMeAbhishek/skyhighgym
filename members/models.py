@@ -606,7 +606,7 @@ class MembershipPackage(models.Model):
     tax_rate_percent = models.DecimalField(
         max_digits=5,
         decimal_places=2,
-        default=18.00,
+        default=6.00,
         verbose_name='GST rate (%)',
         help_text=(
             'Usually 18. When Apply taxes is checked on a sale, this rate is used '

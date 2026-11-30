@@ -240,6 +240,10 @@
     {% endif %}
 
     <footer class="shg-inv__footer shg-inv__footer--auth">
+        <div class="shg-inv__member-sign">
+            <span class="shg-inv__k">Member signature:</span>
+            <span class="shg-inv__member-sign-line" aria-hidden="true"></span>
+        </div>
         <div class="shg-inv__auth-by">
             <span class="shg-inv__k">Authorized by:</span>
             <span>{{ authorized_by|default:gym.name }}</span>
@@ -248,10 +252,6 @@
             {% elif gym.signature %}
             <img src="{% static gym.signature %}" alt="" class="shg-inv__sign-img shg-inv__sign-img--inline">
             {% endif %}
-        </div>
-        <div class="shg-inv__member-sign">
-            <span class="shg-inv__k">Member signature:</span>
-            <span class="shg-inv__member-sign-line" aria-hidden="true"></span>
         </div>
     </footer>
 </div>

@@ -1,0 +1,15 @@
+rules_version: 1
+match_all_files: false
+
+rules:
+  - rule_name: Embed Gym Management Audit for Cursor Context
+    match:
+      filename_patterns:
+        - 'docs/audit/*'
+      path_includes:
+        - docs/audit/
+
+    actions:
+      enable_in_index: true
+      flatten_folder_names: false
+      rank_context: top_seen_in_repo
