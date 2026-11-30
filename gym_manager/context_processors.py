@@ -2,10 +2,9 @@ from django.conf import settings
 
 from gym_manager.brand import brand_context
 
-# Recent punch activity window for "Device Online" (not ADMS heartbeat — Fly has no devices API).
+# Recent punch activity window for "Device Online" (last ATTLOG seen within this window).
 HEADER_DEVICE_ONLINE_SECONDS = 15 * 60
 HEADER_DEVICE_CACHE_KEY = 'header_device_status'
-FLY_SYNC_CACHE_KEY = 'fly_punch_sync'
 
 
 def gym_brand(request):
@@ -41,13 +40,11 @@ def _parse_iso_dt(value):
 
 
 def header_profile(request):
-    """Device / sync status rows for the top-bar profile hover menu.
+    """Device status rows for the top-bar profile hover menu.
 
-    GymOWl uses server ``device_status[].status`` + ``LastPing``. SHG has no Fly
-    device-heartbeat API, so we combine:
-    - Fly pull reachability (sync), and
-    - local punch ``Device.last_seen_at`` (activity).
-    Quiet devices are not labelled Offline.
+    Shows each active Device (up to 4) with its last punch time. A device is
+    'online' when a punch was recorded within HEADER_DEVICE_ONLINE_SECONDS.
+    Both eSSL X2008 terminals push directly via cloud ADMS; no Fly pull.
     """
     user = getattr(request, 'user', None)
     if not user or not user.is_authenticated:
@@ -60,7 +57,6 @@ def header_profile(request):
         from django.utils import timezone
 
         from members.models import Device
-        from members.utils.punch_pull import fly_pull_configured
 
         cached = cache.get(HEADER_DEVICE_CACHE_KEY)
         if cached is not None:
@@ -68,10 +64,6 @@ def header_profile(request):
 
         now = timezone.now()
         online_after = now - timedelta(seconds=HEADER_DEVICE_ONLINE_SECONDS)
-        sync = cache.get(FLY_SYNC_CACHE_KEY)
-        sync_at = _parse_iso_dt((sync or {}).get('at')) if isinstance(sync, dict) else None
-        sync_ok = bool(sync.get('ok')) if isinstance(sync, dict) else None
-        pull_enabled = fly_pull_configured()
 
         role_labels = ('P', 'S', 'T', 'Q')
         rows = []
@@ -84,29 +76,20 @@ def header_profile(request):
             fallback = role_labels[idx] if idx < len(role_labels) else str(idx + 1)
             role = device.header_role(fallback=fallback)
 
-            if pull_enabled and sync_ok is False:
-                state = 'sync_down'
-                label = f'Sync unreachable ({role})'
-                stamp = sync_at or last_seen
-                stamp_caption = 'Last sync attempt' if sync_at else 'Last punch'
-            elif recent_punch:
+            if recent_punch:
                 state = 'online'
                 label = f'Device Online ({role})'
-                stamp = last_seen
-                stamp_caption = 'Last punch'
             else:
                 state = 'quiet'
                 label = f'No recent punch ({role})'
-                stamp = last_seen
-                stamp_caption = 'Last punch' if last_seen else 'Never seen'
 
             rows.append({
                 'role': role,
                 'state': state,
                 'online': state == 'online',
                 'label': label,
-                'last_seen': stamp,
-                'stamp_caption': stamp_caption,
+                'last_seen': last_seen,
+                'stamp_caption': 'Last punch' if last_seen else 'Never seen',
                 'name': (device.name or '').strip() or device.serial_number,
             })
         cache.set(HEADER_DEVICE_CACHE_KEY, rows, 60)

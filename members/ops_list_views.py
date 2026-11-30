@@ -96,31 +96,28 @@ def _require_device_staff(user):
 
 
 def _device_sync_caption():
-    """Compact Fly pull caption for the devices list (no live hardware)."""
-    from django.core.cache import cache
-    from django.utils.dateparse import parse_datetime
+    """Caption for the devices list showing last ADMS punch time per active device."""
     from django.utils import timezone
 
-    from gym_manager.context_processors import FLY_SYNC_CACHE_KEY
-    from members.utils.punch_pull import fly_pull_configured
+    from members.models import Device
 
-    if not fly_pull_configured():
-        return {'state': 'off', 'label': 'Attendance sync is not set up on this server.'}
+    devices = list(Device.objects.filter(is_active=True).order_by('name', 'serial_number')[:4])
+    if not devices:
+        return {'state': 'off', 'label': 'No devices registered.'}
 
-    sync = cache.get(FLY_SYNC_CACHE_KEY)
-    if not isinstance(sync, dict):
-        return {'state': 'unknown', 'label': 'No recent attendance sync attempt yet.'}
+    now = timezone.now()
+    seen_times = [d.last_seen_at for d in devices if d.last_seen_at]
+    if not seen_times:
+        return {'state': 'unknown', 'label': 'No punches received yet from any device.'}
 
-    ok = sync.get('ok')
-    at = parse_datetime(str(sync.get('at') or '')) if sync.get('at') else None
-    if at and timezone.is_naive(at):
-        at = timezone.make_aware(at, timezone.get_current_timezone())
-    when = timezone.localtime(at).strftime('%d-%m-%Y %H:%M') if at else '—'
-    if ok is False:
-        return {'state': 'down', 'label': f'Attendance sync unreachable · last attempt {when}'}
-    if ok:
-        return {'state': 'ok', 'label': f'Attendance sync OK · last update {when}'}
-    return {'state': 'unknown', 'label': f'Attendance sync status unknown · {when}'}
+    latest = max(seen_times)
+    local = timezone.localtime(latest)
+    minutes_ago = int((now - latest).total_seconds() / 60)
+    if minutes_ago <= 15:
+        label = f'Last punch {local.strftime("%H:%M")} · {len(devices)} device(s) active'
+        return {'state': 'ok', 'label': label}
+    when = local.strftime('%d-%m-%Y %H:%M')
+    return {'state': 'quiet', 'label': f'Last punch {when} · {len(devices)} device(s) registered'}
 
 
 def _clear_header_device_cache():

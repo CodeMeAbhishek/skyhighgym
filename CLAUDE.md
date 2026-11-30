@@ -82,9 +82,22 @@ Safety: `https://admin.gymowl.in` and local SHG only. No GymOWl save/delete/SMS/
 ## Docs audit context
 Files under `docs/audit/` carry the full gym management audit — reference them for feature decisions.
 
+## Render env vars set (as of 2026-11-30)
+`DATABASE_URL`, `SECRET_KEY` (fixed), `MEMBER_PHOTOS_ENABLED`, `CLOUDINARY_CLOUD_NAME`,
+`CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_FOLDER` — all configured.
+
+## Member photos
+- Stored on Cloudinary under `sky-high-gym/members/photos/{REG}_{PK}` as authenticated assets
+- 836 existing local photos bulk-uploaded via `py -3 manage.py upload_photos_cloudinary`
+- New photos uploaded at point-of-capture via `members/utils/member_photos.py`
+
 ## Pending / known issues
 - `members` app has unmigrated model changes — run `makemigrations` before next schema change
-- `Fly punch pull failed 401` on startup — harmless, Fly is decommissioned; remove the management command from startup sequence when time permits
-- `SECRET_KEY` not fixed — sessions die on redeploy; set a fixed value in Render env
-- Django superuser not yet created on live Render deployment
-- Supabase DB password should be rotated (was shared in a prior chat session)
+- Supabase DB password should be rotated (exposed in a chat session) — reset in Supabase dashboard then update `DATABASE_URL` in Render
+
+## Biometric (both devices)
+Both eSSL X2008 terminals (`NCD8250200425` = Primary, `NCD8250200429` = Secondary) push
+directly via cloud ADMS: `adms.skyhighgym.fitness` → Cloudflare Worker → Render → Supabase.
+Fly.io is fully decommissioned — `PUNCH_FLY_PULL_ENABLED` defaults to `False` everywhere and
+the background puller is no longer started on boot.
+Run `python manage.py setup_devices` after a DB wipe to re-register both Device rows.

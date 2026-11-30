@@ -507,11 +507,18 @@ CLIENT_API_FROM_EMAIL = (
 RESEND_WEBHOOK_SECRET = os.environ.get('RESEND_WEBHOOK_SECRET', '').strip()
 
 # eSSL / ADMS punch ingest
-# Shared secret in header X-Punch-Token (or Authorization: Bearer …).
-# Local desk: pull from Fly (device stays on Fly). Optional webhook push if URL set on Fly.
+# Production path (web): both eSSL X2008 terminals POST directly to
+#   adms.skyhighgym.fitness (Cloudflare Worker) → /iclock/cdata.aspx
+# No Fly or token needed for ADMS; PUNCH_WEBHOOK_TOKEN guards the separate
+#   JSON webhook endpoint (/webhooks/punch/) only.
 PUNCH_WEBHOOK_TOKEN = os.environ.get('PUNCH_WEBHOOK_TOKEN', '').strip()
-PUNCH_FLY_BASE_URL = os.environ.get('PUNCH_FLY_BASE_URL', 'http://169.155.55.103').strip()
-_punch_pull = os.environ.get('PUNCH_FLY_PULL_ENABLED', 'True').strip().lower()
+
+# Fly pull — DECOMMISSIONED. Both eSSL X2008 terminals now push directly via
+# cloud ADMS: adms.skyhighgym.fitness → /iclock/cdata.aspx (no Fly needed).
+# PUNCH_FLY_PULL_ENABLED defaults to False everywhere; override only if you
+# temporarily re-enable the old pull path.
+PUNCH_FLY_BASE_URL = os.environ.get('PUNCH_FLY_BASE_URL', '').strip()
+_punch_pull = os.environ.get('PUNCH_FLY_PULL_ENABLED', 'False').strip().lower()
 PUNCH_FLY_PULL_ENABLED = _punch_pull in ('1', 'true', 'yes', 'on')
 PUNCH_FLY_PULL_INTERVAL_SECONDS = int(os.environ.get('PUNCH_FLY_PULL_INTERVAL_SECONDS', '5') or 5)
 
