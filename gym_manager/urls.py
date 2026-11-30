@@ -48,6 +48,7 @@ urlpatterns = [
     path('webhooks/resend/', resend_webhook, name='resend_webhook'),
     path('webhooks/punch/', punch_webhook, name='punch_webhook'),
     path('iclock/cdata.aspx', punch_webhook, name='adms_punch'),
+    path('iclock/getrequest.aspx', lambda r: HttpResponse('OK'), name='adms_getrequest'),
     path('', member_views.custom_login_view, name='landing_page'),
     path('admin/', admin.site.urls),
     path('members/', include('members.urls')),
