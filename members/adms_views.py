@@ -9,6 +9,7 @@ Example:    1234\t2026-11-30 09:15:03\t0\t1\t0\t0
 from __future__ import annotations
 
 import logging
+import threading
 
 from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
@@ -17,12 +18,39 @@ from members.utils.punch_ingest import ingest_punch
 
 logger = logging.getLogger(__name__)
 
+# Set to True to request full log upload on next device poll.
+# The device will POST all stored ATTLOG records, then this resets to False.
+_request_full_upload = False
+_upload_lock = threading.Lock()
+
+
+@csrf_exempt
+def adms_getrequest(request):
+    """Device polls this every 30s. Respond with commands or empty."""
+    global _request_full_upload
+    with _upload_lock:
+        if _request_full_upload:
+            _request_full_upload = False
+            logger.warning('ADMS: requesting full ATTLOG upload from device')
+            return HttpResponse('C:DATA:ATTLOG', content_type='text/plain')
+    return HttpResponse('OK', content_type='text/plain')
+
+
+@csrf_exempt
+def adms_trigger_upload(request):
+    """POST /iclock/trigger-upload/ — set flag so next device poll requests full ATTLOG dump."""
+    if request.method != 'POST':
+        return HttpResponse(status=405)
+    global _request_full_upload
+    with _upload_lock:
+        _request_full_upload = True
+    return HttpResponse('queued', content_type='text/plain')
+
 
 @csrf_exempt
 def adms_punch(request):
     """Handle ADMS ATTLOG POST from eSSL device."""
     if request.method == 'GET':
-        # Device polls this endpoint on startup; just return OK
         return HttpResponse('OK')
 
     if request.method != 'POST':
