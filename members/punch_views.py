@@ -2,19 +2,23 @@
 
 from __future__ import annotations
 
+import logging
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_POST  # noqa: F401
 
 from members.attendance_views import _can_mark_attendance, _can_view_attendance
-from members.models import DeviceUserMapping, Member, PunchLog
+from members.models import DeviceUserMapping, DevicePinUser, Member, PunchLog
 from members.utils.device_mapping import ensure_member_device_mapping, upsert_device_from_sn
 from members.utils.phone import normalize_member_phone, terminal_pin
 from members.utils.punch_ingest import link_punch_to_member
+
+logger = logging.getLogger(__name__)
 
 
 @login_required
@@ -117,6 +121,16 @@ def unmapped_punches(request):
     page = paginator.get_page(request.GET.get('page'))
     members = Member.objects.order_by('name', 'reg_no')[:500]
 
+    # Build PIN → device-side name map for hints
+    page_pins = {p.pin for p in page.object_list if p.pin}
+    pin_names = {
+        dpu.pin: dpu
+        for dpu in DevicePinUser.objects.filter(pin__in=page_pins)
+        .select_related('matched_member')
+    }
+    for punch in page.object_list:
+        punch.device_pin_user = pin_names.get(punch.pin)
+
     return render(
         request,
         'members/unmapped_punches.html',
@@ -129,3 +143,35 @@ def unmapped_punches(request):
             'unmapped_count': qs.count(),
         },
     )
+
+
+@login_required
+@require_POST
+def sync_device_names(request):
+    """
+    Queue a USERINFO fetch for every active biometric device.
+
+    Each device receives C:DATA:USERINFO on its next /iclock/getrequest.aspx
+    poll (every ~30 s), then immediately POSTs its full enrolled-user list.
+    The command is stored in the Device row so it survives server restarts
+    and each device gets its own independent command.
+    """
+    if not _can_mark_attendance(request.user):
+        raise PermissionDenied('You do not have permission to perform this action.')
+
+    from members.models import Device
+    updated = Device.objects.filter(is_active=True).update(pending_command='C:DATA:USERINFO')
+
+    if updated:
+        messages.success(
+            request,
+            f'Name sync queued for {updated} device(s). '
+            'Each device will upload its user list on its next poll (~30 s). '
+            'Refresh this page after a minute.',
+        )
+    else:
+        messages.warning(
+            request,
+            'No active devices found. Register your devices first.',
+        )
+    return redirect('members:unmapped_punches')

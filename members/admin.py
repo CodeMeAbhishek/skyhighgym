@@ -16,6 +16,7 @@ from .models import (
     AttendanceIngestEvent,
     PunchLog,
     Device,
+    DevicePinUser,
     DeviceUserMapping,
     MembershipPackage,
     Employee,
@@ -350,6 +351,15 @@ class DeviceUserMappingAdmin(admin.ModelAdmin):
     )
     raw_id_fields = ('member', 'device', 'linked_by')
     readonly_fields = ('created_at', 'updated_at')
+
+
+@admin.register(DevicePinUser)
+class DevicePinUserAdmin(admin.ModelAdmin):
+    list_display = ('pin', 'name', 'card_no', 'device_sn', 'matched_member', 'synced_at')
+    list_filter = ('device_sn',)
+    search_fields = ('pin', 'name', 'card_no')
+    raw_id_fields = ('device', 'matched_member')
+    readonly_fields = ('synced_at',)
 
 
 @admin.register(Employee)

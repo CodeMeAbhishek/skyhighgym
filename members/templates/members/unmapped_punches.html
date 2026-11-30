@@ -26,6 +26,22 @@
     font-size: 0.75rem;
     color: var(--muted-text, #6c757d);
 }
+.device-name-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    background: #e8f5e9;
+    color: #2e7d32;
+    border-radius: 999px;
+    padding: 0.15rem 0.6rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.device-name-pill--nomatch {
+    background: #fff3e0;
+    color: #e65100;
+}
 </style>
 {% endblock %}
 
@@ -40,8 +56,17 @@
                 Pick a member and link the device PIN. Optionally set that PIN as their phone.
             </p>
         </div>
-        <div class="shg-page-header__actions">
+        <div class="shg-page-header__actions d-flex flex-wrap gap-2 align-items-center">
             <span class="badge bg-warning text-dark fs-6">Unmapped: {{ unmapped_count }}</span>
+            {% if can_mark %}
+            <form method="post" action="{% url 'members:sync_device_names' %}" class="d-inline">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-outline-secondary"
+                        title="Ask device to send its user name list (device must be online)">
+                    <i class="fas fa-sync-alt me-1" aria-hidden="true"></i>Sync Names from Device
+                </button>
+            </form>
+            {% endif %}
         </div>
     </div>
 
@@ -79,7 +104,25 @@
                     {% for punch in punches %}
                     <tr>
                         <td class="text-nowrap">{{ punch.punched_at }}</td>
-                        <td><code>{{ punch.pin }}</code></td>
+                        <td>
+                            <code>{{ punch.pin }}</code>
+                            {% if punch.device_pin_user and punch.device_pin_user.name %}
+                            <br>
+                            {% if punch.device_pin_user.matched_member %}
+                            <span class="device-name-pill">
+                                <i class="fas fa-user-check fa-xs" aria-hidden="true"></i>
+                                {{ punch.device_pin_user.name }}
+                                <span class="text-muted fw-normal">(auto-matched)</span>
+                            </span>
+                            {% else %}
+                            <span class="device-name-pill device-name-pill--nomatch">
+                                <i class="fas fa-id-card fa-xs" aria-hidden="true"></i>
+                                {{ punch.device_pin_user.name }}
+                                <span class="text-muted fw-normal">(device name)</span>
+                            </span>
+                            {% endif %}
+                            {% endif %}
+                        </td>
                         <td class="small text-muted">{{ punch.device_sn|default:"—" }}</td>
                         <td class="small">{{ punch.verify_type }}</td>
                         {% if can_mark %}
@@ -93,7 +136,10 @@
                                         aria-label="Select member for PIN {{ punch.pin }}">
                                     <option value="">Select member…</option>
                                     {% for m in members %}
-                                    <option value="{{ m.pk }}">{{ m.name }} ({{ m.reg_no }}){% if m.phone %} — {{ m.phone }}{% endif %}</option>
+                                    <option value="{{ m.pk }}"
+                                        {% if punch.device_pin_user.matched_member.pk == m.pk %}selected{% endif %}>
+                                        {{ m.name }} ({{ m.reg_no }}){% if m.phone %} — {{ m.phone }}{% endif %}
+                                    </option>
                                     {% endfor %}
                                 </select>
                                 <button type="submit" class="btn btn-sm btn-primary">

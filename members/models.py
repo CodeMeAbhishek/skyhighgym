@@ -463,6 +463,9 @@ class Device(models.Model):
     is_active = models.BooleanField(default=True)
     last_seen_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Command queued to send on the device's next getrequest poll (cleared after sent).
+    # Examples: "C:DATA:USERINFO", "C:DATA:ATTLOG"
+    pending_command = models.CharField(max_length=100, blank=True, default='')
 
     class Meta:
         ordering = ['name', 'serial_number']
@@ -478,6 +481,47 @@ class Device(models.Model):
         if role in {c[0] for c in self.ROLE_CHOICES}:
             return role
         return fallback
+
+
+class DevicePinUser(models.Model):
+    """
+    Name record synced from the biometric device's user table (USERINFO).
+
+    When the device pushes USERINFO, we store PIN → Name here so staff can
+    identify unmapped punches without needing physical access to the device.
+    Auto-match attempts are made when a new USERINFO record arrives.
+    """
+
+    device = models.ForeignKey(
+        Device,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='pin_users',
+    )
+    device_sn = models.CharField(max_length=64, blank=True, default='', db_index=True)
+    pin = models.CharField(max_length=50, db_index=True)
+    name = models.CharField(max_length=100, blank=True, default='')
+    card_no = models.CharField(max_length=64, blank=True, default='')
+    privilege = models.IntegerField(default=0)
+    synced_at = models.DateTimeField(auto_now=True)
+    # If a member was auto-matched from the name
+    matched_member = models.ForeignKey(
+        'Member',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='device_pin_users',
+    )
+
+    class Meta:
+        unique_together = [('device_sn', 'pin')]
+        ordering = ['pin']
+        verbose_name = 'Device PIN User'
+        verbose_name_plural = 'Device PIN Users'
+
+    def __str__(self):
+        return f'{self.pin} → {self.name or "(no name)"}'
 
 
 class DeviceUserMapping(models.Model):
