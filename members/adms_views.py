@@ -68,12 +68,12 @@ def adms_punch(request):
             )
             if result.get('created'):
                 created += 1
-                logger.info('ADMS punch saved pin=%s sn=%s member_id=%s', pin, sn, result.get('member_id'))
             else:
                 duplicate += 1
         except Exception as exc:
             logger.warning('ADMS punch error pin=%s: %s', pin, exc)
             errors += 1
 
-    logger.info('ADMS ATTLOG sn=%s lines: created=%d duplicate=%d errors=%d', sn, created, duplicate, errors)
+    if errors:
+        logger.warning('ADMS ATTLOG sn=%s errors=%d created=%d', sn, errors, created)
     return HttpResponse('OK')
