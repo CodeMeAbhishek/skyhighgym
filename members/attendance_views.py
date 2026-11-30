@@ -227,8 +227,25 @@ def attendance_desk(request):
         .select_related('member')
         .order_by('-punched_at', '-pk')[:80]
     )
+
+    # Build sn → device label map (e.g. "Main Entrance · P")
+    from members.models import Device as _Device
+    _device_map = {
+        d.serial_number: d
+        for d in _Device.objects.filter(is_active=True)
+    }
+
     for punch in day_punches:
         punch.verify_label = verify_label(punch.verify_type)
+        dev = _device_map.get(punch.device_sn or '')
+        if dev:
+            role = dev.device_type or ''
+            short_name = (dev.name or dev.serial_number or '').split('(')[0].strip()
+            punch.device_label = short_name
+            punch.device_role = role   # 'P', 'S', etc.
+        else:
+            punch.device_label = punch.device_sn or '—'
+            punch.device_role = ''
 
     stats = _day_punch_stats(attendance_date)
 

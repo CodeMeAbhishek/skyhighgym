@@ -72,6 +72,13 @@
     background: rgba(243, 156, 18, 0.18);
     color: #8a5a00;
 }
+.att-feed-chip--device {
+    background: rgba(108, 117, 125, 0.15);
+    color: #495057;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
 @media (prefers-reduced-motion: reduce) {
     .att-live-pulse__dot { animation: none; }
 }
@@ -165,6 +172,7 @@
                     <tr>
                         <th scope="col">Time</th>
                         <th scope="col">Member</th>
+                        <th scope="col">Device</th>
                         <th scope="col">Verify</th>
                         <th scope="col">Device PIN</th>
                     </tr>
@@ -181,6 +189,14 @@
                             {% else %}
                             <span class="att-feed-chip att-feed-chip--unmapped">Unmapped</span>
                             {% endif %}
+                        </td>
+                        <td class="text-nowrap">
+                            {% if punch.device_role %}
+                            <span class="att-feed-chip att-feed-chip--device" title="{{ punch.device_label }}">
+                                {{ punch.device_role }}
+                            </span>
+                            {% endif %}
+                            <span class="small text-muted">{{ punch.device_label }}</span>
                         </td>
                         <td>
                             <span class="att-feed-chip">{{ punch.verify_label }}</span>
