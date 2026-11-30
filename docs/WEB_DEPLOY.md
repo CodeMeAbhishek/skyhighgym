@@ -1,5 +1,11 @@
 # SHG — Web deploy (Render Free) + desk EXE
 
+> **Live URLs (as of 2026-11-30)**
+> - App: `https://app.skyhighgym.fitness` (custom domain on Render)
+> - Biometric webhook: `https://adms.skyhighgym.fitness` (Cloudflare Worker)
+> - Root domain `skyhighgym.fitness` → reserved for Vercel marketing site (future)
+
+
 Dual target:
 
 | Target | Runtime | Database | Email |
@@ -216,7 +222,8 @@ Targets on Free + remote Supabase: list pages ideally **&lt; ~20 SQL** and **&lt
 
 | Issue | Fix |
 | --- | --- |
-| CSRF / login fail on web | Ensure `DEBUG=False`, HTTPS, `RENDER_EXTERNAL_HOSTNAME` present; add `CSRF_TRUSTED_ORIGINS` for custom domains |
+| CSRF / login fail on web | Ensure `DEBUG=False`, `RENDER_EXTERNAL_HOSTNAME` present; set `CSRF_TRUSTED_ORIGINS=https://app.skyhighgym.fitness` in Render env |
+| Health check 400 | `ALLOWED_HOSTS=['*']` on Render (Cloudflare is in front); `SECURE_SSL_REDIRECT=False` (Cloudflare terminates SSL) |
 | DB connection errors | Use Supabase **pooler** URI; URL-encode password; `DATABASE_SSL_REQUIRE=True` |
 | Email / invoice fails with Network unreachable | Set `RESEND_API_KEY` + `RESEND_FROM_EMAIL` (SMTP blocked on Free; invoices use the same API) |
 | Want bounce notice in gym Gmail | Set `RESEND_WEBHOOK_SECRET` and Resend webhook to `/webhooks/resend/` (`email.bounced`, `email.failed`) |
