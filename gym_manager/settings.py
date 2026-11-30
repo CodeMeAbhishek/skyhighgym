@@ -95,7 +95,7 @@ if not DEBUG:
     # Production-like settings apply (DEBUG is False)
     if IS_ON_RENDER:
         # Specific settings for Render deployment
-        SECURE_SSL_REDIRECT = True
+        SECURE_SSL_REDIRECT = False  # Cloudflare terminates SSL; Render receives plain HTTP internally
         SESSION_COOKIE_SECURE = True
         CSRF_COOKIE_SECURE = True
         SECURE_HSTS_SECONDS = 31536000  # 1 year
