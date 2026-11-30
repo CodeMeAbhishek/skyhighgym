@@ -52,7 +52,6 @@ urlpatterns = [
     path('iclock/getrequest.aspx', adms_getrequest, name='adms_getrequest'),
     path('iclock/trigger-upload/', adms_trigger_upload, name='adms_trigger_upload'),
     path('', member_views.custom_login_view, name='landing_page'),
-    path('admin/', admin.site.urls),
     path('members/', include('members.urls')),
     path('crm/', include('crm.urls')),
     path('classes/', include('classes.urls')),
@@ -73,3 +72,12 @@ urlpatterns = [
 # Local media (member photo cache) for desktop app / DEBUG
 if getattr(settings, 'MEDIA_ROOT', None) and getattr(settings, 'MEDIA_URL', None):
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+# Admin: expose only in DEBUG; redirect to dashboard in production
+if getattr(settings, 'DEBUG', False):
+    urlpatterns += [path('admin/', admin.site.urls)]
+else:
+    from django.views.generic import RedirectView
+    urlpatterns += [
+        path('admin/', RedirectView.as_view(url='/dashboard/', permanent=False), name='admin_redirect'),
+    ]

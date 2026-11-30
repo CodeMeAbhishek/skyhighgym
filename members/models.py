@@ -1880,15 +1880,27 @@ class WhatsAppDailyJobState(models.Model):
 class Employee(models.Model):
     """Gym staff roster (single-gym). Job title is separate from login Access Levels."""
 
-    JOB_TRAINER = 'trainer'
+    JOB_GYM_OWNER = 'gym_owner'
+    JOB_BRANCH_MANAGER = 'branch_manager'
     JOB_FRONT_DESK = 'front_desk'
-    JOB_MANAGER = 'manager'
+    JOB_RECEPTIONIST = 'receptionist'
+    JOB_DIET_CONSULTANT = 'diet_consultant'
+    JOB_PERSONAL_TRAINER = 'personal_trainer'
+    JOB_GENERAL_TRAINER = 'general_trainer'
     JOB_HOUSEKEEPING = 'housekeeping'
     JOB_OTHER = 'other'
+    # Backward-compat aliases (old DB values are migrated via data migration)
+    JOB_TRAINER = 'personal_trainer'   # was 'trainer'
+    JOB_MANAGER = 'branch_manager'     # was 'manager'
+
     JOB_ROLE_CHOICES = [
-        (JOB_TRAINER, 'Trainer'),
-        (JOB_FRONT_DESK, 'Front desk'),
-        (JOB_MANAGER, 'Manager'),
+        (JOB_GYM_OWNER, 'Gym Owner'),
+        (JOB_BRANCH_MANAGER, 'Branch Manager'),
+        (JOB_FRONT_DESK, 'Front Desk'),
+        (JOB_RECEPTIONIST, 'Receptionist'),
+        (JOB_DIET_CONSULTANT, 'Diet Consultant'),
+        (JOB_PERSONAL_TRAINER, 'Personal Trainer'),
+        (JOB_GENERAL_TRAINER, 'General Trainer'),
         (JOB_HOUSEKEEPING, 'Housekeeping'),
         (JOB_OTHER, 'Other'),
     ]
@@ -1896,7 +1908,7 @@ class Employee(models.Model):
     name = models.CharField(max_length=100)
     phone = models.CharField(max_length=20, blank=True, default='')
     email = models.EmailField(blank=True, default='')
-    job_role = models.CharField(max_length=32, choices=JOB_ROLE_CHOICES, default=JOB_TRAINER, db_index=True)
+    job_role = models.CharField(max_length=32, choices=JOB_ROLE_CHOICES, default=JOB_GENERAL_TRAINER, db_index=True)
     activities = models.CharField(
         max_length=255,
         blank=True,
