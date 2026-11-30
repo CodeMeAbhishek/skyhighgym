@@ -26,21 +26,35 @@
     font-size: 0.75rem;
     color: var(--muted-text, #6c757d);
 }
-.device-name-pill {
+
+/* Person cell — name-first layout */
+.person-cell { line-height: 1.3; }
+.person-cell__name {
+    font-weight: 600;
+    font-size: 0.95rem;
+    color: var(--bs-body-color, #212529);
+}
+.person-cell__pin {
+    font-size: 0.75rem;
+    color: var(--muted-text, #6c757d);
+    font-family: var(--bs-font-monospace, monospace);
+}
+.person-cell__no-name {
+    font-size: 0.75rem;
+    color: #adb5bd;
+    font-style: italic;
+}
+/* sync-needed callout */
+.sync-tip {
+    font-size: 0.8rem;
+    color: #6c757d;
+    background: #f8f9fa;
+    border: 1px dashed #dee2e6;
+    border-radius: 6px;
+    padding: 0.4rem 0.75rem;
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    background: #e8f5e9;
-    color: #2e7d32;
-    border-radius: 999px;
-    padding: 0.15rem 0.6rem;
-    font-size: 0.72rem;
-    font-weight: 600;
-    white-space: nowrap;
-}
-.device-name-pill--nomatch {
-    background: #fff3e0;
-    color: #e65100;
+    gap: 0.4rem;
 }
 </style>
 {% endblock %}
@@ -50,20 +64,20 @@
     <div class="shg-page-header">
         <div class="min-w-0">
             <h1 class="shg-page-header__title">
-                <i class="fas fa-fingerprint me-2" aria-hidden="true"></i>Unmapped PINs
+                <i class="fas fa-fingerprint me-2" aria-hidden="true"></i>Unmapped Members
             </h1>
             <p class="shg-page-header__sub">
-                Pick a member and link the device PIN. Optionally set that PIN as their phone.
+                People punching in whose profile isn't linked yet. Sync names from the device, then link each person.
             </p>
         </div>
         <div class="shg-page-header__actions d-flex flex-wrap gap-2 align-items-center">
-            <span class="badge bg-warning text-dark fs-6">Unmapped: {{ unmapped_count }}</span>
+            <span class="badge bg-warning text-dark fs-6">{{ unmapped_count }} unlinked</span>
             {% if can_mark %}
             <form method="post" action="{% url 'members:sync_device_names' %}" class="d-inline">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-sm btn-outline-secondary"
-                        title="Ask device to send its user name list (device must be online)">
-                    <i class="fas fa-sync-alt me-1" aria-hidden="true"></i>Sync Names from Device
+                        title="Ask the punching machine to send its full member name list (device must be online)">
+                    <i class="fas fa-sync-alt me-1" aria-hidden="true"></i>Fetch Names from Machine
                 </button>
             </form>
             {% endif %}
@@ -74,9 +88,9 @@
         <div class="card-body">
             <form method="get" class="row g-3 align-items-end" role="search" aria-label="Filter unmapped punches">
                 <div class="col-12 col-md-8">
-                    <label class="form-label" for="punch_search">Search</label>
+                    <label class="form-label" for="punch_search">Search by name or phone</label>
                     <input type="text" class="form-control" id="punch_search" name="search"
-                           value="{{ search }}" placeholder="PIN or door device serial" autocomplete="off">
+                           value="{{ search }}" placeholder="Name or phone number" autocomplete="off">
                 </div>
                 <div class="col-12 col-md-4">
                     <button type="submit" class="btn btn-primary w-100">
@@ -94,46 +108,53 @@
                 <thead>
                     <tr>
                         <th scope="col">Time</th>
-                        <th scope="col">PIN</th>
-                        <th scope="col">Device</th>
-                        <th scope="col">Verify</th>
-                        {% if can_mark %}<th scope="col" style="min-width: 22rem;">Resolve</th>{% endif %}
+                        <th scope="col">Person</th>
+                        <th scope="col">Machine</th>
+                        {% if can_mark %}<th scope="col" style="min-width: 22rem;">Link to Member</th>{% endif %}
                     </tr>
                 </thead>
                 <tbody>
                     {% for punch in punches %}
                     <tr>
-                        <td class="text-nowrap">{{ punch.punched_at }}</td>
-                        <td>
-                            <code>{{ punch.pin }}</code>
+                        <td class="text-nowrap small">{{ punch.punched_at }}</td>
+
+                        {# ── Person cell: name from device (primary) + phone/PIN (secondary) ── #}
+                        <td class="person-cell">
                             {% if punch.device_pin_user and punch.device_pin_user.name %}
-                            <br>
-                            {% if punch.device_pin_user.matched_member %}
-                            <span class="device-name-pill">
-                                <i class="fas fa-user-check fa-xs" aria-hidden="true"></i>
-                                {{ punch.device_pin_user.name }}
-                                <span class="text-muted fw-normal">(auto-matched)</span>
-                            </span>
+                                <div class="person-cell__name">
+                                    {% if punch.device_pin_user.matched_member %}
+                                        <i class="fas fa-user-check text-success me-1 fa-xs" aria-hidden="true"
+                                           title="Auto-matched to a member"></i>
+                                    {% else %}
+                                        <i class="fas fa-user-clock text-warning me-1 fa-xs" aria-hidden="true"
+                                           title="Name known, not yet linked"></i>
+                                    {% endif %}
+                                    {{ punch.device_pin_user.name }}
+                                </div>
+                                <div class="person-cell__pin">📱 {{ punch.pin }}</div>
                             {% else %}
-                            <span class="device-name-pill device-name-pill--nomatch">
-                                <i class="fas fa-id-card fa-xs" aria-hidden="true"></i>
-                                {{ punch.device_pin_user.name }}
-                                <span class="text-muted fw-normal">(device name)</span>
-                            </span>
-                            {% endif %}
+                                <div class="person-cell__pin">📱 {{ punch.pin }}</div>
+                                <div class="person-cell__no-name">
+                                    <i class="fas fa-info-circle me-1" aria-hidden="true"></i>
+                                    Name not fetched yet — click "Fetch Names from Machine"
+                                </div>
                             {% endif %}
                         </td>
+
                         <td class="small text-muted">{{ punch.device_sn|default:"—" }}</td>
-                        <td class="small">{{ punch.verify_type }}</td>
+
                         {% if can_mark %}
                         <td>
                             <form method="post" class="unmap-resolve js-unmap-resolve">
                                 {% csrf_token %}
                                 <input type="hidden" name="punch_id" value="{{ punch.pk }}">
                                 <input type="hidden" name="action" value="link_member" class="js-unmap-action">
-                                <label class="visually-hidden" for="member_{{ punch.pk }}">Member for PIN {{ punch.pin }}</label>
-                                <select name="member_id" id="member_{{ punch.pk }}" class="form-select form-select-sm" required
-                                        aria-label="Select member for PIN {{ punch.pin }}">
+                                <label class="visually-hidden" for="member_{{ punch.pk }}">
+                                    Member for {{ punch.device_pin_user.name|default:punch.pin }}
+                                </label>
+                                <select name="member_id" id="member_{{ punch.pk }}"
+                                        class="form-select form-select-sm" required
+                                        aria-label="Select member">
                                     <option value="">Select member…</option>
                                     {% for m in members %}
                                     <option value="{{ m.pk }}"
@@ -143,7 +164,7 @@
                                     {% endfor %}
                                 </select>
                                 <button type="submit" class="btn btn-sm btn-primary">
-                                    <i class="fas fa-link" aria-hidden="true"></i> Link PIN
+                                    <i class="fas fa-link" aria-hidden="true"></i> Link
                                 </button>
                                 <div class="unmap-resolve__phone-opt">
                                     <div class="form-check mb-0">
@@ -151,15 +172,15 @@
                                                id="set_phone_chk_{{ punch.pk }}"
                                                aria-controls="phone_{{ punch.pk }}">
                                         <label class="form-check-label small" for="set_phone_chk_{{ punch.pk }}">
-                                            Also set member phone
+                                            Also update member's phone to {{ punch.pin }}
                                         </label>
                                     </div>
-                                    <label class="visually-hidden" for="phone_{{ punch.pk }}">Phone for PIN {{ punch.pin }}</label>
+                                    <label class="visually-hidden" for="phone_{{ punch.pk }}">Phone number</label>
                                     <input type="text" name="phone" id="phone_{{ punch.pk }}"
                                            class="form-control form-control-sm js-unmap-phone"
                                            value="{{ punch.pin }}" placeholder="Phone"
                                            inputmode="numeric" disabled
-                                           aria-label="Phone number for PIN {{ punch.pin }}">
+                                           aria-label="Phone number {{ punch.pin }}">
                                 </div>
                             </form>
                         </td>
@@ -174,8 +195,8 @@
     {% else %}
     <div class="shg-empty" role="status">
         <div class="shg-empty__icon" aria-hidden="true"><i class="fas fa-check-circle"></i></div>
-        <h2 class="shg-empty__title">No unmapped punches</h2>
-        <p class="shg-empty__body mb-0">All recent punches are linked to members.</p>
+        <h2 class="shg-empty__title">Everyone is linked!</h2>
+        <p class="shg-empty__body mb-0">All recent punches are matched to a member profile.</p>
     </div>
     {% endif %}
 </div>
