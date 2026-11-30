@@ -7,7 +7,7 @@ alwaysApply: true
 
 When implementing or redesigning UI (templates, CSS, page layouts, empty states, forms):
 
-1. Read and follow `.cursor/skills/ui-ux-pro-max/SKILL.md`.
-2. Run `python .cursor/skills/ui-ux-pro-max/scripts/search.py "<query>" --design-system -p "Sky High Gym"` before building new surfaces.
+1. Read and follow `.antigravity/skills/ui-ux-pro-max/SKILL.md`.
+2. Run `python .antigravity/skills/ui-ux-pro-max/scripts/search.py "<query>" --design-system -p "Sky High Gym"` before building new surfaces.
 3. Apply recommendations **inside the existing SHG Bootstrap shell** (`templates/base.html` CSS variables). Do not introduce a conflicting brand theme (e.g. purple-on-white, warm cream + terracotta, or dark-mode-by-default).
 4. Prefer search-first hubs, clear empty/no-result copy, visible focus states, and `prefers-reduced-motion` respect.
