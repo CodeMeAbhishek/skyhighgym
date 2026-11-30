@@ -154,8 +154,14 @@ def build_full_plan_text(*, member, plan, gym_name: str = 'SHG') -> str:
     """Full plan text for clipboard paste into WhatsApp (no URL length limit)."""
     content = normalize_plan_content(plan.plan_json or {})
     health = plan.health_targets or {}
+    kind = getattr(plan, 'kind', None) or 'combined'
+    kind_title = {
+        'workout': 'Workout Plan',
+        'diet': 'Diet Plan',
+        'combined': 'Member Plan (legacy)',
+    }.get(kind, 'Member Plan')
     lines: list[str] = [
-        f'*{gym_name} - Member Plan*',
+        f'*{gym_name} - {kind_title}*',
         f'{member.reg_no} - {member.name}',
         f'Date: {plan.created_at.strftime("%d %b %Y")}',
         '',
@@ -173,8 +179,11 @@ def build_full_plan_text(*, member, plan, gym_name: str = 'SHG') -> str:
         '',
     ])
 
+    show_workout = kind in ('workout', 'combined')
+    show_diet = kind in ('diet', 'combined')
+
     workout = content.get('workout') or {}
-    if workout:
+    if show_workout and workout:
         lines.append(f"*{_ascii_plain(workout.get('split_name') or 'Workout')}*")
         if workout.get('progression_notes'):
             lines.append(_ascii_plain(workout['progression_notes']))
@@ -194,7 +203,7 @@ def build_full_plan_text(*, member, plan, gym_name: str = 'SHG') -> str:
         lines.append('')
 
     diet = content.get('diet') or {}
-    if diet:
+    if show_diet and diet:
         lines.append('*Diet*')
         if diet.get('hydration'):
             lines.append(_ascii_plain(diet['hydration']))
@@ -297,13 +306,21 @@ def build_plan_docx_bytes(*, member, plan, gym_name: str = 'SHG', sources=None, 
     health = plan.health_targets or {}
     sources = sources if sources is not None else SOURCES
     disclaimer = disclaimer or DISCLAIMER
+    kind = getattr(plan, 'kind', None) or 'combined'
+    kind_title = {
+        'workout': 'Workout Plan',
+        'diet': 'Diet Plan',
+        'combined': 'Member Plan (legacy)',
+    }.get(kind, 'Member Plan')
+    show_workout = kind in ('workout', 'combined')
+    show_diet = kind in ('diet', 'combined')
 
     doc = Document()
     style = doc.styles['Normal']
     style.font.name = 'Calibri'
     style.font.size = Pt(11)
 
-    doc.add_heading(f'{gym_name} — Member Plan', level=1)
+    doc.add_heading(f'{gym_name} — {kind_title}', level=1)
     doc.add_paragraph(f'{member.reg_no} — {member.name}')
     doc.add_paragraph(f'Date: {plan.created_at.strftime("%d %b %Y %H:%M")}')
     if member.phone:
@@ -339,7 +356,7 @@ def build_plan_docx_bytes(*, member, plan, gym_name: str = 'SHG', sources=None, 
             doc.add_paragraph(f"Notes: {_ascii_plain(body['injuries_notes'])}")
 
     workout = content.get('workout') or {}
-    if workout:
+    if show_workout and workout:
         doc.add_heading(_ascii_plain(workout.get('split_name') or 'Workout'), level=2)
         if workout.get('progression_notes'):
             doc.add_paragraph(_ascii_plain(workout['progression_notes']))
@@ -362,7 +379,7 @@ def build_plan_docx_bytes(*, member, plan, gym_name: str = 'SHG', sources=None, 
                 doc.add_paragraph(f"Cool-down: {_ascii_plain(session['cooldown'])}")
 
     diet = content.get('diet') or {}
-    if diet:
+    if show_diet and diet:
         doc.add_heading('Diet', level=2)
         if diet.get('hydration'):
             doc.add_paragraph(_ascii_plain(diet['hydration']))

@@ -1,0 +1,58 @@
+{
+  "evidence_id": "ev_bf85df06bb7713ec1603425dc085b52e79ce6df0df20f871b66848a79a415e3a",
+  "url": "http://127.0.0.1:8000/crm/leads/",
+  "title": "Leads - CRM - SHG",
+  "a11y_total": 807,
+  "headings": [
+    "CRM System",
+    " Enquiry / Leads",
+    " Skyhigh Gym & Fitness",
+    " Search & Filter Leads",
+    "0",
+    " Leads List",
+    "1"
+  ],
+  "buttons": [
+    "Collapse sidebar",
+    " macwinadmin@18…",
+    "",
+    "Show date picker"
+  ],
+  "links": [
+    " All Leads",
+    "+ Add Lead",
+    " Quick Inquiry",
+    " Follow-up Queue",
+    "+ Add Enquiry",
+    "All (1)",
+    "Open (0)",
+    "Closed / Converted (1)",
+    "Converted (1)",
+    "1 Total Leads",
+    "0 Open",
+    "1 Converted",
+    " Sales",
+    " CRM Dashboard",
+    " CRM Settings",
+    " Export"
+  ],
+  "textboxes": [
+    "Search by name, phone, email, or lead ID..."
+  ],
+  "searchboxes": [],
+  "comboboxes": [],
+  "columnheaders": [
+    "Lead ID",
+    "Name",
+    "Contact",
+    "Source",
+    "Status",
+    "Score",
+    "Priority",
+    "Assigned To",
+    "Created",
+    "Actions"
+  ],
+  "classification": "RUNTIME EVIDENCE",
+  "action": "REA inspect_web_page SHG /crm/leads/ (passive)"
+}

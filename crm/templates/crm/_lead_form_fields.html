@@ -1,0 +1,310 @@
+{# Shared lead/enquiry field blocks — expects `form` in context (LeadForm). #}
+<!-- Basic Information -->
+<div class="row mb-4">
+    <div class="col-12">
+        <h6 class="text-primary mb-3"><i class="fas fa-user me-2"></i> Basic Information</h6>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.first_name.id_for_label }}" class="form-label required-asterisk">
+                First Name
+            </label>
+            {{ form.first_name }}
+            {% if form.first_name.errors %}
+                <div class="text-danger">{{ form.first_name.errors }}</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.last_name.id_for_label }}" class="form-label required-asterisk">
+                Last Name
+            </label>
+            {{ form.last_name }}
+            {% if form.last_name.errors %}
+                <div class="text-danger">{{ form.last_name.errors }}</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.phone.id_for_label }}" class="form-label required-asterisk">
+                Phone
+            </label>
+            {{ form.phone }}
+            {% if form.phone.errors %}
+                <div class="text-danger">{{ form.phone.errors }}</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.alternate_phone.id_for_label }}" class="form-label">
+                Alternate Phone
+            </label>
+            {{ form.alternate_phone }}
+            {% if form.alternate_phone.errors %}
+                <div class="text-danger">{{ form.alternate_phone.errors }}</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-md-12">
+        <div class="mb-3">
+            <label for="{{ form.email.id_for_label }}" class="form-label">
+                Email
+            </label>
+            {{ form.email }}
+            {% if form.email.errors %}
+                <div class="text-danger">{{ form.email.errors }}</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Personal Details -->
+<div class="row mb-4">
+    <div class="col-12">
+        <h6 class="text-primary mb-3"><i class="fas fa-info-circle me-2"></i> Personal Details</h6>
+    </div>
+    <div class="col-md-4">
+        <div class="mb-3">
+            <label for="{{ form.gender.id_for_label }}" class="form-label">Gender</label>
+            {{ form.gender }}
+            {% if form.gender.errors %}
+                <div class="text-danger">{{ form.gender.errors }}</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="mb-3">
+            <label for="{{ form.age.id_for_label }}" class="form-label">Age</label>
+            {{ form.age }}
+            {% if form.age.errors %}
+                <div class="text-danger">{{ form.age.errors }}</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="mb-3">
+            <label for="{{ form.pincode.id_for_label }}" class="form-label">Pincode</label>
+            {{ form.pincode }}
+            {% if form.pincode.errors %}
+                <div class="text-danger">{{ form.pincode.errors }}</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-md-12">
+        <div class="mb-3">
+            <label for="{{ form.address.id_for_label }}" class="form-label">Address</label>
+            {{ form.address }}
+            {% if form.address.errors %}
+                <div class="text-danger">{{ form.address.errors }}</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.city.id_for_label }}" class="form-label">City</label>
+            {{ form.city }}
+            {% if form.city.errors %}
+                <div class="text-danger">{{ form.city.errors }}</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Enquiry handling -->
+<div class="row mb-4">
+    <div class="col-12">
+        <h6 class="text-primary mb-3"><i class="fas fa-cogs me-2"></i> Handling</h6>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.source.id_for_label }}" class="form-label required-asterisk">
+                Source
+            </label>
+            {{ form.source }}
+            {% if form.source.errors %}
+                <div class="text-danger">{{ form.source.errors }}</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.status.id_for_label }}" class="form-label required-asterisk">
+                Status
+            </label>
+            {{ form.status }}
+            {% if form.status.errors %}
+                <div class="text-danger">{{ form.status.errors }}</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.priority.id_for_label }}" class="form-label">Priority</label>
+            {{ form.priority }}
+            {% if form.priority.errors %}
+                <div class="text-danger">{{ form.priority.errors }}</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.assigned_to.id_for_label }}" class="form-label">Assigned To</label>
+            {{ form.assigned_to }}
+            {% if form.assigned_to.errors %}
+                <div class="text-danger">{{ form.assigned_to.errors }}</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Lead Details / Gym Info -->
+<div class="row mb-4">
+    <div class="col-12">
+        <h6 class="text-primary mb-3"><i class="fas fa-clipboard-list me-2"></i> Gym Info</h6>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.gym_services.id_for_label }}" class="form-label required-asterisk">Gym services</label>
+            {{ form.gym_services }}
+            {% if form.gym_services.errors %}<div class="text-danger">{{ form.gym_services.errors }}</div>{% endif %}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.lead_type.id_for_label }}" class="form-label required-asterisk">Enquiry type</label>
+            {{ form.lead_type }}
+            {% if form.lead_type.errors %}<div class="text-danger">{{ form.lead_type.errors }}</div>{% endif %}
+        </div>
+    </div>
+    <div class="col-md-12">
+        <div class="mb-3">
+            <label for="{{ form.interested_in.id_for_label }}" class="form-label">Interested In</label>
+            {{ form.interested_in }}
+            {% if form.interested_in.errors %}<div class="text-danger">{{ form.interested_in.errors }}</div>{% endif %}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.budget_range.id_for_label }}" class="form-label">Budget per month</label>
+            {{ form.budget_range }}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.preferred_time.id_for_label }}" class="form-label">Preferred Time</label>
+            {{ form.preferred_time }}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.trial_start_date.id_for_label }}" class="form-label required-asterisk">Schedule Start Trial</label>
+            {{ form.trial_start_date }}
+            {% if form.trial_start_date.errors %}<div class="text-danger">{{ form.trial_start_date.errors }}</div>{% endif %}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.trial_end_date.id_for_label }}" class="form-label required-asterisk">Schedule End Trial</label>
+            {{ form.trial_end_date }}
+            {% if form.trial_end_date.errors %}<div class="text-danger">{{ form.trial_end_date.errors }}</div>{% endif %}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3 form-check mt-4">
+            {{ form.trial_booked }}
+            <label class="form-check-label" for="{{ form.trial_booked.id_for_label }}">Trial booked</label>
+        </div>
+        <div class="mb-3 form-check">
+            {{ form.trial_confirmed }}
+            <label class="form-check-label" for="{{ form.trial_confirmed.id_for_label }}">Trial confirmed</label>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.marital_status.id_for_label }}" class="form-label">Marital Status</label>
+            {{ form.marital_status }}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.birth_date.id_for_label }}" class="form-label">Birth Date</label>
+            {{ form.birth_date }}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.anniversary_date.id_for_label }}" class="form-label">Anniversary Date</label>
+            {{ form.anniversary_date }}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.occupation.id_for_label }}" class="form-label">Occupation</label>
+            {{ form.occupation }}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.company_name.id_for_label }}" class="form-label">Company Name</label>
+            {{ form.company_name }}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.emergency_contact_person.id_for_label }}" class="form-label">Emergency Contact Person</label>
+            {{ form.emergency_contact_person }}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.emergency_contact_number.id_for_label }}" class="form-label">Emergency Contact Number</label>
+            {{ form.emergency_contact_number }}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.heard_about_us.id_for_label }}" class="form-label">Where did you hear about us?</label>
+            {{ form.heard_about_us }}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.currently_exercising.id_for_label }}" class="form-label">Are you currently exercising?</label>
+            {{ form.currently_exercising }}
+        </div>
+    </div>
+    <div class="col-md-12">
+        <div class="mb-3">
+            <label for="{{ form.health_challenges.id_for_label }}" class="form-label">Any Health challenges?</label>
+            {{ form.health_challenges }}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.member_referral.id_for_label }}" class="form-label">Member/Employee Referral</label>
+            {{ form.member_referral }}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.other_referral.id_for_label }}" class="form-label">Other Referral</label>
+            {{ form.other_referral }}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="mb-3">
+            <label for="{{ form.personality_type.id_for_label }}" class="form-label">Personality Type</label>
+            {{ form.personality_type }}
+        </div>
+    </div>
+    <div class="col-md-12">
+        <div class="mb-3">
+            <label for="{{ form.notes.id_for_label }}" class="form-label">Remarks / Summary</label>
+            {{ form.notes }}
+            {% if form.notes.errors %}<div class="text-danger">{{ form.notes.errors }}</div>{% endif %}
+        </div>
+    </div>
+</div>

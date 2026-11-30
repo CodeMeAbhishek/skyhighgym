@@ -83,6 +83,44 @@
     }
   }
 
+  function clearFormBusy(form) {
+    if (!form) return;
+    form.dataset.submitting = '0';
+    form.querySelectorAll('button[type="submit"], input[type="submit"], button.is-loading').forEach(function (btn) {
+      clearBusy(btn);
+      btn.disabled = false;
+    });
+    finishProgress();
+  }
+
+  function formWouldPassNativeValidation(form) {
+    if (!form) return true;
+    // Respect both the content attribute and the IDL flag.
+    if (form.noValidate || form.getAttribute('novalidate') !== null) return true;
+    if (typeof form.checkValidity !== 'function') return true;
+    try {
+      return !!form.checkValidity();
+    } catch (err) {
+      return true;
+    }
+  }
+
+  function releaseBusyIfStillInvalid(form, btn) {
+    if (!form) return;
+    // Defer past the browser's submit/validation turn so we clear when
+    // constraint validation blocked navigation (empty required, step, etc.).
+    setTimeout(function () {
+      if (btn && btn.dataset.loading === '1' && !formWouldPassNativeValidation(form)) {
+        clearFormBusy(form);
+        return;
+      }
+      // Also clear if submit was cancelled by another handler.
+      if (form.dataset.submitting !== '1' && btn && btn.dataset.loading === '1') {
+        // leave armed — submitting forms keep busy until navigation
+      }
+    }, 0);
+  }
+
   function setStatus(el, text, isDone) {
     if (!el) return;
     el.classList.remove('d-none', 'alert-info', 'alert-success');
@@ -214,6 +252,9 @@
     true
   );
 
+  // Click: only special-case download / no-button forms. Do NOT arm busy here —
+  // HTML5 constraint validation blocks the submit event when invalid; arming on
+  // click left buttons stuck on "Please wait..." for empty required fields.
   document.addEventListener(
     'click',
     function (e) {
@@ -223,6 +264,12 @@
       var form = btn.form || btn.closest('form');
       if (!form || form.classList.contains('js-busy-skip')) return;
 
+      if (!formWouldPassNativeValidation(form)) {
+        clearFormBusy(form);
+        releaseBusyIfStillInvalid(form, btn);
+        return;
+      }
+
       if (form.classList.contains('js-busy-on-download')) {
         armDownloadForm(form, btn);
         return;
@@ -230,13 +277,19 @@
 
       if (form.classList.contains('js-busy-no-button')) {
         startProgress('Loading...');
-        return;
       }
+      // Normal forms: busy is armed in the submit listener below.
+    },
+    true
+  );
 
-      var method = (form.getAttribute('method') || 'get').toLowerCase();
-      var label = btn.getAttribute('data-loading-text') || (method === 'post' ? 'Please wait...' : 'Loading...');
-      setBusy(btn, label);
-      startProgress(method === 'post' ? 'Saving...' : 'Loading...');
+  // If the browser blocks submit (invalid required field), clear any busy state.
+  document.addEventListener(
+    'invalid',
+    function (e) {
+      var field = e.target;
+      if (!field || !field.form) return;
+      clearFormBusy(field.form);
     },
     true
   );
@@ -244,8 +297,20 @@
   document.addEventListener('submit', function (e) {
     var form = e.target;
     if (!form || form.tagName !== 'FORM') return;
-    if (e.defaultPrevented) return;
     if (form.classList.contains('js-busy-skip')) return;
+
+    // JS handlers that preventDefault before us must not leave a busy button.
+    if (e.defaultPrevented) {
+      clearFormBusy(form);
+      return;
+    }
+
+    if (!formWouldPassNativeValidation(form)) {
+      e.preventDefault();
+      clearFormBusy(form);
+      if (typeof form.reportValidity === 'function') form.reportValidity();
+      return;
+    }
 
     var isDownloadBusy = form.classList.contains('js-busy-on-download');
     var skipBtnBusy = form.classList.contains('js-busy-no-button');
@@ -258,7 +323,8 @@
     var btn = e.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
 
     if (isDownloadBusy) {
-      if (btn) armDownloadForm(form, btn);
+      // Already armed on click for download forms.
+      if (btn && btn.dataset.loading !== '1') armDownloadForm(form, btn);
       form.dataset.submitting = '1';
       var resetSubmitting = setInterval(function () {
         if (!btn || btn.dataset.loading !== '1') {
@@ -284,6 +350,20 @@
       });
     }
     form.dataset.submitting = '1';
+
+    // If another listener preventDefaults after us, release the button.
+    setTimeout(function () {
+      if (e.defaultPrevented) clearFormBusy(form);
+    }, 0);
+  });
+
+  // Modal closed mid-submit / after validation → restore buttons.
+  document.addEventListener('hidden.bs.modal', function (e) {
+    var modal = e.target;
+    if (!modal) return;
+    modal.querySelectorAll('form').forEach(function (form) {
+      clearFormBusy(form);
+    });
   });
 
   document.addEventListener(

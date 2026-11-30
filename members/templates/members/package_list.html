@@ -3,23 +3,57 @@
 {% block title %}Membership packages | {{ gym.short_name }}{% endblock %}
 
 {% block content %}
-<div class="container" style="max-width: 960px;">
+<div class="container-fluid px-2 px-sm-3" style="max-width: 1100px;">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
             <h2 class="mb-1">Membership packages</h2>
             <p class="text-muted mb-0">Configurable plans used when adding or renewing members.</p>
         </div>
         <div class="d-flex gap-2">
-            {% if show_inactive %}
-            <a href="{% url 'members:package_list' %}" class="btn btn-outline-secondary btn-sm">Hide inactive</a>
+            {% if active_only %}
+            <a href="{% url 'members:package_list' %}{% if category %}?category={{ category }}{% endif %}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-list" aria-hidden="true"></i> Show all</a>
             {% else %}
-            <a href="{% url 'members:package_list' %}?all=1" class="btn btn-outline-secondary btn-sm">Show inactive</a>
+            <a href="{% url 'members:package_list' %}?active=1{% if category %}&amp;category={{ category }}{% endif %}{% if q %}&amp;q={{ q|urlencode }}{% endif %}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-filter" aria-hidden="true"></i> Active only</a>
             {% endif %}
             <a href="{% url 'members:package_create' %}" class="btn btn-primary btn-sm">
                 <i class="fas fa-plus me-1"></i>Add package
             </a>
         </div>
     </div>
+
+    <div class="row g-2 mb-3" role="navigation" aria-label="Package categories">
+        {% for card in category_cards %}
+        <div class="col-6 col-md">
+            <a href="{% url 'members:package_list' %}?category={{ card.key }}{% if active_only %}&amp;active=1{% endif %}{% if q %}&amp;q={{ q|urlencode }}{% endif %}"
+               class="text-decoration-none d-block border rounded p-3 h-100 {% if category == card.key %}border-primary bg-primary bg-opacity-10{% else %}bg-body{% endif %}">
+                <div class="fw-semibold text-body">{{ card.label }}</div>
+                <div class="display-6 lh-1 mt-1 {% if category == card.key %}text-primary{% else %}text-muted{% endif %}">{{ card.count }}</div>
+                <div class="small text-muted">package{{ card.count|pluralize }}</div>
+            </a>
+        </div>
+        {% endfor %}
+        {% if category %}
+        <div class="col-12">
+            <a href="{% url 'members:package_list' %}{% if active_only %}?active=1{% endif %}{% if q %}{% if active_only %}&amp;{% else %}?{% endif %}q={{ q|urlencode }}{% endif %}" class="small">Clear category filter</a>
+        </div>
+        {% endif %}
+    </div>
+
+    <form method="get" class="row g-2 align-items-end mb-3" role="search" aria-label="Search packages">
+        {% if active_only %}<input type="hidden" name="active" value="1">{% endif %}
+        {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
+        <div class="col-12 col-md-6">
+            <label class="form-label" for="pkg-search">Search</label>
+            <input type="search" class="form-control" id="pkg-search" name="q" value="{{ q }}"
+                   placeholder="Package name…" autocomplete="off">
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-primary"><i class="fas fa-search me-1" aria-hidden="true"></i>Search</button>
+            {% if q %}
+            <a href="{% url 'members:package_list' %}{% if category %}?category={{ category }}{% endif %}{% if active_only %}{% if category %}&amp;{% else %}?{% endif %}active=1{% endif %}" class="btn btn-outline-secondary">Clear</a>
+            {% endif %}
+        </div>
+    </form>
 
     <div class="table-responsive card shadow-sm">
         <table class="table table-hover mb-0 align-middle">
@@ -29,21 +63,25 @@
                     <th>Category</th>
                     <th>Program</th>
                     <th>Duration</th>
-                    <th>Price</th>
-                    <th>Tax %</th>
+                    <th class="text-end">Sessions</th>
+                    <th class="text-end">Price</th>
+                    <th class="text-end">GST %</th>
                     <th>Status</th>
                     <th></th>
                 </tr>
             </thead>
             <tbody>
                 {% for pkg in packages %}
-                <tr>
+                <tr{% if not pkg.is_active %} class="table-secondary"{% endif %}>
                     <td>{{ pkg.name }}</td>
                     <td>{{ pkg.get_category_display }}</td>
                     <td>{{ pkg.get_program_type_display }}</td>
                     <td>{{ pkg.get_duration_display_label }}</td>
-                    <td>₹{{ pkg.base_rate }}</td>
-                    <td>{{ pkg.tax_rate_percent }}%</td>
+                    <td class="text-end">
+                        {% if pkg.session_limit is not None %}{{ pkg.session_limit }}{% else %}—{% endif %}
+                    </td>
+                    <td class="text-end">₹{{ pkg.base_rate }}</td>
+                    <td class="text-end">{{ pkg.tax_rate_percent }}%</td>
                     <td>
                         {% if pkg.is_active %}
                         <span class="badge bg-success">Active</span>
@@ -52,22 +90,35 @@
                         {% endif %}
                     </td>
                     <td class="text-nowrap text-end">
-                        <a href="{% url 'members:package_edit' pkg.pk %}" class="btn btn-sm btn-outline-primary">Edit</a>
+                        <a href="{% url 'members:package_edit' pkg.pk %}" class="btn btn-sm btn-outline-primary"><i class="fas fa-edit" aria-hidden="true"></i> Edit</a>
                         <form method="post" action="{% url 'members:package_toggle' pkg.pk %}" class="d-inline">
                             {% csrf_token %}
-                            <button type="submit" class="btn btn-sm btn-outline-secondary">
-                                {% if pkg.is_active %}Deactivate{% else %}Activate{% endif %}
+                            {% if pkg.is_active %}
+                            <button type="submit" class="btn btn-sm btn-outline-warning">
+                                <i class="fas fa-ban" aria-hidden="true"></i> Deactivate
                             </button>
+                            {% else %}
+                            <button type="submit" class="btn btn-sm btn-outline-success">
+                                <i class="fas fa-check-circle" aria-hidden="true"></i> Activate
+                            </button>
+                            {% endif %}
                         </form>
                     </td>
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="8" class="text-center text-muted py-4">No packages yet. Add one to use in member registration.</td>
+                    <td colspan="9" class="text-center text-muted py-4">
+                        {% if q or category %}
+                        No packages match this search. Try another name or clear the category filter.
+                        {% else %}
+                        No packages yet. Add one so staff can assign plans at registration and renewal.
+                        {% endif %}
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
+    {% include 'partials/pagination.html' with page_obj=page_obj aria_label='Packages pagination' %}
 </div>
 {% endblock %}

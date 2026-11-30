@@ -1,0 +1,15 @@
+<form method="post" action="{% url 'crm:lead_edit_modal' lead.pk %}" id="editEnquiryModalForm">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="modal-body">
+        {% include 'crm/_lead_form_fields.html' with form=form %}
+    </div>
+    <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">
+            <i class="fas fa-times me-1" aria-hidden="true"></i> Cancel
+        </button>
+        <button type="submit" class="btn btn-primary btn-sm" data-loading-text="Please wait...">
+            <i class="fas fa-save me-1" aria-hidden="true"></i> Save changes
+        </button>
+    </div>
+</form>

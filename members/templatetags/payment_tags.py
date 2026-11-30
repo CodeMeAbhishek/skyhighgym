@@ -12,11 +12,31 @@ def get_payment_for_renewal(payments, renewal_date):
 
 @register.filter
 def get_payment_for_membership(payments, membership):
-    """Get the first payment associated with a specific membership."""
+    """Payment for a membership — direct period link or multi-plan invoice line."""
+    if membership is None:
+        return None
+    membership_id = getattr(membership, 'pk', None)
     for payment in payments:
-        if payment.period == membership:
+        if payment.period_id == membership_id or payment.period == membership:
             return payment
-    return None 
+    # Combo sale: one PaymentHistory, N PaymentInvoiceLine rows (shared Bill No).
+    try:
+        from members.models import PaymentInvoiceLine
+        line = (
+            PaymentInvoiceLine.objects.filter(
+                period_id=membership_id,
+                payment_id__in=[p.pk for p in payments],
+            )
+            .select_related('payment')
+            .order_by('payment_id', 'line_no')
+            .first()
+        )
+        if line:
+            return line.payment
+    except Exception:
+        pass
+    return None
+
 
 
 @register.filter

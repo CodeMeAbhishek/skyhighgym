@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% load members_extras %}
 
-{% block title %}Plan — {{ member.name }}{% endblock %}
+{% block title %}{{ plan.get_kind_display }} Plan — {{ member.name }}{% endblock %}
 
 {% block content %}
 <style>
@@ -17,7 +17,7 @@
     }
     .plan-confirm-overlay.is-open { display: flex; }
     .plan-confirm-dialog {
-        background: #fff;
+        background: var(--bg-lighter, #fff);
         border-radius: .5rem;
         max-width: 420px;
         width: 100%;
@@ -28,7 +28,7 @@
 
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
     <div>
-        <h2 class="mb-1">Saved plan</h2>
+        <h2 class="mb-1">Saved {{ plan.get_kind_display|lower }} plan</h2>
         <p class="text-muted mb-0">{{ member.reg_no }} — {{ member.name }} · {{ plan.created_at|date:"d M Y H:i" }}</p>
         {% if plan.emailed_at %}
         <p class="small text-muted mb-0">Last emailed {{ plan.emailed_at|date:"d M Y H:i" }}</p>
@@ -41,31 +41,37 @@
            class="btn btn-outline-dark js-busy-on-download"
            data-loading-text="Preparing PDF…"
            data-busy-status="#planDownloadStatus"
-           data-busy-message="Preparing PDF…">Download PDF</a>
+           data-busy-message="Preparing PDF…"><i class="fas fa-file-pdf" aria-hidden="true"></i> Download PDF</a>
         <a href="{% url 'members:member_plan_docx' member.pk plan.pk %}"
            class="btn btn-outline-dark js-busy-on-download"
            data-loading-text="Preparing Word…"
            data-busy-status="#planDownloadStatus"
-           data-busy-message="Preparing Word file…">Download Word</a>
+           data-busy-message="Preparing Word file…"><i class="fas fa-file-word" aria-hidden="true"></i> Download Word</a>
         {% endif %}
         {% if can_email %}
         {% if member.email %}
-        <button type="button" class="btn btn-outline-primary" id="btnOpenPlanEmail">Email PDF</button>
+        <button type="button" class="btn btn-outline-primary" id="btnOpenPlanEmail"><i class="fas fa-envelope" aria-hidden="true"></i> Email PDF</button>
         {% else %}
-        <button type="button" class="btn btn-outline-primary" disabled title="Member has no email on file">Email PDF</button>
+        <button type="button" class="btn btn-outline-primary" disabled title="Member has no email on file"><i class="fas fa-envelope" aria-hidden="true"></i> Email PDF</button>
         {% endif %}
         {% endif %}
         <button type="button" class="btn btn-success" id="btnWhatsAppPlan"
                 data-wa-url="{{ whatsapp_url }}"
                 title="Copies the full plan, then opens WhatsApp — paste with Ctrl+V">
-            WhatsApp
+            <i class="fab fa-whatsapp" aria-hidden="true"></i> WhatsApp
         </button>
         {% if can_generate %}
-        <a href="{% url 'members:member_plan_generate' member.pk %}" class="btn btn-primary">Generate new</a>
+        <a href="{% url generate_url_name member.pk %}" class="btn btn-primary"><i class="fas fa-magic" aria-hidden="true"></i> Generate new</a>
         {% endif %}
-        <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-outline-secondary">Back to member</a>
+        <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to member</a>
     </div>
 </div>
+
+{% if is_legacy_combined %}
+<div class="alert alert-info" role="status">
+    Legacy combined plan (workout + diet). New generates are separate — use Workout Card or DietPlan Management.
+</div>
+{% endif %}
 
 <div id="planDownloadStatus" class="alert d-none mb-3" role="status" aria-live="polite"></div>
 
@@ -126,6 +132,7 @@
     </div>
 </div>
 
+{% if plan.kind == 'workout' or plan.kind == 'combined' %}
 {% with workout=plan_content.workout %}
 {% if workout %}
 <section class="mb-4">
@@ -151,7 +158,9 @@
 </section>
 {% endif %}
 {% endwith %}
+{% endif %}
 
+{% if plan.kind == 'diet' or plan.kind == 'combined' %}
 {% with diet=plan_content.diet %}
 {% if diet %}
 <section class="mb-4">
@@ -177,6 +186,7 @@
 </section>
 {% endif %}
 {% endwith %}
+{% endif %}
 
 {% if plan_content.coach_notes %}
 <section class="mb-4">
@@ -224,11 +234,11 @@
         <h3 class="h5" id="planEmailTitle">Email plan PDF</h3>
         <p class="mb-3">Send this plan as a PDF to <strong>{{ member.email }}</strong>?</p>
         <div class="d-flex gap-2 justify-content-end">
-            <button type="button" class="btn btn-outline-secondary" id="cancelPlanEmail">Cancel</button>
+            <button type="button" class="btn btn-outline-secondary" id="cancelPlanEmail"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
             <form method="post" action="{% url 'members:member_plan_email' member.pk plan.pk %}" id="planEmailForm">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-primary" id="confirmPlanEmail">
-                    <span class="btn-label">Send PDF</span>
+                    <i class="fas fa-paper-plane" aria-hidden="true"></i> <span class="btn-label">Send PDF</span>
                     <span class="spinner-border spinner-border-sm d-none ms-1" role="status" aria-hidden="true"></span>
                 </button>
             </form>

@@ -59,6 +59,14 @@ class Lead(models.Model):
     
     # Lead ID
     lead_id = models.CharField(max_length=20, unique=True, blank=True, editable=False)
+    # GymOWl enquiry id (numeric Enquiry No.) — used for list sort parity
+    gymowl_enquiry_id = models.PositiveBigIntegerField(
+        null=True,
+        blank=True,
+        unique=True,
+        db_index=True,
+        help_text='GymOWl enquiry ID when imported',
+    )
     
     # Basic Information
     first_name = models.CharField(max_length=50)
@@ -89,9 +97,52 @@ class Lead(models.Model):
     
     # Lead Details
     interested_in = models.CharField(max_length=200, blank=True, help_text='What are they interested in?')
+    gym_services = models.CharField(
+        max_length=200,
+        blank=True,
+        default='',
+        help_text='Gym services of interest (GymOWl Gym Services)',
+    )
+    lead_type = models.CharField(
+        max_length=80,
+        blank=True,
+        default='',
+        help_text='Lead type label (Hot / Warm / Walk-in / etc.)',
+    )
     budget_range = models.CharField(max_length=50, blank=True)
     preferred_time = models.CharField(max_length=100, blank=True)
     notes = models.TextField(blank=True)
+    # GymOWl enquiry parity — trial booking
+    trial_booked = models.BooleanField(default=False, db_index=True)
+    trial_confirmed = models.BooleanField(default=False)
+    trial_start_date = models.DateField(null=True, blank=True)
+    trial_end_date = models.DateField(null=True, blank=True)
+    # Extended enquiry profile (GymOWl Add Enquiry)
+    MARITAL_SINGLE = 'single'
+    MARITAL_MARRIED = 'married'
+    MARITAL_CHOICES = [
+        ('', '---------'),
+        (MARITAL_SINGLE, 'Single'),
+        (MARITAL_MARRIED, 'Married'),
+    ]
+    marital_status = models.CharField(max_length=16, choices=MARITAL_CHOICES, blank=True, default='')
+    birth_date = models.DateField(null=True, blank=True)
+    anniversary_date = models.DateField(null=True, blank=True)
+    occupation = models.CharField(max_length=100, blank=True, default='')
+    company_name = models.CharField(max_length=120, blank=True, default='')
+    emergency_contact_person = models.CharField(max_length=100, blank=True, default='')
+    emergency_contact_number = models.CharField(max_length=20, blank=True, default='')
+    heard_about_us = models.CharField(max_length=120, blank=True, default='')
+    currently_exercising = models.BooleanField(null=True, blank=True)
+    health_challenges = models.TextField(blank=True, default='')
+    other_referral = models.CharField(max_length=120, blank=True, default='')
+    personality_type = models.CharField(max_length=80, blank=True, default='')
+    member_referral = models.CharField(
+        max_length=120,
+        blank=True,
+        default='',
+        help_text='Member/employee referral name or note',
+    )
     
     # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)
@@ -245,8 +296,40 @@ class LeadTask(models.Model):
 
 class LeadFollowUp(models.Model):
     """Scheduled follow-ups for leads"""
+    FOLLOW_UP_TYPES = [
+        ('CALL', 'Call'),
+        ('VISIT', 'Visit'),
+        ('WHATSAPP', 'WhatsApp'),
+        ('EMAIL', 'Email'),
+        ('OTHER', 'Other'),
+    ]
+    CONVERTIBILITY_CHOICES = [
+        ('HOT', 'Hot'),
+        ('WARM', 'Warm'),
+        ('COLD', 'Cold'),
+        ('UNKNOWN', 'Unknown'),
+    ]
     lead = models.ForeignKey(Lead, on_delete=models.CASCADE, related_name='follow_ups')
     scheduled_date = models.DateTimeField()
+    follow_up_type = models.CharField(
+        max_length=20,
+        choices=FOLLOW_UP_TYPES,
+        blank=True,
+        default='CALL',
+    )
+    convertibility = models.CharField(
+        max_length=20,
+        choices=CONVERTIBILITY_CHOICES,
+        blank=True,
+        default='UNKNOWN',
+    )
+    allocate_to = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='allocated_follow_ups',
+    )
     notes = models.TextField(blank=True)
     completed = models.BooleanField(default=False)
     completed_at = models.DateTimeField(blank=True, null=True)
@@ -335,3 +418,149 @@ class CRMSettings(models.Model):
         """Get or create settings instance"""
         settings, created = cls.objects.get_or_create(pk=1)
         return settings
+
+
+class TrialSlot(models.Model):
+    """Bookable free-trial window for prospects (leads/enquiries) — not members."""
+
+    ACTIVITY_GENERAL = 'general'
+    ACTIVITY_PT = 'pt_intro'
+    ACTIVITY_GROUP = 'group_trial'
+    ACTIVITY_CARDIO = 'cardio'
+    ACTIVITY_OTHER = 'other'
+    ACTIVITY_CHOICES = [
+        (ACTIVITY_GENERAL, 'General Training'),
+        (ACTIVITY_PT, 'PT intro'),
+        (ACTIVITY_GROUP, 'Group class trial'),
+        (ACTIVITY_CARDIO, 'Cardio / floor'),
+        (ACTIVITY_OTHER, 'Other'),
+    ]
+
+    activity_type = models.CharField(
+        max_length=32,
+        choices=ACTIVITY_CHOICES,
+        default=ACTIVITY_GENERAL,
+        db_index=True,
+    )
+    slot_date = models.DateField(db_index=True)
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    capacity = models.PositiveIntegerField(default=5)
+    trainer = models.ForeignKey(
+        'members.Employee',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='trial_slots',
+        help_text='Optional trainer hosting this prospect trial',
+    )
+    is_active = models.BooleanField(default=True, db_index=True)
+    notes = models.CharField(max_length=255, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['slot_date', 'start_time']
+        verbose_name = 'Trial slot'
+        verbose_name_plural = 'Trial slots'
+        indexes = [
+            models.Index(fields=['slot_date', 'is_active']),
+        ]
+
+    def __str__(self):
+        return (
+            f'{self.get_activity_type_display()} — {self.slot_date} '
+            f'{self.start_time.strftime("%H:%M")}'
+        )
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        if self.end_time and self.start_time and self.end_time <= self.start_time:
+            raise ValidationError({'end_time': 'End time must be after start time.'})
+
+    @property
+    def booked_count(self) -> int:
+        return self.bookings.filter(
+            status__in=[
+                TrialBooking.STATUS_BOOKED,
+                TrialBooking.STATUS_ATTENDED,
+            ]
+        ).count()
+
+    @property
+    def spots_left(self) -> int:
+        return max(0, int(self.capacity) - self.booked_count)
+
+    @property
+    def is_full(self) -> bool:
+        return self.spots_left <= 0
+
+    @property
+    def is_past(self) -> bool:
+        now = timezone.localtime()
+        if self.slot_date < now.date():
+            return True
+        if self.slot_date == now.date() and self.end_time <= now.time():
+            return True
+        return False
+
+
+class TrialBooking(models.Model):
+    """Prospect (Lead) booked into a TrialSlot — never a Member FK."""
+
+    STATUS_BOOKED = 'booked'
+    STATUS_ATTENDED = 'attended'
+    STATUS_NO_SHOW = 'no_show'
+    STATUS_CANCELLED = 'cancelled'
+    STATUS_CHOICES = [
+        (STATUS_BOOKED, 'Booked'),
+        (STATUS_ATTENDED, 'Attended'),
+        (STATUS_NO_SHOW, 'No-show'),
+        (STATUS_CANCELLED, 'Cancelled'),
+    ]
+    ACTIVE_STATUSES = (STATUS_BOOKED, STATUS_ATTENDED, STATUS_NO_SHOW)
+
+    slot = models.ForeignKey(
+        TrialSlot,
+        on_delete=models.CASCADE,
+        related_name='bookings',
+    )
+    lead = models.ForeignKey(
+        Lead,
+        on_delete=models.CASCADE,
+        related_name='trial_bookings',
+        help_text='Enquiry / prospect — not an existing member',
+    )
+    status = models.CharField(
+        max_length=16,
+        choices=STATUS_CHOICES,
+        default=STATUS_BOOKED,
+        db_index=True,
+    )
+    booked_by = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='trial_bookings_created',
+    )
+    booked_at = models.DateTimeField(auto_now_add=True)
+    notes = models.CharField(max_length=255, blank=True, default='')
+
+    class Meta:
+        ordering = ['-booked_at']
+        indexes = [
+            models.Index(fields=['slot', 'status']),
+            models.Index(fields=['lead', 'status']),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['slot', 'lead'],
+                condition=~models.Q(status='cancelled'),
+                name='uniq_noncancelled_trial_booking',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.lead} → {self.slot} ({self.status})'

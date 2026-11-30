@@ -40,117 +40,107 @@
     {% elif page_type == 'outstanding' %}
         Members with Dues | {{ gym.short_name }}
     {% else %}
-        Member List | {{ gym.short_name }}
+        Members | {{ gym.short_name }}
     {% endif %}
 {% endblock %}
 
 {% block content %}
-	<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4">
+	<div class="shg-page-header">
         <div class="min-w-0">
-            <h2 class="mb-0 h3">
+            <h1 class="shg-page-header__title">
                 {% if page_type == 'renewal' %}
-                    <i class="fas fa-clock text-warning me-2"></i>
-                    <span class="badge bg-warning text-dark me-2">Due for Renewal</span>
-                    Members Due for Renewal
+                    <i class="fas fa-clock text-warning me-2" aria-hidden="true"></i>
+                    Members due for renewal
                 {% elif page_type == 'expired' %}
-                    <i class="fas fa-exclamation-circle text-danger me-2"></i>
-                    <span class="badge bg-danger me-2">Expired</span>
-                    Expired Members
+                    <i class="fas fa-exclamation-circle text-danger me-2" aria-hidden="true"></i>
+                    Expired members
                 {% elif page_type == 'active' %}
-                    <i class="fas fa-check-circle text-success me-2"></i>
-                    <span class="badge bg-success me-2">Active</span>
-                    Active Members
+                    <i class="fas fa-check-circle text-success me-2" aria-hidden="true"></i>
+                    Active members
                 {% elif page_type == 'outstanding' %}
-                    <i class="fas fa-money-bill text-warning me-2"></i>
-                    <span class="badge bg-warning text-dark me-2">Dues</span>
-                    Members with Pending Dues
+                    <i class="fas fa-money-bill text-warning me-2" aria-hidden="true"></i>
+                    Members with pending dues
                 {% else %}
-                    <i class="fas fa-users me-2"></i>
-                    Members Directory
+                    <i class="fas fa-users me-2" aria-hidden="true"></i>
+                    Members
                 {% endif %}
-            </h2>
-            <p class="text-muted mb-0 mt-1">
-                {% if members %}
+            </h1>
+            <p class="shg-page-header__sub">
+                {% if page_type == 'renewal' %}
+                    Memberships ending within the selected window. Use search, then renew from the row actions.
+                {% elif page_type == 'outstanding' %}
+                    Members with remaining balance. Collect dues from the row actions.
+                {% elif page_type == 'expired' %}
+                    Memberships already ended. Renew or follow up from the row actions.
+                {% elif members %}
                     Showing {{ members|length }} member{{ members|length|pluralize }}
+                {% else %}
+                    Search and filter the member directory.
+                {% endif %}
+                {% if members and page_type %}
+                    · Showing {{ members|length }}
                 {% endif %}
             </p>
         </div>
-        <div class="d-flex flex-wrap gap-2">
-            {% if page_type %}
-                <a href="{% url 'members:member_list' %}" class="btn btn-outline-secondary btn-sm">
-                    <i class="fas fa-list"></i> Show All Members
-                </a>
-            {% endif %}
-            {% has_permission request.user 'Member' 'bulk_email' as can_bulk_email %}
-            {% if can_bulk_email %}
+        <div class="shg-page-header__actions">
+            {# Segment strip already has All — no duplicate "All members" header escape #}
+            {% has_permission request.user 'Member' 'bulk_email' as can_bulk_email %}            {% if can_bulk_email %}
             <a href="{% url 'members:bulk_bcc_email' %}?page_type={{ page_type|default:'' }}{% if filter_params %}&amp;{{ filter_params }}{% endif %}"
                class="btn btn-outline-primary btn-sm"
                title="Email the current filtered member list via BCC">
-                <i class="fas fa-envelope"></i> Email members
+                <i class="fas fa-envelope" aria-hidden="true"></i> Email members
             </a>
             {% endif %}
             {% has_permission request.user 'Member' 'add' as can_add_member %}
             {% if can_add_member %}
             <a href="{% url 'members:member_add' %}" class="btn btn-primary btn-sm" title="Add a new member">
-                <i class="fas fa-plus"></i> Add New Member
+                <i class="fas fa-plus" aria-hidden="true"></i> Add New Member
             </a>
             {% endif %}
         </div>
     </div>
 
-    <div class="card mb-4">
-        <div class="card-body">            <form method="get" class="row g-3" id="filterForm">
+    <nav class="shg-segment-strip" aria-label="Member segments">
+        <a href="{% url 'members:member_list' %}" class="btn btn-sm {% if not page_type and not request.GET.birthday_today %}btn-dark{% else %}btn-outline-secondary{% endif %}"><i class="fas fa-list" aria-hidden="true"></i> All</a>
+        <a href="{% url 'members:active_members' %}" class="btn btn-sm {% if page_type == 'active' %}btn-success{% else %}btn-outline-success{% endif %}"><i class="fas fa-check-circle" aria-hidden="true"></i> Active</a>
+        <a href="{% url 'members:renewal_members' %}" class="btn btn-sm {% if page_type == 'renewal' %}btn-warning{% else %}btn-outline-warning{% endif %}"><i class="fas fa-sync-alt" aria-hidden="true"></i> Renewal</a>
+        <a href="{% url 'members:expired_members' %}" class="btn btn-sm {% if page_type == 'expired' %}btn-secondary{% else %}btn-outline-secondary{% endif %}"><i class="fas fa-history" aria-hidden="true"></i> Past / Expired</a>
+        <a href="{% url 'members:incomplete_info_members' %}" class="btn btn-sm {% if page_type == 'outstanding' %}btn-danger{% else %}btn-outline-danger{% endif %}"><i class="fas fa-rupee-sign" aria-hidden="true"></i> Dues</a>
+        <a href="{% url 'members:attendance' %}" class="btn btn-sm btn-outline-info"><i class="fas fa-clipboard-check" aria-hidden="true"></i> Today's Attendance</a>
+        <a href="{% url 'members:member_list' %}?birthday_today=true" class="btn btn-sm {% if request.GET.birthday_today %}btn-danger{% else %}btn-outline-danger{% endif %}">
+            <i class="fas fa-birthday-cake" aria-hidden="true"></i> Birthday
+        </a>
+        <a href="{% url 'members:report_sales' %}" class="btn btn-sm btn-outline-primary"><i class="fas fa-file-excel" aria-hidden="true"></i> Sales / Export hub</a>
+    </nav>
+
+    <div class="card mb-4 shg-filter-toolbar">
+        <div class="card-body">
+            <form method="get" class="row g-3" id="filterForm" role="search" aria-label="Filter members">
                 {% if filter.form.search %}
-                <div class="col-12 col-sm-6 col-xl-3">
+                <div class="col-12 {% if page_type == 'renewal' %}col-md-5 col-xl-4{% else %}col-md-6 col-xl-5{% endif %}">
                     <label for="{{ filter.form.search.id_for_label }}" class="form-label">
-                        <i class="fas fa-search"></i> {{ filter.form.search.label }}
+                        <i class="fas fa-search" aria-hidden="true"></i> {{ filter.form.search.label }}
                     </label>
                     {{ filter.form.search }}
                 </div>
                 {% endif %}
                 {% if filter.form.name %}
-                <div class="col-12 col-sm-6 col-xl-3">
+                <div class="col-12 col-md-6 col-xl-4">
                     <label for="{{ filter.form.name.id_for_label }}" class="form-label">
-                        <i class="fas fa-user"></i> {{ filter.form.name.label }}
+                        <i class="fas fa-user" aria-hidden="true"></i> {{ filter.form.name.label }}
                     </label>
                     {{ filter.form.name }}
                 </div>
                 {% endif %}
-                <div class="col-12 col-sm-6 col-xl-3">
-                    <label for="{{ filter.form.membership_plan.id_for_label }}" class="form-label">
-                        <i class="fas fa-tag"></i> {{ filter.form.membership_plan.label }}
-                    </label>
-                    {{ filter.form.membership_plan }}
-                </div>
-                <div class="col-12 col-sm-6 col-xl-3">
-                    <label for="{{ filter.form.reg_no_series.id_for_label }}" class="form-label">
-                        <i class="fas fa-hashtag"></i> {{ filter.form.reg_no_series.label }}
-                    </label>
-                    {{ filter.form.reg_no_series }}
-                </div>
-                {% if not page_type %}
-                <div class="col-12 col-sm-6 col-xl-3">
-                    <label for="{{ filter.form.program_type.id_for_label }}" class="form-label">
-                        <i class="fas fa-dumbbell"></i> {{ filter.form.program_type.label }}
-                    </label>
-                    {{ filter.form.program_type }}
-                </div>
-                {% endif %}
-                {% if filter.form.gender %}
-                <div class="col-12 col-sm-6 col-xl-3">
-                    <label for="{{ filter.form.gender.id_for_label }}" class="form-label">
-                        <i class="fas fa-venus-mars"></i> {{ filter.form.gender.label }}
-                    </label>
-                    {{ filter.form.gender }}
-                </div>
-                {% endif %}
                 {% if page_type == 'renewal' %}
-                <div class="col-12 col-sm-6 col-xl-3">
-                    <label class="form-label">Renewal in (upcoming months)</label>
-                    <select name="months" class="form-select form-select-sm live-filter">
+                <div class="col-12 col-sm-6 col-md-3 col-xl-2">
+                    <label for="id_months" class="form-label">
+                        <i class="fas fa-calendar-alt" aria-hidden="true"></i> Ending within
+                    </label>
+                    <select name="months" id="id_months" class="form-select form-select-sm live-filter" aria-describedby="monthsHelp">
                         {% for i in "123456789012"|make_list %}
                             {% with month_val=forloop.counter|stringformat:"s" %}
-                                <option value="{{ month_val }}" 
+                                <option value="{{ month_val }}"
                                     {% if request.GET.months == month_val %}
                                         selected
                                     {% elif not request.GET.months and forloop.counter == 2 %}
@@ -161,34 +151,92 @@
                             {% endwith %}
                         {% endfor %}
                     </select>
+                    <div id="monthsHelp" class="form-text fw-semibold">Ending within this many months</div>
                 </div>
-                {% endif %}                  {% comment %} Removed 'Expires in (months)' filter for active members page {% endcomment %}
-                  {% comment %} Removed 'Expired within (months)' filter for expired members page {% endcomment %}
-                <div class="col-12 col-sm-6 col-xl-3">
-                    <div class="form-check form-switch mb-2 d-flex align-items-center">
-                        {{ filter.form.birthday_today }}
-                        <label for="{{ filter.form.birthday_today.id_for_label }}" class="form-check-label ms-2">
-                            <i class="fas fa-birthday-cake text-danger me-1"></i> Birthday Today
+                {% if filter.form.without_resale %}
+                <div class="col-12 col-sm-6 col-md-auto">
+                    <div class="form-check form-switch mb-0 d-flex align-items-center h-100 pt-md-4">
+                        {{ filter.form.without_resale }}
+                        <label for="{{ filter.form.without_resale.id_for_label }}" class="form-check-label ms-2">
+                            Without Resale
                         </label>
                     </div>
                 </div>
-                <div class="col-12 col-sm-6 col-xl-3">
-                    <label for="id_sort" class="form-label">
-                        <i class="fas fa-sort"></i> Sort by
-                    </label>
-                    <select name="sort" id="id_sort" class="form-select form-select-sm live-filter">
-                        {% for value, label in sort_choices %}
-                        <option value="{{ value }}" {% if current_sort == value %}selected{% endif %}>{{ label }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="col-12 col-sm-6 col-xl-3 d-flex align-items-end">
-                    <button type="submit" class="btn btn-info me-2" id="filterButton">
-                        <i class="fas fa-filter"></i> Filter
+                {% endif %}
+                {% endif %}
+                <div class="col-12 col-md-auto shg-filter-toolbar__actions">
+                    <button type="submit" class="btn btn-info" id="filterButton">
+                        <i class="fas fa-filter" aria-hidden="true"></i> Filter
                     </button>
                     <a href="{% url clear_url %}" class="btn btn-outline-secondary" id="clearButton">
-                        <i class="fas fa-times"></i> Clear
+                        <i class="fas fa-times" aria-hidden="true"></i> Clear
                     </a>
+                    {# Auto-open only when a non-default advanced filter is active (not Birthday / default sort). #}
+                    <button class="btn btn-outline-secondary" type="button"
+                            data-bs-toggle="collapse" data-bs-target="#memberMoreFilters"
+                            aria-expanded="{% if more_filters_open %}true{% else %}false{% endif %}"
+                            aria-controls="memberMoreFilters">
+                        <i class="fas fa-sliders-h" aria-hidden="true"></i> More filters
+                    </button>
+                </div>
+
+                <div class="col-12">
+                    <div id="memberMoreFilters" class="collapse{% if more_filters_open %} show{% endif %}">
+                        <div class="row g-3 pt-1 border-top">
+                            <div class="col-12 col-sm-6 col-xl-3">
+                                <label for="{{ filter.form.membership_plan.id_for_label }}" class="form-label">
+                                    <i class="fas fa-tag" aria-hidden="true"></i> {{ filter.form.membership_plan.label }}
+                                </label>
+                                {{ filter.form.membership_plan }}
+                            </div>
+                            <div class="col-12 col-sm-6 col-xl-3">
+                                <label for="{{ filter.form.reg_no_series.id_for_label }}" class="form-label">
+                                    <i class="fas fa-hashtag" aria-hidden="true"></i> {{ filter.form.reg_no_series.label }}
+                                </label>
+                                {{ filter.form.reg_no_series }}
+                            </div>
+                            {% if not page_type %}
+                            <div class="col-12 col-sm-6 col-xl-3">
+                                <label for="{{ filter.form.program_type.id_for_label }}" class="form-label">
+                                    <i class="fas fa-dumbbell" aria-hidden="true"></i> {{ filter.form.program_type.label }}
+                                </label>
+                                {{ filter.form.program_type }}
+                            </div>
+                            {% endif %}
+                            {% if filter.form.gender %}
+                            <div class="col-12 col-sm-6 col-xl-3">
+                                <label for="{{ filter.form.gender.id_for_label }}" class="form-label">
+                                    <i class="fas fa-venus-mars" aria-hidden="true"></i> {{ filter.form.gender.label }}
+                                </label>
+                                {{ filter.form.gender }}
+                            </div>
+                            {% endif %}
+                            {# Birthday is segment-strip only — no duplicate Birthday Today switch here. #}
+                            {% if request.GET.birthday_today %}
+                                <input type="hidden" name="birthday_today" value="on">
+                            {% endif %}
+                            {% if filter.form.without_resale and page_type != 'renewal' %}
+                            <div class="col-12 col-sm-6 col-xl-3">
+                                <div class="form-check form-switch mb-2 d-flex align-items-center h-100 pt-md-4">
+                                    {{ filter.form.without_resale }}
+                                    <label for="{{ filter.form.without_resale.id_for_label }}" class="form-check-label ms-2">
+                                        <i class="fas fa-filter me-1" aria-hidden="true"></i> Without Resale Payment
+                                    </label>
+                                </div>
+                            </div>
+                            {% endif %}
+                            <div class="col-12 col-sm-6 col-xl-3">
+                                <label for="id_sort" class="form-label">
+                                    <i class="fas fa-sort" aria-hidden="true"></i> Sort by
+                                </label>
+                                <select name="sort" id="id_sort" class="form-select form-select-sm live-filter">
+                                    {% for value, label in sort_choices %}
+                                    <option value="{{ value }}" {% if current_sort == value %}selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </form>
         </div>
@@ -196,16 +244,16 @@
 
     {% if members %}
         <div class="card">
-            <div class="table-responsive">
+            <div class="table-responsive shg-table-wrap">
                 <table class="table table-hover align-middle mb-0">
                     <thead>
                         <tr>
                             <th scope="col" class="text-start">Name</th>
                             <th scope="col" class="text-start">Contact</th>
-                            <th scope="col" class="text-center" title="Gym (GP) Status">GP Status</th>
-                            <th scope="col" class="text-center" title="Gym (GP) Expiry Date">GP Expires</th>
-                            <th scope="col" class="text-center" title="Personal Programme (PP) Status">PP Status</th>
-                            <th scope="col" class="text-center" title="Personal Programme (PP) Expiry Date">PP Expires</th>
+                            <th scope="col" class="text-center" title="General Programme status">Gym status</th>
+                            <th scope="col" class="text-center" title="General Programme expiry">Gym expires</th>
+                            <th scope="col" class="text-center" title="Personal Programme status">Personal status</th>
+                            <th scope="col" class="text-center" title="Personal Programme expiry">Personal expires</th>
                             {% if page_type == 'outstanding' %}
                             <th scope="col" class="text-center">Remaining</th>
                             {% endif %}
@@ -220,7 +268,7 @@
                             <tr>                                <td>
                                     <div class="d-flex align-items-center gap-2">
                                         <a href="{% url 'members:member_detail' member.pk %}" class="flex-shrink-0 text-decoration-none" title="View {{ member.name }}">
-                                            {% if member_photos_enabled %}
+                                            {% if member.has_photo or member_photos_enabled %}
                                             {% with photo_src=member|member_photo_url:96 %}
                                             {% if photo_src %}
                                             <img src="{{ photo_src }}"
@@ -252,7 +300,7 @@
                                                     {% csrf_token %}
                                                     <button type="submit" class="badge bg-danger border-0"
                                                             style="cursor: pointer;"
-                                                            title="Send birthday wish via WhatsApp API">
+                                                            title="Send birthday wish via WhatsApp">
                                                         <i class="fas fa-birthday-cake"></i> Birthday!
                                                     </button>
                                                 </form>
@@ -330,23 +378,26 @@
                                 </td>
                                 {% endif %}
                                 <td class="text-end text-nowrap">
-                                    <div class="btn-group">
+                                    <div class="btn-group" role="group" aria-label="Actions for {{ member.name }}">
                                         {% if page_type == 'outstanding' %}
                                         {% if can_collect_dues and member.total_outstanding and member.total_outstanding > 0 %}
                                         <form method="post" action="{% url 'members:collect_member_dues' member.pk %}" class="d-inline"
                                               onsubmit="return confirm('Record payment of ₹{{ member.total_outstanding|floatformat:0 }} and clear pending dues for {{ member.name|escapejs }}?');">
                                             {% csrf_token %}
-                                            <button type="submit" class="btn btn-sm btn-warning text-dark" title="Collect remaining ₹{{ member.total_outstanding|floatformat:0 }}">
-                                                <i class="fas fa-hand-holding-usd"></i>
+                                            <button type="submit" class="btn btn-sm btn-warning text-dark" title="Collect remaining ₹{{ member.total_outstanding|floatformat:0 }}" aria-label="Collect dues for {{ member.name }}">
+                                                <i class="fas fa-hand-holding-usd" aria-hidden="true"></i>
                                             </button>
                                         </form>
                                         {% endif %}
                                         {% endif %}
-                                        {% if can_edit_member %}
-                                        <a href="{% url 'members:member_edit' member.pk %}" class="btn btn-sm btn-outline-primary" title="Edit Member"><i class="fas fa-edit"></i></a>
+                                        {% if page_type == 'renewal' or page_type == 'expired' %}
+                                        <a href="{% url 'members:renew_member' member.pk %}" class="btn btn-sm btn-success" title="Renew membership" aria-label="Renew {{ member.name }}">
+                                            <i class="fas fa-sync-alt" aria-hidden="true"></i> Renew
+                                        </a>
                                         {% endif %}
-                                        {% if can_delete_member %}
-                                        <a href="{% url 'members:member_delete' member.pk %}" class="btn btn-sm btn-outline-danger" title="Delete Member"><i class="fas fa-trash"></i></a>
+                                        <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-sm btn-outline-secondary" title="View Profile" aria-label="View {{ member.name }}"><i class="fas fa-eye" aria-hidden="true"></i></a>
+                                        {% if can_edit_member %}
+                                        <a href="{% url 'members:member_edit' member.pk %}" class="btn btn-sm btn-outline-primary" title="Edit Member" aria-label="Edit {{ member.name }}"><i class="fas fa-edit" aria-hidden="true"></i></a>
                                         {% endif %}
                                         {% if member.phone %}
                                         {% if whatsapp_api_ready %}
@@ -354,39 +405,57 @@
                                               onsubmit="return confirm('Send WhatsApp membership reminder to {{ member.name|escapejs }}?');">
                                             {% csrf_token %}
                                             <button type="submit" class="btn btn-sm btn-outline-success"
-                                                    title="Send WhatsApp reminder via API">
-                                                <i class="fab fa-whatsapp"></i>
+                                                    title="Send WhatsApp reminder"
+                                                    aria-label="WhatsApp reminder for {{ member.name }}">
+                                                <i class="fab fa-whatsapp" aria-hidden="true"></i>
                                             </button>
                                         </form>
                                         {% else %}
-                                        <a href="javascript:void(0)" 
+                                        <a href="javascript:void(0)"
                                            {% if 'javascript:alert' in whatsapp_links|get_item:member.pk %}
                                                class="btn btn-sm btn-outline-secondary"
                                                title="Contact information issue"
+                                               aria-label="Contact issue for {{ member.name }}"
                                                onclick="alert('Contact information issue');"
                                            {% else %}
                                                class="btn btn-sm btn-outline-success"
                                                onclick="openWhatsAppPopup('{{ whatsapp_links|get_item:member.pk }}'); return false;"
                                                title="Open WhatsApp Web (click 'Use here' if prompted)"
+                                               aria-label="Open WhatsApp for {{ member.name }}"
                                            {% endif %}>
-                                            <i class="fab fa-whatsapp"></i>
+                                            <i class="fab fa-whatsapp" aria-hidden="true"></i>
                                         </a>
                                         {% endif %}
                                         {% elif member.email %}
                                         <a href="{% url 'members:send_single_reminder' member.pk %}"
                                            class="btn btn-sm btn-outline-primary"
                                            title="Send reminder email via gym email ({{ member.email }})"
+                                           aria-label="Email reminder to {{ member.name }}"
                                            onclick="return confirm('Send reminder email to {{ member.email }}?');">
-                                            <i class="fas fa-envelope"></i>
+                                            <i class="fas fa-envelope" aria-hidden="true"></i>
                                         </a>
                                         {% else %}
                                         <a href="javascript:void(0)"
                                            class="btn btn-sm btn-outline-secondary disabled"
                                            title="No phone or email on file"
+                                           aria-label="No contact for {{ member.name }}"
                                            aria-disabled="true">
-                                            <i class="fas fa-envelope"></i>
+                                            <i class="fas fa-envelope" aria-hidden="true"></i>
                                         </a>
                                         {% endif %}
+                                        <div class="btn-group">
+                                            <button type="button" class="btn btn-sm btn-outline-dark dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="More" aria-label="More actions for {{ member.name }}">
+                                                <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
+                                            </button>
+                                            <ul class="dropdown-menu dropdown-menu-end">
+                                                <li><a class="dropdown-item" href="{% url 'crm:inquiry_intake' %}?phone={{ member.phone|urlencode }}&amp;first_name={{ member.name|urlencode }}">Schedule Followup (CRM)</a></li>
+                                                <li><a class="dropdown-item" href="{% url 'members:member_detail' member.pk %}#notes">Add Note</a></li>
+                                                {% if can_delete_member %}
+                                                <li><hr class="dropdown-divider"></li>
+                                                <li><a class="dropdown-item text-danger" href="{% url 'members:member_delete' member.pk %}">Delete Member</a></li>
+                                                {% endif %}
+                                            </ul>
+                                        </div>
                                     </div>
                                 </td>
                             </tr>
@@ -449,20 +518,54 @@
             </nav>
         {% endif %}
     {% else %}
-        <div class="card">
-            <div class="card-body text-center py-5">
-                <i class="fas fa-users fa-3x text-muted mb-3"></i>
-                <h4>No Members Found</h4>
-                <p class="text-muted">No members match your filters.</p>
-                <div class="mt-3">
-                    <a href="{% url 'members:member_list' %}" class="btn btn-outline-primary me-2">
-                        <i class="fas fa-list"></i> Show All Members
-                    </a>
-                    <a href="{% url 'members:member_add' %}" class="btn btn-primary">
-                        <i class="fas fa-plus"></i> Add New Member
-                    </a>
-                </div>
+        <div class="shg-empty {% if request.GET %}shg-empty--filtered{% endif %}" role="status">
+            <div class="shg-empty__icon" aria-hidden="true">
+                {% if page_type == 'renewal' %}
+                    <i class="fas fa-clock"></i>
+                {% elif page_type == 'outstanding' %}
+                    <i class="fas fa-money-bill"></i>
+                {% else %}
+                    <i class="fas fa-users"></i>
+                {% endif %}
             </div>
+            {% if page_type == 'renewal' %}
+                <h2 class="shg-empty__title">No members due in this window</h2>
+                <p class="shg-empty__body">
+                    Try widening <strong>Ending within</strong>, clear search, or check Past / Expired for memberships that already ended.
+                </p>
+                <div class="shg-empty__actions">
+                    <a href="{% url 'members:renewal_members' %}?months=6" class="btn btn-warning"><i class="fas fa-calendar-alt" aria-hidden="true"></i> Widen to 6 months</a>
+                    <a href="{% url 'members:expired_members' %}" class="btn btn-outline-secondary"><i class="fas fa-history" aria-hidden="true"></i> Past / Expired</a>
+                    <a href="{% url clear_url %}" class="btn btn-outline-secondary"><i class="fas fa-times-circle" aria-hidden="true"></i> Clear filters</a>
+                </div>
+            {% elif page_type == 'outstanding' %}
+                <h2 class="shg-empty__title">No pending dues</h2>
+                <p class="shg-empty__body">
+                    Nobody matches with remaining balance right now. Clear filters or browse all members.
+                </p>
+                <div class="shg-empty__actions">
+                    <a href="{% url clear_url %}" class="btn btn-outline-secondary"><i class="fas fa-times-circle" aria-hidden="true"></i> Clear filters</a>
+                    <a href="{% url 'members:member_list' %}" class="btn btn-outline-primary"><i class="fas fa-users" aria-hidden="true"></i> Show all members</a>
+                </div>
+            {% elif request.GET %}
+                <h2 class="shg-empty__title">No matches</h2>
+                <p class="shg-empty__body">
+                    Nothing matches these filters. Clear them or try a different name / reg no / contact.
+                </p>
+                <div class="shg-empty__actions">
+                    <a href="{% url clear_url %}" class="btn btn-outline-secondary"><i class="fas fa-times-circle" aria-hidden="true"></i> Clear filters</a>
+                    <a href="{% url 'members:member_list' %}" class="btn btn-outline-primary"><i class="fas fa-users" aria-hidden="true"></i> Show all members</a>
+                </div>
+            {% else %}
+                <h2 class="shg-empty__title">No members yet</h2>
+                <p class="shg-empty__body">Add a member to get started, or import from your sales / export hub.</p>
+                <div class="shg-empty__actions">
+                    <a href="{% url 'members:member_add' %}" class="btn btn-primary">
+                        <i class="fas fa-plus" aria-hidden="true"></i> Add New Member
+                    </a>
+                    <a href="{% url 'members:member_list' %}" class="btn btn-outline-primary"><i class="fas fa-users" aria-hidden="true"></i> Show all members</a>
+                </div>
+            {% endif %}
         </div>
     {% endif %}
 {% endblock %} 

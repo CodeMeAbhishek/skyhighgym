@@ -1,9 +1,10 @@
 {% extends 'crm/base_crm.html' %}
 {% load static %}
+{% load members_extras %}
 
-{% block title %}Leads - CRM - {{ gym.short_name }}{% endblock %}
+{% block crm_title %}Enquiry{% endblock %}
 
-{% block extracss %}
+{% block crm_extra_css %}
 <style>
 .lead-card {
     border: none;
@@ -18,10 +19,16 @@
 }
 
 .lead-card .card-header {
-    background: linear-gradient(135deg, #f8f9fa, #e9ecef);
-    border-bottom: none;
+    background: var(--bg-light, #f8f9fa);
+    color: var(--text-dark, #212529);
+    border-bottom: 1px solid var(--border-color, #dee2e6);
     border-radius: 15px 15px 0 0;
-    padding: 20px;
+    padding: 1rem 1.25rem;
+}
+
+.lead-card .card-header h5,
+.lead-card .card-header .mb-0 {
+    color: var(--text-dark, #212529);
 }
 
 .lead-card .card-body {
@@ -29,56 +36,49 @@
 }
 
 .stats-card {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    border-radius: 15px;
-    padding: 25px;
-    color: white;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.1);
-    transition: transform 0.3s ease, box-shadow 0.3s ease;
+    background: var(--primary-dark, #2c3e50);
+    border-radius: 10px;
+    padding: 1.25rem;
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
     text-align: center;
-    margin-bottom: 20px;
-}
-
-.stats-card:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 15px 40px rgba(0,0,0,0.2);
+    margin-bottom: 1rem;
 }
 
 .stats-card h3 {
-    font-size: 2.5rem;
+    font-size: 2rem;
     font-weight: bold;
     margin: 0;
     line-height: 1;
 }
 
 .stats-card p {
-    font-size: 1.1rem;
-    margin: 5px 0;
-    opacity: 0.9;
+    font-size: 1rem;
+    margin: 0.35rem 0 0;
+    opacity: 0.95;
 }
 
 .table {
-    border-radius: 15px;
+    border-radius: 10px;
     overflow: hidden;
-    box-shadow: 0 5px 20px rgba(0,0,0,0.08);
 }
 
 .table thead th {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: white;
+    background: var(--primary-dark, #2c3e50);
+    color: var(--text-light, #ecf0f1);
     border: none;
-    padding: 20px 15px;
+    padding: 0.85rem 0.75rem;
     font-weight: 600;
 }
 
 .table tbody td {
     padding: 15px;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--border-color, #f0f0f0);
     vertical-align: middle;
 }
 
 .table tbody tr:hover {
-    background-color: #f8f9fa;
+    background-color: var(--bg-hover, #f8f9fa);
 }
 
 .status-badge {
@@ -141,118 +141,206 @@
     color: #28a745 !important;
     font-weight: 600;
 }
+
+@media (prefers-reduced-motion: reduce) {
+    .lead-card,
+    .btn-group .btn {
+        transition: none;
+    }
+    .btn-group .btn:hover {
+        transform: none;
+    }
+}
 </style>
 {% endblock %}
 
 {% block crm_content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h1><i class="fas fa-users me-2"></i> All Leads</h1>
-    <a href="{% url 'crm:lead_add' %}" class="btn btn-primary">
-        <i class="fas fa-plus me-2"></i> Add New Lead
-    </a>
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <h1 class="mb-0">Enquiry</h1>
+    <div class="d-flex flex-wrap gap-2">
+        {% has_permission user 'Lead' 'add' as can_add_enquiry %}
+        {% if can_add_enquiry %}
+        <a href="{% url 'crm:inquiry_intake' %}" class="btn btn-outline-primary btn-sm">
+            <i class="fas fa-bolt me-1"></i> Quick Inquiry
+        </a>
+        {% if add_form %}
+        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addEnquiryModal">
+            <i class="fas fa-plus me-1"></i> Add Enquiry
+        </button>
+        {% else %}
+        <a href="{% url 'crm:lead_add' %}" class="btn btn-primary btn-sm">
+            <i class="fas fa-plus me-1"></i> Add Enquiry
+        </a>
+        {% endif %}
+        {% endif %}
+    </div>
 </div>
+
+{# Enquiry pipeline KPI cards — SHG tokens, solid contrast (no light-grey + faded labels) #}
+<div class="row g-2 mb-3">
+    <div class="col-6 col-md-4 col-xl-2">
+        <a href="?pipeline=open" class="text-decoration-none">
+            <div class="card h-100 border-0 shadow-sm text-white {% if active_pipeline == 'open' %}border border-light border-3{% endif %}" style="background:var(--accent-blue,#3498db)">
+                <div class="card-body py-3">
+                    <div class="small">Open Enquiry</div>
+                    <div class="fs-3 fw-bold">{{ open_leads }}</div>
+                </div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <a href="?pipeline=closed" class="text-decoration-none">
+            <div class="card h-100 border-0 shadow-sm text-white {% if active_pipeline == 'closed' %}border border-light border-3{% endif %}" style="background:var(--primary-light,#34495e)">
+                <div class="card-body py-3">
+                    <div class="small">Closed Enquiries</div>
+                    <div class="fs-3 fw-bold">{{ closed_leads }}</div>
+                </div>
+            </div>
+        </a>
+    </div>
+    {% for card in pipeline_cards %}
+    <div class="col-6 col-md-4 col-xl-2">
+        <a href="{% if card.status_id %}?status={{ card.status_id }}{% else %}?pipeline={{ card.slug }}{% endif %}" class="text-decoration-none">
+            <div class="card h-100 border-0 shadow-sm text-white {% if request.GET.status == card.status_id|stringformat:'s' or request.GET.pipeline == card.slug %}border border-light border-3{% endif %}" style="background:{% if card.name == 'Call Done' %}var(--accent-green,#27ae60){% elif card.name == 'Call Not Connected' %}#495057{% else %}#7f8c8d{% endif %}">
+                <div class="card-body py-3">
+                    <div class="small">{{ card.name }}</div>
+                    <div class="fs-3 fw-bold">{{ card.count }}</div>
+                </div>
+            </div>
+        </a>
+    </div>
+    {% endfor %}
+    <div class="col-6 col-md-4 col-xl-2">
+        <a href="{% url 'crm:lead_list' %}" class="text-decoration-none">
+            <div class="card h-100 border-0 shadow-sm text-white" style="background:var(--primary-dark,#2c3e50)">
+                <div class="card-body py-3">
+                    <div class="small">Enquiry Ratio</div>
+                    <div class="fs-3 fw-bold">{{ enquiry_ratio_pct }}%</div>
+                    <div class="small">Open / (Open+Closed)</div>
+                </div>
+            </div>
+        </a>
+    </div>
+</div>
+
+{# Status chips removed — pipeline cards + Status filter cover GymOWl navigation without duplicating the app sidebar #}
 
 <!-- Search and Filters -->
 <div class="card lead-card mb-4">
     <div class="card-header">
-        <h5 class="mb-0"><i class="fas fa-search me-2"></i> Search & Filter Leads</h5>
+        <h5 class="mb-0"><i class="fas fa-search me-2"></i> Search & Filters</h5>
     </div>
     <div class="card-body">
-        <form method="get" class="row g-3">
+        <form method="get" class="row g-3" role="search" aria-label="Filter enquiries">
+            {% if request.GET.pipeline %}<input type="hidden" name="pipeline" value="{{ request.GET.pipeline }}">{% endif %}
             <div class="col-md-3">
+                <label class="form-label" for="{{ search_form.search.id_for_label }}">Search</label>
                 {{ search_form.search }}
             </div>
             <div class="col-md-2">
+                <label class="form-label" for="{{ search_form.assigned_to.id_for_label }}">Handled by</label>
+                {{ search_form.assigned_to }}
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="{{ search_form.source.id_for_label }}">Source</label>
+                {{ search_form.source }}
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="{{ search_form.trial_booked.id_for_label }}">Trial booked</label>
+                {{ search_form.trial_booked }}
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="{{ search_form.gender.id_for_label }}">Gender</label>
+                {{ search_form.gender }}
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="{{ search_form.status.id_for_label }}">Status</label>
                 {{ search_form.status }}
             </div>
             <div class="col-md-2">
-                {{ search_form.source }}
+                <label class="form-label" for="{{ search_form.date_from.id_for_label }}">From</label>
+                {{ search_form.date_from }}
             </div>
-            <div class="col-md-1">
+            <div class="col-md-2">
+                <label class="form-label" for="{{ search_form.date_to.id_for_label }}">To</label>
+                {{ search_form.date_to }}
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="{{ search_form.priority.id_for_label }}">Priority</label>
                 {{ search_form.priority }}
             </div>
-            <div class="col-md-1">
+            <div class="col-md-2">
+                <label class="form-label" for="{{ search_form.score_tier.id_for_label }}">Interest</label>
                 {{ search_form.score_tier }}
             </div>
             <div class="col-md-2">
-                {{ search_form.assigned_to }}
+                <label class="form-label" for="{{ search_form.per_page.id_for_label }}">Per page</label>
+                {{ search_form.per_page }}
             </div>
-            <div class="col-md-1">
-                <button type="submit" class="btn btn-primary w-100">
-                    <i class="fas fa-search"></i>
-                </button>
+            <div class="col-md-2 d-flex gap-1 align-items-end">
+                <button type="submit" class="btn btn-primary flex-grow-1"><i class="fas fa-check" aria-hidden="true"></i> Apply</button>
+                <a href="{% url 'crm:lead_list' %}" class="btn btn-outline-secondary" title="Clear"><i class="fas fa-times" aria-hidden="true"></i> Clear</a>
             </div>
         </form>
     </div>
 </div>
 
-<!-- Quick Stats -->
-<div class="row mb-4">
-    <div class="col-md-3">
-        <div class="card lead-card text-center">
-            <div class="card-body">
-                <h3 class="text-primary">{{ total_leads }}</h3>
-                <p class="mb-0">Total Leads</p>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card lead-card text-center">
-            <div class="card-body">
-                <h3 class="text-success">{{ new_leads }}</h3>
-                <p class="mb-0">New Leads</p>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card lead-card text-center">
-            <div class="card-body">
-                <h3 class="text-warning">{{ converted_leads }}</h3>
-                <p class="mb-0">Converted</p>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card lead-card text-center">
-            <div class="card-body">
-                <h3 class="text-danger">{{ stale_leads }}</h3>
-                <p class="mb-0">Stale Leads</p>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Leads Table -->
+<!-- Enquiry table -->
 <div class="card lead-card">
     <div class="card-header d-flex justify-content-between align-items-center">
-        <h5 class="mb-0"><i class="fas fa-list me-2"></i> Leads List</h5>
+        <h5 class="mb-0"><i class="fas fa-list me-2"></i> Enquiry list</h5>
         <div>
-            <a href="{% url 'crm:lead_export' %}" class="btn btn-outline-success btn-sm">
+            <a href="{% url 'crm:lead_export' %}?{{ request.GET.urlencode }}" class="btn btn-outline-success btn-sm">
                 <i class="fas fa-download me-2"></i> Export
             </a>
         </div>
     </div>
     <div class="card-body">
         {% if leads %}
+            <form method="post" action="{% url 'crm:bulk_assign_leads' %}" id="bulkAssignLeadsForm" class="mb-3">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <label for="bulkAssignTo" class="form-label mb-0 small text-muted">Assign to</label>
+                    <select name="assigned_to" id="bulkAssignTo" class="form-select form-select-sm" style="max-width: 14rem;" required>
+                        <option value="">Select staff…</option>
+                        {% for u in users %}
+                        <option value="{{ u.pk }}">{{ u.get_full_name|default:u.username }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-sm btn-primary">
+                        <i class="fas fa-user-check me-1" aria-hidden="true"></i> Submit
+                    </button>
+                    <span class="small text-muted">Select rows below, then assign.</span>
+                </div>
+            </form>
             <div class="table-responsive">
                 <table class="table table-hover">
                     <thead>
                         <tr>
-                            <th>Lead ID</th>
-                            <th>Name</th>
-                            <th>Contact</th>
-                            <th>Source</th>
+                            <th scope="col" class="text-center" style="width:2.5rem;">
+                                <input type="checkbox" class="form-check-input" id="selectAllLeads" aria-label="Select all enquiries on this page" title="Select all">
+                            </th>
+                            <th>Enquiry No.</th>
+                            <th>Enquiry Date</th>
+                            <th>Name &amp; Mob. No.</th>
+                            <th>Trial Booked</th>
+                            <th>Trial Confirmation</th>
+                            <th>Handle by</th>
+                            <th>Enquiry type</th>
+                            <th>Remark/Summary</th>
                             <th>Status</th>
-                            <th>Score</th>
-                            <th>Priority</th>
-                            <th>Assigned To</th>
-                            <th>Created</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for lead in leads %}
                         <tr>
+                            <td class="text-center">
+                                {% if not lead.converted_to_member %}
+                                <input type="checkbox" class="form-check-input lead-bulk-checkbox" name="lead_ids" value="{{ lead.pk }}" form="bulkAssignLeadsForm" aria-label="Select {{ lead.full_name }}">
+                                {% endif %}
+                            </td>
                             <td>
                                 {% if lead.converted_to_member %}
                                     <strong>{{ lead.converted_to_member.reg_no }}</strong>
@@ -261,50 +349,35 @@
                                     <strong>{{ lead.lead_id }}</strong>
                                 {% endif %}
                             </td>
+                            <td class="text-nowrap">{{ lead.created_at|date:"d M, Y" }}</td>
                             <td>
                                 <div>
                                     <strong>{{ lead.full_name }}</strong>
-                                    {% if lead.gender %}
-                                        <br><small class="text-muted">{{ lead.get_gender_display }}, {{ lead.age }} years</small>
+                                    {% if lead.phone %}
+                                    <div><a href="tel:{{ lead.phone }}" class="small text-decoration-none">{{ lead.phone }}</a></div>
                                     {% endif %}
                                 </div>
                             </td>
+                            <td>{% if lead.trial_booked %}<span class="badge bg-success">Yes</span>{% else %}<span class="text-muted">No</span>{% endif %}</td>
+                            <td>{% if lead.trial_confirmed %}<span class="badge bg-info text-dark">Yes</span>{% elif lead.trial_booked %}<span class="text-muted">Pending</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
                             <td>
-                                <div>
-                                    <i class="fas fa-phone me-1"></i> {{ lead.phone }}
-                                    {% if lead.email %}
-                                        <br><i class="fas fa-envelope me-1"></i> {{ lead.email }}
-                                    {% endif %}
-                                </div>
-                            </td>
-                            <td>
-                                <span class="badge bg-secondary">{{ lead.source.name }}</span>
-                            </td>
-                            <td>
-                                <span class="status-badge" style="background-color: {{ lead.status.color }}; color: white;">
-                                    {{ lead.status.name }}
-                                </span>
+                                {% if lead.assigned_to %}
+                                    {{ lead.assigned_to.get_full_name|default:lead.assigned_to.username }}
+                                {% else %}
+                                    <span class="text-muted">—</span>
+                                {% endif %}
                             </td>
                             <td>
                                 <span class="badge {% if lead.score_tier == 'HOT' %}bg-danger{% elif lead.score_tier == 'WARM' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
                                     {{ lead.get_score_tier_display }}
                                 </span>
+                                <div class="small text-muted">{{ lead.source.name }}</div>
                             </td>
+                            <td class="small">{{ lead.notes|default:lead.interested_in|truncatechars:60|default:"—" }}</td>
                             <td>
-                                <span class="lead-priority priority-{{ lead.priority|lower }}">
-                                    {{ lead.get_priority_display }}
+                                <span class="status-badge" style="background-color: {{ lead.status.color }}; color: white;">
+                                    {{ lead.status.name }}
                                 </span>
-                            </td>
-                            <td>
-                                {% if lead.assigned_to %}
-                                    {{ lead.assigned_to.username }}
-                                {% else %}
-                                    <span class="text-muted">Unassigned</span>
-                                {% endif %}
-                            </td>
-                            <td>
-                                {{ lead.created_at|date:"M d, Y" }}
-                                <br><small class="text-muted">{{ lead.days_since_created }} days ago</small>
                             </td>
                             <td>
                                 <div class="btn-group" role="group">
@@ -312,16 +385,61 @@
                                         <a href="{% url 'members:member_detail' lead.converted_to_member.pk %}" class="btn btn-sm btn-outline-primary" title="View Member Profile">
                                             <i class="fas fa-eye"></i>
                                         </a>
+                                        <a href="{% url 'crm:lead_resale' lead.pk %}" class="btn btn-sm btn-outline-success" title="Resale">
+                                            <i class="fas fa-retweet"></i>
+                                        </a>
                                     {% else %}
-                                        <a href="{% url 'crm:lead_detail' lead.pk %}" class="btn btn-sm btn-outline-primary" title="View Details">
-                                            <i class="fas fa-eye"></i>
-                                        </a>
-                                        <a href="{% url 'crm:lead_edit' lead.pk %}" class="btn btn-sm btn-outline-warning" title="Edit">
-                                            <i class="fas fa-edit"></i>
-                                        </a>
-                                        <a href="{% url 'crm:convert_lead' lead.pk %}" class="btn btn-sm btn-outline-success" title="Convert to Member">
+                                        <a href="{% url 'crm:convert_lead' lead.pk %}" class="btn btn-sm btn-outline-success" title="Sale Enquiry">
                                             <i class="fas fa-user-plus"></i>
                                         </a>
+                                        <a href="{% url 'crm:lead_resale' lead.pk %}" class="btn btn-sm btn-outline-secondary" title="Enquiry Resale (existing member)">
+                                            <i class="fas fa-retweet"></i>
+                                        </a>
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-warning edit-enquiry-btn"
+                                                title="Edit Enquiry"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#editEnquiryModal"
+                                                data-lead-id="{{ lead.pk }}"
+                                                data-lead-name="{{ lead.full_name }}">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-info schedule-follow-up-btn"
+                                                title="Schedule Follow Up"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#scheduleFollowUpModal"
+                                                data-lead-id="{{ lead.pk }}"
+                                                data-lead-name="{{ lead.full_name }}">
+                                            <i class="fas fa-redo"></i>
+                                        </button>
+                                        <div class="btn-group">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="More actions">
+                                                <i class="fas fa-ellipsis-v"></i>
+                                            </button>
+                                            <ul class="dropdown-menu dropdown-menu-end">
+                                                <li><a class="dropdown-item" href="{% url 'crm:lead_detail' lead.pk %}"><i class="fas fa-eye me-2" aria-hidden="true"></i> View Details</a></li>
+                                                {% for s in named_status_actions %}
+                                                <li>
+                                                    <form method="post" action="{% url 'crm:set_lead_status' lead.pk %}">
+                                                        {% csrf_token %}
+                                                        <input type="hidden" name="status_id" value="{{ s.id }}">
+                                                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                                        <button type="submit" class="dropdown-item">{{ s.name }}</button>
+                                                    </form>
+                                                </li>
+                                                {% endfor %}
+                                                {% has_permission user 'Lead' 'delete' as can_delete_enquiry %}
+                                                {% if can_delete_enquiry %}
+                                                <li><hr class="dropdown-divider"></li>
+                                                <li>
+                                                    <a class="dropdown-item text-danger" href="{% url 'crm:lead_delete' lead.pk %}">
+                                                        <i class="fas fa-trash-alt me-2" aria-hidden="true"></i> Delete
+                                                    </a>
+                                                </li>
+                                                {% endif %}
+                                            </ul>
+                                        </div>
                                     {% endif %}
                                 </div>
                             </td>
@@ -333,44 +451,207 @@
             
             <!-- Pagination -->
             {% if is_paginated %}
-                <nav aria-label="Leads pagination">
-                    <ul class="pagination justify-content-center">
+                <nav aria-label="Enquiry list pages" class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span class="small text-muted">{{ per_page }} / page</span>
+                    <ul class="pagination mb-0">
                         {% if page_obj.has_previous %}
                             <li class="page-item">
-                                <a class="page-link" href="?page=1{% if request.GET.search %}&search={{ request.GET.search }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}{% if request.GET.source %}&source={{ request.GET.source }}{% endif %}{% if request.GET.priority %}&priority={{ request.GET.priority }}{% endif %}{% if request.GET.assigned_to %}&assigned_to={{ request.GET.assigned_to }}{% endif %}">First</a>
-                            </li>
-                            <li class="page-item">
-                                <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if request.GET.search %}&search={{ request.GET.search }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}{% if request.GET.source %}&source={{ request.GET.source }}{% endif %}{% if request.GET.priority %}&priority={{ request.GET.priority }}{% endif %}{% if request.GET.assigned_to %}&assigned_to={{ request.GET.assigned_to }}{% endif %}">Previous</a>
+                                <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% for key,value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">&laquo; Previous</a>
                             </li>
                         {% endif %}
-                        
-                        <li class="page-item active">
-                            <span class="page-link">
-                                Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
-                            </span>
-                        </li>
-                        
+                        <li class="page-item active"><span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
                         {% if page_obj.has_next %}
                             <li class="page-item">
-                                <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if request.GET.search %}&search={{ request.GET.search }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}{% if request.GET.source %}&source={{ request.GET.source }}{% endif %}{% if request.GET.priority %}&priority={{ request.GET.priority }}{% endif %}{% if request.GET.assigned_to %}&assigned_to={{ request.GET.assigned_to }}{% endif %}">Next</a>
-                            </li>
-                            <li class="page-item">
-                                <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if request.GET.search %}&search={{ request.GET.search }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}{% if request.GET.source %}&source={{ request.GET.source }}{% endif %}{% if request.GET.priority %}&priority={{ request.GET.priority }}{% endif %}{% if request.GET.assigned_to %}&assigned_to={{ request.GET.assigned_to }}{% endif %}">Last</a>
+                                <a class="page-link" href="?page={{ page_obj.next_page_number }}{% for key,value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">Next &raquo;</a>
                             </li>
                         {% endif %}
                     </ul>
                 </nav>
             {% endif %}
         {% else %}
-            <div class="text-center py-5">
+            <div class="text-center py-5" role="status">
                 <i class="fas fa-users fa-3x text-muted mb-3"></i>
-                <h4 class="text-muted">No leads found</h4>
-                <p class="text-muted">Start by adding your first lead or adjust your search criteria.</p>
-                <a href="{% url 'crm:lead_add' %}" class="btn btn-primary">
-                    <i class="fas fa-plus me-2"></i> Add New Lead
+                <h4 class="text-muted">No enquiries found</h4>
+                <p class="text-muted mb-3">Add a walk-in or phone enquiry, or clear filters to see everyone again.</p>
+                {% if add_form %}
+                <button type="button" class="btn btn-primary me-2" data-bs-toggle="modal" data-bs-target="#addEnquiryModal">
+                    <i class="fas fa-plus me-2"></i> Add enquiry
+                </button>
+                {% else %}
+                <a href="{% url 'crm:lead_add' %}" class="btn btn-primary me-2">
+                    <i class="fas fa-plus me-2"></i> Add enquiry
                 </a>
+                {% endif %}
+                <a href="{% url 'crm:lead_list' %}" class="btn btn-outline-secondary">Clear filters</a>
             </div>
         {% endif %}
     </div>
 </div>
+
+{% if add_form %}
+<div class="modal fade" id="addEnquiryModal" tabindex="-1" aria-labelledby="addEnquiryModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="addEnquiryModalLabel"><i class="fas fa-plus me-2" aria-hidden="true"></i> Add enquiry</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post" action="{% url 'crm:lead_add' %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <div class="modal-body">
+                    {% with form=add_form %}
+                    {% include 'crm/_lead_form_fields.html' %}
+                    {% endwith %}
+                </div>
+                <div class="modal-footer d-flex justify-content-between flex-wrap gap-2">
+                    <a href="{% url 'crm:lead_add' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-link btn-sm">Open full page</a>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i> Cancel</button>
+                        <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save me-1" aria-hidden="true"></i> Save enquiry</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{# GymOWl Edit Enquiry stays on /enquiry/list (modal) #}
+<div class="modal fade" id="editEnquiryModal" tabindex="-1" aria-labelledby="editEnquiryModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="editEnquiryModalLabel"><i class="fas fa-edit me-2" aria-hidden="true"></i> Edit enquiry</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div id="editEnquiryModalMount">
+                <div class="modal-body text-muted">Loading…</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="scheduleFollowUpModal" tabindex="-1" aria-labelledby="scheduleFollowUpModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="scheduleFollowUpModalLabel"><i class="fas fa-calendar-plus me-2" aria-hidden="true"></i> Schedule follow-up</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post" id="scheduleFollowUpForm" action="#">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <div class="modal-body">
+                    <p class="text-muted small mb-3" id="scheduleFollowUpLeadLabel"></p>
+                    {% if schedule_follow_up_form %}
+                        {{ schedule_follow_up_form.as_p }}
+                    {% elif follow_up_form %}
+                        {{ follow_up_form.as_p }}
+                    {% else %}
+                        <div class="mb-3">
+                            <label class="form-label" for="id_scheduled_date">Follow Up Date</label>
+                            <input type="datetime-local" name="scheduled_date" class="form-control" id="id_scheduled_date" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="id_follow_up_type">Type</label>
+                            <select name="follow_up_type" class="form-select" id="id_follow_up_type" required>
+                                <option value="CALL">Call</option>
+                                <option value="VISIT">Visit</option>
+                                <option value="WHATSAPP">WhatsApp</option>
+                                <option value="EMAIL">Email</option>
+                                <option value="OTHER">Other</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="id_convertibility">Chance of joining</label>
+                            <select name="convertibility" class="form-select" id="id_convertibility" required>
+                                <option value="HOT">Hot</option>
+                                <option value="WARM">Warm</option>
+                                <option value="COLD">Cold</option>
+                                <option value="UNKNOWN" selected>Unknown</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="id_allocate_to">Assign to</label>
+                            <select name="allocate_to" class="form-select" id="id_allocate_to">
+                                <option value="">— Unassigned —</option>
+                                {% for u in users %}
+                                <option value="{{ u.pk }}">{{ u.get_full_name|default:u.username }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="id_notes">Comments</label>
+                            <textarea name="notes" class="form-control" id="id_notes" rows="3" placeholder="Type your Comments here..." required></textarea>
+                        </div>
+                    {% endif %}
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i> Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save me-1" aria-hidden="true"></i> Schedule</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    var selectAll = document.getElementById('selectAllLeads');
+    if (selectAll) {
+        selectAll.addEventListener('change', function () {
+            document.querySelectorAll('.lead-bulk-checkbox').forEach(function (cb) {
+                cb.checked = selectAll.checked;
+            });
+        });
+    }
+
+    var scheduleModal = document.getElementById('scheduleFollowUpModal');
+    if (scheduleModal) {
+        scheduleModal.addEventListener('show.bs.modal', function (event) {
+            var btn = event.relatedTarget;
+            if (!btn) return;
+            var leadId = btn.getAttribute('data-lead-id');
+            var leadName = btn.getAttribute('data-lead-name') || '';
+            var form = document.getElementById('scheduleFollowUpForm');
+            var label = document.getElementById('scheduleFollowUpLeadLabel');
+            if (form && leadId) {
+                form.action = '/crm/leads/' + leadId + '/follow-up/';
+            }
+            if (label) {
+                label.textContent = leadName ? 'Enquiry: ' + leadName : '';
+            }
+        });
+    }
+
+    var editModal = document.getElementById('editEnquiryModal');
+    if (editModal) {
+        editModal.addEventListener('show.bs.modal', function (event) {
+            var btn = event.relatedTarget;
+            var mount = document.getElementById('editEnquiryModalMount');
+            if (!btn || !mount) return;
+            var leadId = btn.getAttribute('data-lead-id');
+            var leadName = btn.getAttribute('data-lead-name') || '';
+            var title = document.getElementById('editEnquiryModalLabel');
+            if (title) {
+                title.innerHTML = '<i class="fas fa-edit me-2" aria-hidden="true"></i> Edit enquiry' +
+                    (leadName ? ' — ' + leadName : '');
+            }
+            mount.innerHTML = '<div class="modal-body text-muted">Loading…</div>';
+            if (!leadId) return;
+            var next = encodeURIComponent(window.location.pathname + window.location.search);
+            fetch('/crm/leads/' + leadId + '/edit-modal/?next=' + next, {
+                credentials: 'same-origin',
+                headers: { 'Accept': 'text/html' }
+            })
+                .then(function (r) { return r.text(); })
+                .then(function (html) { mount.innerHTML = html; })
+                .catch(function () {
+                    mount.innerHTML = '<div class="modal-body text-danger">Could not load enquiry form. <a href="/crm/leads/' + leadId + '/edit/">Open full page</a>.</div>';
+                });
+        });
+    }
+})();
+</script>
 {% endblock %}

@@ -1,0 +1,187 @@
+{% extends 'base.html' %}
+
+{% block title %}DietPlan Management | {{ gym.short_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+  .wc-hub {
+    max-width: 920px;
+    margin: 0 auto;
+  }
+  .wc-hub-hero {
+    padding: 1.75rem 1.5rem 1.5rem;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--primary-dark, #2c3e50) 0%, var(--primary-light, #34495e) 100%);
+    color: var(--text-light, #ecf0f1);
+    margin-bottom: 1.5rem;
+  }
+  .wc-hub-hero h1 {
+    font-size: 1.65rem;
+    font-weight: 700;
+    margin: 0 0 0.35rem;
+    color: var(--text-light, #ecf0f1);
+  }
+  .wc-hub-hero p {
+    margin: 0 0 1.15rem;
+    opacity: 0.9;
+    max-width: 36rem;
+  }
+  .wc-search-form {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .wc-search-form .form-control {
+    flex: 1 1 16rem;
+    min-height: 2.75rem;
+    border: 0;
+    border-radius: 8px;
+  }
+  .wc-search-form .btn {
+    min-height: 2.75rem;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color 0.2s ease, transform 0.15s ease;
+  }
+  .wc-search-form .btn:hover {
+    transform: translateY(-1px);
+  }
+  .wc-section-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--text-dark, #2c3e50);
+    margin-bottom: 0.75rem;
+  }
+  .wc-member-list,
+  .wc-plan-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  .wc-member-list li,
+  .wc-plan-list li {
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 10px;
+    background: var(--bg-lighter, #fff);
+    margin-bottom: 0.5rem;
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+  .wc-member-list li:hover,
+  .wc-plan-list li:hover {
+    box-shadow: 0 4px 14px rgba(44, 62, 80, 0.08);
+    border-color: rgba(52, 152, 219, 0.45);
+  }
+  .wc-member-list a,
+  .wc-plan-list a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+    text-decoration: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .wc-member-list a:focus-visible,
+  .wc-plan-list a:focus-visible,
+  .wc-search-form .btn:focus-visible,
+  .wc-search-form .form-control:focus-visible {
+    outline: 2px solid var(--accent-blue, #3498db);
+    outline-offset: 2px;
+  }
+  .wc-meta {
+    font-size: 0.85rem;
+    color: var(--muted-text, #6c757d);
+  }
+  .wc-empty {
+    border: 1px dashed var(--border-color, #dee2e6);
+    border-radius: 10px;
+    padding: 1.25rem 1rem;
+    color: var(--muted-text, #6c757d);
+    background: var(--bg-light, #f8f9fa);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .wc-search-form .btn,
+    .wc-member-list li,
+    .wc-plan-list li {
+      transition: none;
+    }
+    .wc-search-form .btn:hover {
+      transform: none;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="wc-hub">
+  <section class="wc-hub-hero" aria-labelledby="dietHubTitle">
+    <h1 id="dietHubTitle">DietPlan Management</h1>
+    <p>Generate an AI diet plan for a member. Search is the starting point — then open generate or a saved diet plan.</p>
+    <form method="get" class="wc-search-form" role="search" action="{% url 'members:diet_plan_list' %}">
+      <label class="visually-hidden" for="dietSearchQ">Search members</label>
+      <input id="dietSearchQ" class="form-control" type="search" name="q" value="{{ q }}"
+             placeholder="Search by name, reg no, or phone…"
+             autocomplete="off" autofocus>
+      <button type="submit" class="btn btn-primary px-4">
+        <i class="fas fa-search me-1" aria-hidden="true"></i> Search
+      </button>
+    </form>
+  </section>
+
+  {% if searched %}
+  <section class="mb-4" aria-labelledby="dietResultsTitle">
+    <h2 id="dietResultsTitle" class="wc-section-title">Search results</h2>
+    {% if members %}
+    <ul class="wc-member-list">
+      {% for m in members %}
+      <li>
+        <a href="{% url 'members:member_diet_generate' m.pk %}">
+          <span>
+            <strong>{{ m.name }}</strong>
+            <span class="wc-meta d-block">{{ m.reg_no }}{% if m.phone %} · {{ m.phone }}{% endif %}</span>
+          </span>
+          <span class="btn btn-sm btn-outline-primary">
+            {% if can_generate %}Generate diet{% else %}View diets{% endif %}
+            <i class="fas fa-arrow-right ms-1" aria-hidden="true"></i>
+          </span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="wc-empty" role="status">
+      No members match “{{ q }}”. Try a reg number, phone, or a shorter name.
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <section aria-labelledby="dietRecentTitle">
+    <h2 id="dietRecentTitle" class="wc-section-title">Recent diet plans</h2>
+    {% if recent_plans %}
+    <ul class="wc-plan-list">
+      {% for plan in recent_plans %}
+      <li>
+        <a href="{% url 'members:member_plan_detail' plan.member_id plan.pk %}">
+          <span>
+            <strong>{{ plan.member.name }}</strong>
+            <span class="wc-meta d-block">
+              {{ plan.member.reg_no }} · {{ plan.get_kind_display }} · {{ plan.created_at|date:"d M Y H:i" }}
+              {% if plan.calories %} · ≈ {{ plan.calories }} kcal{% endif %}
+            </span>
+          </span>
+          <span class="btn btn-sm btn-outline-secondary">Open plan</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="wc-empty" role="status">
+      No diet plans yet. Search a member above to generate the first AI diet plan.
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

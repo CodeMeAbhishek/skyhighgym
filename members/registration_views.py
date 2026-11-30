@@ -83,10 +83,14 @@ def _hydrate_cleaned(values: dict) -> dict:
     cleaned = dict(values)
     for date_key in (
         'dob',
+        'anniversary_date',
         'membership_start_date',
         'membership_end_date',
         'pp_start_date',
         'pp_end_date',
+        'invoice_date',
+        'payment_date',
+        'rem_amount_due_date',
     ):
         raw = cleaned.get(date_key)
         if isinstance(raw, str) and raw:
@@ -94,7 +98,15 @@ def _hydrate_cleaned(values: dict) -> dict:
         elif not raw:
             cleaned[date_key] = None
 
-    for money_key in ('amount', 'rem_amount', 'pp_amount', 'pp_rem_amount', 'suggested_amount', 'suggested_pp_amount'):
+    for money_key in (
+        'amount',
+        'rem_amount',
+        'pp_amount',
+        'pp_rem_amount',
+        'suggested_amount',
+        'suggested_pp_amount',
+        'discount_amount',
+    ):
         raw = cleaned.get(money_key)
         if raw in (None, ''):
             cleaned[money_key] = None
@@ -109,6 +121,13 @@ def _hydrate_cleaned(values: dict) -> dict:
         cleaned['referred_by'] = Member.objects.filter(pk=ref_id).first()
     else:
         cleaned['referred_by'] = None
+
+    trainer_id = cleaned.get('trainer')
+    if trainer_id:
+        from members.models import Employee
+        cleaned['trainer'] = Employee.objects.filter(pk=trainer_id).first()
+    else:
+        cleaned['trainer'] = None
 
     pkg_id = cleaned.get('package') or cleaned.get('package_id')
     cleaned['package'] = MembershipPackage.objects.filter(pk=pkg_id).first() if pkg_id else None
@@ -148,40 +167,54 @@ def member_registration_wizard(request):
     values = data.get('values') or {}
     form = None
     pin_preview = None
+    sale_list_total = None
 
     if step == 'personal':
-        initial = {
-            k: values.get(k)
-            for k in (
-                'name',
-                'phone',
-                'email',
-                'gender',
-                'dob',
-                'aadhaar_number',
-                'reg_no_series',
-                'referred_by',
-            )
-            if k in values
-        }
+        personal_keys = list(MemberRegistrationPersonalForm.base_fields.keys()) + ['name']
+        initial = {k: values.get(k) for k in personal_keys if k in values}
         if not initial and lead_id:
             try:
                 from crm.models import Lead
 
                 lead = Lead.objects.get(pk=lead_id)
                 initial = {
-                    'name': f'{lead.first_name} {lead.last_name}'.strip(),
+                    'first_name': lead.first_name or '',
+                    'last_name': lead.last_name or '',
                     'phone': lead.phone or '',
                     'email': lead.email or '',
+                    'gender': {'M': 'male', 'F': 'female', 'O': 'other'}.get(lead.gender or '', ''),
+                    'dob': lead.birth_date,
+                    'address': lead.address or '',
+                    'emergency_contact_name': lead.emergency_contact_person or '',
+                    'emergency_contact_number': lead.emergency_contact_number or '',
+                    'marital_status': lead.marital_status or '',
+                    'anniversary_date': lead.anniversary_date,
                 }
             except Exception:
                 pass
         form = MemberRegistrationPersonalForm(
             request.POST or None,
+            request.FILES or None,
             initial=initial if request.method == 'GET' else None,
         )
         if request.method == 'POST' and form.is_valid():
-            data['values'] = _merge_cleaned(values, form.cleaned_data)
+            # Files cannot live in session — stash on request.session via temp paths is heavy;
+            # keep InMemory/UploadedFile only for final step by re-posting is not possible.
+            # Persist documents immediately onto a pending dict keyed in session as names only;
+            # actual File objects are saved when finishing if re-uploaded on payment is awkward.
+            # Solution: store uploaded files to temp and keep paths in session.
+            merged = _merge_cleaned(values, form.cleaned_data)
+            for fkey in ('vaccination_document', 'aadhaar_document'):
+                uploaded = form.cleaned_data.get(fkey)
+                if uploaded:
+                    from django.core.files.storage import default_storage
+                    from django.core.files.base import ContentFile
+                    path = default_storage.save(
+                        f'members/pending/{fkey}_{request.user.pk}_{uploaded.name}',
+                        ContentFile(uploaded.read()),
+                    )
+                    merged[fkey] = path
+            data['values'] = merged
             data['step'] = 'plan'
             _save_session(request, data)
             return redirect('members:member_add')
@@ -213,14 +246,17 @@ def member_registration_wizard(request):
 
     elif step == 'payment':
         initial = {k: values[k] for k in values if k in MemberRegistrationPaymentForm.base_fields}
-        if request.method == 'GET':
-            if not initial.get('amount') and values.get('suggested_amount'):
-                initial['amount'] = values.get('suggested_amount')
-            if not initial.get('pp_amount') and values.get('suggested_pp_amount'):
-                initial['pp_amount'] = values.get('suggested_pp_amount')
+        from decimal import Decimal
+
+        sale_list_total = Decimal(str(values.get('suggested_amount') or 0))
+        if values.get('add_pp') or values.get('program_selection') == 'PP':
+            sale_list_total += Decimal(str(values.get('suggested_pp_amount') or 0))
+            if values.get('program_selection') == 'PP':
+                sale_list_total = Decimal(str(values.get('suggested_amount') or values.get('suggested_pp_amount') or 0))
         form = MemberRegistrationPaymentForm(
             request.POST or None,
             initial=initial if request.method == 'GET' else None,
+            sale_list_total=sale_list_total,
         )
         if request.method == 'POST':
             if request.POST.get('wizard_back'):
@@ -309,5 +345,6 @@ def member_registration_wizard(request):
             'pin_preview': pin_preview,
             'phone_preview': values.get('phone'),
             'package_meta_json': package_meta_json,
+            'sale_list_total': sale_list_total,
         },
     )

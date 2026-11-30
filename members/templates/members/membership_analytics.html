@@ -1,0 +1,473 @@
+{% extends 'base.html' %}
+
+{% block title %}Membership Analytics | {{ gym.short_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+  .ma-page { max-width: 1180px; }
+  .ma-hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+  }
+  .ma-hero h1 {
+    font-size: clamp(1.5rem, 2.2vw, 1.85rem);
+    font-weight: 700;
+    color: var(--primary-dark);
+    margin: 0 0 0.25rem;
+    letter-spacing: -0.02em;
+  }
+  .ma-hero p { margin: 0; color: #64748b; max-width: 36rem; }
+  .ma-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+  @media (max-width: 991.98px) {
+    .ma-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 575.98px) {
+    .ma-kpi-grid { grid-template-columns: 1fr; }
+  }
+  .ma-kpi {
+    border: 1px solid rgba(44, 62, 80, 0.12);
+    border-radius: 0.65rem;
+    padding: 0.9rem 1rem;
+    background:
+      linear-gradient(165deg, rgba(52, 152, 219, 0.08), transparent 55%),
+      #fff;
+  }
+  .ma-kpi .ma-kpi-label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748b;
+    margin-bottom: 0.35rem;
+  }
+  .ma-kpi .ma-kpi-value {
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: var(--primary-dark);
+    line-height: 1.15;
+  }
+  .ma-delta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    margin-top: 0.35rem;
+  }
+  .ma-delta.up { color: var(--accent-green); }
+  .ma-delta.down { color: var(--accent-red); }
+  .ma-delta.flat { color: #64748b; }
+  .ma-cat-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+  @media (max-width: 991.98px) {
+    .ma-cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .ma-cat-card {
+    display: block;
+    border: 1px solid rgba(44, 62, 80, 0.12);
+    border-radius: 0.65rem;
+    padding: 0.9rem 1rem;
+    text-decoration: none;
+    color: inherit;
+    background: var(--bg-lighter, #fff);
+    height: 100%;
+    transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+    cursor: pointer;
+  }
+  .ma-cat-card:hover,
+  .ma-cat-card:focus-visible {
+    border-color: var(--accent-blue);
+    box-shadow: 0 6px 18px rgba(44, 62, 80, 0.08);
+    color: inherit;
+    outline: none;
+    transform: translateY(-1px);
+  }
+  .ma-cat-card.is-active {
+    border-color: var(--accent-blue);
+    background: linear-gradient(180deg, rgba(52, 152, 219, 0.12), var(--bg-lighter, #fff) 70%);
+    box-shadow: inset 0 0 0 1px rgba(52, 152, 219, 0.25);
+  }
+  .ma-cat-card .ma-cat-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.45rem;
+  }
+  .ma-cat-card .ma-cat-icon {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(52, 152, 219, 0.12);
+    color: var(--accent-blue);
+  }
+  .ma-cat-card .ma-count {
+    font-size: 1.55rem;
+    font-weight: 700;
+    color: var(--primary-dark);
+    line-height: 1.1;
+  }
+  .ma-share {
+    height: 5px;
+    border-radius: 999px;
+    background: #e8eef3;
+    overflow: hidden;
+    margin-top: 0.55rem;
+  }
+  .ma-share > span {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent-blue), var(--accent-green));
+    border-radius: 999px;
+  }
+  .ma-toolbar {
+    border: 1px solid rgba(44, 62, 80, 0.12);
+    border-radius: 0.65rem;
+    padding: 0.9rem 1rem;
+    background: var(--bg-lighter, #fff);
+    margin-bottom: 1rem;
+  }
+  .ma-quick a {
+    text-decoration: none;
+    font-size: 0.8rem;
+    color: var(--accent-blue);
+    border: 1px solid rgba(52, 152, 219, 0.35);
+    border-radius: 999px;
+    padding: 0.2rem 0.65rem;
+    white-space: nowrap;
+  }
+  .ma-quick a:hover,
+  .ma-quick a:focus-visible {
+    background: rgba(52, 152, 219, 0.08);
+    outline: none;
+  }
+  .ma-compare {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+  @media (max-width: 767.98px) {
+    .ma-compare { grid-template-columns: 1fr; }
+  }
+  .ma-panel {
+    border: 1px solid rgba(44, 62, 80, 0.12);
+    border-radius: 0.65rem;
+    padding: 0.9rem 1rem;
+    background: var(--bg-lighter, #fff);
+  }
+  .ma-panel .label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted-text, #64748b);
+  }
+  .ma-leader {
+    background:
+      linear-gradient(135deg, rgba(243, 156, 18, 0.14), transparent 55%),
+      var(--bg-lighter, #fff);
+  }
+  .ma-bar {
+    height: 7px;
+    border-radius: 999px;
+    background: #e8eef3;
+    overflow: hidden;
+    min-width: 72px;
+  }
+  .ma-bar > span {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent-blue), var(--accent-green));
+    border-radius: 999px;
+  }
+  .ma-table thead th {
+    white-space: nowrap;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    /* Keep light text — base.html dark thead; do not use grey body ink here */
+    color: var(--text-light, #ecf0f1);
+    border-bottom-width: 1px;
+  }
+  .ma-table tbody tr:hover { background: rgba(52, 152, 219, 0.04); }
+  .ma-empty {
+    text-align: center;
+    padding: 2.5rem 1rem;
+    color: #64748b;
+  }
+  .ma-empty .ma-empty-title {
+    color: var(--primary-dark);
+    font-weight: 650;
+    margin-bottom: 0.35rem;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ma-cat-card,
+    .ma-cat-card:hover { transition: none; transform: none; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3 ma-page">
+    <div class="ma-hero">
+        <div>
+            <h1><i class="fas fa-chart-pie me-2" style="color: var(--accent-blue);"></i>Membership Analytics</h1>
+            <p>Package performance with period compare — built for daily gym ops.</p>
+        </div>
+        {% if can_export %}
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-success btn-sm"
+               href="?from={{ date_from|date:'Y-m-d' }}&amp;to={{ date_to|date:'Y-m-d' }}&amp;category={{ category }}&amp;per_page={{ per_page }}&amp;format=xlsx"
+               data-loading-text="Preparing Excel…">
+                <i class="fas fa-file-excel me-1"></i> Excel
+            </a>
+            <a class="btn btn-outline-secondary btn-sm"
+               href="?from={{ date_from|date:'Y-m-d' }}&amp;to={{ date_to|date:'Y-m-d' }}&amp;category={{ category }}&amp;per_page={{ per_page }}&amp;format=csv"
+               data-loading-text="Preparing CSV…">
+                <i class="fas fa-file-csv" aria-hidden="true"></i> CSV
+            </a>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="ma-kpi-grid">
+        <div class="ma-kpi">
+            <div class="ma-kpi-label">Memberships sold</div>
+            <div class="ma-kpi-value">{{ current.memberships_sold }}</div>
+            {% if current.sold_delta is not None %}
+            <div class="ma-delta {% if current.sold_delta > 0 %}up{% elif current.sold_delta < 0 %}down{% else %}flat{% endif %}">
+                {% if current.sold_delta > 0 %}<i class="fas fa-arrow-up"></i>{% elif current.sold_delta < 0 %}<i class="fas fa-arrow-down"></i>{% else %}<i class="fas fa-minus"></i>{% endif %}
+                {{ current.sold_delta }}% vs prior period
+            </div>
+            {% else %}
+            <div class="ma-delta flat">No prior sold to compare</div>
+            {% endif %}
+        </div>
+        <div class="ma-kpi">
+            <div class="ma-kpi-label">Invoice amount</div>
+            <div class="ma-kpi-value">₹{{ current.invoice_amount }}</div>
+            {% if current.invoice_delta is not None %}
+            <div class="ma-delta {% if current.invoice_delta > 0 %}up{% elif current.invoice_delta < 0 %}down{% else %}flat{% endif %}">
+                {% if current.invoice_delta > 0 %}<i class="fas fa-arrow-up"></i>{% elif current.invoice_delta < 0 %}<i class="fas fa-arrow-down"></i>{% else %}<i class="fas fa-minus"></i>{% endif %}
+                {{ current.invoice_delta }}% vs prior
+            </div>
+            {% endif %}
+        </div>
+        <div class="ma-kpi">
+            <div class="ma-kpi-label">Paid amount</div>
+            <div class="ma-kpi-value">₹{{ current.paid_amount }}</div>
+            {% if current.paid_delta is not None %}
+            <div class="ma-delta {% if current.paid_delta > 0 %}up{% elif current.paid_delta < 0 %}down{% else %}flat{% endif %}">
+                {% if current.paid_delta > 0 %}<i class="fas fa-arrow-up"></i>{% elif current.paid_delta < 0 %}<i class="fas fa-arrow-down"></i>{% else %}<i class="fas fa-minus"></i>{% endif %}
+                {{ current.paid_delta }}% vs prior
+            </div>
+            {% endif %}
+        </div>
+        <div class="ma-kpi">
+            <div class="ma-kpi-label">Collection rate</div>
+            <div class="ma-kpi-value">{% if current.collection_pct is not None %}{{ current.collection_pct }}%{% else %}—{% endif %}</div>
+            <div class="ma-delta flat">Paid ÷ invoice this period</div>
+        </div>
+    </div>
+
+    <div class="ma-cat-grid">
+        {% for card in category_cards %}
+        <a class="ma-cat-card {% if category == card.value %}is-active{% endif %}"
+           href="?from={{ date_from|date:'Y-m-d' }}&amp;to={{ date_to|date:'Y-m-d' }}&amp;category={{ card.value }}&amp;per_page={{ per_page }}">
+            <div class="ma-cat-top">
+                <span class="ma-cat-icon"><i class="fas {{ card.icon }}"></i></span>
+                <span class="small text-muted">{{ card.share_pct }}% share</span>
+            </div>
+            <div class="text-muted small mb-1">{{ card.label }}</div>
+            <div class="ma-count">{{ card.count }}</div>
+            <div class="text-muted small">memberships sold</div>
+            <div class="ma-share" aria-hidden="true"><span style="width: {{ card.share_pct }}%;"></span></div>
+        </a>
+        {% endfor %}
+    </div>
+    {% if category %}
+    <p class="small mb-3">
+        Filtering <strong>{{ category_label }}</strong>
+        · <a href="?from={{ date_from|date:'Y-m-d' }}&amp;to={{ date_to|date:'Y-m-d' }}&amp;per_page={{ per_page }}">Clear category</a>
+    </p>
+    {% endif %}
+
+    <div class="ma-toolbar">
+        <form method="get" class="row g-3 align-items-end">
+            {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
+            <input type="hidden" name="per_page" value="{{ per_page }}">
+            <div class="col-6 col-md-3">
+                <label class="form-label" for="ma-from">From</label>
+                <input type="date" class="form-control" id="ma-from" name="from" value="{{ date_from|date:'Y-m-d' }}">
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label" for="ma-to">To</label>
+                <input type="date" class="form-control" id="ma-to" name="to" value="{{ date_to|date:'Y-m-d' }}">
+            </div>
+            <div class="col-12 col-md-6 d-flex flex-wrap gap-2 align-items-center">
+                <button type="submit" class="btn btn-primary" data-loading-text="Applying…"><i class="fas fa-check" aria-hidden="true"></i> Apply</button>
+                <a class="btn btn-outline-secondary" href="?clear=1"><i class="fas fa-times" aria-hidden="true"></i> Clear</a>
+                <div class="ma-quick d-flex flex-wrap gap-1 ms-md-1">
+                    <a href="?from={{ month_start|date:'Y-m-d' }}&amp;to={{ today|date:'Y-m-d' }}&amp;category={{ category }}&amp;per_page={{ per_page }}">This month</a>
+                    <a href="?from={{ last_30_from|date:'Y-m-d' }}&amp;to={{ today|date:'Y-m-d' }}&amp;category={{ category }}&amp;per_page={{ per_page }}">Last 30 days</a>
+                    <a href="?from={{ today|date:'Y-m-d' }}&amp;to={{ today|date:'Y-m-d' }}&amp;category={{ category }}&amp;per_page={{ per_page }}">Today</a>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    <div class="ma-compare">
+        <div class="ma-panel">
+            <div class="label mb-1">Current period</div>
+            <div class="small text-muted mb-2">{{ date_from|date:"d M Y" }} – {{ date_to|date:"d M Y" }}</div>
+            <div class="d-flex flex-wrap gap-3">
+                <div><span class="text-muted small">Sold</span><div class="fw-semibold">{{ current.memberships_sold }}</div></div>
+                <div><span class="text-muted small">Invoice</span><div class="fw-semibold">₹{{ current.invoice_amount }}</div></div>
+                <div><span class="text-muted small">Paid</span><div class="fw-semibold">₹{{ current.paid_amount }}</div></div>
+            </div>
+            <hr class="my-2">
+            <div class="label mb-1">Previous period</div>
+            <div class="small text-muted mb-2">{{ prev_from|date:"d M Y" }} – {{ prev_to|date:"d M Y" }}</div>
+            <div class="d-flex flex-wrap gap-3">
+                <div><span class="text-muted small">Sold</span><div class="fw-semibold">{{ previous.memberships_sold }}</div></div>
+                <div><span class="text-muted small">Invoice</span><div class="fw-semibold">₹{{ previous.invoice_amount }}</div></div>
+                <div><span class="text-muted small">Paid</span><div class="fw-semibold">₹{{ previous.paid_amount }}</div></div>
+            </div>
+        </div>
+        <div class="ma-panel ma-leader">
+            <div class="label mb-1">Top package this period</div>
+            {% if leader %}
+            <div class="fw-semibold fs-5 mb-1">{{ leader.name }}</div>
+            <div class="small text-muted mb-2">{{ leader.duration }} · {{ leader.sessions_label }} sessions</div>
+            <div class="d-flex flex-wrap gap-3">
+                <div><span class="text-muted small">Sold</span><div class="fw-semibold">{{ leader.memberships_sold }}</div></div>
+                <div><span class="text-muted small">Paid</span><div class="fw-semibold">₹{{ leader.paid_amount }}</div></div>
+            </div>
+            {% else %}
+            <p class="mb-0 text-muted small">No sales in this window yet — pick a wider range or clear category.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="text-muted small">{{ total_rows }} package{{ total_rows|pluralize }}</div>
+            <label class="visually-hidden" for="ma-search">Search packages</label>
+            <input type="search" id="ma-search" class="form-control form-control-sm" style="max-width: 220px;"
+                   placeholder="Search package name" autocomplete="off">
+        </div>
+        <form method="get" class="d-flex align-items-center gap-2">
+            <input type="hidden" name="from" value="{{ date_from|date:'Y-m-d' }}">
+            <input type="hidden" name="to" value="{{ date_to|date:'Y-m-d' }}">
+            {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
+            <label class="form-label mb-0 small text-muted" for="ma-per-page">Rows</label>
+            <select class="form-select form-select-sm" id="ma-per-page" name="per_page" onchange="this.form.submit()" style="width: auto;">
+                <option value="10" {% if per_page == 10 %}selected{% endif %}>10</option>
+                <option value="25" {% if per_page == 25 %}selected{% endif %}>25</option>
+                <option value="50" {% if per_page == 50 %}selected{% endif %}>50</option>
+                <option value="100" {% if per_page == 100 %}selected{% endif %}>100</option>
+            </select>
+        </form>
+    </div>
+
+    <div class="table-responsive border rounded bg-white">
+        <table class="table table-sm align-middle ma-table mb-0" id="ma-table">
+            <thead>
+                <tr>
+                    <th>Package Name</th>
+                    <th>Duration</th>
+                    <th class="text-end">Invoice Amount</th>
+                    <th class="text-end">Sessions</th>
+                    <th class="text-end">Paid Amount</th>
+                    <th style="min-width: 150px;">Memberships Sold</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in rows %}
+                <tr data-name="{{ r.name|lower }}">
+                    <td class="fw-semibold">{{ r.name }}</td>
+                    <td class="text-nowrap">{{ r.duration }}</td>
+                    <td class="text-end">₹{{ r.invoice_amount }}</td>
+                    <td class="text-end">{{ r.sessions_label }}</td>
+                    <td class="text-end">₹{{ r.paid_amount }}</td>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="fw-semibold">{{ r.memberships_sold }}</span>
+                            <div class="ma-bar flex-grow-1" title="Relative sold volume">
+                                <span style="width: {{ r.bar_pct }}%;"></span>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr class="ma-empty-row">
+                    <td colspan="6">
+                        <div class="ma-empty">
+                            <div class="ma-empty-title">No package sales in this period</div>
+                            <p class="mb-2">{% if category %}Try clearing the category filter or widening dates.{% else %}Widen the date range, or check Membership Packages if the catalog is empty.{% endif %}</p>
+                            <a class="btn btn-sm btn-outline-primary" href="{% url 'members:package_list' %}"><i class="fas fa-box-open" aria-hidden="true"></i> Open packages</a>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="small text-muted mt-2 d-none" id="ma-search-empty">No packages match that search.</p>
+
+    {% if page_obj.paginator.num_pages > 1 %}
+    <nav aria-label="Membership analytics pages" class="mt-2">
+        <ul class="pagination pagination-sm mb-0">
+            {% if page_obj.has_previous %}
+            <li class="page-item">
+                <a class="page-link" href="?from={{ date_from|date:'Y-m-d' }}&amp;to={{ date_to|date:'Y-m-d' }}&amp;category={{ category }}&amp;per_page={{ per_page }}&amp;page={{ page_obj.previous_page_number }}">Previous</a>
+            </li>
+            {% endif %}
+            <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
+            {% if page_obj.has_next %}
+            <li class="page-item">
+                <a class="page-link" href="?from={{ date_from|date:'Y-m-d' }}&amp;to={{ date_to|date:'Y-m-d' }}&amp;category={{ category }}&amp;per_page={{ per_page }}&amp;page={{ page_obj.next_page_number }}">Next</a>
+            </li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+(function () {
+  var input = document.getElementById('ma-search');
+  var table = document.getElementById('ma-table');
+  var empty = document.getElementById('ma-search-empty');
+  if (!input || !table) return;
+  var rows = Array.prototype.slice.call(table.querySelectorAll('tbody tr[data-name]'));
+  input.addEventListener('input', function () {
+    var q = (input.value || '').trim().toLowerCase();
+    var visible = 0;
+    rows.forEach(function (row) {
+      var show = !q || (row.getAttribute('data-name') || '').indexOf(q) !== -1;
+      row.classList.toggle('d-none', !show);
+      if (show) visible += 1;
+    });
+    if (empty) empty.classList.toggle('d-none', !(q && visible === 0 && rows.length));
+  });
+})();
+</script>
+{% endblock %}

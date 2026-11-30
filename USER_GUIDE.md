@@ -41,7 +41,7 @@ MacWin Productions specializes in robust, user-friendly business applications fo
 3. Configure **two** SMTP accounts in `.env`:
    - **System/developer** (`EMAIL_HOST_*` or Resend/Brevo on web): login OTPs, login alerts, Excel OTPs, cloud backups
    - **Client** (`CLIENT_EMAIL_*` on desk; same Resend/Brevo API on web): invoices, plans, bulk BCC
-4. Set `GYM_GSTIN` in `.env` when the client provides it.
+4. Set gym GSTIN / SAC / place of supply under **Setting → Tax & Invoice** (or seed via `GYM_GSTIN` / `GYM_SAC_CODE` / `GYM_PLACE_OF_SUPPLY` in `.env`; UI values win at runtime).
 
 **Dashboard Overview & Navigation**
 - The left/main navigation includes: Members, CRM, Dashboard, Renewals, Expired Members, Reports, Audit Logs, Roles & Permissions, and more.

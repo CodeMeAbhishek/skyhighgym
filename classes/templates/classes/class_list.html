@@ -7,7 +7,7 @@
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <h1 class="h3 mb-0"><i class="fas fa-calendar-alt me-2"></i> Group Classes</h1>
         <div class="d-flex gap-2">
-            <a href="{% url 'classes:booking_list' %}" class="btn btn-outline-secondary btn-sm">Bookings</a>
+            <a href="{% url 'classes:booking_list' %}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-calendar-check" aria-hidden="true"></i> Bookings</a>
             {% if can_manage %}
             <a href="{% url 'classes:class_add' %}" class="btn btn-primary btn-sm">
                 <i class="fas fa-plus me-1"></i> Schedule class
@@ -16,19 +16,28 @@
         </div>
     </div>
 
-    <form method="get" class="row g-2 mb-3">
+    <form method="get" class="row g-2 mb-3 align-items-end">
         <div class="col-auto">
-            <select name="show" class="form-select form-select-sm" onchange="this.form.submit()">
+            <label class="form-label small mb-0" for="show">Show</label>
+            <select name="show" id="show" class="form-select form-select-sm">
                 <option value="upcoming" {% if show == 'upcoming' %}selected{% endif %}>Upcoming</option>
                 <option value="past" {% if show == 'past' %}selected{% endif %}>Past</option>
                 <option value="all" {% if show == 'all' %}selected{% endif %}>All</option>
             </select>
         </div>
-        <div class="col-md-4">
-            <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Search class or trainer">
+        <div class="col-auto">
+            <label class="form-label small mb-0" for="session_date">Date</label>
+            <input type="date" name="session_date" id="session_date" value="{{ session_date }}"
+                   class="form-control form-control-sm">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small mb-0" for="q">Search</label>
+            <input type="search" name="q" id="q" value="{{ q }}" class="form-control form-control-sm"
+                   placeholder="Search class or trainer">
         </div>
         <div class="col-auto">
-            <button class="btn btn-sm btn-outline-primary" type="submit">Filter</button>
+            <button class="btn btn-sm btn-primary" type="submit"><i class="fas fa-check" aria-hidden="true"></i> Apply</button>
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'classes:class_list' %}"><i class="fas fa-times" aria-hidden="true"></i> Clear</a>
         </div>
     </form>
 
@@ -42,7 +51,7 @@
                     <th>Time</th>
                     <th>Instructor</th>
                     <th>Capacity</th>
-                    <th></th>
+                    <th class="text-end">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -56,8 +65,19 @@
                     <td>{{ c.start_time|time:"H:i" }} – {{ c.end_time|time:"H:i" }}</td>
                     <td>{{ c.instructor.name|default:"—" }}</td>
                     <td>{{ c.active_bookings }}/{{ c.capacity }}</td>
-                    <td class="text-end">
-                        <a href="{% url 'classes:class_detail' c.pk %}" class="btn btn-sm btn-outline-primary">Open</a>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'classes:class_detail' c.pk %}" class="btn btn-sm btn-outline-primary"><i class="fas fa-folder-open" aria-hidden="true"></i> Open</a>
+                        {% if can_manage %}
+                        <form method="post" action="{% url 'classes:class_toggle_status' c.pk %}" class="d-inline js-busy-no-button">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            {% if c.is_active %}
+                            <button type="submit" class="btn btn-sm btn-outline-warning"><i class="fas fa-ban" aria-hidden="true"></i> Deactivate</button>
+                            {% else %}
+                            <button type="submit" class="btn btn-sm btn-outline-success"><i class="fas fa-check-circle" aria-hidden="true"></i> Activate</button>
+                            {% endif %}
+                        </form>
+                        {% endif %}
                     </td>
                 </tr>
                 {% endfor %}
@@ -68,17 +88,19 @@
     <nav>
         <ul class="pagination">
             {% if page_obj.has_previous %}
-            <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&show={{ show }}&q={{ q }}">Prev</a></li>
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&show={{ show }}&q={{ q }}&session_date={{ session_date }}">Prev</a></li>
             {% endif %}
             <li class="page-item active"><span class="page-link">{{ page_obj.number }}</span></li>
             {% if page_obj.has_next %}
-            <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&show={{ show }}&q={{ q }}">Next</a></li>
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&show={{ show }}&q={{ q }}&session_date={{ session_date }}">Next</a></li>
             {% endif %}
         </ul>
     </nav>
     {% endif %}
     {% else %}
-    <p class="text-muted">No classes found. {% if can_manage %}<a href="{% url 'classes:class_add' %}">Schedule one</a>.{% endif %}</p>
+    <p class="text-muted mb-0">No classes for this filter.
+        {% if can_manage %}<a href="{% url 'classes:class_add' %}">Schedule a class</a>.{% endif %}
+    </p>
     {% endif %}
 </div>
 {% endblock %}

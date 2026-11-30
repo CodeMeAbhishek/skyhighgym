@@ -1,0 +1,86 @@
+{
+  "source": "inspect_web_page",
+  "evidence_id": "ev_3c3610d90463d8eb72a0725cf40cbda86bdfb1302aef44ff8aed3de1b7e9476f",
+  "url": "https://admin.gymowl.in/enquiry/list?enq_type=0",
+  "sidebar_links": [
+    "record_voice_over 3 Open Enquiry",
+    "record_voice_over Enquiry Ratio",
+    "dashboard Dashboard",
+    "record_voice_over Enquiry",
+    "replay Follow Up",
+    "sms_failed Feedback Management",
+    "food_banksharp DietPlan Management",
+    "payments Payments",
+    "paid Expense Management",
+    "WhatsApp Web",
+    "dashboard Slot Management",
+    "record_voice_over Coupon Management",
+    "info Trial Management",
+    "payments Group Classes",
+    "fingerprints Biometric",
+    "info Gym Details",
+    "trip_origin Members",
+    "trip_origin Membership Packages",
+    "trip_origin Memberships",
+    "trip_origin Members Workout Card",
+    "trip_origin Membership Analytics",
+    "trip_origin Balance Due Reports",
+    "trip_origin Sales Reports",
+    "trip_origin Expired Member Report",
+    "trip_origin Members Report Card",
+    "trip_origin Due Membership Report",
+    "trip_origin SMS Report",
+    "trip_origin Attendance Report",
+    "trip_origin PT Report",
+    "trip_origin Referral Reports",
+    "trip_origin Coupon Report",
+    "trip_origin Employees",
+    "trip_origin Employee Attendance"
+  ],
+  "structure": {
+    "top": [
+      "Dashboard",
+      "Enquiry",
+      "Follow Up",
+      "Members (expandable)",
+      "Feedback Management",
+      "Reports (expandable)",
+      "DietPlan Management",
+      "Business Setting (group)",
+      "Setting (group)"
+    ],
+    "Members": [
+      "Members",
+      "Membership Packages",
+      "Memberships",
+      "Members Workout Card",
+      "Membership Analytics"
+    ],
+    "Reports": [
+      "Balance Due Reports",
+      "Sales Reports",
+      "Expired Member Report",
+      "Members Report Card",
+      "Due Membership Report",
+      "SMS Report",
+      "Attendance Report",
+      "PT Report",
+      "Referral Reports",
+      "Coupon Report"
+    ],
+    "Business Setting": [
+      "Team: Employees, Employee Attendance",
+      "Payments",
+      "Expense Management",
+      "WhatsApp Web",
+      "Slot Management",
+      "Coupon Management",
+      "Trial Management",
+      "Group Classes"
+    ],
+    "Setting": [
+      "Biometric",
+      "Gym Details"
+    ]
+  }
+}

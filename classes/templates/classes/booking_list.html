@@ -4,21 +4,38 @@
 
 {% block content %}
 <div class="container-fluid py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <h1 class="h3 mb-0"><i class="fas fa-users me-2"></i> Class Bookings</h1>
-        <a href="{% url 'classes:class_list' %}" class="btn btn-outline-secondary btn-sm">Class schedule</a>
+        <a href="{% url 'classes:class_list' %}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-calendar-alt" aria-hidden="true"></i> Class schedule</a>
     </div>
+
+    <form method="get" class="row g-2 mb-3 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small mb-0" for="q">Search</label>
+            <input type="search" class="form-control form-control-sm" id="q" name="q" value="{{ q }}"
+                   placeholder="Member, reg no, or class">
+        </div>
+        <div class="col-auto">
+            <label class="form-label small mb-0" for="date_from">Date</label>
+            <input type="date" class="form-control form-control-sm" id="date_from" name="date_from" value="{{ date_from }}">
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-check" aria-hidden="true"></i> Apply</button>
+            <a href="{% url 'classes:booking_list' %}" class="btn btn-sm btn-outline-secondary"><i class="fas fa-times" aria-hidden="true"></i> Clear</a>
+        </div>
+    </form>
 
     {% if bookings %}
     <div class="table-responsive">
-        <table class="table table-hover">
+        <table class="table table-hover align-middle">
             <thead>
                 <tr>
                     <th>Class</th>
                     <th>When</th>
                     <th>Member</th>
+                    <th>Status</th>
                     <th>Instructor</th>
-                    <th></th>
+                    <th class="text-end">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -27,17 +44,38 @@
                     <td>{{ b.group_class.name }}</td>
                     <td>{{ b.group_class.session_date|date:"M d, Y" }} {{ b.group_class.start_time|time:"H:i" }}</td>
                     <td>{{ b.member.name }} ({{ b.member.reg_no }})</td>
+                    <td>{{ b.get_status_display }}</td>
                     <td>{{ b.group_class.instructor.name|default:"—" }}</td>
-                    <td class="text-end">
-                        <a href="{% url 'classes:class_detail' b.group_class_id %}" class="btn btn-sm btn-outline-primary">Open</a>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'classes:class_detail' b.group_class_id %}" class="btn btn-sm btn-outline-primary"><i class="fas fa-folder-open" aria-hidden="true"></i> Open</a>
+                        {% if can_manage and not b.group_class.is_past %}
+                        <form method="post" action="{% url 'classes:booking_cancel' b.pk %}" class="d-inline js-busy-no-button">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
+                        </form>
+                        {% endif %}
                     </td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
+    {% if page_obj.has_other_pages %}
+    <nav>
+        <ul class="pagination">
+            {% if page_obj.has_previous %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ q }}&date_from={{ date_from }}">Prev</a></li>
+            {% endif %}
+            <li class="page-item active"><span class="page-link">{{ page_obj.number }}</span></li>
+            {% if page_obj.has_next %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ q }}&date_from={{ date_from }}">Next</a></li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
     {% else %}
-    <p class="text-muted">No upcoming bookings.</p>
+    <p class="text-muted">No bookings for this filter.</p>
     {% endif %}
 </div>
 {% endblock %}

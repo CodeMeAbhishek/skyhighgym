@@ -17,12 +17,35 @@ logger = logging.getLogger(__name__)
 _thread: Optional[threading.Thread] = None
 _stop = threading.Event()
 
+FLY_SYNC_CACHE_KEY = 'fly_punch_sync'
+HEADER_DEVICE_CACHE_KEY = 'header_device_status'
+
 
 def fly_pull_configured() -> bool:
     base = (getattr(settings, 'PUNCH_FLY_BASE_URL', '') or '').strip()
     token = (getattr(settings, 'PUNCH_WEBHOOK_TOKEN', '') or '').strip()
     enabled = getattr(settings, 'PUNCH_FLY_PULL_ENABLED', True)
     return bool(enabled and base and token)
+
+
+def record_fly_sync(*, ok: bool, error: str | None = None) -> None:
+    """Publish last Fly pull outcome for the header device strip (cache only)."""
+    try:
+        from django.core.cache import cache
+        from django.utils import timezone
+
+        cache.set(
+            FLY_SYNC_CACHE_KEY,
+            {
+                'ok': bool(ok),
+                'at': timezone.now().isoformat(),
+                'error': (error or '')[:200] or None,
+            },
+            timeout=60 * 60 * 24,
+        )
+        cache.delete(HEADER_DEVICE_CACHE_KEY)
+    except Exception:  # noqa: BLE001
+        logger.debug('record_fly_sync failed', exc_info=True)
 
 
 def pull_once(timeout: float = 15.0) -> dict[str, Any]:
@@ -41,8 +64,10 @@ def pull_once(timeout: float = 15.0) -> dict[str, Any]:
     resp = requests.get(pending_url, headers=headers, timeout=timeout)
     if resp.status_code != 200:
         logger.warning('Fly punch pull failed status=%s body=%s', resp.status_code, resp.text[:200])
+        record_fly_sync(ok=False, error=f'status {resp.status_code}')
         return {'ok': False, 'error': f'status {resp.status_code}', 'pulled': 0}
 
+    record_fly_sync(ok=True)
     data = resp.json() if resp.content else {}
     punches = data.get('punches') or []
     if not punches:
@@ -103,11 +128,15 @@ def _loop() -> None:
             if fail_streak:
                 logger.info('Fly punch pull recovered after %s failed attempt(s)', fail_streak)
             fail_streak = 0
+            if result.get('ok') is False and result.get('error') != 'not configured':
+                # Non-network failure already recorded inside pull_once when status ≠ 200.
+                pass
             if result.get('pulled'):
                 logger.info('Fly punch pull result=%s', result)
             wait = interval
         except requests.exceptions.RequestException as exc:
             fail_streak += 1
+            record_fly_sync(ok=False, error=exc.__class__.__name__)
             # Avoid flooding runserver with full tracebacks on transient network blips.
             if fail_streak == 1 or fail_streak % 12 == 0:
                 logger.warning(
@@ -117,8 +146,9 @@ def _loop() -> None:
                 )
             # Back off while Fly / network is down (cap ~60s).
             wait = min(60, interval * min(fail_streak, 12))
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
             fail_streak += 1
+            record_fly_sync(ok=False, error=exc.__class__.__name__)
             logger.exception('Fly punch pull loop error')
             wait = min(60, interval * min(fail_streak, 12))
         _stop.wait(wait)

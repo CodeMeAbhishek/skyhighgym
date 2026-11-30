@@ -125,10 +125,51 @@
     flex: 1;
 }
 
+.notification-dismiss {
+    border: 0;
+    background: transparent;
+    color: #64748b;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    padding: 0;
+}
+
+.notification-dismiss:hover {
+    background: rgba(15, 23, 42, 0.06);
+    color: #0f172a;
+}
+
+.notification-dismiss:focus-visible {
+    background: rgba(15, 23, 42, 0.06);
+    color: #0f172a;
+    outline: 2px solid #3498db;
+    outline-offset: 2px;
+}
+
+.notification-sticky {
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .notification,
+    .notification.notification-slide-out,
+    .notification-progress-bar {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
 .notification-message {
     font-size: 14px;
     font-weight: 500;
-    color: #2c3e50;
+    /* Inherit from .notification so light/dark tokens always win */
+    color: inherit;
     line-height: 1.4;
     word-wrap: break-word;
 }

@@ -8,7 +8,7 @@ from typing import Any, Iterable, Optional
 
 # Prefer these over Django's default “This field is required.” when the field is clear.
 FIELD_REQUIRED_HINTS = {
-    'program_selection': 'Please select which program to renew (GP or PP).',
+    'program_selection': 'Please select General Programme or Personal Programme.',
     'package': 'Please choose a membership package.',
     'pp_package': 'Please choose a Personal Programme package.',
     'plan': 'Please choose a membership package.',
@@ -25,7 +25,7 @@ FIELD_REQUIRED_HINTS = {
     'pp_end_date': 'Please check the Personal Programme end date.',
     'name': 'Please enter the member name.',
     'phone': 'Please enter a valid 10-digit mobile number.',
-    'confirm_device_mapping': 'Please confirm the device PIN mapping to continue.',
+    'confirm_device_mapping': 'Please confirm the door PIN link to continue.',
 }
 
 

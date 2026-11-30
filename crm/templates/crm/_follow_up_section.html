@@ -1,60 +1,203 @@
-<div class="card lead-card mb-4">
-    <div class="card-header d-flex justify-content-between align-items-center">
-        <h5 class="mb-0">
-            <span class="badge bg-{{ badge }} me-2">{{ items|length }}</span>
-            {{ title }}
-        </h5>
-    </div>
-    <div class="card-body p-0">
-        {% if items %}
-        <div class="table-responsive">
-            <table class="table table-hover mb-0">
-                <thead>
-                    <tr>
-                        <th>When</th>
-                        <th>Lead</th>
-                        <th>Score</th>
-                        <th>Assignee</th>
-                        <th>Notes</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for fu in items %}
-                    <tr>
-                        <td>
-                            {{ fu.scheduled_date|date:"M d, Y H:i" }}
-                            {% if fu.is_overdue %}<br><small class="text-danger">Overdue</small>{% endif %}
-                        </td>
-                        <td>
-                            <a href="{% url 'crm:lead_detail' fu.lead.pk %}">{{ fu.lead.full_name }}</a>
-                            <br><small class="text-muted">{{ fu.lead.phone }}</small>
-                        </td>
-                        <td>
-                            <span class="badge {% if fu.lead.score_tier == 'HOT' %}bg-danger{% elif fu.lead.score_tier == 'WARM' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
-                                {{ fu.lead.get_score_tier_display }}
-                            </span>
-                        </td>
-                        <td>{{ fu.lead.assigned_to|default:"—" }}</td>
-                        <td>{{ fu.notes|truncatewords:12|default:"—" }}</td>
-                        <td class="text-end">
-                            <form method="post" action="{% url 'crm:complete_follow_up' fu.pk %}" class="d-inline">
-                                {% csrf_token %}
-                                <button type="submit" class="btn btn-sm btn-outline-success" title="Mark done">
-                                    <i class="fas fa-check"></i>
+{% if items %}
+<div class="table-responsive">
+    <table class="table table-hover mb-0 align-middle">
+        <thead>
+            <tr>
+                <th scope="col">Follow Up Date &amp; Time</th>
+                <th scope="col">Status</th>
+                <th scope="col">Follow Up Type</th>
+                <th scope="col">Name &amp; Number</th>
+                <th scope="col">Allocate</th>
+                <th scope="col">Scheduled By</th>
+                <th scope="col">Convertibility Status</th>
+                <th scope="col">Comment</th>
+                <th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in items %}
+            <tr>
+                {% if row.kind %}
+                <td class="text-nowrap">{{ row.when|date:"d M, Y g:i A" }}</td>
+                <td>
+                    {% if row.status_label == 'DONE' %}
+                    <span class="badge bg-success">DONE</span>
+                    {% elif row.status_label == 'MISSED' %}
+                    <span class="badge bg-danger">MISSED</span>
+                    {% else %}
+                    <span class="badge" style="background:var(--accent-orange,#f39c12)">PENDING</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <span class="badge border text-dark" style="background:#fff3e6;border-color:#f0c78a!important">{{ row.follow_up_type|default:"—" }}</span>
+                </td>
+                <td>
+                    {% if row.lead_pk %}
+                    <a href="{% url 'crm:lead_detail' row.lead_pk %}">{{ row.name }}</a>
+                    {% elif row.member_id %}
+                    <a href="{% url 'members:member_detail' row.member_id %}">{{ row.name }}</a>
+                    {% else %}
+                    <strong>{{ row.name }}</strong>
+                    {% endif %}
+                    {% if row.phone %}
+                    <br><a class="small text-decoration-none" href="tel:{{ row.phone }}">{{ row.phone }}</a>
+                    {% endif %}
+                </td>
+                <td>{{ row.allocate|default:"—" }}</td>
+                <td>{{ row.scheduled_by|default:"—" }}</td>
+                <td>
+                    <span class="badge {% if row.convertibility == 'HOT' %}bg-danger{% elif row.convertibility == 'WARM' %}bg-warning text-dark{% elif row.convertibility == 'COLD' %}bg-secondary{% else %}bg-light text-dark{% endif %}">
+                        {{ row.convertibility_display|default:row.convertibility }}
+                    </span>
+                </td>
+                <td class="small">{{ row.comment|default:"—" }}</td>
+                <td class="text-end text-nowrap">
+                    {# GymOWl: more_vert → Edit Response / History / Done on every row type #}
+                    <div class="dropdown">
+                        <button type="button"
+                                class="btn btn-sm btn-light"
+                                data-bs-toggle="dropdown"
+                                data-bs-display="static"
+                                aria-expanded="false"
+                                aria-label="Actions for {{ row.name }}">
+                            <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow">
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item follow-up-response-btn"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#followUpResponseModal"
+                                        {% if row.kind == 'crm' %}
+                                        data-follow-up-id="{{ row.pk }}"
+                                        data-lead-name="{{ row.name }}"
+                                        {% else %}
+                                        data-fu-kind="{{ row.kind }}"
+                                        data-member-id="{{ row.member_id }}"
+                                        data-lead-name="{{ row.name }}"
+                                        {% endif %}
+                                        data-fu-tab="response">
+                                    Edit Response
                                 </button>
-                            </form>
-                            <a href="{% url 'crm:lead_detail' fu.lead.pk %}" class="btn btn-sm btn-outline-primary">
-                                <i class="fas fa-eye"></i>
-                            </a>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        {% else %}
-        <p class="text-muted p-3 mb-0">{{ empty }}</p>
-        {% endif %}
-    </div>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item follow-up-response-btn"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#followUpResponseModal"
+                                        {% if row.kind == 'crm' %}
+                                        data-follow-up-id="{{ row.pk }}"
+                                        data-lead-name="{{ row.name }}"
+                                        {% else %}
+                                        data-fu-kind="{{ row.kind }}"
+                                        data-member-id="{{ row.member_id }}"
+                                        data-lead-name="{{ row.name }}"
+                                        {% endif %}
+                                        data-fu-tab="history">
+                                    History
+                                </button>
+                            </li>
+                            <li>
+                                {% if row.kind == 'crm' %}
+                                <form method="post" action="{% url 'crm:complete_follow_up' row.pk %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                    <button type="submit" class="dropdown-item">Done</button>
+                                </form>
+                                {% else %}
+                                <form method="post" action="{% url 'crm:dismiss_synthetic_followup' %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="kind" value="{{ row.kind }}">
+                                    <input type="hidden" name="member_id" value="{{ row.member_id }}">
+                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                    <button type="submit" class="dropdown-item">Done</button>
+                                </form>
+                                {% endif %}
+                            </li>
+                        </ul>
+                    </div>
+                </td>
+                {% else %}
+                {# Legacy LeadFollowUp queryset row #}
+                <td class="text-nowrap">{{ row.scheduled_date|date:"d M, Y g:i A" }}</td>
+                <td>
+                    {% if row.completed %}
+                    <span class="badge bg-success">DONE</span>
+                    {% elif row.is_overdue %}
+                    <span class="badge bg-danger">MISSED</span>
+                    {% else %}
+                    <span class="badge" style="background:var(--accent-orange,#f39c12)">PENDING</span>
+                    {% endif %}
+                </td>
+                <td><span class="badge border text-dark" style="background:#fff3e6;border-color:#f0c78a!important">{{ row.get_follow_up_type_display|default:"Enquiry" }}</span></td>
+                <td>
+                    <a href="{% url 'crm:lead_detail' row.lead.pk %}">{{ row.lead.full_name }}</a>
+                    {% if row.lead.phone %}
+                    <br><a class="small text-decoration-none" href="tel:{{ row.lead.phone }}">{{ row.lead.phone }}</a>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if row.allocate_to %}
+                        {{ row.allocate_to.get_full_name|default:row.allocate_to.username }}
+                    {% elif row.lead.assigned_to %}
+                        {{ row.lead.assigned_to.get_full_name|default:row.lead.assigned_to.username }}
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+                <td>{% if row.created_by %}{{ row.created_by.get_full_name|default:row.created_by.username }}{% else %}—{% endif %}</td>
+                <td>
+                    <span class="badge {% if row.convertibility == 'HOT' %}bg-danger{% elif row.convertibility == 'WARM' %}bg-warning text-dark{% elif row.convertibility == 'COLD' %}bg-secondary{% else %}bg-light text-dark{% endif %}">
+                        {{ row.get_convertibility_display|default:"—" }}
+                    </span>
+                </td>
+                <td class="small">{{ row.notes|default:"—" }}</td>
+                <td class="text-end text-nowrap">
+                    <div class="dropdown">
+                        <button type="button" class="btn btn-sm btn-light" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" aria-label="Actions">
+                            <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow">
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item follow-up-response-btn"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#followUpResponseModal"
+                                        data-follow-up-id="{{ row.pk }}"
+                                        data-lead-name="{{ row.lead.full_name }}"
+                                        data-fu-tab="response">
+                                    Edit Response
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item follow-up-response-btn"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#followUpResponseModal"
+                                        data-follow-up-id="{{ row.pk }}"
+                                        data-lead-name="{{ row.lead.full_name }}"
+                                        data-fu-tab="history">
+                                    History
+                                </button>
+                            </li>
+                            <li>
+                                <form method="post" action="{% url 'crm:complete_follow_up' row.pk %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                    <button type="submit" class="dropdown-item">Done</button>
+                                </form>
+                            </li>
+                        </ul>
+                    </div>
+                </td>
+                {% endif %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
 </div>
+{% else %}
+<div class="shg-empty shg-empty--filtered border-0 rounded-0" role="status">
+    <p class="shg-empty__body mb-0">{{ empty }}</p>
+</div>
+{% endif %}

@@ -17,7 +17,7 @@
     padding: 0.65rem 0.85rem;
     border: 1px solid var(--border-color, #dee2e6);
     border-radius: 0.5rem;
-    background: #fff;
+    background: var(--bg-lighter, #fff);
   }
   .wizard-radio-group .form-check-input {
     margin: 0;
@@ -37,7 +37,7 @@
             <h2 class="mb-1">Add new member</h2>
             <p class="text-muted mb-0">Step {{ step_index }} of {{ step_count }}: {{ step_title }}</p>
         </div>
-        <a href="{% url 'members:member_add' %}?reset=1" class="btn btn-sm btn-outline-secondary">Start over</a>
+        <a href="{% url 'members:member_add' %}?reset=1" class="btn btn-sm btn-outline-secondary"><i class="fas fa-undo" aria-hidden="true"></i> Start over</a>
     </div>
 
     <div class="d-flex flex-wrap gap-2 mb-4">
@@ -50,7 +50,7 @@
 
     <div class="card shadow-sm">
         <div class="card-body">
-            <form method="post" novalidate class="js-busy-on-submit" id="member-reg-wizard-form" data-step="{{ step }}">
+            <form method="post" novalidate class="js-busy-on-submit" id="member-reg-wizard-form" data-step="{{ step }}"{% if step == 'personal' %} enctype="multipart/form-data"{% endif %}>
                 {% csrf_token %}
 
                 {% if form.non_field_errors %}
@@ -62,13 +62,33 @@
                 {% if step == 'device' %}
                 <div class="alert alert-info">
                     <div><strong>Phone:</strong> {{ phone_preview|default:"—" }}</div>
-                    <div><strong>Proposed terminal User ID / PIN:</strong>
-                        {% if pin_preview %}<code>{{ pin_preview }}</code>{% else %}— (no phone){% endif %}
+                    <div><strong>Door PIN to use:</strong>
+                        {% if pin_preview %}<code>{{ pin_preview }}</code>{% else %}— (add a phone first){% endif %}
                     </div>
                     <p class="small mb-0 mt-2">
-                        Confirming creates a device mapping. Enroll this PIN on the eSSL
-                        terminal separately (this app does not enroll live).
+                        Confirming links this PIN in software. Enter the same PIN on the door face reader separately if live sync is not on yet.
                     </p>
+                </div>
+                {% endif %}
+
+                {% if step == 'payment' and values.add_pp and values.program_selection != 'PP' %}
+                <div class="alert alert-secondary border mb-3" role="status" aria-live="polite">
+                    <div class="fw-semibold mb-1">Sale cart (one invoice)</div>
+                    <p class="small text-muted mb-2 mb-md-2">
+                        General Programme and Personal Programme will share <strong>one bill number</strong> with two plan lines on the tax invoice.
+                    </p>
+                    <ul class="small mb-0 ps-3">
+                        <li>Line 1 — General Programme (primary package)</li>
+                        <li>Line 2 — Personal Programme (add-on)</li>
+                    </ul>
+                </div>
+                {% endif %}
+
+                {% if step == 'payment' %}
+                <div class="border rounded p-3 mb-3 bg-light" id="saleCalculator">
+                    <div class="d-flex justify-content-between"><span>Selected plans total</span><strong id="saleListTotal">₹{{ sale_list_total|default:"0" }}</strong></div>
+                    <div class="d-flex justify-content-between mt-1"><span>Payable amount</span><strong id="salePayable">₹{{ sale_list_total|default:"0" }}</strong></div>
+                    <p class="small text-muted mb-0 mt-2">Type a discount to reduce the payable amount. Amount paid is what you received today. Remaining is payable minus amount paid.</p>
                 </div>
                 {% endif %}
 
@@ -113,17 +133,17 @@
                     <div>
                         {% if step != 'personal' %}
                         <button type="submit" name="wizard_back" value="1" class="btn btn-outline-secondary">
-                            Back
+                            <i class="fas fa-arrow-left" aria-hidden="true"></i> Back
                         </button>
                         {% else %}
-                        <a href="{% url 'members:member_list' %}" class="btn btn-outline-secondary">Cancel</a>
+                        <a href="{% url 'members:member_list' %}" class="btn btn-outline-secondary"><i class="fas fa-times" aria-hidden="true"></i> Cancel</a>
                         {% endif %}
                     </div>
                     <div>
                         {% if step == 'device' %}
-                        <button type="submit" class="btn btn-primary">Create member</button>
+                        <button type="submit" class="btn btn-primary"><i class="fas fa-user-plus" aria-hidden="true"></i> Create member</button>
                         {% else %}
-                        <button type="submit" class="btn btn-primary">Continue</button>
+                        <button type="submit" class="btn btn-primary"><i class="fas fa-arrow-right" aria-hidden="true"></i> Continue</button>
                         {% endif %}
                     </div>
                 </div>
@@ -290,6 +310,36 @@
     // Extra PP payment fields only for GP + add-on PP (primary PP uses the main amount fields).
     var showPpPayment = {% if values.add_pp and values.program_selection != 'PP' %}true{% else %}false{% endif %};
     setVisible('.js-pp-payment', showPpPayment);
+
+    var listTotal = parseFloat('{{ sale_list_total|default:"0" }}') || 0;
+    var discountEl = document.getElementById('id_discount_amount');
+    var paidEl = document.getElementById('id_amount');
+    var remEl = document.getElementById('id_rem_amount');
+    var payableEl = document.getElementById('salePayable');
+
+    function money(el) {
+      if (!el || el.value === '') return 0;
+      var n = parseFloat(el.value);
+      return isNaN(n) ? 0 : n;
+    }
+
+    function refreshSale() {
+      var discount = Math.max(0, money(discountEl));
+      if (discount > listTotal) discount = listTotal;
+      var payable = Math.round((listTotal - discount) * 100) / 100;
+      if (payableEl) payableEl.textContent = '₹' + payable.toFixed(2);
+      if (remEl && !remEl.dataset.touched) {
+        var remaining = Math.max(0, Math.round((payable - money(paidEl)) * 100) / 100);
+        remEl.value = remaining.toFixed(2);
+      }
+    }
+
+    if (remEl) {
+      remEl.addEventListener('input', function () { remEl.dataset.touched = '1'; });
+    }
+    if (discountEl) discountEl.addEventListener('input', refreshSale);
+    if (paidEl) paidEl.addEventListener('input', refreshSale);
+    refreshSale();
   }
 })();
 </script>

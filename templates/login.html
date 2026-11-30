@@ -8,7 +8,7 @@
         <strong>First-time setup required</strong> for
         {% for account in pending_setup %}{{ account.get_account_type_display }}{% if not forloop.last %}, {% endif %}{% endfor %}.
         <div class="mt-2">
-            <a href="{% url 'first_time_setup' %}" class="btn btn-warning btn-sm">Set up account</a>
+            <a href="{% url 'first_time_setup' %}" class="btn btn-warning btn-sm"><i class="fas fa-user-cog" aria-hidden="true"></i> Set up account</a>
         </div>
     </div>
     {% endif %}
@@ -47,7 +47,7 @@
                 <div class="text-danger small">{{ form.login_as.errors|striptags }}</div>
             {% endif %}
         </div>
-        <button type="submit" class="btn btn-primary w-100" data-loading-text="Signing in...">Login</button>
+        <button type="submit" class="btn btn-primary w-100" data-loading-text="Signing in..."><i class="fas fa-sign-in-alt" aria-hidden="true"></i> Login</button>
     </form>
     <p class="text-center mt-3 mb-0">
         <a href="{% url 'forgot_account' %}">Forgot username or password?</a>

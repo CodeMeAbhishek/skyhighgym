@@ -9,19 +9,32 @@ from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
 from members.enhanced_permissions import has_model_permission
-from members.models import PaymentHistory
+from members.models import Employee, MemberReferralReward, PaymentHistory
 from members.utils.report_export import export_tabular
 from members.utils.report_queries import (
+    apply_payment_hub_kpi,
     attendance_range_records,
     attendance_range_summary,
     balance_due_rows,
     default_attendance_range,
+    default_due_membership_range,
     default_sales_range,
+    due_membership_qs,
+    due_membership_row,
+    due_membership_summary,
     expired_member_row,
     expired_members_qs,
+    message_send_log_rows,
+    parse_optional_report_date,
     parse_report_date,
+    payment_hub_kpis,
+    pt_sales_qs,
+    pt_sales_row,
+    pt_sales_summary,
+    referral_report_rows,
     sales_payments_qs,
     sales_summary,
+    param_truthy,
 )
 
 
@@ -65,6 +78,95 @@ def _export_format(request) -> str:
 
 @login_required
 @require_GET
+def payment_list(request):
+    """All member payments in one list (GymOwl /payment/list parity)."""
+    if not _can_view_payment_reports(request.user):
+        raise PermissionDenied('You do not have permission to view payments.')
+
+    default_from, default_to = default_sales_range()
+    # Clear: drop date axes back to payment MTD (GymOWl Clear keeps payment_type only).
+    if (request.GET.get('clear') or '').strip() in {'1', 'true', 'yes'}:
+        date_from, date_to = default_from, default_to
+        invoice_from = invoice_to = due_from = due_to = None
+        payment_method = ''
+        payment_type = ''
+        kpi_raw = request.GET.get('kpi') or request.GET.get('payment_type_hub') or ''
+    else:
+        date_from = parse_report_date(request.GET.get('date_from') or request.GET.get('from'), default_from)
+        date_to = parse_report_date(request.GET.get('date_to') or request.GET.get('to'), default_to)
+        if date_from > date_to:
+            date_from, date_to = date_to, date_from
+
+        # GymOWl dual filters: due_start_date/due_end_date + invoice_start_date/invoice_end_date
+        invoice_from = parse_optional_report_date(
+            request.GET.get('invoice_from') or request.GET.get('invoice_start_date')
+        )
+        invoice_to = parse_optional_report_date(
+            request.GET.get('invoice_to') or request.GET.get('invoice_end_date')
+        )
+        due_from = parse_optional_report_date(
+            request.GET.get('due_from') or request.GET.get('due_start_date')
+        )
+        due_to = parse_optional_report_date(
+            request.GET.get('due_to') or request.GET.get('due_end_date')
+        )
+        if invoice_from and invoice_to and invoice_from > invoice_to:
+            invoice_from, invoice_to = invoice_to, invoice_from
+        if due_from and due_to and due_from > due_to:
+            due_from, due_to = due_to, due_from
+
+        payment_method = (request.GET.get('payment_method') or request.GET.get('method') or '').strip()
+        payment_type = (request.GET.get('payment_type') or request.GET.get('type') or '').strip()
+        kpi_raw = request.GET.get('kpi') or request.GET.get('payment_type_hub') or ''
+
+    base_qs = sales_payments_qs(
+        date_from=date_from,
+        date_to=date_to,
+        invoice_from=invoice_from,
+        invoice_to=invoice_to,
+        due_from=due_from,
+        due_to=due_to,
+        payment_method=payment_method,
+        payment_type=payment_type,
+        search='',
+    )
+    kpis = payment_hub_kpis(base_qs)
+    qs, kpi = apply_payment_hub_kpi(base_qs, kpi_raw)
+    summary = sales_summary(qs)
+    # Hub cards always reflect the filter range (not the active kpi slice).
+    summary = {
+        **summary,
+        'total_amount': kpis['revenue_amount'],
+        'payment_count': kpis['revenue_count'],
+        **kpis,
+    }
+
+    paginator = Paginator(qs, 50)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    return render(
+        request,
+        'members/payment_list.html',
+        {
+            'page_obj': page_obj,
+            'summary': summary,
+            'kpi': kpi,
+            'date_from': date_from,
+            'date_to': date_to,
+            'invoice_from': invoice_from,
+            'invoice_to': invoice_to,
+            'due_from': due_from,
+            'due_to': due_to,
+            'payment_method': payment_method,
+            'payment_type': payment_type,
+            'method_choices': PaymentHistory._meta.get_field('payment_method').choices,
+            'type_choices': PaymentHistory.PAYMENT_TYPE_CHOICES,
+        },
+    )
+
+
+@login_required
+@require_GET
 def sales_report(request):
     if not _can_view_payment_reports(request.user):
         raise PermissionDenied('You do not have permission to view sales reports.')
@@ -100,14 +202,22 @@ def sales_report(request):
             'Phone',
             'Type',
             'Method',
+            'Package',
             'Amount',
+            'Discount',
+            'Surcharge',
+            'Coupon',
             'CGST',
             'SGST',
             'Remaining',
             'Transaction ID',
+            'Notes',
         ]
         rows = []
         for p in qs:
+            pkg_name = ''
+            if p.period_id and getattr(p.period, 'package_id', None):
+                pkg_name = p.period.package.name if p.period.package_id else ''
             rows.append(
                 [
                     p.payment_date,
@@ -117,11 +227,16 @@ def sales_report(request):
                     p.member.phone if p.member_id else '',
                     p.payment_type,
                     p.payment_method or '',
+                    pkg_name,
                     p.amount,
+                    p.discount_amount if p.discount_amount is not None else '',
+                    p.surcharge_amount if p.surcharge_amount is not None else '',
+                    p.coupon_code or '',
                     p.cgst_amount,
                     p.sgst_amount,
                     p.rem_amount,
                     p.transaction_id or '',
+                    p.notes or '',
                 ]
             )
         return export_tabular(
@@ -174,9 +289,11 @@ def balance_due_report(request):
             'Total Due',
             'Payment Date',
             'Payment Amount',
+            'Discount',
             'Remaining',
             'Method',
             'Invoice',
+            'Coupon',
         ]
         export_rows = []
         for bucket in rows:
@@ -190,9 +307,11 @@ def balance_due_report(request):
                         bucket['total_due'],
                         pay.payment_date,
                         pay.amount,
+                        pay.discount_amount if pay.discount_amount is not None else '',
                         pay.rem_amount,
                         pay.payment_method or '',
                         pay.invoice_number or '',
+                        pay.coupon_code or '',
                     ]
                 )
         return export_tabular(
@@ -216,6 +335,104 @@ def balance_due_report(request):
             'grand_total': grand_total,
             'member_count': len(rows),
             'search': search,
+            'can_export': _can_export_payment_reports(request.user),
+        },
+    )
+
+
+@login_required
+@require_GET
+def due_membership_report(request):
+    """Memberships ending in a date window (GymOWl Due Membership Report parity)."""
+    if not _can_view_payment_reports(request.user):
+        raise PermissionDenied('You do not have permission to view due membership reports.')
+
+    default_from, default_to = default_due_membership_range()
+    date_from = parse_report_date(
+        request.GET.get('from') or request.GET.get('start_date'),
+        default_from,
+    )
+    date_to = parse_report_date(
+        request.GET.get('to') or request.GET.get('end_date'),
+        default_to,
+    )
+    if date_from > date_to:
+        date_from, date_to = date_to, date_from
+
+    without_resale = param_truthy(request.GET.get('without_resale'))
+    exclude_upcoming = param_truthy(
+        request.GET.get('exclude_upcoming') or request.GET.get('exclude_members')
+    )
+    search = (request.GET.get('search') or '').strip()
+
+    qs = due_membership_qs(
+        date_from=date_from,
+        date_to=date_to,
+        without_resale=without_resale,
+        exclude_upcoming=exclude_upcoming,
+        search=search,
+    )
+    display_rows = [due_membership_row(m) for m in qs]
+    summary = due_membership_summary(display_rows)
+
+    fmt = _export_format(request)
+    if fmt in {'xlsx', 'csv'}:
+        if not _can_export_payment_reports(request.user):
+            raise PermissionDenied('You do not have permission to export due membership reports.')
+        headers = [
+            'Reg No',
+            'Member',
+            'Phone',
+            'Plan',
+            'Start Date',
+            'End Date',
+            'Trainer',
+            'Price',
+            'Discount',
+            'Status',
+        ]
+        export_rows = [
+            [
+                row['member'].reg_no,
+                row['member'].name,
+                row['member'].phone or '',
+                row['plan'],
+                row['start_date'],
+                row['end_date'],
+                row['trainer_name'],
+                row['price'] if row['price'] is not None else '',
+                row['discount'] if row['discount'] is not None else '',
+                row['status'],
+            ]
+            for row in display_rows
+        ]
+        return export_tabular(
+            request=request,
+            filename_base=f'due_membership_{date_from.isoformat()}_{date_to.isoformat()}',
+            headers=headers,
+            rows=export_rows,
+            fmt=fmt,
+            date_cols={5, 6},
+            sheet_title='Due Membership',
+        )
+
+    paginator = Paginator(display_rows, 50)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    return render(
+        request,
+        'members/reports/due_membership.html',
+        {
+            'page_obj': page_obj,
+            'display_rows': page_obj.object_list,
+            'date_from': date_from,
+            'date_to': date_to,
+            'without_resale': without_resale,
+            'exclude_upcoming': exclude_upcoming,
+            'search': search,
+            'member_count': summary['member_count'],
+            'row_count': summary['row_count'],
+            'expected_business': summary['expected_business'],
             'can_export': _can_export_payment_reports(request.user),
         },
     )
@@ -351,5 +568,248 @@ def attendance_report(request):
             'status': status,
             'search': search,
             'can_export': _can_export_attendance_reports(request.user),
+        },
+    )
+
+
+@login_required
+@require_GET
+def message_send_log_report(request):
+    """WhatsApp send log (expiry + birthday). Not a carrier SMS delivery report."""
+    if not _can_view_payment_reports(request.user):
+        raise PermissionDenied('You do not have permission to view message reports.')
+
+    default_from, default_to = default_sales_range()
+    date_from = parse_report_date(request.GET.get('from'), default_from)
+    date_to = parse_report_date(request.GET.get('to'), default_to)
+    if date_from > date_to:
+        date_from, date_to = date_to, date_from
+
+    search = (request.GET.get('search') or '').strip()
+    kind = (request.GET.get('kind') or '').strip().lower()
+    rows = message_send_log_rows(
+        date_from=date_from,
+        date_to=date_to,
+        search=search,
+        kind=kind,
+    )
+
+    fmt = _export_format(request)
+    if fmt in {'xlsx', 'csv'}:
+        if not _can_export_payment_reports(request.user):
+            raise PermissionDenied('You do not have permission to export message reports.')
+        headers = [
+            'Sent at',
+            'Channel',
+            'Kind',
+            'Detail',
+            'Reg No',
+            'Member',
+            'Phone',
+            'Message ID',
+            'Status',
+        ]
+        export_rows = [
+            [
+                r['sent_at'],
+                r['channel'],
+                r['kind'],
+                r['detail'],
+                r['member'].reg_no if r.get('member') else '',
+                r['member'].name if r.get('member') else '',
+                r.get('phone') or '',
+                r.get('message_id') or '',
+                r.get('status') or '',
+            ]
+            for r in rows
+        ]
+        return export_tabular(
+            request=request,
+            filename_base=f'message_log_{date_from.isoformat()}_{date_to.isoformat()}',
+            headers=headers,
+            rows=export_rows,
+            fmt=fmt,
+            sheet_title='Message Log',
+        )
+
+    paginator = Paginator(rows, 50)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    return render(
+        request,
+        'members/reports/messages.html',
+        {
+            'page_obj': page_obj,
+            'date_from': date_from,
+            'date_to': date_to,
+            'search': search,
+            'kind': kind,
+            'total_count': paginator.count,
+            'can_export': _can_export_payment_reports(request.user),
+        },
+    )
+
+
+@login_required
+@require_GET
+def pt_sales_report(request):
+    if not _can_view_payment_reports(request.user):
+        raise PermissionDenied('You do not have permission to view PT sales reports.')
+
+    default_from, default_to = default_sales_range()
+    date_from = parse_report_date(request.GET.get('from'), default_from)
+    date_to = parse_report_date(request.GET.get('to'), default_to)
+    if date_from > date_to:
+        date_from, date_to = date_to, date_from
+
+    trainer_id = (request.GET.get('trainer') or '').strip()
+    search = (request.GET.get('search') or '').strip()
+
+    qs = pt_sales_qs(
+        date_from=date_from,
+        date_to=date_to,
+        trainer_id=trainer_id,
+        search=search,
+    )
+    all_rows = [pt_sales_row(m) for m in qs]
+    summary = pt_sales_summary(all_rows)
+
+    fmt = _export_format(request)
+    if fmt in {'xlsx', 'csv'}:
+        if not _can_export_payment_reports(request.user):
+            raise PermissionDenied('You do not have permission to export PT sales reports.')
+        headers = [
+            'Trainer',
+            'Reg No',
+            'Member',
+            'Phone',
+            'Package',
+            'Start',
+            'End',
+            'Total sessions',
+            'Attended sessions',
+            'Amount',
+            'Invoice',
+            'Status',
+        ]
+        export_rows = [
+            [
+                r['trainer_name'],
+                r['member'].reg_no if r.get('member') else '',
+                r['member'].name if r.get('member') else '',
+                (r['member'].phone if r.get('member') else '') or '',
+                r['package_name'],
+                r['start_date'],
+                r['end_date'],
+                r['total_sessions'] if r['total_sessions'] is not None else '',
+                '',
+                r['amount'],
+                r['invoice'],
+                r['status'],
+            ]
+            for r in all_rows
+        ]
+        return export_tabular(
+            request=request,
+            filename_base=f'pt_sales_{date_from.isoformat()}_{date_to.isoformat()}',
+            headers=headers,
+            rows=export_rows,
+            fmt=fmt,
+            date_cols={6, 7},
+            sheet_title='PT Sales',
+        )
+
+    paginator = Paginator(all_rows, 50)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    trainers = Employee.objects.filter(is_active=True).order_by('name')
+
+    return render(
+        request,
+        'members/reports/pt_sales.html',
+        {
+            'page_obj': page_obj,
+            'summary': summary,
+            'date_from': date_from,
+            'date_to': date_to,
+            'trainer_id': trainer_id,
+            'search': search,
+            'trainers': trainers,
+            'can_export': _can_export_payment_reports(request.user),
+        },
+    )
+
+
+@login_required
+@require_GET
+def referral_report(request):
+    if not _can_view_payment_reports(request.user):
+        raise PermissionDenied('You do not have permission to view referral reports.')
+
+    default_from, default_to = default_sales_range()
+    date_from = parse_report_date(request.GET.get('from'), default_from)
+    date_to = parse_report_date(request.GET.get('to'), default_to)
+    if date_from > date_to:
+        date_from, date_to = date_to, date_from
+
+    search = (request.GET.get('search') or '').strip()
+    status = (request.GET.get('status') or '').strip()
+    rows = referral_report_rows(
+        date_from=date_from,
+        date_to=date_to,
+        search=search,
+        status=status,
+    )
+
+    fmt = _export_format(request)
+    if fmt in {'xlsx', 'csv'}:
+        if not _can_export_payment_reports(request.user):
+            raise PermissionDenied('You do not have permission to export referral reports.')
+        headers = [
+            'Member',
+            'Reg No',
+            'Phone',
+            'Email',
+            'Date of referral',
+            'Referred by',
+            'Referrer reg',
+            'Referral type',
+        ]
+        export_rows = [
+            [
+                r['member'].name if r.get('member') else '',
+                r['member'].reg_no if r.get('member') else '',
+                (r['member'].phone if r.get('member') else '') or '',
+                r.get('email') or '',
+                r.get('referral_date'),
+                r['referrer'].name if r.get('referrer') else '',
+                r['referrer'].reg_no if r.get('referrer') else '',
+                r.get('referral_type') or '',
+            ]
+            for r in rows
+        ]
+        return export_tabular(
+            request=request,
+            filename_base=f'referrals_{date_from.isoformat()}_{date_to.isoformat()}',
+            headers=headers,
+            rows=export_rows,
+            fmt=fmt,
+            sheet_title='Referrals',
+        )
+
+    paginator = Paginator(rows, 50)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    return render(
+        request,
+        'members/reports/referrals.html',
+        {
+            'page_obj': page_obj,
+            'date_from': date_from,
+            'date_to': date_to,
+            'search': search,
+            'status': status,
+            'status_choices': MemberReferralReward.STATUS_CHOICES,
+            'total_count': paginator.count,
+            'can_export': _can_export_payment_reports(request.user),
         },
     )

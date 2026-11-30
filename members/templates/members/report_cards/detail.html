@@ -1,0 +1,93 @@
+{% extends 'base.html' %}
+
+{% block title %}Report Card — {{ card.member.name }} | {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 920px;">
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+        <div>
+            <h2 class="mb-1">Report card #{{ card_number }}</h2>
+            <p class="text-muted mb-0">
+                <a href="{% url 'members:member_detail' card.member_id %}">{{ card.member.name }}</a>
+                ({{ card.member.reg_no }}) · {{ card.recorded_on|date:"d M Y" }}
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% if can_add %}
+            <a class="btn btn-primary btn-sm" href="{% url 'members:member_report_card_add' card.member_id %}"><i class="fas fa-plus" aria-hidden="true"></i> Add another</a>
+            {% endif %}
+            {% if can_change %}
+            <a class="btn btn-outline-secondary btn-sm" href="{% url 'members:report_card_edit' card.pk %}"><i class="fas fa-edit" aria-hidden="true"></i> Edit</a>
+            {% endif %}
+            {% if can_delete %}
+            <a class="btn btn-outline-danger btn-sm" href="{% url 'members:report_card_delete' card.pk %}"><i class="fas fa-trash-alt" aria-hidden="true"></i> Delete</a>
+            {% endif %}
+            <a class="btn btn-outline-secondary btn-sm" href="{% url 'members:member_report_card_list' card.member_id %}"><i class="fas fa-history" aria-hidden="true"></i> This member’s history</a>
+            <a class="btn btn-outline-secondary btn-sm" href="{% url 'members:report_card_list' %}"><i class="fas fa-clipboard-list" aria-hidden="true"></i> All report cards</a>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-md-3"><div class="border rounded p-3"><div class="text-muted small">Weight</div><div class="fs-5 fw-semibold">{{ card.weight_kg }} kg</div></div></div>
+        <div class="col-6 col-md-3"><div class="border rounded p-3"><div class="text-muted small">BMI</div><div class="fs-5 fw-semibold">{{ card.bmi }}</div></div></div>
+        <div class="col-6 col-md-3"><div class="border rounded p-3"><div class="text-muted small">Body fat</div><div class="fs-5 fw-semibold">{{ card.body_fat_percent }}%</div></div></div>
+        <div class="col-6 col-md-3"><div class="border rounded p-3"><div class="text-muted small">Height</div><div class="fs-5 fw-semibold">{{ card.height_cm }} cm</div></div></div>
+    </div>
+
+    {% if deltas %}
+    <div class="border rounded p-3 mb-3">
+        <h3 class="h5 mb-2">Progress since {{ previous.recorded_on|date:"d M Y" }}</h3>
+        <p class="text-muted small mb-2">Compared with the previous report card for this member.</p>
+        <div class="table-responsive">
+            <table class="table table-sm mb-0">
+                <thead><tr><th>Measurement</th><th class="text-end">Previous</th><th class="text-end">This visit</th><th class="text-end">Change</th></tr></thead>
+                <tbody>
+                    {% for row in deltas %}
+                    <tr>
+                        <td>{{ row.label }}</td>
+                        <td class="text-end">{{ row.previous }}</td>
+                        <td class="text-end">{{ row.current }}</td>
+                        <td class="text-end {% if row.delta > 0 %}text-success{% elif row.delta < 0 %}text-danger{% endif %}">
+                            {% if row.delta > 0 %}+{% endif %}{{ row.delta }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="border rounded p-3 mb-3">
+        <h3 class="h5 mb-3">Body composition</h3>
+        <dl class="row mb-0">
+            <dt class="col-6 col-md-3">Age</dt><dd class="col-6 col-md-3">{{ card.age }}</dd>
+            <dt class="col-6 col-md-3">Skeletal muscle</dt><dd class="col-6 col-md-3">{{ card.skeletal_muscles }}</dd>
+            <dt class="col-6 col-md-3">Visceral fat</dt><dd class="col-6 col-md-3">{{ card.visceral_fat }}</dd>
+        </dl>
+    </div>
+
+    <div class="border rounded p-3 mb-3">
+        <h3 class="h5 mb-3">Body measurements (cm)</h3>
+        <dl class="row mb-0 small">
+            <dt class="col-6 col-md-3">L / R thigh</dt><dd class="col-6 col-md-3">{{ card.left_thigh_cm }} / {{ card.right_thigh_cm }}</dd>
+            <dt class="col-6 col-md-3">Shoulder</dt><dd class="col-6 col-md-3">{{ card.shoulder_cm }}</dd>
+            <dt class="col-6 col-md-3">L / R biceps</dt><dd class="col-6 col-md-3">{{ card.left_bicep_cm }} / {{ card.right_bicep_cm }}</dd>
+            <dt class="col-6 col-md-3">L / R calf</dt><dd class="col-6 col-md-3">{{ card.left_calf_cm }} / {{ card.right_calf_cm }}</dd>
+            <dt class="col-6 col-md-3">L / R forearm</dt><dd class="col-6 col-md-3">{{ card.left_forearm_cm }} / {{ card.right_forearm_cm }}</dd>
+            <dt class="col-6 col-md-3">Chest</dt><dd class="col-6 col-md-3">{{ card.chest_cm }}</dd>
+            <dt class="col-6 col-md-3">Glutes</dt><dd class="col-6 col-md-3">{{ card.hips_cm }}</dd>
+            <dt class="col-6 col-md-3">Waist</dt><dd class="col-6 col-md-3">{{ card.waist_cm }}</dd>
+            <dt class="col-6 col-md-3">Neck</dt><dd class="col-6 col-md-3">{{ card.neck_cm }}</dd>
+            <dt class="col-6 col-md-3">Back</dt><dd class="col-6 col-md-3">{{ card.back_cm }}</dd>
+        </dl>
+    </div>
+
+    {% if card.notes %}
+    <div class="border rounded p-3 mb-3">
+        <h3 class="h5">Notes</h3>
+        <p class="mb-0">{{ card.notes }}</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

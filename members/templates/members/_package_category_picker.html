@@ -1,0 +1,113 @@
+{# Reusable category-tab package picker (Upgrade, Resale, etc.).
+   Expects:
+   - field: BoundField (for errors); radios rendered here, not via {{ field }}
+   - packages_by_category: list of {key, label, packages, has_selected}
+   - selected_package_id: optional pk
+   - input_name: form field HTML name (default "package")
+   - picker_id: DOM id prefix (default "pkgPicker")
+#}
+{% with picker_id=picker_id|default:"pkgPicker" input_name=input_name|default:"package" %}
+<style>
+  .shg-package-picker .nav-link {
+    cursor: pointer;
+    color: var(--text-muted, #6c757d);
+  }
+  .shg-package-picker .nav-link.active {
+    color: var(--accent-blue, #3498db);
+    font-weight: 600;
+  }
+  .shg-package-picker .nav-link:focus-visible {
+    outline: 2px solid var(--accent-blue, #3498db);
+    outline-offset: 2px;
+  }
+  .shg-package-picker__row:has(input:checked) {
+    background: color-mix(in srgb, var(--accent-blue, #3498db) 8%, transparent);
+  }
+  .shg-package-picker__row label { cursor: pointer; }
+  @media (prefers-reduced-motion: reduce) {
+    .shg-package-picker .tab-pane { transition: none !important; }
+  }
+</style>
+<div class="shg-package-picker" id="{{ picker_id }}" data-picker-id="{{ picker_id }}">
+  {% if field.errors %}
+  <div class="text-danger small mb-2">{{ field.errors }}</div>
+  {% endif %}
+
+  {% if packages_by_category %}
+  <ul class="nav nav-tabs flex-wrap gap-1 mb-3" role="tablist" id="{{ picker_id }}-tabs">
+    {% for cat in packages_by_category %}
+    <li class="nav-item" role="presentation">
+      <button type="button"
+              class="nav-link{% if cat.has_selected or not selected_package_id and forloop.first %} active{% endif %}"
+              id="{{ picker_id }}-tab-{{ cat.key }}"
+              data-bs-toggle="tab"
+              data-bs-target="#{{ picker_id }}-pane-{{ cat.key }}"
+              role="tab"
+              aria-controls="{{ picker_id }}-pane-{{ cat.key }}"
+              aria-selected="{% if cat.has_selected or not selected_package_id and forloop.first %}true{% else %}false{% endif %}">
+        {{ cat.label }}
+        <span class="badge text-bg-secondary ms-1">{{ cat.packages|length }}</span>
+      </button>
+    </li>
+    {% endfor %}
+  </ul>
+
+  <div class="tab-content" id="{{ picker_id }}-panes">
+    {% for cat in packages_by_category %}
+    <div class="tab-pane fade{% if cat.has_selected or not selected_package_id and forloop.first %} show active{% endif %}"
+         id="{{ picker_id }}-pane-{{ cat.key }}"
+         role="tabpanel"
+         aria-labelledby="{{ picker_id }}-tab-{{ cat.key }}"
+         tabindex="0">
+      {% if cat.packages %}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th scope="col" style="width: 2.5rem;"></th>
+              <th scope="col">Name</th>
+              <th scope="col">Duration</th>
+              <th scope="col" class="text-end">Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for pkg in cat.packages %}
+            <tr class="shg-package-picker__row">
+              <td>
+                <input type="radio"
+                       class="form-check-input"
+                       name="{{ input_name }}"
+                       id="{{ picker_id }}-pkg-{{ pkg.pk }}"
+                       value="{{ pkg.pk }}"
+                       {% if selected_package_id and selected_package_id|stringformat:"s" == pkg.pk|stringformat:"s" %}checked{% endif %}
+                       data-base-rate="{{ pkg.base_rate }}"
+                       data-grace-days="{{ pkg.upgrade_grace_days|default:0 }}"
+                       data-category="{{ pkg.category }}"
+                       data-label="{{ pkg.name }} ({{ pkg.get_duration_display_label }})">
+              </td>
+              <td>
+                <label class="mb-0" for="{{ picker_id }}-pkg-{{ pkg.pk }}">{{ pkg.name }}</label>
+                {% if pkg.program_type == 'PP' %}
+                <span class="badge text-bg-info ms-1">PP</span>
+                {% else %}
+                <span class="badge text-bg-secondary ms-1">GP</span>
+                {% endif %}
+              </td>
+              <td>{{ pkg.get_duration_display_label }}</td>
+              <td class="text-end">₹{{ pkg.base_rate }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-muted small mb-0 py-2">No packages in this category.</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="text-muted mb-0">No packages available.</p>
+  {% endif %}
+</div>
+{% endwith %}

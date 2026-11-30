@@ -1,11 +1,11 @@
 {% extends 'crm/base_crm.html' %}
 {% load static %}
 
-{% block title %}CRM Settings - {{ gym.short_name }}{% endblock %}
+{% block title %}Enquiry settings - {{ gym.short_name }}{% endblock %}
 
 {% block crm_content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h1><i class="fas fa-cog me-2"></i> CRM Settings</h1>
+    <h1><i class="fas fa-cog me-2"></i> Enquiry settings</h1>
     <a href="{% url 'crm:dashboard' %}" class="btn btn-outline-secondary">
         <i class="fas fa-arrow-left me-2"></i> Back to Dashboard
     </a>
@@ -24,12 +24,12 @@
                     <!-- Lead Settings -->
                     <div class="row mb-4">
                         <div class="col-12">
-                            <h6 class="text-primary mb-3"><i class="fas fa-user me-2"></i> Lead Settings</h6>
+                            <h6 class="text-primary mb-3"><i class="fas fa-user me-2"></i> Enquiry defaults</h6>
                         </div>
                         <div class="col-md-6">
                             <div class="mb-3">
                                 <label for="{{ form.default_lead_source.id_for_label }}" class="form-label">
-                                    Default Lead Source
+                                    Default enquiry source
                                 </label>
                                 {{ form.default_lead_source }}
                                 {% if form.default_lead_source.errors %}
@@ -40,7 +40,7 @@
                         <div class="col-md-6">
                             <div class="mb-3">
                                 <label for="{{ form.default_lead_status.id_for_label }}" class="form-label">
-                                    Default Lead Status
+                                    Default enquiry status
                                 </label>
                                 {{ form.default_lead_status }}
                                 {% if form.default_lead_status.errors %}
@@ -52,7 +52,7 @@
                             <div class="form-check">
                                 {{ form.auto_assign_leads }}
                                 <label class="form-check-label" for="{{ form.auto_assign_leads.id_for_label }}">
-                                    Auto-assign leads to users
+                                    Auto-assign new enquiries to staff
                                 </label>
                                 {% if form.auto_assign_leads.errors %}
                                     <div class="text-danger">{{ form.auto_assign_leads.errors }}</div>
@@ -75,19 +75,19 @@
                                 {% if form.default_follow_up_days.errors %}
                                     <div class="text-danger">{{ form.default_follow_up_days.errors }}</div>
                                 {% endif %}
-                                <div class="form-text">How many days ahead to schedule the first follow-up for a new lead.</div>
+                                <div class="form-text">How many days ahead to schedule the first follow-up for a new enquiry.</div>
                             </div>
                         </div>
                         <div class="col-md-6">
                             <div class="mb-3">
                                 <label for="{{ form.stale_lead_days.id_for_label }}" class="form-label">
-                                    Quiet Lead Days
+                                    Quiet enquiry days
                                 </label>
                                 {{ form.stale_lead_days }}
                                 {% if form.stale_lead_days.errors %}
                                     <div class="text-danger">{{ form.stale_lead_days.errors }}</div>
                                 {% endif %}
-                                <div class="form-text">After this many days with no activity, a lead is flagged as quiet / needs attention.</div>
+                                <div class="form-text">After this many days with no activity, an enquiry is flagged as quiet / needs attention.</div>
                             </div>
                         </div>
                     </div>
@@ -98,8 +98,8 @@
                             <h6 class="text-primary mb-3"><i class="fas fa-bell me-2"></i> Notification Settings</h6>
                             <div class="alert alert-info py-2 small">
                                 <i class="fas fa-info-circle me-1"></i>
-                                <strong>Email alerts:</strong> your team is notified when leads or tasks are assigned.
-                                New leads who share an email address get a short thank-you message from the gym.
+                                <strong>Email alerts:</strong> your team is notified when enquiries or tasks are assigned.
+                                New enquiries who share an email address get a short thank-you message from the gym.
                                 <br>
                                 <strong>Daily reminders:</strong> when someone opens the app, due and overdue tasks
                                 (and follow-ups for today) are emailed once per day — no extra setup required.
@@ -155,20 +155,20 @@
                 <h5 class="mb-0"><i class="fas fa-question-circle me-2"></i> Settings Help</h5>
             </div>
             <div class="card-body">
-                <h6>Default Lead Source</h6>
-                <p class="small">The default source that will be pre-selected when creating new leads.</p>
+                <h6>Default enquiry source</h6>
+                <p class="small">The default source that will be pre-selected when creating new enquiries.</p>
                 
-                <h6>Default Lead Status</h6>
-                <p class="small">The default status that will be assigned to new leads.</p>
+                <h6>Default enquiry status</h6>
+                <p class="small">The default status that will be assigned to new enquiries.</p>
                 
-                <h6>Auto-assign Leads</h6>
-                <p class="small">When enabled, new leads are automatically given to available team members.</p>
+                <h6>Auto-assign enquiries</h6>
+                <p class="small">When enabled, new enquiries are automatically given to available team members.</p>
                 
                 <h6>Follow-up Settings</h6>
-                <p class="small">Set when the first follow-up is due, and after how many quiet days a lead needs attention.</p>
+                <p class="small">Set when the first follow-up is due, and after how many quiet days an enquiry needs attention.</p>
                 
                 <h6>Notifications</h6>
-                <p class="small">Email your team about new assignments, thank new leads who share an email, and send a once-a-day reminder of due tasks when the app is in use.</p>
+                <p class="small">Email your team about new assignments, thank new enquiries who share an email, and send a once-a-day reminder of due tasks when the app is in use.</p>
             </div>
         </div>
         
@@ -177,7 +177,7 @@
                 <h5 class="mb-0"><i class="fas fa-info-circle me-2"></i> About</h5>
             </div>
             <div class="card-body">
-                <p class="small mb-1"><strong>CRM:</strong> Active</p>
+                <p class="small mb-1"><strong>Enquiry tools:</strong> Active</p>
                 <p class="small mb-0"><strong>Today:</strong> {% now "d M Y" %}</p>
             </div>
         </div>

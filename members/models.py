@@ -7,6 +7,10 @@ class PaymentHistory(models.Model):
     PAYMENT_TYPE_CHOICES = [
         ('GYM', 'Gym'),
         ('PP', 'Personal Programme'),
+        ('FREEZE', 'Freeze charge'),
+        ('UPGRADE', 'Membership upgrade'),
+        ('RESALE', 'Membership resale'),
+        ('TRANSFER', 'Transfer fee'),
     ]
     member = models.ForeignKey('Member', on_delete=models.CASCADE, related_name='payments')
     # Optional link to a specific membership period
@@ -21,18 +25,63 @@ class PaymentHistory(models.Model):
         ('CASH', 'Cash'),
         ('CARD', 'Card'),
         ('UPI', 'UPI'),
-        ('BANK_TRANSFER', 'Bank Transfer')
+        ('BANK_TRANSFER', 'Bank Transfer'),
+        ('ONLINE', 'Online'),
+        ('WALLET', 'Wallet'),
+        ('CHEQUE', 'Cheque'),
+        ('OTHER', 'Other'),
     ])
     transaction_id = models.CharField(max_length=100, blank=True)
+    bank_name = models.CharField(max_length=100, blank=True, default='')
+    cheque_number = models.CharField(max_length=50, blank=True, default='')
+    approve_code = models.CharField(max_length=50, blank=True, default='')
+    card_type = models.CharField(max_length=40, blank=True, default='')
+    upi_or_ref = models.CharField(
+        max_length=100,
+        blank=True,
+        default='',
+        help_text='Mobile / UPI Id / Aadhaar ref for online payment',
+    )
+    invoice_date = models.DateField(null=True, blank=True)
+    rem_amount_due_date = models.DateField(null=True, blank=True)
+    apply_taxes = models.BooleanField(default=True)
+    generate_invoice = models.BooleanField(
+        default=True,
+        help_text='When True, allocate an invoice number on save if empty',
+    )
     invoice_number = models.CharField(
         max_length=100,
         blank=True,
         default='',
         db_index=True,
-        help_text='Sequential tax invoice / receipt number when issued',
+        help_text='Sequential tax invoice / receipt number when issued (never reused)',
     )
     cgst_amount = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, default=None)
     sgst_amount = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, default=None)
+    coupon = models.ForeignKey(
+        'Coupon',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='payments',
+    )
+    coupon_code = models.CharField(max_length=64, blank=True, default='', db_index=True)
+    discount_amount = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        default=None,
+        help_text='Discount applied from coupon or manual sale adjustment (₹)',
+    )
+    surcharge_amount = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        default=None,
+        help_text='Manual surcharge added on sale (₹)',
+    )
 
     # Optional link for refunds to reference the original successful payment
     refers_to = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL, related_name='refunds')
@@ -46,6 +95,14 @@ class PaymentHistory(models.Model):
         indexes = [
             models.Index(fields=['member', 'payment_date'], name='ph_member_date_idx'),
             models.Index(fields=['member', 'payment_type', 'payment_date'], name='ph_member_type_date_idx'),
+        ]
+        constraints = [
+            # Blank invoice_number allowed many times; issued numbers must be unique forever.
+            models.UniqueConstraint(
+                fields=['invoice_number'],
+                condition=~models.Q(invoice_number=''),
+                name='ph_unique_invoice_number_nonzero',
+            ),
         ]
 
     # --- Validation and reconciliation ---
@@ -68,12 +125,16 @@ class PaymentHistory(models.Model):
                 raise ValidationError('Refund amount exceeds remaining refundable amount.')
 
         # Payment method validation (allow blank for unknown)
-        valid_methods = {'CASH', 'CARD', 'UPI', 'BANK_TRANSFER', ''}
+        valid_methods = {
+            'CASH', 'CARD', 'UPI', 'BANK_TRANSFER',
+            'ONLINE', 'WALLET', 'CHEQUE', 'OTHER', '',
+        }
         if self.payment_method not in valid_methods:
             raise ValidationError('Invalid payment method.')
 
         # Reconciliation validation: payment type must align with linked period (if set)
-        if self.period:
+        # Fee-style types (freeze / transfer) are not GYM/PP programme payments.
+        if self.period and self.payment_type not in ('FREEZE', 'TRANSFER', 'UPGRADE', 'RESALE'):
             if self.payment_type == 'GYM' and self.period.membership_type != 'Gym':
                 raise ValidationError('GYM payment must be linked to a Gym membership period.')
             if self.payment_type == 'PP' and self.period.membership_type != 'Personal Programme':
@@ -101,10 +162,19 @@ class PaymentHistory(models.Model):
                     'payment_type': old.payment_type,
                     'period_id': old.period_id,
                     'refers_to_id': old.refers_to_id,
+                    'invoice_number': old.invoice_number or '',
+                    'apply_taxes': bool(old.apply_taxes),
+                    'cgst_amount': str(old.cgst_amount) if old.cgst_amount is not None else None,
+                    'sgst_amount': str(old.sgst_amount) if old.sgst_amount is not None else None,
                 }
 
         # Auto-attach to a matching period by type & date if period is not explicitly set
-        if not self.period and self.member_id and self.payment_date and self.payment_type:
+        if (
+            not self.period
+            and self.member_id
+            and self.payment_date
+            and self.payment_type in ('GYM', 'PP')
+        ):
             mtype = 'Gym' if self.payment_type == 'GYM' else 'Personal Programme'
             match = (MemberMembership.objects
                      .filter(member_id=self.member_id,
@@ -128,9 +198,14 @@ class PaymentHistory(models.Model):
                 'payment_type': self.payment_type,
                 'period_id': self.period_id,
                 'refers_to_id': self.refers_to_id,
+                'invoice_number': self.invoice_number or '',
+                'apply_taxes': bool(self.apply_taxes),
+                'cgst_amount': str(self.cgst_amount) if self.cgst_amount is not None else None,
+                'sgst_amount': str(self.sgst_amount) if self.sgst_amount is not None else None,
             }
             PaymentAuditLog.objects.create(
                 payment=self,
+                payment_ref=str(self.pk),
                 change_type='update' if is_update else 'create',
                 before=before,
                 after=after,
@@ -138,6 +213,50 @@ class PaymentHistory(models.Model):
         except Exception:
             # Don't let audit logging failures prevent payment saving
             pass
+
+
+class PaymentInvoiceLine(models.Model):
+    """
+    One plan row on a tax invoice. Multi-plan sales share one PaymentHistory
+    (one Bill No) with N lines; single-plan sales use one line.
+    """
+    payment = models.ForeignKey(
+        PaymentHistory,
+        on_delete=models.CASCADE,
+        related_name='invoice_lines',
+    )
+    period = models.ForeignKey(
+        'MemberMembership',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='invoice_lines',
+    )
+    package = models.ForeignKey(
+        'MembershipPackage',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='invoice_lines',
+    )
+    line_no = models.PositiveSmallIntegerField(default=1)
+    plan_name = models.CharField(max_length=120, blank=True, default='')
+    program_type = models.CharField(max_length=2, blank=True, default='')
+    program_label = models.CharField(max_length=64, blank=True, default='')
+    duration_label = models.CharField(max_length=64, blank=True, default='')
+    sessions = models.PositiveIntegerField(null=True, blank=True)
+    start_date = models.DateField(null=True, blank=True)
+    end_date = models.DateField(null=True, blank=True)
+    amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    class Meta:
+        ordering = ['line_no', 'pk']
+        verbose_name = 'Payment invoice line'
+        verbose_name_plural = 'Payment invoice lines'
+
+    def __str__(self):
+        return f'Line {self.line_no}: {self.plan_name or self.program_label} (₹{self.amount})'
+
 
 # Create your models here.
 class Member(models.Model):
@@ -160,6 +279,10 @@ class Member(models.Model):
         null=True,
         blank=True,
         help_text='E.164 phone (+91XXXXXXXXXX). Terminal PIN is stored separately via DeviceUserMapping.',
+    )
+    is_device_blocked = models.BooleanField(
+        default=False,
+        help_text='Software flag for Essl/device deny (Block from Essl). Separate from membership freeze.',
     )
     email = models.EmailField(max_length=255, null=True, blank=True)
     email_verified = models.BooleanField(
@@ -191,6 +314,61 @@ class Member(models.Model):
         related_name='referrals',
         help_text='Existing member who referred this person to the gym',
     )
+    first_name = models.CharField(max_length=50, blank=True, default='')
+    last_name = models.CharField(max_length=50, blank=True, default='')
+    client_id = models.CharField(
+        max_length=40,
+        blank=True,
+        default='',
+        help_text='Door PIN / GymOWl Client Id (usually 10-digit mobile). Not the Reg No.',
+    )
+    address = models.TextField(blank=True, default='', verbose_name='Residential address')
+    emergency_contact_name = models.CharField(max_length=100, blank=True, default='')
+    emergency_contact_number = models.CharField(max_length=20, blank=True, default='')
+    MARITAL_SINGLE = 'single'
+    MARITAL_MARRIED = 'married'
+    MARITAL_CHOICES = [
+        (MARITAL_SINGLE, 'Single'),
+        (MARITAL_MARRIED, 'Married'),
+    ]
+    marital_status = models.CharField(
+        max_length=16,
+        choices=MARITAL_CHOICES,
+        blank=True,
+        default='',
+    )
+    anniversary_date = models.DateField(null=True, blank=True)
+    is_vaccinated = models.BooleanField(null=True, blank=True)
+    vaccination_document = models.FileField(
+        upload_to='members/vaccination/',
+        null=True,
+        blank=True,
+    )
+    has_aadhaar_card = models.BooleanField(null=True, blank=True)
+    aadhaar_document = models.FileField(
+        upload_to='members/aadhaar/',
+        null=True,
+        blank=True,
+    )
+    gstin = models.CharField(max_length=20, blank=True, default='', verbose_name='GSTIN')
+    firm_name = models.CharField(max_length=120, blank=True, default='')
+    firm_employee_name = models.CharField(max_length=120, blank=True, default='')
+    firm_address = models.TextField(blank=True, default='')
+    BLOOD_GROUP_CHOICES = [
+        ('A+', 'A+'), ('A-', 'A-'),
+        ('B+', 'B+'), ('B-', 'B-'),
+        ('AB+', 'AB+'), ('AB-', 'AB-'),
+        ('O+', 'O+'), ('O-', 'O-'),
+        ('Unknown', 'Unknown'),
+    ]
+    blood_group = models.CharField(
+        max_length=8,
+        blank=True,
+        default='',
+        choices=BLOOD_GROUP_CHOICES,
+        verbose_name='Blood group',
+        help_text='Shown on member ID card when set',
+    )
     photo = models.ImageField(
         upload_to='members/photos/',
         null=True,
@@ -203,6 +381,20 @@ class Member(models.Model):
         default='',
         help_text='Cloudinary public_id (source of truth for member photo)',
     )
+
+    def sync_name_from_parts(self):
+        """Keep canonical name in sync with first/last when those are set."""
+        parts = f'{(self.first_name or "").strip()} {(self.last_name or "").strip()}'.strip()
+        if parts:
+            self.name = parts
+        elif self.name and not (self.first_name or self.last_name):
+            bits = (self.name or '').strip().split(None, 1)
+            self.first_name = bits[0] if bits else ''
+            self.last_name = bits[1] if len(bits) > 1 else ''
+
+    def save(self, *args, **kwargs):
+        self.sync_name_from_parts()
+        super().save(*args, **kwargs)
 
     class Meta:
         constraints = [
@@ -224,7 +416,7 @@ class Member(models.Model):
 
     @property
     def has_photo(self):
-        return bool((self.photo_cloudinary_id or '').strip())
+        return bool((self.photo_cloudinary_id or '').strip() or self.photo)
 
     @property
     def terminal_pin(self):
@@ -246,9 +438,28 @@ class BackupSettings(models.Model):
 class Device(models.Model):
     """Registered biometric / attendance terminal (single-gym)."""
 
+    ROLE_PRIMARY = 'P'
+    ROLE_SECONDARY = 'S'
+    ROLE_TERTIARY = 'T'
+    ROLE_QUATERNARY = 'Q'
+    ROLE_CHOICES = (
+        (ROLE_PRIMARY, 'Primary (P)'),
+        (ROLE_SECONDARY, 'Secondary (S)'),
+        (ROLE_TERTIARY, 'Tertiary (T)'),
+        (ROLE_QUATERNARY, 'Quaternary (Q)'),
+    )
+
     serial_number = models.CharField(max_length=100, unique=True)
     name = models.CharField(max_length=100, blank=True, default='')
     model = models.CharField(max_length=100, blank=True, default='')
+    # GymOWl header uses device_type P/S; blank = fall back to list order in header.
+    device_type = models.CharField(
+        max_length=1,
+        choices=ROLE_CHOICES,
+        blank=True,
+        default='',
+        help_text='Header label (P/S/…). Secondary door readers should be S.',
+    )
     is_active = models.BooleanField(default=True)
     last_seen_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -261,6 +472,12 @@ class Device(models.Model):
     def __str__(self):
         label = (self.name or '').strip() or self.serial_number
         return f'{label} ({self.serial_number})'
+
+    def header_role(self, fallback: str = 'P') -> str:
+        role = (self.device_type or '').strip().upper()
+        if role in {c[0] for c in self.ROLE_CHOICES}:
+            return role
+        return fallback
 
 
 class DeviceUserMapping(models.Model):
@@ -342,11 +559,13 @@ class MembershipPackage(models.Model):
     CATEGORY_PT = 'PT'
     CATEGORY_COMPLETE = 'COMPLETE_FITNESS'
     CATEGORY_GROUP = 'GROUP_EX'
+    CATEGORY_TRANSFORMATION = 'TRANSFORMATION'
     CATEGORY_CHOICES = [
         (CATEGORY_GENERAL, 'General Training'),
         (CATEGORY_PT, 'Personal Training'),
         (CATEGORY_COMPLETE, 'Complete Fitness'),
         (CATEGORY_GROUP, 'Group Exercise'),
+        (CATEGORY_TRANSFORMATION, 'Transformation'),
     ]
     UNIT_DAYS = 'DAYS'
     UNIT_WEEKS = 'WEEKS'
@@ -388,7 +607,11 @@ class MembershipPackage(models.Model):
         max_digits=5,
         decimal_places=2,
         default=18.00,
-        help_text='GST % applied on taxable amount (split CGST/SGST later)',
+        verbose_name='GST rate (%)',
+        help_text=(
+            'Usually 18. When Apply taxes is checked on a sale, this rate is used '
+            'and shown on the invoice as CGST + SGST (half each).'
+        ),
     )
     program_type = models.CharField(
         max_length=2,
@@ -396,8 +619,20 @@ class MembershipPackage(models.Model):
         default='GP',
         help_text='Which programme this package belongs to by default',
     )
+    upgrade_grace_days = models.PositiveIntegerField(
+        default=0,
+        verbose_name='Extra days after upgrade',
+        help_text=(
+            'Default extra access days added to the membership end date when a member '
+            'upgrades into this package. Staff can override on the upgrade form.'
+        ),
+    )
     is_active = models.BooleanField(default=True)
-    sort_order = models.PositiveIntegerField(default=100)
+    sort_order = models.PositiveIntegerField(
+        default=100,
+        verbose_name='Display order',
+        help_text='Lower numbers show first in package lists and dropdowns (e.g. 10 before 20).',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -499,6 +734,14 @@ class MemberMembership(models.Model):
         related_name='subscriptions',
         help_text='Configurable package this period was sold from (null for legacy rows)',
     )
+    trainer = models.ForeignKey(
+        'Employee',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='trained_memberships',
+        help_text='Optional trainer assigned to this membership period',
+    )
     membership_type = models.CharField(max_length=32, choices=MEMBERSHIP_TYPE_CHOICES)
     plan = models.CharField(max_length=50, choices=PLAN_CHOICES)
     program_type = models.CharField(max_length=2, choices=PROGRAM_TYPE_CHOICES, default='GP')
@@ -524,7 +767,15 @@ class MemberMembership(models.Model):
     suspension_reason = models.TextField(blank=True, help_text="Reason for suspension")
     suspended_by = models.ForeignKey('auth.User', null=True, blank=True, on_delete=models.SET_NULL, related_name='suspended_memberships', help_text="User who suspended this membership")
     suspended_at = models.DateTimeField(null=True, blank=True, help_text="When the suspension was applied")
-    
+    freeze_count = models.PositiveIntegerField(
+        default=0,
+        help_text='How many times this membership period has been frozen (for freeze_frequency policy)',
+    )
+    freeze_pending = models.BooleanField(
+        default=False,
+        help_text='Scheduled freeze not yet active (start date is in the future).',
+    )
+
     # Transfer fields
     transferred_to = models.ForeignKey('Member', null=True, blank=True, on_delete=models.SET_NULL, related_name='transferred_from_memberships', help_text="Member this membership was transferred to")
     transferred_from = models.ForeignKey('Member', null=True, blank=True, on_delete=models.SET_NULL, related_name='transferred_to_memberships', help_text="Member this membership was transferred from")
@@ -620,11 +871,14 @@ class MemberMembership(models.Model):
         Returns:
             MemberMembership | None: The first conflicting period if any, otherwise None.
         """
+        # Already-transferred shells keep their dates but no longer occupy the slot —
+        # excluding them lets a period be transferred back / re-homed on the same dates.
         qs = member.memberships.filter(
             membership_type=membership_type,
             program_type=program_type,
             start_date__lte=end_date,
             end_date__gte=start_date,
+            transferred_to__isnull=True,
         )
         if exclude_period_id:
             qs = qs.exclude(pk=exclude_period_id)
@@ -684,8 +938,10 @@ class MemberMembership(models.Model):
         # Check transfer status first - if transferred, mark as Expired - Transferred
         if self.transferred_to is not None:
             return "Expired - Transferred"
+
+        if self.is_suspended:
+            return "Frozen"
         
-        # Check suspension status
         # Normal status check with None-safe logic
         start = self.start_date
         end = self.end_date
@@ -708,39 +964,67 @@ class MemberMembership(models.Model):
         # so that views can show N/A / open-ended consistently.
         return "Unknown"
 
-    def suspend(self, reason, suspension_end_date=None, suspended_by=None):
-        """Suspend this membership.
-        
-        Args:
-            reason: str - Reason for suspension
-            suspension_end_date: date - When suspension ends (None for indefinite)
-            suspended_by: User - Who is suspending
-        """
+    def suspend(self, reason, suspension_end_date=None, suspended_by=None, suspension_start_date=None):
+        """Freeze now or schedule a future freeze. End date extends only on unfreeze."""
         from django.utils import timezone
-        
-        self.is_suspended = True
-        self.suspension_start_date = timezone.now().date()
+
+        today = timezone.localdate()
+        start = suspension_start_date or today
+        self.suspension_start_date = start
         self.suspension_end_date = suspension_end_date
-        self.suspension_reason = reason
+        self.suspension_reason = reason or ''
         self.suspended_by = suspended_by
-        self.suspended_at = timezone.now()
+        if start <= today:
+            self.is_suspended = True
+            self.freeze_pending = False
+            self.suspended_at = timezone.now()
+            self.freeze_count = int(self.freeze_count or 0) + 1
+        else:
+            self.is_suspended = False
+            self.freeze_pending = True
+            self.suspended_at = None
         self.save()
+        self.refresh_status(save=True)
+
+    def activate_pending_freeze(self):
+        """Turn a scheduled freeze into an active freeze (used by nightly job)."""
+        from django.utils import timezone
+
+        if not self.freeze_pending or self.is_suspended:
+            return False
+        self.is_suspended = True
+        self.freeze_pending = False
+        self.suspended_at = timezone.now()
+        if not self.suspension_start_date:
+            self.suspension_start_date = timezone.localdate()
+        self.freeze_count = int(self.freeze_count or 0) + 1
+        self.save()
+        self.refresh_status(save=True)
+        return True
 
     def unsuspend(self, unsuspended_by=None):
-        """Remove suspension from this membership.
-        
-        Args:
-            unsuspended_by: User - Who is removing the suspension
-        """
+        """Unfreeze membership and extend end_date by calendar days actually frozen."""
+        from datetime import timedelta
+
         from django.utils import timezone
         
+        today = timezone.localdate()
+        was_active = bool(self.is_suspended)
+        start = self.suspension_start_date or (self.suspended_at.date() if self.suspended_at else today)
+        frozen_days = max(0, (today - start).days) if was_active else 0
+        if frozen_days and self.end_date:
+            self.end_date = self.end_date + timedelta(days=frozen_days)
+
         self.is_suspended = False
+        self.freeze_pending = False
         self.suspension_start_date = None
         self.suspension_end_date = None
         self.suspension_reason = ""
         self.suspended_by = None
         self.suspended_at = None
         self.save()
+        self.refresh_status(save=True)
+        return frozen_days
     
     def save(self, *args, **kwargs):
         """Override save to add audit tracking"""
@@ -978,6 +1262,377 @@ class SecuritySettings(models.Model):
         return "Security Settings"
 
 
+class MembershipSettings(models.Model):
+    """Singleton membership lifecycle policy (GymOWl Configuration freeze parity)."""
+
+    allow_freeze_membership = models.BooleanField(
+        default=True,
+        help_text='When off, staff cannot freeze memberships from the UI.',
+    )
+    minimum_freeze_days = models.PositiveIntegerField(
+        default=1,
+        help_text='Minimum freeze length in calendar days (planned end date).',
+    )
+    maximum_freeze_days = models.PositiveIntegerField(
+        default=90,
+        help_text='Maximum freeze length in calendar days (0 = no upper limit).',
+    )
+    freeze_frequency = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text='Max freezes allowed per membership period (blank = unlimited).',
+    )
+    default_freeze_fee = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=0,
+        help_text='Default freeze charge amount (0 = no fee unless staff enters one).',
+    )
+    require_freeze_fee = models.BooleanField(
+        default=False,
+        help_text='When on, staff must collect a freeze fee (amount > 0) to freeze.',
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        pass
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    def __str__(self):
+        return 'Membership Settings'
+
+
+# Seeded from GymOWl Configuration → Term & Conditions (All) — Skyhigh live 2026-11-27.
+DEFAULT_INVOICE_TERMS = (
+    'RULES AND CONDITIONS\n'
+    '1. Right of admission/renewal/termination are reserved to authority by SKYHIGH GYM AND FITNESS.\n'
+    '2. The gymnasium is open to members of all communities, irrespective of their caste or creed.\n'
+    '3. All fees will be received strictly in advance Fees once paid will not be refunded or '
+    'transferred to other person under any circumstances.\n'
+    '4. Name of those members who are in arrears of fees from maximum of one month will be '
+    'struck off from the Register / admission. If needed then legal action will be indicated by '
+    'Our Firm and re-admission will be granted only after payment of all arrears.\n'
+    '5. Our Firm holds the rights to discontinue or restrict facilities without prior notice.\n'
+    '6. Members will use Equipment/Facilities with due care and cautions and keep the same in the '
+    'proper place after use.\n'
+    '7. Any loss or damage to the Equipment/Facilities resulting due to careless handing will have '
+    'to be made good in condition by members concerned person by own.\n'
+    '8. Any member desiring to discontinue his/her membership will properly need to inform the '
+    'Manager in one month advance.\n'
+    '9. Valuables / electronic items given by the members to keep in the office for safe custody '
+    "will be accepted strictly at concerned member's risk. Managements is not responsible for any "
+    'loss or damage of the same.\n'
+    '10. Member shall avail of the facilities at their can risk and liability, the Our Firm will '
+    'not be liable for any accidents/mishaps or injuries to the member during the course of their '
+    'presence in the gymnasium.\n'
+    '11. Medical check ups are compulsory when inform by Gym management.\n'
+    '12. Members enrolling with a history of previous illness / ailments/operation / prior diet '
+    'programs/post pregnancy will do so at their own risk.\n'
+    '13. Members are requested to give proper information regarding history of previous illness/ '
+    'ailments/operations/pregnancy at the time of enrolling, Our Firm shall not be liable for any '
+    'injury / health illness / impact to the improper health condition.\n'
+    '14. No Cardio Machine will be allowed to use more than 15 Minutes.\n'
+    '15. The gymnasium/Our Firm will not be working due to the pandemic situation (will follow the '
+    'Govt. guidelines) the paid fees will not be able to refund/transfer in such conditions or not '
+    'able to extend the membership period.\n'
+    '16.  Member is allowed to avail the Gym facility once in a day only.\n'
+    'Note : Consult your Physician before starting the program.'
+)
+
+
+class GymTaxSettings(models.Model):
+    """Singleton gym GST / SAC / POS / invoice T&Cs / template size.
+
+    UI (Setting → Tax & Invoice) owns runtime values. ``.env`` GYM_GSTIN /
+    GYM_SAC_CODE / GYM_PLACE_OF_SUPPLY seed tax fields on first create.
+    """
+
+    TEMPLATE_A4 = 'A4'
+    TEMPLATE_A5 = 'A5'
+    TEMPLATE_DOUBLE_A5 = 'DOUBLE_A5'
+    TEMPLATE_SIZE_CHOICES = [
+        (TEMPLATE_A4, 'A4'),
+        (TEMPLATE_A5, 'A5'),
+        (TEMPLATE_DOUBLE_A5, 'Double A5'),
+    ]
+
+    gstin = models.CharField(
+        max_length=20,
+        blank=True,
+        default='',
+        verbose_name='GSTIN',
+        help_text='Gym GSTIN shown on tax invoices. Blank hides GST NO on the bill.',
+    )
+    sac_code = models.CharField(
+        max_length=16,
+        blank=True,
+        default='999723',
+        verbose_name='SAC code',
+        help_text='Service Accounting Code for fitness centre services (GymOWl uses 999723).',
+    )
+    place_of_supply = models.CharField(
+        max_length=64,
+        blank=True,
+        default='Gujarat',
+        verbose_name='Place of supply',
+        help_text='Place of supply printed on tax invoices.',
+    )
+    terms_all = models.TextField(
+        blank=True,
+        default='',
+        verbose_name='Term & Conditions (All)',
+        help_text='Printed on invoices when no GP/PP-specific terms apply.',
+    )
+    terms_gp = models.TextField(
+        blank=True,
+        default='',
+        verbose_name='Term & Conditions (General Training)',
+        help_text='Optional override for General Programme invoices.',
+    )
+    terms_pp = models.TextField(
+        blank=True,
+        default='',
+        verbose_name='Term & Conditions (Personal Training)',
+        help_text='Optional override for Personal Programme invoices.',
+    )
+    template_size = models.CharField(
+        max_length=16,
+        choices=TEMPLATE_SIZE_CHOICES,
+        default=TEMPLATE_A4,
+        verbose_name='Template Size',
+        help_text='Invoice page size (GymOWl Configuration parity).',
+    )
+    invoice_prefix = models.CharField(
+        max_length=16,
+        blank=True,
+        default='SHGF',
+        verbose_name='Invoice prefix',
+        help_text='Bill series prefix for new invoices (GymOWl-style PREFIX/FY/N). Default SHGF.',
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def save(self, *args, **kwargs):
+        from members.utils.invoice_series import normalize_invoice_prefix
+
+        self.pk = 1
+        self.gstin = (self.gstin or '').strip().upper()
+        self.sac_code = (self.sac_code or '').strip() or '999723'
+        self.place_of_supply = (self.place_of_supply or '').strip() or 'Gujarat'
+        self.invoice_prefix = normalize_invoice_prefix(self.invoice_prefix)
+        if not (self.terms_all or '').strip():
+            self.terms_all = DEFAULT_INVOICE_TERMS
+        size = (self.template_size or self.TEMPLATE_A4).strip().upper()
+        if size not in {c[0] for c in self.TEMPLATE_SIZE_CHOICES}:
+            size = self.TEMPLATE_A4
+        self.template_size = size
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        pass
+
+    def terms_for_program(self, program_type: str = '') -> str:
+        """Resolve T&Cs text like GymOWl All / General / Personal radios."""
+        pt = (program_type or '').strip().upper()
+        if pt == 'PP' and (self.terms_pp or '').strip():
+            return self.terms_pp.strip()
+        if pt == 'GP' and (self.terms_gp or '').strip():
+            return self.terms_gp.strip()
+        return (self.terms_all or DEFAULT_INVOICE_TERMS).strip()
+
+    @classmethod
+    def load(cls):
+        from django.conf import settings as django_settings
+
+        defaults = {
+            'gstin': (getattr(django_settings, 'GYM_GSTIN', '') or '').strip().upper(),
+            'sac_code': (
+                getattr(django_settings, 'GYM_SAC_CODE', '999723') or '999723'
+            ).strip()
+            or '999723',
+            'place_of_supply': (
+                getattr(django_settings, 'GYM_PLACE_OF_SUPPLY', 'Gujarat') or 'Gujarat'
+            ).strip()
+            or 'Gujarat',
+            'terms_all': DEFAULT_INVOICE_TERMS,
+            'template_size': cls.TEMPLATE_A4,
+            'invoice_prefix': 'SHGF',
+        }
+        obj, created = cls.objects.get_or_create(pk=1, defaults=defaults)
+        if not created and not (obj.terms_all or '').strip():
+            obj.terms_all = DEFAULT_INVOICE_TERMS
+            obj.save(update_fields=['terms_all', 'updated_at'])
+        return obj
+
+    def __str__(self):
+        return 'Tax & Invoice Settings'
+
+
+class GymProfileSettings(models.Model):
+    """Singleton facility profile (GymOWl Setting → Gym Details parity).
+
+    UI (Setting → Gym Details) owns runtime brand/contact/address/logo.
+    ``.env`` ``GYM_*`` values seed on first create. GSTIN stays on
+    ``GymTaxSettings`` (Tax & Invoice) — shown read-only with a link.
+    """
+
+    name = models.CharField(max_length=120, blank=True, default='')
+    short_name = models.CharField(max_length=32, blank=True, default='')
+    branch = models.CharField(max_length=64, blank=True, default='')
+    address = models.TextField(blank=True, default='')
+    contact = models.CharField(max_length=120, blank=True, default='')
+    tagline = models.CharField(max_length=120, blank=True, default='')
+    accent_color = models.CharField(max_length=16, blank=True, default='')
+    logo = models.ImageField(
+        upload_to='gym/logo/',
+        blank=True,
+        null=True,
+        help_text='Optional uploaded logo. When empty, static GYM_LOGO_STATIC is used.',
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        self.name = (self.name or '').strip()
+        self.short_name = (self.short_name or '').strip()
+        self.branch = (self.branch or '').strip()
+        self.address = (self.address or '').strip()
+        self.contact = (self.contact or '').strip()
+        self.tagline = (self.tagline or '').strip()
+        self.accent_color = (self.accent_color or '').strip()
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        pass
+
+    @classmethod
+    def load(cls):
+        from django.conf import settings as django_settings
+
+        defaults = {
+            'name': (getattr(django_settings, 'GYM_NAME', '') or '').strip(),
+            'short_name': (getattr(django_settings, 'GYM_SHORT_NAME', '') or '').strip(),
+            'branch': (getattr(django_settings, 'GYM_BRANCH', '') or '').strip(),
+            'address': (getattr(django_settings, 'GYM_ADDRESS', '') or '').strip(),
+            'contact': (getattr(django_settings, 'GYM_CONTACT', '') or '').strip(),
+            'tagline': (getattr(django_settings, 'GYM_TAGLINE', '') or '').strip(),
+            'accent_color': (getattr(django_settings, 'GYM_ACCENT_COLOR', '') or '').strip(),
+        }
+        obj, _ = cls.objects.get_or_create(pk=1, defaults=defaults)
+        return obj
+
+    def __str__(self):
+        return 'Gym Details'
+
+
+class MembershipFreezeEvent(models.Model):
+    """Audit/history row for each freeze (GymOWl Freeze Membership table parity)."""
+
+    STATUS_SCHEDULED = 'SCHEDULED'
+    STATUS_ACTIVE = 'ACTIVE'
+    STATUS_ENDED = 'ENDED'
+    STATUS_CANCELLED = 'CANCELLED'
+    STATUS_CHOICES = [
+        (STATUS_SCHEDULED, 'Scheduled'),
+        (STATUS_ACTIVE, 'Active'),
+        (STATUS_ENDED, 'Ended'),
+        (STATUS_CANCELLED, 'Cancelled'),
+    ]
+
+    membership = models.ForeignKey(
+        MemberMembership,
+        on_delete=models.CASCADE,
+        related_name='freeze_events',
+    )
+    member = models.ForeignKey(
+        Member,
+        on_delete=models.CASCADE,
+        related_name='freeze_events',
+    )
+    start_date = models.DateField()
+    end_date = models.DateField(null=True, blank=True)
+    reason = models.TextField(blank=True, default='')
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=STATUS_ACTIVE)
+    fee_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    payment = models.ForeignKey(
+        PaymentHistory,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='freeze_events',
+    )
+    also_blocked_device = models.BooleanField(default=False)
+    days_applied = models.PositiveIntegerField(
+        default=0,
+        help_text='Calendar days added to membership end_date when this freeze ended.',
+    )
+    created_by = models.ForeignKey(
+        'auth.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='created_freeze_events',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at', '-pk']
+
+    def __str__(self):
+        return f'Freeze {self.member_id}/{self.membership_id} {self.start_date} ({self.status})'
+
+
+class DeviceCommandLog(models.Model):
+    """Queued/dry-run Essl device commands (never auto-fires live hardware)."""
+
+    ACTION_BLOCK = 'BLOCK'
+    ACTION_UNBLOCK = 'UNBLOCK'
+    ACTION_ENROLL = 'ENROLL'
+    ACTION_CHOICES = [
+        (ACTION_BLOCK, 'Block door access'),
+        (ACTION_UNBLOCK, 'Allow door access'),
+        (ACTION_ENROLL, 'Set up door PIN'),
+    ]
+    STATUS_QUEUED = 'QUEUED'
+    STATUS_DRY_RUN = 'DRY_RUN'
+    STATUS_SENT = 'SENT'
+    STATUS_FAILED = 'FAILED'
+    STATUS_CHOICES = [
+        (STATUS_QUEUED, 'Queued'),
+        (STATUS_DRY_RUN, 'Saved in app only'),
+        (STATUS_SENT, 'Sent to reader'),
+        (STATUS_FAILED, 'Failed'),
+    ]
+
+    member = models.ForeignKey(Member, on_delete=models.CASCADE, related_name='device_commands')
+    action = models.CharField(max_length=16, choices=ACTION_CHOICES)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=STATUS_DRY_RUN)
+    device_user_id = models.CharField(max_length=50, blank=True, default='')
+    detail = models.TextField(blank=True, default='')
+    requested_by = models.ForeignKey(
+        'auth.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='device_commands',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-pk']
+
+    def __str__(self):
+        return f'{self.action} member={self.member_id} ({self.status})'
+
+
 class BackupEvent(models.Model):
     """Record of manual backup invocations."""
     sent_at = models.DateTimeField(default=timezone.now)
@@ -989,7 +1644,21 @@ class BackupEvent(models.Model):
 
 # --- Payment audit log ---
 class PaymentAuditLog(models.Model):
-    payment = models.ForeignKey(PaymentHistory, on_delete=models.CASCADE, related_name='audit_logs')
+    # SET_NULL so delete-sublogs survive payment hard-delete (CASCADE used to wipe them).
+    payment = models.ForeignKey(
+        PaymentHistory,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='audit_logs',
+    )
+    payment_ref = models.CharField(
+        max_length=32,
+        blank=True,
+        default='',
+        db_index=True,
+        help_text='Stable payment pk string retained after the payment row is deleted',
+    )
     change_type = models.CharField(max_length=16)  # create/update/delete/refund
     before = models.JSONField(null=True, blank=True)
     after = models.JSONField(null=True, blank=True)
@@ -1000,6 +1669,42 @@ class PaymentAuditLog(models.Model):
         ordering = ['-changed_at']
 
 
+class InvoiceSeries(models.Model):
+    """
+    Monotonic invoice / bill number counter (one row per FY key ``fy:YYYY-YY``).
+    Numbers are never reused when a payment is updated or deleted.
+    """
+    key = models.CharField(max_length=32, unique=True, default='default')
+    prefix = models.CharField(max_length=16, default='SHGF')
+    next_number = models.PositiveIntegerField(default=1)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Invoice series'
+        verbose_name_plural = 'Invoice series'
+
+    def __str__(self):
+        fy = self.key.split(':', 1)[-1] if self.key.startswith('fy:') else 'FY'
+        return f'{self.prefix}/{fy}/N (next={self.next_number})'
+
+
+class RegNoSeries(models.Model):
+    """
+    Monotonic member registration counter (one row per series key: A–E, NUM, UQ).
+    Numbers are never reused when a member is deleted or renumbered offline.
+    """
+    key = models.CharField(max_length=16, unique=True)
+    next_number = models.PositiveIntegerField(default=1)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Registration number series'
+        verbose_name_plural = 'Registration number series'
+
+    def __str__(self):
+        return f'{self.key} (next={self.next_number})'
+
+
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 
@@ -1008,14 +1713,21 @@ from django.dispatch import receiver
 def audit_payment_delete(sender, instance, **kwargs):
     try:
         PaymentAuditLog.objects.create(
-            payment=instance,
+            payment=instance,  # SET_NULL keeps this row after payment delete
+            payment_ref=str(instance.pk),
             change_type='delete',
             before={
                 'amount': str(instance.amount),
                 'rem_amount': str(instance.rem_amount),
                 'payment_date': instance.payment_date.isoformat() if instance.payment_date else None,
                 'payment_type': instance.payment_type,
+                'payment_method': instance.payment_method,
                 'period_id': instance.period_id,
+                'invoice_number': instance.invoice_number or '',
+                'apply_taxes': bool(instance.apply_taxes),
+                'cgst_amount': str(instance.cgst_amount) if instance.cgst_amount is not None else None,
+                'sgst_amount': str(instance.sgst_amount) if instance.sgst_amount is not None else None,
+                'member_id': instance.member_id,
             },
             after=None,
         )
@@ -1276,6 +1988,135 @@ class StaffShift(models.Model):
         if hours:
             return f'{hours}h'
         return f'{mins}m'
+
+
+class Expense(models.Model):
+    """Gym operating expenses (rent, utilities, salaries, etc.)."""
+
+    PAYMENT_METHOD_CHOICES = [
+        ('CASH', 'Cash'),
+        ('CARD', 'Card'),
+        ('UPI', 'UPI'),
+        ('BANK_TRANSFER', 'Bank Transfer'),
+    ]
+    CATEGORY_CHOICES = [
+        ('RENT', 'Rent'),
+        ('UTILITIES', 'Utilities'),
+        ('SALARIES', 'Salaries'),
+        ('MAINTENANCE', 'Maintenance'),
+        ('MARKETING', 'Marketing'),
+        ('SUPPLIES', 'Supplies'),
+        ('OTHER', 'Other'),
+    ]
+
+    expense_date = models.DateField(default=timezone.now, db_index=True)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    category = models.CharField(max_length=32, choices=CATEGORY_CHOICES, default='OTHER', db_index=True)
+    description = models.TextField(blank=True, default='')
+    payment_method = models.CharField(
+        max_length=50,
+        choices=PAYMENT_METHOD_CHOICES,
+        default='CASH',
+        blank=True,
+    )
+    paid_to = models.CharField(max_length=200, blank=True, default='', help_text='Vendor or payee name')
+    created_by = models.ForeignKey(
+        'auth.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='recorded_expenses',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-expense_date', '-pk']
+        verbose_name = 'Expense'
+        verbose_name_plural = 'Expenses'
+        indexes = [
+            models.Index(fields=['expense_date', 'category'], name='expense_date_cat_idx'),
+        ]
+
+    def __str__(self):
+        return f'{self.get_category_display()} ₹{self.amount} on {self.expense_date}'
+
+
+class Coupon(models.Model):
+    """Promo codes for membership / payment discounts (GymOWl Coupon Management)."""
+
+    DISCOUNT_FLAT = 'flat'
+    DISCOUNT_PERCENTAGE = 'percentage'
+    DISCOUNT_TYPE_CHOICES = [
+        (DISCOUNT_FLAT, 'Flat'),
+        (DISCOUNT_PERCENTAGE, 'Percentage'),
+    ]
+
+    STATUS_ACTIVE = 'active'
+    STATUS_DEACTIVATED = 'deactivated'
+    STATUS_EXPIRED = 'expired'
+    STATUS_CHOICES = [
+        (STATUS_ACTIVE, 'Active'),
+        (STATUS_DEACTIVATED, 'Deactivated'),
+        (STATUS_EXPIRED, 'Expired'),
+    ]
+
+    code = models.CharField(max_length=64, unique=True, db_index=True)
+    description = models.CharField(max_length=255, blank=True, default='')
+    discount_type = models.CharField(
+        max_length=16,
+        choices=DISCOUNT_TYPE_CHOICES,
+        default=DISCOUNT_FLAT,
+        db_index=True,
+    )
+    value = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        help_text='Flat ₹ amount or percentage (0–100)',
+    )
+    max_redemptions = models.PositiveIntegerField(
+        default=1,
+        help_text='Maximum times this coupon can be used',
+    )
+    valid_until = models.DateField(db_index=True)
+    status = models.CharField(
+        max_length=16,
+        choices=STATUS_CHOICES,
+        default=STATUS_ACTIVE,
+        db_index=True,
+    )
+    created_by = models.ForeignKey(
+        'auth.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='created_coupons',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at', '-pk']
+        verbose_name = 'Coupon'
+        verbose_name_plural = 'Coupons'
+
+    def __str__(self):
+        return self.code
+
+    def refresh_expired_status(self, *, save=True):
+        """Mark expired when past valid_until while still active."""
+        today = timezone.now().date()
+        if self.status == self.STATUS_ACTIVE and self.valid_until < today:
+            self.status = self.STATUS_EXPIRED
+            if save:
+                self.save(update_fields=['status', 'updated_at'])
+            return True
+        return False
+
+    def redemption_count(self) -> int:
+        return self.payments.filter(refers_to__isnull=True).count()
+
+    def remaining_redemptions(self) -> int:
+        return max(int(self.max_redemptions) - self.redemption_count(), 0)
 
 
 # --- Role-Based Access Control ---
@@ -1668,12 +2509,121 @@ class MemberBodyProfile(models.Model):
         return f'Body profile: {self.member.name}'
 
 
+class MemberReportCard(models.Model):
+    """Dated body-composition / circumference snapshot (GymOWl Member Report Card)."""
+
+    member = models.ForeignKey(
+        Member,
+        on_delete=models.CASCADE,
+        related_name='report_cards',
+    )
+    recorded_on = models.DateField(db_index=True)
+    age = models.PositiveSmallIntegerField()
+    height_cm = models.DecimalField(max_digits=5, decimal_places=1)
+    weight_kg = models.DecimalField(max_digits=5, decimal_places=1)
+    skeletal_muscles = models.DecimalField(max_digits=6, decimal_places=2)
+    body_fat_percent = models.DecimalField(max_digits=5, decimal_places=2)
+    visceral_fat = models.DecimalField(max_digits=5, decimal_places=2)
+    bmi = models.DecimalField(max_digits=5, decimal_places=2)
+    # Circumferences stored in centimetres
+    left_thigh_cm = models.DecimalField(max_digits=6, decimal_places=2)
+    right_thigh_cm = models.DecimalField(max_digits=6, decimal_places=2)
+    shoulder_cm = models.DecimalField(max_digits=6, decimal_places=2)
+    left_bicep_cm = models.DecimalField(max_digits=6, decimal_places=2)
+    right_bicep_cm = models.DecimalField(max_digits=6, decimal_places=2)
+    left_calf_cm = models.DecimalField(max_digits=6, decimal_places=2)
+    right_calf_cm = models.DecimalField(max_digits=6, decimal_places=2)
+    left_forearm_cm = models.DecimalField(max_digits=6, decimal_places=2)
+    right_forearm_cm = models.DecimalField(max_digits=6, decimal_places=2)
+    chest_cm = models.DecimalField(max_digits=6, decimal_places=2)
+    hips_cm = models.DecimalField(max_digits=6, decimal_places=2, help_text='Glutes')
+    waist_cm = models.DecimalField(max_digits=6, decimal_places=2)
+    neck_cm = models.DecimalField(max_digits=6, decimal_places=2)
+    back_cm = models.DecimalField(max_digits=6, decimal_places=2)
+    notes = models.TextField(blank=True, default='')
+    created_by = models.ForeignKey(
+        'auth.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='created_report_cards',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-recorded_on', '-pk']
+        verbose_name = 'Member report card'
+        verbose_name_plural = 'Member report cards'
+        indexes = [
+            models.Index(fields=['member', '-recorded_on'], name='mrc_member_date_idx'),
+        ]
+
+    def __str__(self):
+        return f'Report card {self.member} on {self.recorded_on}'
+
+    @staticmethod
+    def compute_bmi(height_cm, weight_kg):
+        from decimal import Decimal, ROUND_HALF_UP
+
+        try:
+            h = Decimal(str(height_cm))
+            w = Decimal(str(weight_kg))
+        except Exception:
+            return None
+        if h <= 0 or w <= 0:
+            return None
+        metres = h / Decimal('100')
+        bmi = w / (metres * metres)
+        return bmi.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+    def member_card_number(self) -> int:
+        """1-based sequence among this member's cards by recorded_on, pk."""
+        earlier = (
+            MemberReportCard.objects.filter(member_id=self.member_id)
+            .filter(
+                models.Q(recorded_on__lt=self.recorded_on)
+                | models.Q(recorded_on=self.recorded_on, pk__lte=self.pk)
+            )
+            .count()
+        )
+        return earlier
+
+    def previous_card(self):
+        return (
+            MemberReportCard.objects.filter(member_id=self.member_id)
+            .filter(
+                models.Q(recorded_on__lt=self.recorded_on)
+                | models.Q(recorded_on=self.recorded_on, pk__lt=self.pk)
+            )
+            .order_by('-recorded_on', '-pk')
+            .first()
+        )
+
+
 class MemberPlan(models.Model):
-    """Saved AI-assisted workout + diet plan for a member."""
+    """Saved AI-assisted workout or diet plan for a member."""
+
+    KIND_WORKOUT = 'workout'
+    KIND_DIET = 'diet'
+    KIND_COMBINED = 'combined'  # legacy rows only (pre-split generate)
+    KIND_CHOICES = [
+        (KIND_WORKOUT, 'Workout'),
+        (KIND_DIET, 'Diet'),
+        (KIND_COMBINED, 'Combined (legacy)'),
+    ]
+
     member = models.ForeignKey(
         Member,
         on_delete=models.CASCADE,
         related_name='plans',
+    )
+    kind = models.CharField(
+        max_length=16,
+        choices=KIND_CHOICES,
+        default=KIND_COMBINED,
+        db_index=True,
+        help_text='workout / diet for new generates; combined = legacy',
     )
     body_snapshot = models.JSONField(
         default=dict,
@@ -1685,7 +2635,7 @@ class MemberPlan(models.Model):
     )
     plan_json = models.JSONField(
         default=dict,
-        help_text='Structured workout + diet plan content',
+        help_text='Structured plan content (workout and/or diet keys)',
     )
     calories = models.PositiveIntegerField(null=True, blank=True)
     protein_g = models.PositiveIntegerField(null=True, blank=True)
@@ -1712,7 +2662,15 @@ class MemberPlan(models.Model):
         ]
 
     def __str__(self):
-        return f'Plan for {self.member.name} ({self.created_at:%Y-%m-%d})'
+        return f'{self.get_kind_display()} plan for {self.member.name} ({self.created_at:%Y-%m-%d})'
+
+    @property
+    def is_workout(self) -> bool:
+        return self.kind in (self.KIND_WORKOUT, self.KIND_COMBINED)
+
+    @property
+    def is_diet(self) -> bool:
+        return self.kind in (self.KIND_DIET, self.KIND_COMBINED)
 
 
 class MemberReferralReward(models.Model):

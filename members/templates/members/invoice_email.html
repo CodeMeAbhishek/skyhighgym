@@ -5,620 +5,153 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ gym.name }} Invoice - {{ bill_no }}</title>
+    {# Inline styles for PDF/email — keep in sync with static/shg_invoice.css #}
     <style>
         * { box-sizing: border-box; }
-        :root {
-            --brand: {{ gym.accent_color|default:'#FFC107' }};
-            --brand-dark: #1a1a1a;
-        }
         body {
-            font-family: Arial, Helvetica, sans-serif;
-            font-size: 12px;
-            color: #333;
             margin: 0;
             background: {% if for_email %}#fff{% else %}#f0f0f0{% endif %};
+            color: #1a2332;
+            font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+            font-size: 12.5px;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
         }
-        @page {
-            size: A4;
-            margin: 15mm 12mm 18mm;
-        }
+        {% if template_size == 'A5' %}
+        @page { size: A5; margin: 0; }
+        {% elif template_size == 'DOUBLE_A5' %}
+        @page { size: A4 landscape; margin: 0; }
+        {% else %}
+        @page { size: A4; margin: 0; }
+        {% endif %}
         .invoice-page {
             width: 100%;
-            max-width: 210mm;
+            max-width: {% if template_size == 'A5' or template_size == 'DOUBLE_A5' %}148mm{% else %}210mm{% endif %};
             margin: {% if for_email %}0{% else %}20px auto{% endif %};
-            padding: 20px 18px 30px;
+            padding: {% if for_email %}{% if template_size == 'A5' or template_size == 'DOUBLE_A5' %}8mm 8mm 10mm{% else %}15mm 12mm 18mm{% endif %}{% else %}{% if template_size == 'A5' or template_size == 'DOUBLE_A5' %}14px 12px 18px{% else %}22px 20px 28px{% endif %}{% endif %};
             background: #fff;
-            box-shadow: {% if for_email %}none{% else %}0 2px 10px rgba(0,0,0,0.08){% endif %};
+            box-shadow: {% if for_email %}none{% else %}0 2px 14px rgba(15,23,42,0.08){% endif %};
         }
-        .header {
-            text-align: center;
-            border-top: 4px solid {{ gym.accent_color|default:'#FFC107' }};
-            border-bottom: 2px solid {{ gym.accent_color|default:'#FFC107' }};
-            padding: {% if for_email %}8px 0{% else %}12px 0{% endif %};
-            margin-bottom: {% if for_email %}14px{% else %}22px{% endif %};
-        }
-        .header .logo {
-            width: auto;
-            height: 56px;
-            max-height: 56px;
-            max-width: 220px;
-            object-fit: contain;
-            margin: 0 auto 6px;
-            display: block;
-        }
-        .header .title {
-            font-size: {% if for_email %}18px{% else %}22px{% endif %};
-            font-weight: bold;
-            color: #1a1a1a;
-            letter-spacing: 1px;
-            margin-bottom: 4px;
-        }
-        .header .title span.accent {
-            color: var(--brand);
-        }
-        .header .subline {
-            font-size: 11px;
-            color: #555;
+        .shg-inv {
+            --inv-ink: #1a2332;
+            --inv-muted: #5a6570;
+            --inv-line: #d8dee6;
+            --inv-soft: #f4f6f8;
+            --inv-brand: {{ gym.accent_color|default:'#E53935' }};
+            color: var(--inv-ink);
             line-height: 1.45;
         }
-        .details-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 18px;
+        .shg-inv__masthead {
+            display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1.25rem;
+            padding-bottom: 1rem; margin-bottom: 1.25rem; border-bottom: 3px solid var(--inv-brand);
         }
-        .details-table td {
-            border: 1px solid #dcdcdc;
-            padding: 8px 10px;
-            vertical-align: top;
-            width: 50%;
+        .shg-inv__brand { display: flex; gap: 0.85rem; align-items: flex-start; flex: 1 1 240px; }
+        .shg-inv__logo { height: 52px; max-width: 160px; object-fit: contain; display: block; }
+        .shg-inv__gym-name { font-size: 1.15rem; font-weight: 700; }
+        .shg-inv__muted { color: var(--inv-muted); font-size: 0.92em; }
+        .shg-inv__doc-meta { text-align: right; flex: 0 1 200px; }
+        .shg-inv__doc-title {
+            font-size: 1.05rem; font-weight: 800; letter-spacing: 0.08em;
+            text-transform: uppercase; color: var(--inv-brand);
         }
-        .details-table .label {
-            font-weight: bold;
-            color: #333;
-            display: inline-block;
-            min-width: 95px;
+        .shg-inv__chip {
+            display: inline-block; margin-top: 0.25rem; padding: 0.15rem 0.55rem;
+            border-radius: 999px; background: var(--inv-soft); border: 1px solid var(--inv-line);
+            font-size: 0.8rem; font-weight: 600;
         }
-        .payment-badge {
-            display: inline-block;
-            padding: 2px 10px;
-            font-size: 11px;
-            font-weight: bold;
-            color: #fff;
-            background: #28a745;
-            border-radius: 4px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
+        .shg-inv__bill-no { margin-top: 0.45rem; }
+        .shg-inv__meta-grid {
+            display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.75rem;
+            margin: 0.55rem 0 0; padding: 0;
         }
-        .items-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 16px;
+        .shg-inv__meta-grid > div { display: contents; }
+        .shg-inv__meta-grid dt { margin: 0; font-weight: 600; color: var(--inv-muted); font-size: 0.88em; }
+        .shg-inv__meta-grid dd { margin: 0; font-weight: 600; font-size: 0.92em; }
+        .shg-inv__parties { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.25rem; }
+        .shg-inv__party { background: transparent; border: none; padding: 0; }
+        .shg-inv__party-label {
+            margin: 0 0 0.35rem; font-size: 0.95rem; font-weight: 700;
+            color: var(--inv-brand);
         }
-        .items-table th,
-        .items-table td {
-            border: 1px solid #c4c4c4;
-            padding: 8px 10px;
-            text-align: center;
+        .shg-inv__party-name { font-size: 1.05rem; font-weight: 700; margin-bottom: 0.2rem; }
+        .shg-inv__party-line { font-size: 0.95em; margin: 0.1rem 0; }
+        .shg-inv__k { display: inline-block; min-width: 5.5rem; font-weight: 600; color: var(--inv-muted); }
+        .shg-inv__paylog {
+            margin: 0 0 1rem; border: 1px solid var(--inv-line); border-radius: 4px; overflow: hidden;
         }
-        .items-table th {
-            background: {{ gym.accent_color|default:'#FFC107' }};
-            color: #1a1a1a;
-            font-weight: bold;
+        .shg-inv__paylog-title {
+            margin: 0; padding: 0.45rem 0.65rem; font-size: 0.95rem; font-weight: 700;
+            background: var(--inv-soft); border-bottom: 1px solid var(--inv-line);
         }
-        .items-table td:last-child,
-        .items-table th:last-child {
-            text-align: right;
+        .shg-inv__paylog-scroll { overflow-x: auto; }
+        .shg-inv__paylog-table {
+            width: 100%; border-collapse: collapse; font-size: 0.88em; min-width: 640px;
         }
-        .summary-table {
-            width: 240px;
-            margin-left: auto;
-            border-collapse: collapse;
-            margin-bottom: 18px;
+        .shg-inv__paylog-table th, .shg-inv__paylog-table td {
+            border: 1px solid var(--inv-line); padding: 0.4rem 0.5rem; vertical-align: top; text-align: left;
         }
-        .summary-table td {
-            border: 1px solid #dcdcdc;
-            padding: 8px 10px;
-            font-weight: bold;
+        .shg-inv__paylog-table th { background: #fff; font-weight: 700; white-space: nowrap; }
+        .shg-inv__items { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
+        .shg-inv__items th, .shg-inv__items td {
+            border: 1px solid var(--inv-line); padding: 0.55rem 0.65rem; vertical-align: top;
         }
-        .summary-table td:first-child {
-            font-weight: normal;
+        .shg-inv__items th { background: var(--inv-brand); color: #1a1a1a; font-weight: 700; text-align: left; }
+        .shg-inv__num { width: 2.5rem; text-align: center !important; }
+        .shg-inv__amt { text-align: right !important; white-space: nowrap; }
+        .shg-inv__totals-wrap { display: flex; justify-content: flex-end; margin-bottom: 1rem; }
+        .shg-inv__totals { width: 280px; border-collapse: collapse; }
+        .shg-inv__totals th, .shg-inv__totals td {
+            border: 1px solid var(--inv-line); padding: 0.5rem 0.65rem;
         }
-        .summary-table .total {
-            background: {{ gym.accent_color|default:'#FFC107' }};
-            color: #1a1a1a;
-            font-weight: bold;
+        .shg-inv__totals th { text-align: left; font-weight: 500; }
+        .shg-inv__totals td { text-align: right; font-weight: 600; white-space: nowrap; }
+        .shg-inv__grand th, .shg-inv__grand td {
+            background: var(--inv-brand) !important; color: #1a1a1a; font-weight: 800 !important;
         }
-        .remarks-box {
-            border-left: 4px solid {{ gym.accent_color|default:'#FFC107' }};
-            background: #f9f9f9;
-            padding: 10px 12px;
-            margin-bottom: 14px;
+        .shg-inv__remarks,
+        .shg-inv__comments {
+            border-left: 4px solid var(--inv-brand); background: var(--inv-soft);
+            padding: 0.65rem 0.85rem; margin-bottom: 0.85rem;
         }
-        .refund-box {
-            border: 1px solid #f0c36d;
-            background: #fff7e0;
-            padding: 10px 12px;
-            margin-bottom: 14px;
-            font-size: 11px;
-            color: #7a5a00;
+        .shg-inv__comments-title {
+            margin: 0 0 0.35rem; font-size: 0.95rem; font-weight: 700; color: #1a2332;
         }
-        .footer-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: {% if for_email %}18px{% else %}30px{% endif %};
+        .shg-inv__comments-body { font-size: 0.95rem; line-height: 1.45; white-space: pre-wrap; }
+        .shg-inv__refund-note {
+            border: 1px solid #f0c36d; background: #fff7e0; color: #7a5a00;
+            padding: 0.65rem 0.85rem; margin-bottom: 0.85rem; font-size: 0.92em;
         }
-        .footer-table td {
-            vertical-align: bottom;
-            padding-top: 20px;
+        .shg-inv__terms {
+            margin-top: 1.1rem; padding-top: 0.85rem; border-top: 1px solid var(--inv-line);
         }
-        .thank-you {
-            color: var(--brand-dark);
-            font-style: italic;
-            font-weight: bold;
-            font-size: 14px;
+        .shg-inv__terms-title { margin: 0 0 0.45rem; font-size: 0.95rem; font-weight: 700; }
+        .shg-inv__terms-body { font-size: 11px; line-height: 1.4; }
+        .shg-inv__footer {
+            display: flex; flex-wrap: wrap; justify-content: space-between;
+            gap: 1.5rem; align-items: flex-end; margin-top: 1.75rem;
         }
-        .signature-block {
-            text-align: right;
-            width: 220px;
+        .shg-inv__footer--auth {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;
+            align-items: end; margin-top: 1.25rem; padding-top: 0.75rem;
         }
-        .signature-image {
-            max-width: 180px;
-            max-height: 70px;
-            width: auto;
-            height: auto;
-            display: block;
-            margin-left: auto;
-            margin-bottom: 2px;
+        .shg-inv__thanks { font-style: italic; font-weight: 700; font-size: 1.05rem; }
+        .shg-inv__member-sign { text-align: right; font-size: 0.92em; }
+        .shg-inv__member-sign-line {
+            display: block; margin-top: 1.6rem; border-bottom: 1px dotted #1a2332; min-height: 1px;
         }
-        .signature-line {
-            border-bottom: 1px solid #333;
-            height: 4px;
-            margin-bottom: 4px;
+        .shg-inv__sign { text-align: right; width: 220px; }
+        .shg-inv__sign-img { max-width: 180px; max-height: 70px; display: block; margin-left: auto; }
+        .shg-inv__sign-img--inline { margin: 0.35rem 0 0; margin-left: 0; max-height: 48px; max-width: 140px; }
+        .shg-inv__sign-line { border-bottom: 1px solid #1a2332; height: 0.35rem; margin-bottom: 0.25rem; }
+        .visually-hidden {
+            position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+            overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
         }
-        .signature-label {
-            font-size: 10px;
-            margin-top: 4px;
-            color: #666;
-        }
-        {% if not for_email %}
-        .action-buttons {
-            position: fixed;
-            top: 20px;
-            right: 20px;
-            display: flex;
-            gap: 8px;
-            z-index: 1000;
-        }
-        .action-button {
-            background: #28a745;
-            color: #fff;
-            border: none;
-            padding: 10px 16px;
-            border-radius: 4px;
-            font-size: 13px;
-            font-weight: bold;
-            text-decoration: none;
-            cursor: pointer;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.15);
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-        }
-        .action-button.print {
-            background: #0d6efd;
-        }
-        .action-button.whatsapp {
-            background: #25d366;
-        }
-        .action-button:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-        }
-        .toast-success {
-            background: #d4edda;
-            color: #155724;
-            border: 1px solid #c3e6cb;
-            padding: 10px 15px;
-            border-radius: 6px;
-            margin: 10px auto 0;
-            max-width: 210mm;
-            font-weight: 600;
-        }
-        .toast-error {
-            background: #f8d7da;
-            color: #721c24;
-            border: 1px solid #f5c6cb;
-            padding: 10px 15px;
-            border-radius: 6px;
-            margin: 10px auto 0;
-            max-width: 210mm;
-            font-weight: 600;
-        }
-        .confirm-overlay {
-            display: none;
-            position: fixed;
-            inset: 0;
-            background: rgba(0, 0, 0, 0.45);
-            z-index: 2000;
-            align-items: center;
-            justify-content: center;
-            padding: 16px;
-        }
-        .confirm-overlay.is-open {
-            display: flex;
-        }
-        .confirm-dialog {
-            width: 100%;
-            max-width: 420px;
-            background: #fff;
-            border-radius: 10px;
-            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2);
-            overflow: hidden;
-            font-family: Arial, Helvetica, sans-serif;
-        }
-        .confirm-dialog-header {
-            background: {{ gym.accent_color|default:'#FFC107' }};
-            color: #1a1a1a;
-            padding: 14px 18px;
-            font-size: 16px;
-            font-weight: 700;
-        }
-        .confirm-dialog-body {
-            padding: 18px;
-            color: #333;
-            font-size: 14px;
-            line-height: 1.5;
-        }
-        .confirm-dialog-body strong {
-            word-break: break-all;
-        }
-        .confirm-dialog-actions {
-            display: flex;
-            justify-content: flex-end;
-            gap: 10px;
-            padding: 0 18px 18px;
-        }
-        .confirm-btn {
-            border: none;
-            border-radius: 6px;
-            padding: 9px 16px;
-            font-size: 13px;
-            font-weight: 700;
-            cursor: pointer;
-        }
-        .confirm-btn.cancel {
-            background: #e9ecef;
-            color: #333;
-        }
-        .confirm-btn.send {
-            background: #28a745;
-            color: #fff;
-        }
-        .confirm-btn.send.is-loading,
-        .confirm-btn.send:disabled {
-            opacity: 0.85;
-            pointer-events: none;
-            cursor: wait;
-        }
-        .btn-spinner {
-            display: inline-block;
-            width: 14px;
-            height: 14px;
-            border: 2px solid currentColor;
-            border-right-color: transparent;
-            border-radius: 50%;
-            vertical-align: -2px;
-            margin-right: 6px;
-            animation: btn-spin 0.65s linear infinite;
-        }
-        @keyframes btn-spin {
-            to { transform: rotate(360deg); }
-        }
-        @media print {
-            body { background: #fff; }
-            .action-buttons,
-            .toast-success,
-            .toast-error,
-            .confirm-overlay { display: none !important; }
-            .invoice-page {
-                margin: 0;
-                box-shadow: none;
-                max-width: none;
-            }
-        }
-        {% endif %}
     </style>
 </head>
 <body>
-    {% if email_send_success %}
-    <div class="toast-success">Invoice sent successfully to {{ email_send_success }}</div>
-    {% endif %}
-    {% if email_send_error %}
-    <div class="toast-error">{{ email_send_error }}</div>
-    {% endif %}
-    {% if whatsapp_send_success %}
-    <div class="toast-success">{{ whatsapp_send_success }}</div>
-    {% endif %}
-    {% if whatsapp_send_error %}
-    <div class="toast-error">{{ whatsapp_send_error }}</div>
-    {% endif %}
-
-    {% if not for_email %}
-    <div class="action-buttons">
-        <button type="button" class="action-button print" onclick="window.print();">
-            Print
-        </button>
-        {% if member_email %}
-            <button type="button" class="action-button" id="openSendInvoiceConfirm">
-                Send Invoice
-            </button>
-        {% else %}
-            <button type="button" class="action-button" disabled title="Member has no email on file">Send Invoice</button>
-        {% endif %}
-        {% if whatsapp_api_ready and member_phone and not is_refund %}
-            <button type="button" class="action-button whatsapp" id="openSendWhatsAppConfirm">
-                WhatsApp {% if invoice_is_renewal %}Renewal{% else %}Welcome{% endif %}
-            </button>
-        {% elif not is_refund %}
-            <button type="button" class="action-button whatsapp" disabled
-                title="{% if not whatsapp_api_ready %}WhatsApp API not configured{% elif not member_phone %}Member has no phone on file{% else %}Unavailable{% endif %}">
-                WhatsApp Invoice
-            </button>
-        {% endif %}
-    </div>
-
-    {% if member_email %}
-    <div class="confirm-overlay" id="sendInvoiceOverlay" role="dialog" aria-modal="true" aria-labelledby="sendInvoiceTitle">
-        <div class="confirm-dialog">
-            <div class="confirm-dialog-header" id="sendInvoiceTitle">Send Invoice</div>
-            <div class="confirm-dialog-body">
-                Send this invoice PDF to <strong>{{ member_email }}</strong> from the gym email account?
-            </div>
-            <div class="confirm-dialog-actions">
-                <button type="button" class="confirm-btn cancel" id="cancelSendInvoice">Cancel</button>
-                <a href="{% url 'members:send_invoice_email' member.pk payment.pk %}"
-                   class="confirm-btn send"
-                   id="confirmSendInvoice"
-                   style="text-decoration:none; display:inline-block;">
-                    Send Invoice
-                </a>
-            </div>
-        </div>
-    </div>
-    <script>
-        (function () {
-            var overlay = document.getElementById('sendInvoiceOverlay');
-            var openBtn = document.getElementById('openSendInvoiceConfirm');
-            var cancelBtn = document.getElementById('cancelSendInvoice');
-            var sendBtn = document.getElementById('confirmSendInvoice');
-            if (!overlay || !openBtn) return;
-            var sending = false;
-
-            function openDialog() {
-                if (sending) return;
-                overlay.classList.add('is-open');
-            }
-            function closeDialog() {
-                if (sending) return;
-                overlay.classList.remove('is-open');
-            }
-
-            openBtn.addEventListener('click', openDialog);
-            cancelBtn.addEventListener('click', closeDialog);
-            overlay.addEventListener('click', function (e) {
-                if (e.target === overlay) closeDialog();
-            });
-            document.addEventListener('keydown', function (e) {
-                if (e.key === 'Escape') closeDialog();
-            });
-
-            if (sendBtn) {
-                sendBtn.addEventListener('click', function (e) {
-                    if (sending) {
-                        e.preventDefault();
-                        return;
-                    }
-                    sending = true;
-                    sendBtn.classList.add('is-loading');
-                    sendBtn.setAttribute('aria-busy', 'true');
-                    sendBtn.setAttribute('aria-disabled', 'true');
-                    sendBtn.innerHTML = '<span class="btn-spinner" aria-hidden="true"><\/span>Sending...';
-                    cancelBtn.disabled = true;
-                    openBtn.disabled = true;
-                    // Allow navigation to continue; spinner stays until page changes
-                });
-            }
-        })();
-    </script>
-    {% endif %}
-
-    {% if whatsapp_api_ready and member_phone and not is_refund %}
-    <div class="confirm-overlay" id="sendWhatsAppOverlay" role="dialog" aria-modal="true" aria-labelledby="sendWhatsAppTitle">
-        <div class="confirm-dialog">
-            <div class="confirm-dialog-header" id="sendWhatsAppTitle">
-                Send WhatsApp {% if invoice_is_renewal %}Renewal{% else %}Welcome{% endif %} Invoice
-            </div>
-            <div class="confirm-dialog-body">
-                Send this invoice PDF on WhatsApp to <strong>{{ client_name }}</strong>
-                ({{ member_phone }}) using the
-                {% if invoice_is_renewal %}renewal{% else %}welcome{% endif %} template?
-            </div>
-            <div class="confirm-dialog-actions">
-                <button type="button" class="confirm-btn cancel" id="cancelSendWhatsApp">Cancel</button>
-                <form method="post" action="{% url 'members:send_invoice_whatsapp' member.pk payment.pk %}" id="sendWhatsAppForm" style="margin:0;">
-                    {% csrf_token %}
-                    <button type="submit" class="confirm-btn send" id="confirmSendWhatsApp">
-                        Send WhatsApp
-                    </button>
-                </form>
-            </div>
-        </div>
-    </div>
-    <script>
-        (function () {
-            var overlay = document.getElementById('sendWhatsAppOverlay');
-            var openBtn = document.getElementById('openSendWhatsAppConfirm');
-            var cancelBtn = document.getElementById('cancelSendWhatsApp');
-            var form = document.getElementById('sendWhatsAppForm');
-            var sendBtn = document.getElementById('confirmSendWhatsApp');
-            if (!overlay || !openBtn || !form) return;
-            var sending = false;
-
-            function openDialog() {
-                if (sending) return;
-                overlay.classList.add('is-open');
-            }
-            function closeDialog() {
-                if (sending) return;
-                overlay.classList.remove('is-open');
-            }
-
-            openBtn.addEventListener('click', openDialog);
-            if (cancelBtn) cancelBtn.addEventListener('click', closeDialog);
-            overlay.addEventListener('click', function (e) {
-                if (e.target === overlay) closeDialog();
-            });
-            document.addEventListener('keydown', function (e) {
-                if (e.key === 'Escape') closeDialog();
-            });
-
-            form.addEventListener('submit', function () {
-                if (sending) return false;
-                sending = true;
-                if (sendBtn) {
-                    sendBtn.classList.add('is-loading');
-                    sendBtn.setAttribute('aria-busy', 'true');
-                    sendBtn.disabled = true;
-                    sendBtn.innerHTML = '<span class="btn-spinner" aria-hidden="true"><\/span>Sending...';
-                }
-                if (cancelBtn) cancelBtn.disabled = true;
-                openBtn.disabled = true;
-            });
-
-            {% if offer_whatsapp %}
-            // After add/renew: offer WhatsApp invoice send immediately
-            openDialog();
-            {% endif %}
-        })();
-    </script>
-    {% endif %}
-    {% endif %}
-
     <div class="invoice-page">
-        <div class="header">
-            {% if logo_data_uri %}
-            <img src="{{ logo_data_uri }}" alt="{{ gym.name }}" class="logo">
-            {% elif gym.logo %}
-            <img src="{% static gym.logo %}" alt="{{ gym.name }}" class="logo">
-            {% endif %}
-            <div class="title">{{ gym.name }}</div>
-            {% if gym.address %}
-            <div class="subline">{{ gym.address }}</div>
-            {% endif %}
-            <div class="subline">
-                {% if gym.contact_line %}
-                    {{ gym.contact_line }}
-                {% else %}
-                    {% if gym.gstin %}GSTIN: {{ gym.gstin }} | {% endif %}Contact: {{ gym.contact }}
-                {% endif %}
-            </div>
-        </div>
-
-        <table class="details-table">
-            <tr>
-                <td>
-                    <span class="label">Client Name:</span> {{ client_name }}<br>
-                    <span class="label">Payment Mode:</span>
-                    <span class="payment-badge">{{ payment_mode }}</span><br>
-                    {% if program_label %}
-                    <span class="label">Program:</span> {{ program_label }}<br>
-                    {% endif %}
-                    <span class="label">Particulars:</span> {{ particulars }}
-                </td>
-                <td>
-                    <span class="label">Bill No:</span> {{ bill_no }}<br>
-                    <span class="label">Period:</span> {{ start_date }} to {{ end_date }}<br>
-                    {% if duration_label %}
-                    <span class="label">Duration:</span> {{ duration_label }}<br>
-                    {% endif %}
-                    <span class="label">Date:</span> {{ invoice_date }}
-                </td>
-            </tr>
-        </table>
-
-        <table class="items-table">
-            <thead>
-                <tr>
-                    <th style="width: 12%;">Sr. No</th>
-                    <th style="width: 40%;">Particulars</th>
-                    <th style="width: 18%;">HSN Code</th>
-                    <th style="width: 15%;">Rate</th>
-                    <th style="width: 15%;">Amount</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td>1</td>
-                    <td style="text-align: left;">{{ particulars }}{% if program_label %} — {{ program_label }}{% endif %}</td>
-                    <td>-</td>
-                    <td>Rs {{ rate }}</td>
-                    <td>Rs {{ amount }}</td>
-                </tr>
-            </tbody>
-        </table>
-
-        <table class="summary-table">
-            {% if is_refund and refund_info %}
-                <tr>
-                    <td>Original Amount</td>
-                    <td>Rs {{ refund_info.original_amount|floatformat:0 }}</td>
-                </tr>
-                {% for refund in refund_info.refund_details %}
-                <tr>
-                    <td>Refunded ({{ refund.date }})</td>
-                    <td>-Rs {{ refund.amount|floatformat:0 }}</td>
-                </tr>
-                {% endfor %}
-            {% endif %}
-            <tr class="total">
-                <td>Invoice Amount</td>
-                <td>Rs {{ invoice_amount }}</td>
-            </tr>
-        </table>
-
-        {% if remarks %}
-        <div class="remarks-box">
-            <strong>Remarks:</strong> Rs {{ remarks }}
-        </div>
-        {% endif %}
-
-        {% if is_refund and refund_info %}
-        <div class="refund-box">
-            <strong>Refund Information:</strong>
-            Original payment of Rs {{ refund_info.original_amount|floatformat:0 }}.
-            Total refunded: Rs {{ refund_info.total_refunded|floatformat:0 }}.
-            Net amount after refunds: Rs {{ refund_info.net_amount|floatformat:0 }}.
-        </div>
-        {% endif %}
-
-        <table class="footer-table">
-            <tr>
-                <td class="thank-you">Thank You... Visit Again...</td>
-                <td class="signature-block">
-                    {% if signature_data_uri %}
-                    <img src="{{ signature_data_uri }}" alt="Authorized Signature" class="signature-image">
-                    {% elif gym.signature %}
-                    <img src="{% static gym.signature %}" alt="Authorized Signature" class="signature-image">
-                    {% else %}
-                    <div class="signature-line" style="height:40px;"></div>
-                    {% endif %}
-                    <div class="signature-line"></div>
-                    <div class="signature-label">Authorized Signature<br>{{ gym.short_name }}</div>
-                </td>
-            </tr>
-        </table>
+        {% include "members/_invoice_document.html" %}
     </div>
 </body>
 </html>

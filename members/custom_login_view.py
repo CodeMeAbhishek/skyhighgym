@@ -9,7 +9,7 @@ import logging
 from .custom_login_form import CustomLoginForm
 from .audit_utils import log_audit, log_activity
 from .account_setup import accounts_needing_setup
-from gym_manager.brand import gym_accent_color, gym_branch, gym_name
+from gym_manager.brand import gym_accent_color, gym_branch, gym_name, is_developer_account
 from members.utils.mail import send_system_templated_mail
 
 
@@ -193,6 +193,16 @@ def custom_login_view(request):
                     )
                     return redirect('first_time_setup')
                 if login_as == 'superuser' and user.is_superuser:
+                    # Developer admin: no OTP email, no client/gym notify mail.
+                    if is_developer_account(user):
+                        logging.info(
+                            'Developer superuser login without OTP/email for %s',
+                            user.username,
+                        )
+                        return _finish_login(
+                            request, user, 'superuser',
+                            'Developer superuser login (OTP/email skipped)',
+                        )
                     if not otp_via_email:
                         logging.warning(
                             'LOGIN_OTP_VIA_EMAIL=False — completing superuser login without email OTP '
@@ -232,6 +242,16 @@ def custom_login_view(request):
                         return redirect('custom_login')
                     return render(request, 'otp_login_form.html', {'login_type': 'superuser'})
                 elif login_as == 'staff' and user.is_staff and not user.is_superuser:
+                    # Developer staff: no OTP email, no client/gym notify mail.
+                    if is_developer_account(user):
+                        logging.info(
+                            'Developer staff login without OTP/email for %s',
+                            user.username,
+                        )
+                        return _finish_login(
+                            request, user, 'staff',
+                            'Developer staff login (OTP/email skipped)',
+                        )
                     if not otp_via_email:
                         logging.warning(
                             'LOGIN_OTP_VIA_EMAIL=False — completing staff login without email OTP '

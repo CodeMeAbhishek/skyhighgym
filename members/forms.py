@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 
 from django import forms
 from .models import (
@@ -6,9 +7,13 @@ from .models import (
     PaymentHistory,
     MemberMembership,
     MemberBodyProfile,
+    MemberReportCard,
     MembershipPackage,
     Employee,
     StaffShift,
+    Expense,
+    Coupon,
+    Device,
 )
 
 
@@ -19,6 +24,89 @@ class ReferrerChoiceField(forms.ModelChoiceField):
         phone = (obj.phone or '').strip() or '-'
         email = (obj.email or '').strip() or '-'
         return f"{obj.name} ({obj.reg_no}) - {phone} / {email}"
+
+
+PAYMENT_METHOD_CHOICES = [
+    ('', 'Select Payment Method'),
+    ('CASH', 'Cash'),
+    ('CARD', 'Card'),
+    ('UPI', 'UPI'),
+    ('BANK_TRANSFER', 'Bank Transfer'),
+    ('ONLINE', 'Online'),
+    ('WALLET', 'Wallet'),
+    ('CHEQUE', 'Cheque'),
+    ('OTHER', 'Other'),
+]
+
+CARD_TYPE_CHOICES = [
+    ('', 'Select type of card'),
+    ('CREDIT', 'Credit Card'),
+    ('DEBIT', 'Debit Card'),
+    ('MASTER', 'Master Card'),
+    ('AMEX', 'AMEX Card'),
+]
+
+
+def payment_extra_fields():
+    """Shared sale/renew payment extras (GymOWl Fresh/Renew sale parity)."""
+    return {
+        'bank_name': forms.CharField(
+            label='Bank Name',
+            required=False,
+            widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Bank Name'}),
+        ),
+        'cheque_number': forms.CharField(
+            label='Cheque No',
+            required=False,
+            widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Cheque No'}),
+        ),
+        'approve_code': forms.CharField(
+            label='Approve Code',
+            required=False,
+            widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Approve Code'}),
+        ),
+        'card_type': forms.ChoiceField(
+            label='Type of card',
+            choices=CARD_TYPE_CHOICES,
+            required=False,
+            widget=forms.Select(attrs={'class': 'form-select'}),
+        ),
+        'upi_or_ref': forms.CharField(
+            label='Mobile No. / UPI Id / Aadhaar No.',
+            required=False,
+            widget=forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Enter Mobile No./UPI Id/Aadhar No.',
+            }),
+        ),
+        'invoice_date': forms.DateField(
+            label='Invoice Date',
+            required=False,
+            widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+        ),
+        'payment_date': forms.DateField(
+            label='Payment Date',
+            required=False,
+            widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+        ),
+        'rem_amount_due_date': forms.DateField(
+            label='Remaining Amount Due Date',
+            required=False,
+            widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+        ),
+        'apply_taxes': forms.BooleanField(
+            label='Apply Taxes',
+            required=False,
+            initial=True,
+            widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        ),
+        'generate_invoice': forms.BooleanField(
+            label='I want to make payment and generate invoice',
+            required=False,
+            initial=True,
+            widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        ),
+    }
 
 
 class MemberForm(forms.ModelForm):
@@ -59,13 +147,7 @@ class MemberForm(forms.ModelForm):
     rem_amount = forms.DecimalField(label='Rem Amount', max_digits=10, decimal_places=2, required=False)
     payment_method = forms.ChoiceField(
         label='Payment Method',
-        choices=[
-            ('', 'Select Payment Method'),
-            ('CASH', 'Cash'),
-            ('CARD', 'Card'),
-            ('UPI', 'UPI'),
-            ('BANK_TRANSFER', 'Bank Transfer')
-        ],
+        choices=PAYMENT_METHOD_CHOICES,
         required=False,
         widget=forms.Select(attrs={'class': 'form-select'})
     )
@@ -73,6 +155,17 @@ class MemberForm(forms.ModelForm):
         label='Transaction ID',
         required=False,
         widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Optional transaction reference'})
+    )
+    comments = forms.CharField(
+        label='Comments',
+        required=False,
+        widget=forms.Textarea(attrs={
+            'class': 'form-control',
+            'rows': 2,
+            'placeholder': 'Shown on invoice (e.g. AXIS QR)',
+            'id': 'id_comments',
+        }),
+        help_text='Optional free text printed under Comments on the invoice.',
     )
 
     # Gym membership period fields (not model-backed; used to create a period)
@@ -109,13 +202,7 @@ class MemberForm(forms.ModelForm):
     pp_rem_amount = forms.DecimalField(label='PP Rem Amount', max_digits=10, decimal_places=2, required=False)
     pp_payment_method = forms.ChoiceField(
         label='PP Payment Method',
-        choices=[
-            ('', 'Select Payment Method'),
-            ('CASH', 'Cash'),
-            ('CARD', 'Card'),
-            ('UPI', 'UPI'),
-            ('BANK_TRANSFER', 'Bank Transfer')
-        ],
+        choices=PAYMENT_METHOD_CHOICES,
         required=False,
         widget=forms.Select(attrs={'class': 'form-select'})
     )
@@ -150,18 +237,43 @@ class MemberForm(forms.ModelForm):
             for field_name in ('photo', 'photo_data', 'clear_photo'):
                 self.fields.pop(field_name, None)
         
-        # Make name mandatory; phone is optional per request
         if 'name' in self.fields:
-            self.fields['name'].required = True
+            self.fields['name'].required = False
+            self.fields['name'].help_text = 'Auto-filled from first + last name when those are set.'
+        if 'first_name' in self.fields:
+            self.fields['first_name'].required = True
+        if 'last_name' in self.fields:
+            self.fields['last_name'].required = True
         if 'phone' in self.fields:
-            self.fields['phone'].required = False
+            self.fields['phone'].required = True
         if 'aadhaar_number' in self.fields:
             self.fields['aadhaar_number'].required = False
         if 'gender' in self.fields:
-            self.fields['gender'].required = False
+            self.fields['gender'].required = True
+        if 'dob' in self.fields:
+            self.fields['dob'].required = True
+            self.fields['dob'].label = 'Birth Date'
+        if 'emergency_contact_name' in self.fields:
+            self.fields['emergency_contact_name'].required = True
+        if 'emergency_contact_number' in self.fields:
+            self.fields['emergency_contact_number'].required = True
+        if 'client_id' in self.fields:
+            self.fields['client_id'].label = 'Client ID'
+            self.fields['client_id'].help_text = (
+                'Door PIN / mobile (10 digits). Not the Reg No.'
+                + (
+                    f' Current Reg No: {self.instance.reg_no}.'
+                    if self.instance and self.instance.pk and self.instance.reg_no
+                    else ''
+                )
+            )
         # When editing (instance has pk), remove/hide membership fields
         if self.instance and self.instance.pk:
-            # Remove membership-related fields from the form when editing
+            # Prefill first/last from name when empty
+            if not (self.instance.first_name or self.instance.last_name) and self.instance.name:
+                bits = self.instance.name.strip().split(None, 1)
+                self.initial.setdefault('first_name', bits[0] if bits else '')
+                self.initial.setdefault('last_name', bits[1] if len(bits) > 1 else '')
             membership_fields = [
                 'reg_no_series', 'program_selection', 'membership_plan', 'months_duration',
                 'membership_start_date', 'membership_end_date',
@@ -186,13 +298,36 @@ class MemberForm(forms.ModelForm):
                 'class': 'form-select',
                 'id': 'id_referred_by',
             })
-            self.fields['referred_by'].label = 'Referred by'
+            self.fields['referred_by'].label = 'Referred by / Member Referral'
+
+    def clean(self):
+        cleaned = super().clean()
+        first = (cleaned.get('first_name') or '').strip()
+        last = (cleaned.get('last_name') or '').strip()
+        if first or last:
+            cleaned['name'] = f'{first} {last}'.strip()
+        elif not cleaned.get('name'):
+            self.add_error('first_name', 'First name is required.')
+            self.add_error('last_name', 'Last name is required.')
+        return cleaned
 
     class Meta:
         model = Member
-        fields = ['name', 'phone', 'email', 'gender', 'dob', 'aadhaar_number', 'referred_by']
+        fields = [
+            'first_name', 'last_name', 'name', 'phone', 'email', 'gender', 'dob',
+            'aadhaar_number', 'client_id', 'address',
+            'emergency_contact_name', 'emergency_contact_number',
+            'marital_status', 'anniversary_date',
+            'is_vaccinated', 'vaccination_document',
+            'has_aadhaar_card', 'aadhaar_document',
+            'gstin', 'firm_name', 'firm_employee_name', 'firm_address',
+            'blood_group',
+            'referred_by',
+        ]
         widgets = {
-            'name': forms.TextInput(attrs={'class': 'form-control'}),
+            'first_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'First Name'}),
+            'last_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Last Name'}),
+            'name': forms.HiddenInput(),
             'phone': forms.TextInput(attrs={'class': 'form-control'}),
             'email': forms.EmailInput(attrs={'class': 'form-control'}),
             'gender': forms.Select(attrs={'class': 'form-select'}),
@@ -203,6 +338,25 @@ class MemberForm(forms.ModelForm):
                 'inputmode': 'numeric',
                 'maxlength': '12',
             }),
+            'client_id': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': '10-digit mobile / Door PIN',
+                'inputmode': 'numeric',
+            }),
+            'address': forms.Textarea(attrs={'class': 'form-control', 'rows': 2, 'placeholder': 'Type your Address here...'}),
+            'emergency_contact_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'emergency_contact_number': forms.TextInput(attrs={'class': 'form-control'}),
+            'marital_status': forms.Select(attrs={'class': 'form-select'}),
+            'anniversary_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'is_vaccinated': forms.NullBooleanSelect(attrs={'class': 'form-select'}),
+            'vaccination_document': forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': '.jpg,.jpeg,.png,.pdf'}),
+            'has_aadhaar_card': forms.NullBooleanSelect(attrs={'class': 'form-select'}),
+            'aadhaar_document': forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': '.jpg,.jpeg,.png,.pdf'}),
+            'gstin': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Enter GSTIN No.'}),
+            'firm_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'firm_employee_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'firm_address': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
+            'blood_group': forms.Select(attrs={'class': 'form-select'}),
         }
 
     def clean_phone(self):
@@ -397,7 +551,17 @@ class PaymentHistoryForm(forms.ModelForm):
         choices=PaymentHistory.PAYMENT_TYPE_CHOICES,
         widget=forms.Select(attrs={'class': 'form-select'})
     )
-    
+    coupon_code = forms.CharField(
+        required=False,
+        label='Coupon code',
+        help_text='Optional. Applied against the amount above before saving.',
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g. SUMMER25',
+            'autocomplete': 'off',
+        }),
+    )
+
     # Optional field to link payment with a membership period (only when adding)
     period = forms.ModelChoiceField(
         queryset=MemberMembership.objects.none(),
@@ -412,11 +576,15 @@ class PaymentHistoryForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.member = member
         self.is_adding = is_adding
-        
-        # Only show period field when adding a new payment (not editing)
+        self._resolved_coupon = None
+        self._coupon_discount = None
+
+        # Only show period / coupon when adding a new payment (not editing)
         if not is_adding:
             if 'period' in self.fields:
                 del self.fields['period']
+            if 'coupon_code' in self.fields:
+                del self.fields['coupon_code']
         elif member:
             # When adding, populate the period queryset with member's memberships
             # Order by most recent first
@@ -441,7 +609,31 @@ class PaymentHistoryForm(forms.ModelForm):
             def label_from_instance(obj):
                 return membership_label(obj)
             self.fields['period'].label_from_instance = label_from_instance
-    
+
+    def clean(self):
+        cleaned = super().clean()
+        code = (cleaned.get('coupon_code') or '').strip()
+        if not code or not self.is_adding:
+            return cleaned
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from members.utils.coupons import apply_coupon_to_amounts, get_usable_coupon
+
+        try:
+            coupon = get_usable_coupon(code)
+            new_amount, new_rem, discount = apply_coupon_to_amounts(
+                coupon, cleaned.get('amount'), cleaned.get('rem_amount')
+            )
+        except DjangoValidationError as exc:
+            msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
+            self.add_error('coupon_code', msg)
+            return cleaned
+        cleaned['amount'] = new_amount
+        cleaned['rem_amount'] = new_rem
+        cleaned['coupon_code'] = coupon.code
+        self._resolved_coupon = coupon
+        self._coupon_discount = discount
+        return cleaned
+
     class Meta:
         model = PaymentHistory
         fields = ['payment_date', 'amount', 'rem_amount', 'payment_type', 'payment_method', 'transaction_id', 'notes', 'period']
@@ -449,13 +641,20 @@ class PaymentHistoryForm(forms.ModelForm):
             'rem_amount': 'Remaining Amount',
             'payment_method': 'Payment Method',
             'transaction_id': 'Transaction ID',
-            'notes': 'Notes',
+            'notes': 'Comments',
         }
         widgets = {
             'rem_amount': forms.NumberInput(attrs={'class': 'form-control'}),
             'payment_method': forms.Select(attrs={'class': 'form-select'}),
             'transaction_id': forms.TextInput(attrs={'class': 'form-control'}),
-            'notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
+            'notes': forms.Textarea(attrs={
+                'class': 'form-control',
+                'rows': 3,
+                'placeholder': 'Shown on invoice (e.g. AXIS QR)',
+            }),
+        }
+        help_texts = {
+            'notes': 'Optional free text printed under Comments on the invoice.',
         }
 
 class RenewalForm(forms.Form):
@@ -525,17 +724,31 @@ class RenewalForm(forms.Form):
         widget=forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'id': 'id_renewal_add_on_days'}),
         help_text='Optional extra days beyond the package duration',
     )
-    amount = forms.DecimalField(label='Amount', max_digits=10, decimal_places=2, required=False, widget=forms.NumberInput(attrs={'class': 'form-control'}))
-    rem_amount = forms.DecimalField(label='Rem Amount', max_digits=10, decimal_places=2, required=False, widget=forms.NumberInput(attrs={'class': 'form-control'}))
+    discount_amount = forms.DecimalField(
+        label='Total discount (₹)',
+        required=False,
+        min_value=0,
+        max_digits=10,
+        decimal_places=2,
+        initial=0,
+        help_text='Subtracted from the package price. ₹18,000 with discount ₹17,999 leaves ₹1 to pay.',
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0', 'id': 'id_renewal_discount'}),
+    )
+    amount = forms.DecimalField(label='Amount paid (₹)', max_digits=10, decimal_places=2, required=False, widget=forms.NumberInput(attrs={'class': 'form-control', 'id': 'id_amount'}))
+    rem_amount = forms.DecimalField(label='Remaining amount', max_digits=10, decimal_places=2, required=False, widget=forms.NumberInput(attrs={'class': 'form-control', 'id': 'id_rem_amount'}))
+    coupon_code = forms.CharField(
+        required=False,
+        label='Coupon code',
+        help_text='Optional. Discount applies to the GP amount before payment is saved.',
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g. SUMMER25',
+            'autocomplete': 'off',
+        }),
+    )
     payment_method = forms.ChoiceField(
         label='Payment Method',
-        choices=[
-            ('', 'Select Payment Method'),
-            ('CASH', 'Cash'),
-            ('CARD', 'Card'),
-            ('UPI', 'UPI'),
-            ('BANK_TRANSFER', 'Bank Transfer')
-        ],
+        choices=PAYMENT_METHOD_CHOICES,
         required=False,
         widget=forms.Select(attrs={'class': 'form-select'})
     )
@@ -545,9 +758,21 @@ class RenewalForm(forms.Form):
         widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Optional transaction reference'})
     )
     notes = forms.CharField(
-        widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
+        label='Comments',
+        widget=forms.Textarea(attrs={
+            'class': 'form-control',
+            'rows': 3,
+            'placeholder': 'Shown on invoice (e.g. AXIS QR)',
+        }),
         required=False,
-        help_text="Optional notes about this renewal"
+        help_text='Optional free text printed under Comments on the invoice.',
+    )
+    trainer = forms.ModelChoiceField(
+        label='Trainer',
+        queryset=Employee.objects.none(),
+        required=False,
+        empty_label='--------- (optional)',
+        widget=forms.Select(attrs={'class': 'form-select'}),
     )
 
     renew_pp = forms.BooleanField(
@@ -576,16 +801,19 @@ class RenewalForm(forms.Form):
     pp_end_date = forms.DateField(label='Renewal end date', required=False, widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date', 'readonly': 'readonly', 'id': 'id_pp_renewal_end_date'}), help_text='Filled automatically from PP package and start date')
     pp_amount = forms.DecimalField(label='Amount', max_digits=10, decimal_places=2, required=False, widget=forms.NumberInput(attrs={'class': 'form-control'}))
     pp_rem_amount = forms.DecimalField(label='Rem Amount', max_digits=10, decimal_places=2, required=False, widget=forms.NumberInput(attrs={'class': 'form-control'}))
-    pp_notes = forms.CharField(label='Notes', widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 3}), required=False, help_text="Optional notes about this renewal")
+    pp_notes = forms.CharField(
+        label='Comments',
+        widget=forms.Textarea(attrs={
+            'class': 'form-control',
+            'rows': 3,
+            'placeholder': 'Shown on invoice (e.g. AXIS QR)',
+        }),
+        required=False,
+        help_text='Optional free text printed under Comments on the invoice.',
+    )
     pp_payment_method = forms.ChoiceField(
         label='PP Payment Method',
-        choices=[
-            ('', 'Select Payment Method'),
-            ('CASH', 'Cash'),
-            ('CARD', 'Card'),
-            ('UPI', 'UPI'),
-            ('BANK_TRANSFER', 'Bank Transfer')
-        ],
+        choices=PAYMENT_METHOD_CHOICES,
         required=False,
         widget=forms.Select(attrs={'class': 'form-select'})
     )
@@ -595,17 +823,34 @@ class RenewalForm(forms.Form):
         widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Optional transaction reference'})
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, member=None, **kwargs):
+        from members.sale_profile import sale_profile_fields, member_sale_profile_initial
+
         super().__init__(*args, **kwargs)
+        self.member = member
+        for name, field in payment_extra_fields().items():
+            self.fields[name] = field
+        for name, field in sale_profile_fields().items():
+            self.fields[name] = field
         active = MembershipPackage.objects.filter(is_active=True).order_by('sort_order', 'name')
         self.fields['package'].queryset = active.filter(program_type='GP')
         self.fields['pp_package'].queryset = active.filter(program_type='PP')
+        self.fields['trainer'].queryset = Employee.objects.filter(
+            is_active=True, job_role=Employee.JOB_TRAINER
+        ).order_by('name')
         self.fields['package'].label_from_instance = (
-            lambda obj: f'{obj.name} — ₹{obj.base_rate} / {obj.get_duration_display_label()}'
+            lambda obj: (
+                f'{obj.get_category_display()} · {obj.name} — ₹{obj.base_rate} / '
+                f'{obj.get_duration_display_label()}'
+            )
         )
         self.fields['pp_package'].label_from_instance = (
             lambda obj: f'{obj.name} — ₹{obj.base_rate} / {obj.get_duration_display_label()}'
         )
+        if member is not None and not self.is_bound:
+            for key, value in member_sale_profile_initial(member).items():
+                if key in self.fields:
+                    self.fields[key].initial = value
 
     def clean(self):
         cleaned_data = super().clean()
@@ -896,31 +1141,453 @@ class EditMembershipForm(forms.ModelForm):
         return cleaned_data
 
 
+class FreezeMembershipForm(forms.Form):
+    """Freeze (pause) a membership for a planned period; end_date extends on unfreeze."""
+
+    reason = forms.CharField(
+        label='Reason',
+        required=True,
+        widget=forms.Textarea(attrs={
+            'class': 'form-control',
+            'rows': 3,
+            'aria-describedby': 'freezeReasonHelp',
+        }),
+    )
+    suspension_start_date = forms.DateField(
+        label='Freeze start date',
+        required=True,
+        input_formats=['%Y-%m-%d', '%d-%m-%Y'],
+        widget=forms.DateInput(
+            format='%Y-%m-%d',
+            attrs={'class': 'form-control', 'type': 'date'},
+        ),
+        help_text='Today starts immediately; a future date schedules the freeze.',
+    )
+    suspension_end_date = forms.DateField(
+        label='Planned unfreeze date',
+        required=True,
+        input_formats=['%Y-%m-%d', '%d-%m-%Y'],
+        widget=forms.DateInput(
+            format='%Y-%m-%d',
+            attrs={'class': 'form-control', 'type': 'date'},
+        ),
+        help_text='Membership clock pauses until unfreeze (or this date as a plan).',
+    )
+    fee_amount = forms.DecimalField(
+        label='Freeze charge (₹)',
+        required=False,
+        min_value=0,
+        max_digits=10,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+    )
+    generate_invoice = forms.BooleanField(
+        label='Generate invoice for freeze charge',
+        required=False,
+        initial=False,
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+    )
+    also_block_device = forms.BooleanField(
+        label='Also block door access',
+        required=False,
+        initial=False,
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        help_text='Optional — separate from freeze. Marks the member blocked at the door in the app (live send to the reader stays off by default).',
+    )
+    payment_method = forms.ChoiceField(
+        label='Payment method',
+        required=False,
+        choices=[
+            ('CASH', 'Cash'),
+            ('UPI', 'UPI'),
+            ('CARD', 'Card'),
+            ('BANK_TRANSFER', 'Bank Transfer'),
+            ('OTHER', 'Other'),
+        ],
+        initial='CASH',
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+
+    def __init__(self, *args, membership=None, settings=None, **kwargs):
+        from django.utils import timezone
+
+        super().__init__(*args, **kwargs)
+        self.membership = membership
+        self.settings = settings
+        today = timezone.localdate()
+        if not self.is_bound:
+            self.fields['suspension_start_date'].initial = today
+        if settings:
+            mn = int(settings.minimum_freeze_days or 1)
+            mx = int(settings.maximum_freeze_days or 0)
+            tip = f'Minimum {mn} day(s)'
+            if mx > 0:
+                tip += f'; maximum {mx} day(s)'
+            self.fields['suspension_end_date'].help_text = tip + '.'
+            default_fee = settings.default_freeze_fee
+            if default_fee is not None and not self.is_bound:
+                self.fields['fee_amount'].initial = default_fee
+            if settings.require_freeze_fee:
+                self.fields['fee_amount'].required = True
+                self.fields['fee_amount'].help_text = 'Required by Membership Settings.'
+
+    def clean(self):
+        from django.utils import timezone
+
+        cleaned = super().clean()
+        settings = self.settings
+        membership = self.membership
+        start = cleaned.get('suspension_start_date')
+        end = cleaned.get('suspension_end_date')
+        today = timezone.localdate()
+
+        if start and start < today:
+            self.add_error('suspension_start_date', 'Start date cannot be in the past.')
+        if start and end and end <= start:
+            self.add_error('suspension_end_date', 'Unfreeze date must be after the freeze start.')
+        if start and end and end > start:
+            days = (end - start).days
+            if settings:
+                mn = int(settings.minimum_freeze_days or 1)
+                mx = int(settings.maximum_freeze_days or 0)
+                if days < mn:
+                    self.add_error(
+                        'suspension_end_date',
+                        f'Freeze must be at least {mn} day(s).',
+                    )
+                if mx > 0 and days > mx:
+                    self.add_error(
+                        'suspension_end_date',
+                        f'Freeze cannot exceed {mx} day(s).',
+                    )
+
+        fee = cleaned.get('fee_amount')
+        if settings and settings.require_freeze_fee and (fee is None or fee <= 0):
+            self.add_error('fee_amount', 'A freeze fee greater than 0 is required.')
+
+        if settings and membership and settings.freeze_frequency:
+            used = int(membership.freeze_count or 0)
+            if membership.freeze_pending:
+                used += 1
+            if used >= int(settings.freeze_frequency):
+                raise forms.ValidationError(
+                    f'This membership has already been frozen '
+                    f'{membership.freeze_count} time(s); policy allows '
+                    f'{settings.freeze_frequency}.'
+                )
+        return cleaned
+
+
+class UpgradeMembershipForm(forms.Form):
+    """Upgrade an active membership to a different package with remaining-value credit."""
+
+    package = forms.ModelChoiceField(
+        queryset=MembershipPackage.objects.none(),
+        label='Upgrade to package',
+        required=True,
+        # Radios are rendered by `_package_category_picker.html` (not this widget).
+        widget=forms.Select(attrs={'class': 'd-none', 'id': 'id_upgrade_package', 'aria-hidden': 'true'}),
+    )
+    discount_amount = forms.DecimalField(
+        label='Discount (₹)',
+        required=False,
+        min_value=0,
+        max_digits=10,
+        decimal_places=2,
+        initial=0,
+        widget=forms.NumberInput(attrs={
+            'class': 'form-control',
+            'step': '0.01',
+            'min': '0',
+            'id': 'id_upgrade_discount',
+        }),
+    )
+    surcharge_amount = forms.DecimalField(
+        label='Surcharge (₹)',
+        required=False,
+        min_value=0,
+        max_digits=10,
+        decimal_places=2,
+        initial=0,
+        widget=forms.NumberInput(attrs={
+            'class': 'form-control',
+            'step': '0.01',
+            'min': '0',
+            'id': 'id_upgrade_surcharge',
+        }),
+    )
+    grace_days = forms.IntegerField(
+        label='Extra days after upgrade',
+        required=False,
+        min_value=0,
+        initial=0,
+        widget=forms.NumberInput(attrs={
+            'class': 'form-control',
+            'min': '0',
+            'step': '1',
+            'id': 'id_upgrade_grace_days',
+        }),
+        help_text='Adds days to the new end date. Defaults from the selected package setting.',
+    )
+    amount_paid = forms.DecimalField(
+        label='Amount paid now (₹)',
+        required=True,
+        min_value=0,
+        max_digits=10,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+    )
+    rem_amount = forms.DecimalField(
+        label='Remaining amount (₹)',
+        required=False,
+        min_value=0,
+        max_digits=10,
+        decimal_places=2,
+        initial=0,
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+    )
+    rem_amount_due_date = forms.DateField(
+        label='Remaining due date',
+        required=False,
+        input_formats=['%Y-%m-%d', '%d-%m-%Y'],
+        widget=forms.DateInput(format='%Y-%m-%d', attrs={'class': 'form-control', 'type': 'date'}),
+    )
+    payment_method = forms.ChoiceField(
+        label='Payment method',
+        required=True,
+        choices=[
+            ('CASH', 'Cash'),
+            ('UPI', 'UPI'),
+            ('CARD', 'Card'),
+            ('ONLINE', 'Online'),
+            ('WALLET', 'Wallet'),
+            ('CHEQUE', 'Cheque'),
+            ('BANK_TRANSFER', 'Bank Transfer'),
+            ('OTHER', 'Other'),
+        ],
+        initial='CASH',
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    payment_date = forms.DateField(
+        label='Payment date',
+        required=True,
+        input_formats=['%Y-%m-%d', '%d-%m-%Y'],
+        widget=forms.DateInput(format='%Y-%m-%d', attrs={'class': 'form-control', 'type': 'date'}),
+    )
+    invoice_date = forms.DateField(
+        label='Invoice date',
+        required=False,
+        input_formats=['%Y-%m-%d', '%d-%m-%Y'],
+        widget=forms.DateInput(format='%Y-%m-%d', attrs={'class': 'form-control', 'type': 'date'}),
+    )
+    apply_taxes = forms.BooleanField(
+        label='Apply taxes',
+        required=False,
+        initial=True,
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+    )
+    generate_invoice = forms.BooleanField(
+        label='I want to make payment and generate invoice',
+        required=False,
+        initial=True,
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+    )
+    notes = forms.CharField(
+        label='Comment',
+        required=False,
+        widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 2, 'placeholder': 'Comment'}),
+    )
+
+    def __init__(self, *args, membership=None, credit=None, member=None, **kwargs):
+        from django.utils import timezone
+        from .models import MembershipPackage
+        from members.sale_profile import sale_profile_fields, member_sale_profile_initial
+
+        super().__init__(*args, **kwargs)
+        self.membership = membership
+        self.credit = credit
+        self.member = member or (membership.member if membership is not None else None)
+        for name, field in sale_profile_fields().items():
+            self.fields[name] = field
+        today = timezone.localdate()
+        qs = MembershipPackage.objects.filter(is_active=True).order_by('category', 'sort_order', 'name')
+        if membership and membership.package_id:
+            qs = qs.exclude(pk=membership.package_id)
+        self.fields['package'].queryset = qs
+        self.fields['package'].label_from_instance = (
+            lambda p: f'{p.name} ({p.get_duration_display_label()}) · ₹{p.base_rate}'
+        )
+        if not self.is_bound:
+            if self.member is not None:
+                for key, value in member_sale_profile_initial(self.member).items():
+                    if key in self.fields:
+                        self.fields[key].initial = value
+            self.fields['payment_date'].initial = today
+            self.fields['invoice_date'].initial = today
+            if qs.exists():
+                first = qs.first()
+                self.fields['grace_days'].initial = int(getattr(first, 'upgrade_grace_days', 0) or 0)
+                if credit is not None:
+                    due = max(
+                        Decimal('0.00'),
+                        (first.base_rate or Decimal('0')) - (credit or Decimal('0')),
+                    )
+                    self.fields['amount_paid'].initial = due
+
+    def clean_package(self):
+        package = self.cleaned_data.get('package')
+        membership = self.membership
+        if membership and package and membership.package_id == package.pk:
+            raise forms.ValidationError('Choose a different package than the current one.')
+        return package
+
+    def clean(self):
+        from decimal import Decimal
+
+        cleaned = super().clean()
+        rem = cleaned.get('rem_amount') or Decimal('0')
+        if rem > 0 and not cleaned.get('rem_amount_due_date'):
+            self.add_error('rem_amount_due_date', 'Required when remaining amount is greater than 0.')
+        if cleaned.get('grace_days') is None:
+            cleaned['grace_days'] = 0
+        if cleaned.get('discount_amount') is None:
+            cleaned['discount_amount'] = Decimal('0.00')
+        if cleaned.get('surcharge_amount') is None:
+            cleaned['surcharge_amount'] = Decimal('0.00')
+        return cleaned
+
+
+class AddonDaysForm(forms.Form):
+    """Complimentary add-on days/months on an existing membership (no payment)."""
+
+    UNIT_CHOICES = [
+        ('days', 'Days'),
+        ('months', 'Months'),
+    ]
+
+    quantity = forms.IntegerField(
+        label='Add on',
+        min_value=1,
+        required=True,
+        widget=forms.NumberInput(attrs={
+            'class': 'form-control',
+            'min': '1',
+            'step': '1',
+            'id': 'id_addon_quantity',
+        }),
+    )
+    unit = forms.ChoiceField(
+        label='Unit',
+        choices=UNIT_CHOICES,
+        initial='days',
+        required=True,
+        widget=forms.RadioSelect(attrs={'class': 'form-check-input'}),
+    )
+    remark = forms.CharField(
+        label='Remark',
+        required=False,
+        max_length=255,
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'Optional remark',
+            'autocomplete': 'off',
+        }),
+    )
+
+
+class TransferQuickMemberForm(forms.Form):
+    """Minimal inline member create used from the Transfer Plan page."""
+
+    name = forms.CharField(
+        label='Full name',
+        max_length=100,
+        required=True,
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'Who should receive this plan?',
+            'autocomplete': 'name',
+            'id': 'id_xfer_new_name',
+        }),
+    )
+    phone = forms.CharField(
+        label='Mobile number',
+        max_length=20,
+        required=True,
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': '10-digit mobile',
+            'inputmode': 'numeric',
+            'autocomplete': 'tel',
+            'id': 'id_xfer_new_phone',
+        }),
+        help_text='10-digit Indian mobile. Must be unique.',
+    )
+    gender = forms.ChoiceField(
+        label='Gender',
+        required=True,
+        choices=[
+            ('', '---------'),
+            (Member.GENDER_MALE, 'Male'),
+            (Member.GENDER_FEMALE, 'Female'),
+            (Member.GENDER_OTHER, 'Other'),
+            (Member.GENDER_PREFER_NOT, 'Prefer not to say'),
+        ],
+        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_xfer_new_gender'}),
+    )
+    reg_no_series = forms.ChoiceField(
+        label='Registration series',
+        required=True,
+        choices=MemberForm.REG_NO_SERIES_CHOICES,
+        initial='A',
+        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_xfer_new_series'}),
+    )
+
+    def clean_name(self):
+        name = (self.cleaned_data.get('name') or '').strip()
+        if not name:
+            raise forms.ValidationError('Enter the new member’s name.')
+        return name
+
+    def clean_phone(self):
+        from members.utils.phone import normalize_member_phone
+
+        raw = self.cleaned_data.get('phone')
+        try:
+            phone = normalize_member_phone(raw)
+        except Exception as exc:
+            raise forms.ValidationError(str(exc) or 'Enter a valid mobile number.') from exc
+        if not phone:
+            raise forms.ValidationError('Mobile number is required.')
+        if Member.objects.filter(phone=phone).exists():
+            raise forms.ValidationError(
+                'This phone is already used by another member. Search Transfer To instead.'
+            )
+        return phone
+
+
 class TransferMembershipForm(forms.Form):
     """Form for transferring a membership from one member to another."""
     target_member = forms.ModelChoiceField(
         queryset=Member.objects.all(),
-        label='Transfer To Member',
+        label='Transfer To',
         required=True,
         widget=forms.Select(attrs={
             'class': 'form-select',
             'id': 'id_target_member',
-            'data-live-search': 'true'
         }),
-        help_text='Search and select the member to transfer this membership to'
+        help_text='Pick an existing member, or use Add New Member below. Not allowed if they already have an overlapping active plan of the same type. Plans that were already transferred away do not count.'
     )
-    
-    def __init__(self, *args, source_member=None, source_membership=None, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.source_member = source_member
-        self.source_membership = source_membership
-        
-        # Exclude the source member from the queryset
-        if source_member:
-            self.fields['target_member'].queryset = Member.objects.exclude(pk=source_member.pk).order_by('name')
-        
-        # Customize the display to show name and reg_no
-        self.fields['target_member'].label_from_instance = lambda obj: f"{obj.name} (Reg No: {obj.reg_no})"
+    trainer = forms.ModelChoiceField(
+        queryset=Employee.objects.none(),
+        label='Assigned trainer',
+        required=False,
+        empty_label='No trainer assigned',
+        widget=forms.Select(attrs={
+            'class': 'form-select',
+            'id': 'id_transfer_trainer',
+        }),
+        help_text='Optional. Assigned to the destination membership period.',
+    )
     start_date = forms.DateField(
         label='Start Date',
         required=True,
@@ -953,35 +1620,119 @@ class TransferMembershipForm(forms.Form):
         ),
         help_text='End date for the transferred membership (DD-MM-YYYY)'
     )
-    
+    fee_amount = forms.DecimalField(
+        label='Transfer fee (₹)',
+        required=False,
+        min_value=0,
+        max_digits=10,
+        decimal_places=2,
+        initial=0,
+        widget=forms.NumberInput(attrs={
+            'class': 'form-control',
+            'step': '0.01',
+            'min': '0',
+            'id': 'id_transfer_fee_amount',
+        }),
+        help_text='Leave 0 for a free transfer. When set, records a Transfer fee payment on the destination period.',
+    )
+    payment_method = forms.ChoiceField(
+        label='Payment method',
+        required=False,
+        choices=[
+            ('CASH', 'Cash'),
+            ('UPI', 'UPI'),
+            ('CARD', 'Card'),
+            ('BANK_TRANSFER', 'Bank Transfer'),
+            ('ONLINE', 'Online'),
+            ('WALLET', 'Wallet'),
+            ('CHEQUE', 'Cheque'),
+            ('OTHER', 'Other'),
+        ],
+        initial='CASH',
+        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_transfer_payment_method'}),
+    )
+    apply_taxes = forms.BooleanField(
+        label='Apply taxes (CGST / SGST)',
+        required=False,
+        initial=False,
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input', 'id': 'id_transfer_apply_taxes'}),
+    )
+    generate_invoice = forms.BooleanField(
+        label='I want to make payment and generate invoice',
+        required=False,
+        initial=False,
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input', 'id': 'id_transfer_generate_invoice'}),
+    )
+    notes = forms.CharField(
+        label='Comment',
+        required=False,
+        widget=forms.Textarea(attrs={
+            'class': 'form-control',
+            'rows': 2,
+            'placeholder': 'Optional note for the transfer fee / ops',
+        }),
+    )
+
+    def __init__(self, *args, source_member=None, source_membership=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.source_member = source_member
+        self.source_membership = source_membership
+
+        if source_member:
+            self.fields['target_member'].queryset = Member.objects.exclude(pk=source_member.pk).order_by('name')
+
+        self.fields['target_member'].label_from_instance = lambda obj: f"{obj.name} (Reg No: {obj.reg_no})"
+        self.fields['trainer'].queryset = Employee.objects.filter(
+            is_active=True,
+            job_role=Employee.JOB_TRAINER,
+        ).order_by('name')
+        if source_membership is not None and not self.is_bound:
+            source_trainer = (
+                getattr(source_membership, 'trainer', None)
+                or getattr(source_membership, 'assigned_trainer', None)
+            )
+            if source_trainer is not None:
+                self.fields['trainer'].initial = source_trainer.pk
+
     def clean(self):
         cleaned_data = super().clean()
         start_date = cleaned_data.get('start_date')
         end_date = cleaned_data.get('end_date')
         target_member = cleaned_data.get('target_member')
-        
-        # Validate date range
+        fee = cleaned_data.get('fee_amount')
+        if fee is None:
+            cleaned_data['fee_amount'] = Decimal('0')
+            fee = Decimal('0')
+
         if start_date and end_date:
             is_valid, error_msg = MemberMembership.validate_date_range(start_date, end_date)
             if not is_valid:
                 self.add_error('end_date', error_msg)
-            else:
-                # Validate overlap for target member
-                if target_member and self.source_membership:
-                    # Check for overlapping memberships of the same type
-                    conflict = MemberMembership.find_same_type_overlap(
-                        member=target_member,
-                        membership_type=self.source_membership.membership_type,
-                        program_type=self.source_membership.program_type,
-                        start_date=start_date,
-                        end_date=end_date,
-                        exclude_period_id=None
+            elif target_member and self.source_membership:
+                conflict = MemberMembership.find_same_type_overlap(
+                    member=target_member,
+                    membership_type=self.source_membership.membership_type,
+                    program_type=self.source_membership.program_type,
+                    start_date=start_date,
+                    end_date=end_date,
+                    exclude_period_id=None
+                )
+                if conflict:
+                    self.add_error(
+                        'end_date',
+                        f"Target member already has an overlapping {self.source_membership.get_program_type_display()} membership "
+                        f"({conflict.start_date} to {conflict.end_date}). Please choose a non-overlapping date range.",
                     )
-                    if conflict:
-                        self.add_error('end_date', 
-                            f"Target member already has an overlapping {self.source_membership.get_program_type_display()} membership "
-                            f"({conflict.start_date} to {conflict.end_date}). Please choose a non-overlapping date range.")
-        
+
+        if fee and fee > 0 and not cleaned_data.get('payment_method'):
+            cleaned_data['payment_method'] = 'CASH'
+
+        if cleaned_data.get('generate_invoice') and (not fee or fee <= 0):
+            self.add_error(
+                'fee_amount',
+                'Enter a transfer fee greater than 0 to generate an invoice, or uncheck invoice.',
+            )
+
         return cleaned_data
 
 
@@ -1064,42 +1815,158 @@ class MemberBodyProfileForm(forms.ModelForm):
 
 class MemberRegistrationPersonalForm(forms.Form):
     REG_NO_SERIES_CHOICES = MemberForm.REG_NO_SERIES_CHOICES
-    name = forms.CharField(max_length=100, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    first_name = forms.CharField(
+        max_length=50,
+        label='First Name',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'First Name'}),
+    )
+    last_name = forms.CharField(
+        max_length=50,
+        label='Last Name',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Last Name'}),
+    )
     phone = forms.CharField(
-        required=False,
+        required=True,
         max_length=20,
+        label='Mobile Number',
         widget=forms.TextInput(attrs={
             'class': 'form-control',
-            'placeholder': '10-digit mobile (stored as +91…)',
+            'placeholder': 'Ex : 9988776655',
             'inputmode': 'numeric',
         }),
         help_text='Indian mobile. Saved as E.164 (+91…). Device PIN uses the 10 digits.',
     )
-    email = forms.EmailField(required=False, widget=forms.EmailInput(attrs={'class': 'form-control'}))
-    gender = forms.ChoiceField(
+    email = forms.EmailField(
         required=False,
+        label='Email Address',
+        widget=forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'Ex : abc@gmail.com'}),
+    )
+    gender = forms.ChoiceField(
+        required=True,
         choices=[('', '---------')] + list(Member.GENDER_CHOICES),
         widget=forms.Select(attrs={'class': 'form-select'}),
     )
     dob = forms.DateField(
-        required=False,
+        required=True,
+        label='Birth Date',
         widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+    )
+    client_id = forms.CharField(
+        required=False,
+        label='Client ID',
+        max_length=40,
+        help_text='Door PIN / mobile (10 digits). Not the Reg No.',
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': '10-digit mobile / Door PIN',
+            'inputmode': 'numeric',
+        }),
     )
     aadhaar_number = forms.CharField(
         required=False,
         max_length=12,
+        label='Aadhar No.',
         widget=forms.TextInput(attrs={
             'class': 'form-control',
             'inputmode': 'numeric',
             'maxlength': '12',
+            'placeholder': '0987654321',
         }),
     )
+    address = forms.CharField(
+        required=False,
+        label='Residential Address',
+        widget=forms.Textarea(attrs={
+            'class': 'form-control',
+            'rows': 2,
+            'placeholder': 'Type your Address here...',
+        }),
+    )
+    emergency_contact_name = forms.CharField(
+        required=False,
+        label='Emergency Contact Name',
+        max_length=100,
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Name'}),
+    )
+    emergency_contact_number = forms.CharField(
+        required=False,
+        label='Emergency Contact Number',
+        max_length=20,
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': '0987654321'}),
+    )
+    marital_status = forms.ChoiceField(
+        required=False,
+        choices=[('', '---------')] + list(Member.MARITAL_CHOICES),
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    anniversary_date = forms.DateField(
+        required=False,
+        widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+    )
+    is_vaccinated = forms.TypedChoiceField(
+        required=True,
+        label='Vaccination',
+        choices=(('', '---------'), ('true', 'Yes'), ('false', 'No')),
+        coerce=lambda v: True if v == 'true' else False if v == 'false' else None,
+        empty_value=None,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    vaccination_document = forms.FileField(
+        required=False,
+        label='Vaccination document',
+        widget=forms.ClearableFileInput(attrs={
+            'class': 'form-control',
+            'accept': '.jpg,.jpeg,.png,.pdf',
+        }),
+        help_text='jpg, jpeg, png, pdf (max ~150kb recommended)',
+    )
+    has_aadhaar_card = forms.TypedChoiceField(
+        required=True,
+        label='Aadhaar Card',
+        choices=(('', '---------'), ('true', 'Yes'), ('false', 'No')),
+        coerce=lambda v: True if v == 'true' else False if v == 'false' else None,
+        empty_value=None,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    aadhaar_document = forms.FileField(
+        required=False,
+        label='Aadhaar document',
+        widget=forms.ClearableFileInput(attrs={
+            'class': 'form-control',
+            'accept': '.jpg,.jpeg,.png,.pdf',
+        }),
+    )
+    gstin = forms.CharField(
+        required=False,
+        label='GSTIN No.',
+        max_length=20,
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Enter GSTIN No.'}),
+    )
+    firm_name = forms.CharField(
+        required=False,
+        label='Firm Name',
+        max_length=120,
+        widget=forms.TextInput(attrs={'class': 'form-control'}),
+    )
+    firm_employee_name = forms.CharField(
+        required=False,
+        label='Firm Employee Name',
+        max_length=120,
+        widget=forms.TextInput(attrs={'class': 'form-control'}),
+    )
+    firm_address = forms.CharField(
+        required=False,
+        label='Firm Address',
+        widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
+    )
     reg_no_series = forms.ChoiceField(
+        label='Registration Number Series',
         choices=REG_NO_SERIES_CHOICES,
         initial='A',
         widget=forms.Select(attrs={'class': 'form-select'}),
     )
     referred_by = ReferrerChoiceField(
+        label='Member Referral',
         queryset=Member.objects.none(),
         required=False,
         empty_label='--------- (optional)',
@@ -1118,7 +1985,9 @@ class MemberRegistrationPersonalForm(forms.Form):
             phone = normalize_member_phone(raw)
         except ValueError as exc:
             raise forms.ValidationError(str(exc)) from exc
-        if phone and Member.objects.filter(phone=phone).exists():
+        if not phone:
+            raise forms.ValidationError('Mobile number is required.')
+        if Member.objects.filter(phone=phone).exists():
             raise forms.ValidationError('This phone number is already used by another member.')
         return phone
 
@@ -1130,6 +1999,20 @@ class MemberRegistrationPersonalForm(forms.Form):
                 raise forms.ValidationError('Aadhaar number must be exactly 12 digits when provided.')
             return digits
         return aadhaar
+
+    def clean(self):
+        cleaned = super().clean()
+        first = (cleaned.get('first_name') or '').strip()
+        last = (cleaned.get('last_name') or '').strip()
+        cleaned['name'] = f'{first} {last}'.strip()
+        if cleaned.get('is_vaccinated') is None:
+            self.add_error('is_vaccinated', 'Select vaccination status.')
+        if cleaned.get('has_aadhaar_card') is None:
+            self.add_error('has_aadhaar_card', 'Select Aadhaar card option.')
+        if cleaned.get('is_vaccinated') is True and not cleaned.get('vaccination_document'):
+            # Optional upload when Yes — GymOWl prompts but allows continue
+            pass
+        return cleaned
 
 
 class MembershipPackageForm(forms.ModelForm):
@@ -1145,9 +2028,35 @@ class MembershipPackageForm(forms.ModelForm):
             'rack_rate',
             'base_rate',
             'tax_rate_percent',
+            'upgrade_grace_days',
             'is_active',
             'sort_order',
         ]
+        labels = {
+            'tax_rate_percent': 'GST rate (%)',
+            'sort_order': 'Display order',
+            'rack_rate': 'List price (₹)',
+            'base_rate': 'Sell price (₹)',
+            'session_limit': 'Session limit',
+            'upgrade_grace_days': 'Extra days after upgrade',
+        }
+        help_texts = {
+            'tax_rate_percent': (
+                'Usually 18. When Apply taxes is checked on a sale, this rate is used '
+                'and shown on the invoice as CGST + SGST (half each).'
+            ),
+            'sort_order': (
+                'Controls position in package lists and dropdowns. '
+                'Lower numbers appear first (e.g. 10 before 20).'
+            ),
+            'rack_rate': 'Printed / MRP price before any discount.',
+            'base_rate': 'Default amount suggested when selling this package.',
+            'session_limit': 'Optional cap on visits (leave blank for unlimited).',
+            'upgrade_grace_days': (
+                'Default extra access days added to the end date when a member upgrades '
+                'into this package. Staff can change this on the upgrade form.'
+            ),
+        }
         widgets = {
             'name': forms.TextInput(attrs={'class': 'form-control'}),
             'category': forms.Select(attrs={'class': 'form-select'}),
@@ -1157,7 +2066,16 @@ class MembershipPackageForm(forms.ModelForm):
             'session_limit': forms.NumberInput(attrs={'class': 'form-control', 'min': 1}),
             'rack_rate': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
             'base_rate': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
-            'tax_rate_percent': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
+            'tax_rate_percent': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'step': '0.01',
+                'min': '0',
+            }),
+            'upgrade_grace_days': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'min': '0',
+                'step': '1',
+            }),
             'is_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'sort_order': forms.NumberInput(attrs={'class': 'form-control', 'min': 0}),
         }
@@ -1226,7 +2144,10 @@ class MemberRegistrationPlanForm(forms.Form):
     add_pp = forms.BooleanField(
         required=False,
         label='Also add a Personal Programme (PP) on top of this?',
-        help_text='Only for General Programme. Shows a second package block for PP.',
+        help_text=(
+            'Only for General Programme. Adds a second plan line on the same tax invoice '
+            '(one Bill No for GP + PP).'
+        ),
     )
     pp_package = forms.ModelChoiceField(
         label='PP package',
@@ -1270,15 +2191,45 @@ class MemberRegistrationPlanForm(forms.Form):
         ),
         help_text='Filled automatically from PP package and start date.',
     )
+    trainer = forms.ModelChoiceField(
+        label='Trainer',
+        queryset=Employee.objects.none(),
+        required=False,
+        empty_label='--------- (optional)',
+        widget=forms.Select(attrs={'class': 'form-select'}),
+        help_text='Optional trainer for this membership period.',
+    )
+    package_category = forms.ChoiceField(
+        label='Plan category',
+        required=False,
+        choices=[('', 'All categories')] + list(MembershipPackage.CATEGORY_CHOICES),
+        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_package_category'}),
+        help_text='Filter packages by General Training / PT / Complete Fitness / Group EX / Transformation.',
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         active = MembershipPackage.objects.filter(is_active=True).order_by('sort_order', 'name')
+        cat = None
+        if self.data.get('package_category'):
+            cat = self.data.get('package_category')
+        elif self.initial.get('package_category'):
+            cat = self.initial.get('package_category')
+        if cat:
+            active = active.filter(category=cat)
         self.fields['package'].queryset = active
-        self.fields['pp_package'].queryset = active.filter(program_type='PP')
-        # Prefill package list labels with price hint
+        self.fields['pp_package'].queryset = MembershipPackage.objects.filter(
+            is_active=True, program_type='PP'
+        ).order_by('sort_order', 'name')
+        self.fields['trainer'].queryset = Employee.objects.filter(
+            is_active=True, job_role=Employee.JOB_TRAINER
+        ).order_by('name')
+        # Prefill package list labels with price hint + category
         self.fields['package'].label_from_instance = (
-            lambda obj: f'{obj.name} — ₹{obj.base_rate} / {obj.get_duration_display_label()}'
+            lambda obj: (
+                f'{obj.get_category_display()} · {obj.name} — ₹{obj.base_rate} / '
+                f'{obj.get_duration_display_label()}'
+            )
         )
         self.fields['pp_package'].label_from_instance = (
             lambda obj: f'{obj.name} — ₹{obj.base_rate} / {obj.get_duration_display_label()}'
@@ -1349,24 +2300,45 @@ class MemberRegistrationPlanForm(forms.Form):
 
 
 class MemberRegistrationPaymentForm(forms.Form):
-    PAYMENT_METHODS = [
-        ('', 'Select Payment Method'),
-        ('CASH', 'Cash'),
-        ('CARD', 'Card'),
-        ('UPI', 'UPI'),
-        ('BANK_TRANSFER', 'Bank Transfer'),
-    ]
+    PAYMENT_METHODS = PAYMENT_METHOD_CHOICES
+    discount_amount = forms.DecimalField(
+        label='Total discount (₹)',
+        required=False,
+        min_value=0,
+        max_digits=10,
+        decimal_places=2,
+        initial=0,
+        help_text='Subtracted from the package price. A ₹18,000 plan with discount ₹17,999 is payable ₹1.',
+        widget=forms.NumberInput(attrs={
+            'class': 'form-control',
+            'step': '0.01',
+            'min': '0',
+            'id': 'id_discount_amount',
+        }),
+    )
     amount = forms.DecimalField(
+        label='Amount paid (₹)',
         required=False,
         max_digits=10,
         decimal_places=2,
-        widget=forms.NumberInput(attrs={'class': 'form-control'}),
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'id': 'id_amount', 'step': '0.01', 'min': '0'}),
     )
     rem_amount = forms.DecimalField(
+        label='Remaining amount',
         required=False,
         max_digits=10,
         decimal_places=2,
-        widget=forms.NumberInput(attrs={'class': 'form-control'}),
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'id': 'id_rem_amount', 'step': '0.01', 'min': '0'}),
+    )
+    coupon_code = forms.CharField(
+        required=False,
+        label='Coupon code',
+        help_text='Optional. Applied against the primary amount before the member is created.',
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g. SUMMER25',
+            'autocomplete': 'off',
+        }),
     )
     payment_method = forms.ChoiceField(
         choices=PAYMENT_METHODS,
@@ -1398,6 +2370,61 @@ class MemberRegistrationPaymentForm(forms.Form):
         required=False,
         widget=forms.TextInput(attrs={'class': 'form-control'}),
     )
+    comments = forms.CharField(
+        label='Comments',
+        required=False,
+        widget=forms.Textarea(attrs={
+            'class': 'form-control',
+            'rows': 2,
+            'placeholder': 'Shown on invoice (e.g. AXIS QR)',
+        }),
+        help_text='Optional free text printed under Comments on the invoice.',
+    )
+
+    def __init__(self, *args, sale_list_total=None, **kwargs):
+        self.sale_list_total = sale_list_total
+        super().__init__(*args, **kwargs)
+        for name, field in payment_extra_fields().items():
+            self.fields[name] = field
+
+    def clean(self):
+        cleaned = super().clean()
+        method = cleaned.get('payment_method')
+        if method in {'ONLINE', 'BANK_TRANSFER', 'CARD'} and not (cleaned.get('transaction_id') or '').strip():
+            if cleaned.get('bank_name') and not cleaned.get('transaction_id'):
+                self.add_error('transaction_id', 'Transaction ID is required for this payment method.')
+        if method == 'CHEQUE' and not (cleaned.get('cheque_number') or '').strip():
+            self.add_error('cheque_number', 'Cheque number is required for cheque payments.')
+        if cleaned.get('apply_taxes') is None:
+            cleaned['apply_taxes'] = True
+        rem = cleaned.get('rem_amount')
+        if rem not in (None, '', 0, Decimal('0')) and not cleaned.get('rem_amount_due_date'):
+            # Soft: allow without due date but recommend
+            pass
+        discount = cleaned.get('discount_amount') or Decimal('0')
+        list_total = getattr(self, 'sale_list_total', None)
+        if list_total is not None and discount > list_total:
+            self.add_error('discount_amount', 'Discount cannot be more than the package price.')
+        code = (cleaned.get('coupon_code') or '').strip()
+        if not code:
+            return cleaned
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from members.utils.coupons import apply_coupon_to_amounts, get_usable_coupon
+
+        try:
+            coupon = get_usable_coupon(code)
+            new_amount, new_rem, discount = apply_coupon_to_amounts(
+                coupon, cleaned.get('amount'), cleaned.get('rem_amount')
+            )
+        except DjangoValidationError as exc:
+            msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
+            self.add_error('coupon_code', msg)
+            return cleaned
+        cleaned['amount'] = new_amount
+        cleaned['rem_amount'] = new_rem
+        cleaned['coupon_code'] = coupon.code
+        cleaned['discount_amount'] = discount
+        return cleaned
 
 
 class MemberRegistrationDeviceForm(forms.Form):
@@ -1457,3 +2484,316 @@ class StaffShiftForm(forms.ModelForm):
         if start and end and end == start:
             self.add_error('end_time', 'End time must be different from start time.')
         return cleaned
+
+
+class ExpenseForm(forms.ModelForm):
+    class Meta:
+        model = Expense
+        fields = ['expense_date', 'amount', 'category', 'description', 'payment_method', 'paid_to']
+        widgets = {
+            'expense_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'amount': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'category': forms.Select(attrs={'class': 'form-select'}),
+            'description': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
+            'payment_method': forms.Select(attrs={'class': 'form-select'}),
+            'paid_to': forms.TextInput(attrs={'class': 'form-control'}),
+        }
+
+    def clean_amount(self):
+        amount = self.cleaned_data.get('amount')
+        if amount is not None and amount <= 0:
+            raise forms.ValidationError('Amount must be greater than zero.')
+        return amount
+
+
+class CouponForm(forms.ModelForm):
+    class Meta:
+        model = Coupon
+        fields = [
+            'code',
+            'description',
+            'discount_type',
+            'value',
+            'max_redemptions',
+            'valid_until',
+            'status',
+        ]
+        widgets = {
+            'code': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'e.g. SUMMER25',
+                'autocomplete': 'off',
+            }),
+            'description': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Short description for staff',
+            }),
+            'discount_type': forms.Select(attrs={'class': 'form-select'}),
+            'value': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'max_redemptions': forms.NumberInput(attrs={'class': 'form-control', 'min': '1'}),
+            'valid_until': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'status': forms.Select(attrs={'class': 'form-select'}),
+        }
+        labels = {
+            'code': 'Coupon code',
+            'description': 'Description',
+            'discount_type': 'Discount type',
+            'value': 'Discount value',
+            'max_redemptions': 'Number of coupons',
+            'valid_until': 'Valid until',
+            'status': 'Status',
+        }
+        help_texts = {
+            'value': 'Flat amount in ₹, or percentage (0–100).',
+            'max_redemptions': 'How many times this code can be used.',
+        }
+
+    def clean_code(self):
+        from members.utils.coupons import normalize_coupon_code
+
+        code = normalize_coupon_code(self.cleaned_data.get('code'))
+        if not code:
+            raise forms.ValidationError('Enter a coupon code.')
+        qs = Coupon.objects.filter(code__iexact=code)
+        if self.instance and self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise forms.ValidationError('A coupon with this code already exists.')
+        return code
+
+    def clean(self):
+        cleaned = super().clean()
+        dtype = cleaned.get('discount_type')
+        value = cleaned.get('value')
+        if value is not None and value <= 0:
+            self.add_error('value', 'Discount value must be greater than zero.')
+        if dtype == Coupon.DISCOUNT_PERCENTAGE and value is not None and value > 100:
+            self.add_error('value', 'Percentage cannot exceed 100.')
+        max_uses = cleaned.get('max_redemptions')
+        if max_uses is not None and max_uses < 1:
+            self.add_error('max_redemptions', 'Must allow at least one use.')
+        return cleaned
+
+
+_UNIT_CHOICES = (('cm', 'Centimetres'), ('inch', 'Inches'))
+_CIRC_GROUPS = (
+    ('thigh', ('left_thigh_cm', 'right_thigh_cm')),
+    ('shoulder', ('shoulder_cm',)),
+    ('bicep', ('left_bicep_cm', 'right_bicep_cm')),
+    ('calf', ('left_calf_cm', 'right_calf_cm')),
+    ('forearm', ('left_forearm_cm', 'right_forearm_cm')),
+    ('chest', ('chest_cm',)),
+    ('hip', ('hips_cm',)),
+    ('waist', ('waist_cm',)),
+    ('neck', ('neck_cm',)),
+    ('back', ('back_cm',)),
+)
+_INCH_TO_CM = Decimal('2.54')
+
+
+class MemberReportCardForm(forms.ModelForm):
+    """Report card with In/Cm toggles; values saved in centimetres."""
+
+    member = forms.ModelChoiceField(
+        queryset=Member.objects.none(),
+        widget=forms.Select(attrs={'class': 'form-select'}),
+        label='Member',
+    )
+    bmi = forms.DecimalField(
+        required=False,
+        max_digits=5,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+        help_text='Leave blank — we calculate BMI from height and weight.',
+    )
+
+    class Meta:
+        model = MemberReportCard
+        fields = [
+            'member',
+            'recorded_on',
+            'age',
+            'height_cm',
+            'weight_kg',
+            'skeletal_muscles',
+            'body_fat_percent',
+            'visceral_fat',
+            'bmi',
+            'left_thigh_cm',
+            'right_thigh_cm',
+            'shoulder_cm',
+            'left_bicep_cm',
+            'right_bicep_cm',
+            'left_calf_cm',
+            'right_calf_cm',
+            'left_forearm_cm',
+            'right_forearm_cm',
+            'chest_cm',
+            'hips_cm',
+            'waist_cm',
+            'neck_cm',
+            'back_cm',
+            'notes',
+        ]
+        widgets = {
+            'recorded_on': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'age': forms.NumberInput(attrs={'class': 'form-control', 'min': 10, 'max': 100}),
+            'height_cm': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.1', 'min': '50'}),
+            'weight_kg': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.1', 'min': '20'}),
+            'skeletal_muscles': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'body_fat_percent': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'visceral_fat': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'left_thigh_cm': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'right_thigh_cm': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'shoulder_cm': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'left_bicep_cm': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'right_bicep_cm': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'left_calf_cm': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'right_calf_cm': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'left_forearm_cm': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'right_forearm_cm': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'chest_cm': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'hips_cm': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'waist_cm': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'neck_cm': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'back_cm': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
+        }
+        labels = {
+            'height_cm': 'Height (cm)',
+            'weight_kg': 'Weight (kg)',
+            'hips_cm': 'Glutes',
+            'left_thigh_cm': 'Left thigh',
+            'right_thigh_cm': 'Right thigh',
+            'left_bicep_cm': 'Left biceps',
+            'right_bicep_cm': 'Right biceps',
+            'left_calf_cm': 'Left calf',
+            'right_calf_cm': 'Right calf',
+            'left_forearm_cm': 'Left forearm',
+            'right_forearm_cm': 'Right forearm',
+            'chest_cm': 'Chest',
+            'waist_cm': 'Waist',
+            'neck_cm': 'Neck',
+            'back_cm': 'Back',
+            'shoulder_cm': 'Shoulder',
+            'body_fat_percent': 'Body fat %',
+            'skeletal_muscles': 'Skeletal muscle',
+            'visceral_fat': 'Visceral fat',
+            'recorded_on': 'Measurement date',
+            'notes': 'Notes (optional)',
+        }
+
+    def __init__(self, *args, member_fixed=None, **kwargs):
+        from decimal import Decimal, ROUND_HALF_UP
+
+        self._member_fixed = member_fixed
+        super().__init__(*args, **kwargs)
+        qs = Member.objects.order_by('name')
+        self.fields['member'].queryset = qs
+        self.fields['member'].label_from_instance = (
+            lambda obj: f'{obj.name} ({obj.reg_no})'
+        )
+        if member_fixed is not None:
+            self.fields['member'].initial = member_fixed.pk
+            self.fields['member'].queryset = Member.objects.filter(pk=member_fixed.pk)
+            self.fields['member'].disabled = True
+
+        for group, _fields in _CIRC_GROUPS:
+            self.fields[f'{group}_unit'] = forms.ChoiceField(
+                choices=_UNIT_CHOICES,
+                initial='cm',
+                required=False,
+                widget=forms.Select(attrs={'class': 'form-select form-select-sm'}),
+                label='Unit',
+            )
+
+        # Prefill display values in inches if editing and unit was inch — default show cm
+        if self.instance and self.instance.pk:
+            for group, fields in _CIRC_GROUPS:
+                unit_key = f'{group}_unit'
+                if self.data.get(unit_key) == 'inch':
+                    for fname in fields:
+                        val = self.initial.get(fname, getattr(self.instance, fname, None))
+                        if val is not None:
+                            inches = (Decimal(str(val)) / _INCH_TO_CM).quantize(
+                                Decimal('0.01'), rounding=ROUND_HALF_UP
+                            )
+                            self.initial[fname] = inches
+
+    def clean(self):
+        from decimal import Decimal, ROUND_HALF_UP
+
+        cleaned = super().clean()
+        if self._member_fixed is not None:
+            cleaned['member'] = self._member_fixed
+
+        for group, fields in _CIRC_GROUPS:
+            unit = (cleaned.get(f'{group}_unit') or 'cm').lower()
+            if unit == 'inch':
+                for fname in fields:
+                    val = cleaned.get(fname)
+                    if val is None:
+                        continue
+                    cleaned[fname] = (Decimal(str(val)) * _INCH_TO_CM).quantize(
+                        Decimal('0.01'), rounding=ROUND_HALF_UP
+                    )
+
+        height = cleaned.get('height_cm')
+        weight = cleaned.get('weight_kg')
+        bmi = cleaned.get('bmi')
+        if bmi is None and height and weight:
+            cleaned['bmi'] = MemberReportCard.compute_bmi(height, weight)
+        elif bmi is None:
+            self.add_error('bmi', 'Enter BMI, or fill in height and weight so we can calculate it.')
+
+        return cleaned
+
+
+class DeviceStaffForm(forms.ModelForm):
+    """Staff Add/Edit for biometric terminals (no live hardware commands)."""
+
+    class Meta:
+        model = Device
+        fields = ('serial_number', 'name', 'model', 'device_type', 'is_active')
+        widgets = {
+            'serial_number': forms.TextInput(
+                attrs={'class': 'form-control', 'placeholder': 'Device serial no.', 'maxlength': 100}
+            ),
+            'name': forms.TextInput(
+                attrs={'class': 'form-control', 'placeholder': 'Display name (e.g. Front door)'}
+            ),
+            'model': forms.TextInput(
+                attrs={'class': 'form-control', 'placeholder': 'Optional model label'}
+            ),
+            'device_type': forms.Select(attrs={'class': 'form-select'}),
+            'is_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        }
+        labels = {
+            'serial_number': 'Serial No.',
+            'name': 'Door device name',
+            'model': 'Model',
+            'device_type': 'Role (header P/S)',
+            'is_active': 'Active',
+        }
+        help_texts = {
+            'device_type': 'Used in the profile menu (Primary/Secondary). Leave blank to use list order.',
+            'is_active': 'Inactive devices are hidden from the header status strip.',
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['device_type'].required = False
+        self.fields['device_type'].choices = [('', '— Auto (list order) —')] + list(
+            Device.ROLE_CHOICES
+        )
+
+    def clean_serial_number(self):
+        serial = (self.cleaned_data.get('serial_number') or '').strip()
+        if not serial:
+            raise forms.ValidationError('Serial number is required.')
+        qs = Device.objects.filter(serial_number__iexact=serial)
+        if self.instance and self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise forms.ValidationError('A device with this serial already exists.')
+        return serial

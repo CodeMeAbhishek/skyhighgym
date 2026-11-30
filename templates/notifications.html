@@ -2,14 +2,18 @@
 <div id="notification-container" class="notification-container">
     {% if messages %}
         {% for message in messages %}
-            <div class="notification notification-{{ message.tags|default:'info' }} notification-slide-in" role="alert" data-auto-dismiss="true">
+            {% with tag=message.tags|default:'info' %}
+            <div class="notification notification-{{ tag }} notification-slide-in"
+                 role="alert"
+                 data-auto-dismiss="{% if tag == 'error' or tag == 'danger' or tag == 'warning' %}sticky{% else %}true{% endif %}"
+                 data-notification-type="{{ tag }}">
                 <div class="notification-content">
                     <div class="notification-icon">
-                        {% if message.tags == 'success' %}
+                        {% if tag == 'success' %}
                             <i class="fas fa-check-circle"></i>
-                        {% elif message.tags == 'error' %}
+                        {% elif tag == 'error' or tag == 'danger' %}
                             <i class="fas fa-exclamation-circle"></i>
-                        {% elif message.tags == 'warning' %}
+                        {% elif tag == 'warning' %}
                             <i class="fas fa-exclamation-triangle"></i>
                         {% else %}
                             <i class="fas fa-info-circle"></i>
@@ -17,8 +21,12 @@
                     </div>
                     <div class="notification-message">{{ message|client_friendly }}</div>
                 </div>
+                <button type="button" class="notification-dismiss" aria-label="Dismiss notification">
+                    <i class="fas fa-times" aria-hidden="true"></i>
+                </button>
                 <div class="notification-progress-bar"></div>
             </div>
+            {% endwith %}
         {% endfor %}
     {% endif %}
 </div>

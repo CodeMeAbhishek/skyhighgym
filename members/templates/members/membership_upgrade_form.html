@@ -1,0 +1,246 @@
+{% extends 'base.html' %}
+
+{% block title %}Upgrade Plan — {{ member.name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+  .shg-package-picker .nav-link {
+    cursor: pointer;
+    color: var(--text-muted, #6c757d);
+  }
+  .shg-package-picker .nav-link.active {
+    color: var(--primary, #0d6efd);
+    font-weight: 600;
+  }
+  .shg-package-picker__row:has(input:checked) {
+    background: color-mix(in srgb, var(--primary, #0d6efd) 8%, transparent);
+  }
+  .shg-package-picker__row label {
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shg-package-picker .tab-pane {
+      transition: none !important;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 860px;">
+    <div class="shg-page-header">
+        <div class="min-w-0">
+            <h1 class="shg-page-header__title">
+                <i class="fas fa-level-up-alt me-2" aria-hidden="true"></i>Upgrade Plan
+            </h1>
+            <p class="shg-page-header__sub mb-0">
+                Move to a different package. Remaining paid value on the current period is credited.
+            </p>
+        </div>
+        <div class="shg-page-header__actions">
+            <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-sm btn-outline-secondary">
+                <i class="fas fa-arrow-left" aria-hidden="true"></i> Back to {{ member.name|truncatechars:24 }}
+            </a>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mt-3">
+        <div class="card-body">
+            <div class="mb-3 p-3 rounded" style="background: var(--bg-light);">
+                <h2 class="h6 mb-2">Existing plan details</h2>
+                <p class="mb-1"><strong>Member:</strong> {{ member.name }} ({{ member.reg_no }})</p>
+                <p class="mb-1"><strong>Package:</strong>
+                    {% if membership.package %}{{ membership.package.name }}{% else %}{{ membership.plan }}{% endif %}
+                    · {{ membership.get_program_type_display }}
+                </p>
+                <p class="mb-1"><strong>Period:</strong>
+                    {{ membership.start_date|date:"d-m-Y" }} → {{ membership.end_date|date:"d-m-Y" }}
+                </p>
+                <p class="mb-0"><strong>Upgrade credit (prorated remaining paid):</strong> ₹{{ credit }}</p>
+            </div>
+
+            <form method="post" class="js-busy-on-submit" autocomplete="off" id="upgradeForm" enctype="multipart/form-data">
+                {% csrf_token %}
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger" role="alert">{{ form.non_field_errors }}</div>
+                {% endif %}
+
+                {% include "members/_sale_member_profile.html" with form=form %}
+
+                <div class="mb-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <label class="form-label required-asterisk mb-0">{{ form.package.label }}</label>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="upgradeClearSelected">
+                            Clear selected
+                        </button>
+                    </div>
+                    {% include "members/_package_category_picker.html" with field=form.package packages_by_category=packages_by_category selected_package_id=selected_package_id input_name="package" picker_id="upgradePkg" %}
+                    <div class="form-text" id="upgradeDueHelp">
+                        Package − credit − discount + surcharge = upgrade due.
+                        <span id="upgradeDuePreview" class="fw-semibold d-block mt-1"></span>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label" for="{{ form.discount_amount.id_for_label }}">{{ form.discount_amount.label }}</label>
+                        {{ form.discount_amount }}
+                        {% if form.discount_amount.errors %}<div class="text-danger small">{{ form.discount_amount.errors }}</div>{% endif %}
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="{{ form.surcharge_amount.id_for_label }}">{{ form.surcharge_amount.label }}</label>
+                        {{ form.surcharge_amount }}
+                        {% if form.surcharge_amount.errors %}<div class="text-danger small">{{ form.surcharge_amount.errors }}</div>{% endif %}
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="{{ form.grace_days.id_for_label }}">{{ form.grace_days.label }}</label>
+                        {{ form.grace_days }}
+                        {% if form.grace_days.help_text %}<div class="form-text">{{ form.grace_days.help_text }}</div>{% endif %}
+                        {% if form.grace_days.errors %}<div class="text-danger small">{{ form.grace_days.errors }}</div>{% endif %}
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label required-asterisk" for="{{ form.amount_paid.id_for_label }}">{{ form.amount_paid.label }}</label>
+                        {{ form.amount_paid }}
+                        {% if form.amount_paid.errors %}<div class="text-danger small">{{ form.amount_paid.errors }}</div>{% endif %}
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label required-asterisk" for="{{ form.payment_method.id_for_label }}">{{ form.payment_method.label }}</label>
+                        {{ form.payment_method }}
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="{{ form.rem_amount.id_for_label }}">{{ form.rem_amount.label }}</label>
+                        {{ form.rem_amount }}
+                        {% if form.rem_amount.errors %}<div class="text-danger small">{{ form.rem_amount.errors }}</div>{% endif %}
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="{{ form.rem_amount_due_date.id_for_label }}">{{ form.rem_amount_due_date.label }}</label>
+                        {{ form.rem_amount_due_date }}
+                        {% if form.rem_amount_due_date.errors %}<div class="text-danger small">{{ form.rem_amount_due_date.errors }}</div>{% endif %}
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label required-asterisk" for="{{ form.payment_date.id_for_label }}">{{ form.payment_date.label }}</label>
+                        {{ form.payment_date }}
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="{{ form.invoice_date.id_for_label }}">{{ form.invoice_date.label }}</label>
+                        {{ form.invoice_date }}
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="{{ form.notes.id_for_label }}">{{ form.notes.label }}</label>
+                    {{ form.notes }}
+                </div>
+
+                <div class="form-check mb-2">
+                    {{ form.apply_taxes }}
+                    <label class="form-check-label" for="{{ form.apply_taxes.id_for_label }}">{{ form.apply_taxes.label }}</label>
+                </div>
+                <div class="form-check mb-4">
+                    {{ form.generate_invoice }}
+                    <label class="form-check-label" for="{{ form.generate_invoice.id_for_label }}">{{ form.generate_invoice.label }}</label>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="submit" class="btn btn-primary" id="upgradeSubmitBtn">
+                        <i class="fas fa-level-up-alt" aria-hidden="true"></i>
+                        <span id="upgradeSubmitLabel">Upgrade membership</span>
+                    </button>
+                    <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-outline-secondary">
+                        <i class="fas fa-times" aria-hidden="true"></i> Cancel
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+(function () {
+  var meta = {{ package_meta_json|safe }};
+  var credit = parseFloat('{{ credit }}') || 0;
+  var paid = document.getElementById('id_amount_paid');
+  var discountEl = document.getElementById('id_upgrade_discount');
+  var surchargeEl = document.getElementById('id_upgrade_surcharge');
+  var graceEl = document.getElementById('id_upgrade_grace_days');
+  var preview = document.getElementById('upgradeDuePreview');
+  var submitLabel = document.getElementById('upgradeSubmitLabel');
+  var clearBtn = document.getElementById('upgradeClearSelected');
+  var graceTouched = false;
+
+  function selectedRadio() {
+    return document.querySelector('#upgradePkg input[name="package"]:checked');
+  }
+
+  function num(el) {
+    if (!el) return 0;
+    var v = parseFloat(el.value);
+    return isNaN(v) ? 0 : v;
+  }
+
+  function refresh() {
+    var radio = selectedRadio();
+    if (!radio) {
+      if (preview) preview.textContent = '';
+      if (submitLabel) submitLabel.textContent = 'Upgrade membership';
+      return;
+    }
+    var pk = radio.value;
+    var base = parseFloat((meta[pk] && meta[pk].base_rate) || radio.getAttribute('data-base-rate')) || 0;
+    var discount = Math.max(0, num(discountEl));
+    var surcharge = Math.max(0, num(surchargeEl));
+    var due = Math.max(0, Math.round((base - credit - discount + surcharge) * 100) / 100);
+    if (preview) {
+      preview.textContent =
+        'Selected ₹' + base.toFixed(2) +
+        ' − credit ₹' + credit.toFixed(2) +
+        ' − discount ₹' + discount.toFixed(2) +
+        ' + surcharge ₹' + surcharge.toFixed(2) +
+        ' = due ₹' + due.toFixed(2);
+    }
+    if (paid && !paid.dataset.touched) {
+      paid.value = due.toFixed(2);
+    }
+    if (submitLabel) {
+      submitLabel.textContent = '₹' + due.toFixed(2) + ' Upgrade';
+    }
+    if (graceEl && !graceTouched && meta[pk]) {
+      graceEl.value = String(meta[pk].grace_days != null ? meta[pk].grace_days : (radio.getAttribute('data-grace-days') || 0));
+    }
+  }
+
+  if (paid) {
+    paid.addEventListener('input', function () { paid.dataset.touched = '1'; });
+  }
+  if (graceEl) {
+    graceEl.addEventListener('input', function () { graceTouched = true; });
+  }
+  ['change', 'input'].forEach(function (evt) {
+    document.getElementById('upgradeForm').addEventListener(evt, function (e) {
+      if (e.target && (e.target.name === 'package' || e.target === discountEl || e.target === surchargeEl || e.target === graceEl)) {
+        if (e.target.name === 'package') {
+          graceTouched = false;
+          if (paid) delete paid.dataset.touched;
+        }
+        refresh();
+      }
+    });
+  });
+  if (clearBtn) {
+    clearBtn.addEventListener('click', function () {
+      var radios = document.querySelectorAll('#upgradePkg input[name="package"]');
+      radios.forEach(function (r) { r.checked = false; });
+      graceTouched = false;
+      if (paid) delete paid.dataset.touched;
+      refresh();
+    });
+  }
+  refresh();
+})();
+</script>
+{% endblock %}

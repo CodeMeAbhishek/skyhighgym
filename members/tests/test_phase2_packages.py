@@ -1,5 +1,6 @@
 """Phase 2: MembershipPackage, registration/renew wiring, invoice tax fields."""
 
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -113,7 +114,7 @@ class PackageCreateMemberTests(TestCase):
         self.assertEqual(period.status, MemberMembership.STATUS_ACTIVE)
         payment = PaymentHistory.objects.filter(member=member, payment_type='GYM').first()
         self.assertIsNotNone(payment)
-        self.assertTrue(payment.invoice_number.startswith('INV-'))
+        self.assertRegex(payment.invoice_number, r'^SHGF/\d{4}-\d{2}/\d+$')
         self.assertIsNotNone(payment.cgst_amount)
         self.assertIsNotNone(payment.sgst_amount)
         self.assertEqual(payment.cgst_amount + payment.sgst_amount, Decimal('228.81'))
@@ -134,16 +135,38 @@ class PackageUITests(TestCase):
         resp = self.client.get(list_url)
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'Monthly General')
+        self.assertContains(resp, 'Sessions')
+        self.assertContains(resp, 'General Training')
+
+        resp = self.client.get(list_url, {'category': MembershipPackage.CATEGORY_GENERAL})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Monthly General')
+        resp = self.client.get(list_url, {'category': MembershipPackage.CATEGORY_PT})
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, 'Monthly General')
+
+        resp = self.client.get(list_url, {'q': 'General'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Monthly General')
 
         toggle_url = reverse('members:package_toggle', args=[self.gp.pk])
         resp = self.client.post(toggle_url)
         self.assertEqual(resp.status_code, 302)
         self.gp.refresh_from_db()
         self.assertFalse(self.gp.is_active)
+        # Deactivated row stays on the default list with Activate
+        resp = self.client.get(list_url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, self.gp.name)
+        self.assertContains(resp, 'Activate')
 
     def test_invoice_number_sequence(self):
+        from members.utils.invoice_series import indian_fy_label
+
         first = next_invoice_number()
-        PaymentHistory.objects.create(
+        fy = indian_fy_label()
+        self.assertRegex(first, rf'^SHGF/{re.escape(fy)}/\d+$')
+        payment = PaymentHistory.objects.create(
             member=Member.objects.create(reg_no='Z9', name='Inv', phone='+919111111111'),
             payment_date=date.today(),
             amount=Decimal('10.00'),
@@ -154,4 +177,11 @@ class PackageUITests(TestCase):
         )
         second = next_invoice_number()
         self.assertNotEqual(first, second)
-        self.assertTrue(second.startswith('INV-'))
+        self.assertRegex(second, rf'^SHGF/{re.escape(fy)}/\d+$')
+        self.assertEqual(int(second.rsplit('/', 1)[-1]), int(first.rsplit('/', 1)[-1]) + 1)
+        # Deleting a payment must not free / reuse its bill number
+        payment.delete()
+        third = next_invoice_number()
+        self.assertNotEqual(third, first)
+        self.assertNotEqual(third, second)
+        self.assertEqual(int(third.rsplit('/', 1)[-1]), int(second.rsplit('/', 1)[-1]) + 1)

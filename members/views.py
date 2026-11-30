@@ -15,7 +15,7 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST
-from django.http import HttpResponse, HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.urls import reverse_lazy, reverse
 from django.conf import settings
 from django.core.mail import send_mail
@@ -38,7 +38,7 @@ from openpyxl.utils import get_column_letter
 from dateutil.relativedelta import relativedelta
 
 from .models import Member, MemberMembership, PaymentHistory, BackupEvent, AuditLog, ActivityLog, Role, UserRole, PermissionMatrix, MemberBodyProfile, MemberPlan
-from .forms import MemberForm, PaymentHistoryForm, RenewalForm, PaymentRefundForm, EditMembershipForm, TransferMembershipForm, MemberBodyProfileForm, BulkBccEmailForm
+from .forms import MemberForm, PaymentHistoryForm, RenewalForm, PaymentRefundForm, EditMembershipForm, TransferMembershipForm, TransferQuickMemberForm, UpgradeMembershipForm, AddonDaysForm, FreezeMembershipForm, MemberBodyProfileForm, BulkBccEmailForm
 from .filters import MemberFilter, DueRenewalMemberFilter, ExpiredMemberFilter, ActiveMemberFilter
 from members import excel_utils as members_utils
 from members.utils.email_helpers import get_admin_emails, get_backup_emails
@@ -209,6 +209,19 @@ class MemberListView(LoginRequiredMixin, FilterView):
         )
         context['sort_choices'] = member_sort_choices(page_type)
         context['default_sort'] = default_member_list_sort(page_type)
+        get = self.request.GET
+        # Birthday is a segment; default sort alone should not force More filters open
+        context['more_filters_open'] = bool(
+            get.get('membership_plan')
+            or get.get('reg_no_series')
+            or get.get('program_type')
+            or get.get('gender')
+            or get.get('without_resale')
+            or (
+                get.get('sort')
+                and get.get('sort') != context['default_sort']
+            )
+        )
         filter_params = self.request.GET.copy()
         if 'page' in filter_params:
             del filter_params['page']
@@ -289,7 +302,13 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
             .prefetch_related(
                 Prefetch(
                     'memberships',
-                    queryset=MemberMembership.objects.select_related('assigned_trainer').order_by(
+                    queryset=MemberMembership.objects.select_related(
+                        'assigned_trainer',
+                        'trainer',
+                        'transferred_to',
+                        'transferred_from',
+                        'package',
+                    ).order_by(
                         '-end_date', '-pk'
                     ),
                 ),
@@ -474,7 +493,11 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
 
         from .models import PunchLog
         from members.utils.attendance_calendar import build_attendance_calendar
-        from members.utils.punch_ingest import member_has_active_membership, verify_label
+        from members.utils.punch_ingest import (
+            member_has_active_membership,
+            member_has_frozen_membership,
+            verify_label,
+        )
 
         recent_punches = list(
             PunchLog.objects.filter(member=self.object)
@@ -490,6 +513,7 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
         context['attendance_calendar'] = attendance_calendar
         context['device_pin'] = self.object.terminal_pin
         context['membership_active_today'] = member_has_active_membership(self.object, today)
+        context['membership_frozen_today'] = member_has_frozen_membership(self.object, today)
         context['attendance_present_month'] = present_this_month
         context['attendance_absent_month'] = absent_this_month
         context['attendance_period'] = attendance_period
@@ -512,6 +536,12 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
             reverse=True,
         )
         context['all_memberships'] = all_memberships
+        transferred_away = [m for m in all_memberships if m.transferred_to_id]
+        transferred_in = [m for m in all_memberships if m.transferred_from_id]
+        context['transferred_away_memberships'] = transferred_away
+        context['transferred_in_memberships'] = transferred_in
+        context['has_transferred_memberships'] = bool(transferred_away or transferred_in)
+        context['transferred_memberships_count'] = len(transferred_away) + len(transferred_in)
 
         membership_whatsapp_links = {}
         for membership in all_memberships:
@@ -559,6 +589,14 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
             Member.objects.filter(referred_by=self.object)
             .select_related('referral_reward')
             .order_by('-id')
+        )
+
+        from .models import MembershipFreezeEvent, MembershipSettings
+        context['membership_settings'] = MembershipSettings.load()
+        context['freeze_events'] = list(
+            MembershipFreezeEvent.objects.filter(member=self.object)
+            .select_related('membership', 'payment')
+            .order_by('-created_at')[:20]
         )
 
         return context
@@ -613,8 +651,6 @@ class MemberCreateView(LoginRequiredMixin, CreateView):
         return context
 
     def form_invalid(self, form):
-        print(f"DEBUG: Form is invalid, errors: {form.errors}")
-        print(f"DEBUG: Form data: {form.data}")
         return super().form_invalid(form)
 
     def get_initial(self):
@@ -635,104 +671,10 @@ class MemberCreateView(LoginRequiredMixin, CreateView):
         return initial
 
     def form_valid(self, form):
-        print(f"DEBUG: Form is valid, selected_program: {form.cleaned_data.get('program_selection')}")
-        # Auto-generate reg_no based on selected series
+        from members.utils.member_create import allocate_reg_no
+
         selected_series = form.cleaned_data.get('reg_no_series', 'A')
-        
-        try:
-            from django.db.models import F, Func, Value, IntegerField
-            from django.db.models.functions import Substr, Length, Cast
-            
-            if selected_series == 'NUM':
-                # Numeric series: 1, 2, 3, ...
-                numeric_members = Member.objects.filter(reg_no__regex=r'^[0-9]+$')
-                if numeric_members.exists():
-                    highest_member = numeric_members.annotate(
-                        num_value=Cast('reg_no', IntegerField())
-                    ).order_by('-num_value').first()
-                    next_num = int(highest_member.reg_no) + 1
-                    next_reg_no = str(next_num)
-                else:
-                    next_reg_no = "1"
-                    
-            elif selected_series == 'UQ':
-                # UQ series: UQ-1, UQ-2, UQ-3, ...
-                uq_members = Member.objects.filter(reg_no__iregex=r'^UQ-?[0-9]+$')
-                if uq_members.exists():
-                    # Extract numeric part from UQ-123 or UQ123 format
-                    highest_member = None
-                    max_num = 0
-                    for member in uq_members:
-                        # Extract number after UQ- or UQ
-                        num_str = member.reg_no.replace('UQ-', '').replace('UQ', '')
-                        try:
-                            num = int(num_str)
-                            if num > max_num:
-                                max_num = num
-                                highest_member = member
-                        except ValueError:
-                            continue
-                    if highest_member:
-                        next_num = max_num + 1
-                        next_reg_no = f"UQ-{next_num}"
-                    else:
-                        next_reg_no = "UQ-1"
-                else:
-                    next_reg_no = "UQ-1"
-                    
-            else:
-                # Letter series: A, B, C, D, E (e.g., A1, B2, C3, ...)
-                prefix = selected_series
-                series_members = Member.objects.filter(reg_no__regex=rf'^{prefix}[0-9]+$')
-                
-                if series_members.exists():
-                    # Extract the numeric part and find the highest
-                    highest_member = series_members.annotate(
-                        num_value=Cast(Substr('reg_no', 2, Length('reg_no')), IntegerField())
-                    ).order_by('-num_value').first()
-                    
-                    numeric_part = int(highest_member.reg_no[1:]) + 1
-                    next_reg_no = f"{prefix}{numeric_part}"
-                else:
-                    # First member in this series
-                    next_reg_no = f"{prefix}1"
-            
-            # Make sure the generated number doesn't already exist
-            while Member.objects.filter(reg_no__iexact=next_reg_no).exists():
-                if selected_series == 'NUM':
-                    next_num = int(next_reg_no) + 1
-                    next_reg_no = str(next_num)
-                elif selected_series == 'UQ':
-                    # Extract current number and increment
-                    current_num = int(next_reg_no.replace('UQ-', '').replace('UQ', ''))
-                    next_reg_no = f"UQ-{current_num + 1}"
-                else:
-                    # Extract current number and increment
-                    current_num = int(next_reg_no[1:])
-                    next_reg_no = f"{selected_series}{current_num + 1}"
-                    
-        except Exception as e:
-            # If any error occurs, generate a unique number with a timestamp
-            from datetime import datetime
-            import random
-            timestamp = datetime.now().strftime("%m%d%H%M")
-            
-            if selected_series == 'NUM':
-                next_reg_no = f"{timestamp}"
-            elif selected_series == 'UQ':
-                next_reg_no = f"UQ-{timestamp}"
-            else:
-                next_reg_no = f"{selected_series}{timestamp}"
-            
-            # Make sure it's unique
-            while Member.objects.filter(reg_no__iexact=next_reg_no).exists():
-                random_suffix = random.randint(1, 99)
-                if selected_series == 'NUM':
-                    next_reg_no = f"{timestamp}{random_suffix}"
-                elif selected_series == 'UQ':
-                    next_reg_no = f"UQ-{timestamp}{random_suffix}"
-                else:
-                    next_reg_no = f"{selected_series}{timestamp}{random_suffix}"
+        next_reg_no = allocate_reg_no(selected_series)
             
         # Set the new registration number
         member = form.save(commit=False)
@@ -805,7 +747,7 @@ class MemberCreateView(LoginRequiredMixin, CreateView):
                 payment_type='GYM',
                 payment_method=payment_method,
                 transaction_id=transaction_id,
-                notes='Initial payment on member creation'
+                notes=(form.cleaned_data.get('comments') or '').strip(),
             )
         # If PP is chosen or add_pp is checked, create PP MemberMembership and PaymentHistory
         if selected_program == 'PP' or form.cleaned_data.get('add_pp'):
@@ -869,7 +811,7 @@ class MemberCreateView(LoginRequiredMixin, CreateView):
                         payment_type='PP',
                         payment_method=pp_payment_method,
                         transaction_id=pp_transaction_id,
-                        notes='Initial PP payment on member creation'
+                        notes=(form.cleaned_data.get('comments') or '').strip(),
                     )
         # Handle lead conversion if this member was created from a lead
         lead_id = self.request.GET.get('lead_id')
@@ -1405,23 +1347,329 @@ def _today_punch_feed(today):
     }
 
 
+def _parse_dashboard_date_range(request, today):
+    """GET from/to (YYYY-MM-DD); default both to today. Clamp inverted ranges."""
+    raw_from = (request.GET.get('from') or '').strip()
+    raw_to = (request.GET.get('to') or '').strip()
+    range_from = today
+    range_to = today
+    try:
+        if raw_from:
+            range_from = date.fromisoformat(raw_from)
+    except ValueError:
+        range_from = today
+    try:
+        if raw_to:
+            range_to = date.fromisoformat(raw_to)
+    except ValueError:
+        range_to = today
+    if range_from > range_to:
+        range_from, range_to = range_to, range_from
+    return range_from, range_to
+
+
+def _build_dashboard_ops_overview(today, range_from, range_to, present_count):
+    """GymOwl dashboard parity KPIs for the selected date range + today events."""
+    from crm.models import Lead, LeadFollowUp, LeadSource
+
+    active_count = (
+        Member.objects.filter(
+            memberships__start_date__lte=today,
+            memberships__end_date__gte=today,
+            memberships__status=MemberMembership.STATUS_ACTIVE,
+        )
+        .distinct()
+        .count()
+    )
+    upcoming_count = (
+        Member.objects.filter(memberships__start_date__gt=today).distinct().count()
+    )
+    inactive_count = max(
+        Member.objects.count() - active_count - upcoming_count,
+        0,
+    )
+    absent_count = max(active_count - present_count, 0)
+
+    birthday_count = Member.objects.filter(
+        dob__isnull=False,
+        dob__day=today.day,
+        dob__month=today.month,
+    ).count()
+    # No anniversary field in SHG — surface 0 for GymOwl card parity
+    anniversary_count = 0
+
+    new_leads_count = Lead.objects.filter(
+        created_at__date__gte=range_from,
+        created_at__date__lte=range_to,
+    ).count()
+    enquiry_sales_count = Lead.objects.filter(
+        converted_at__date__gte=range_from,
+        converted_at__date__lte=range_to,
+        converted_to_member__isnull=False,
+    ).count()
+
+    fu_open = LeadFollowUp.objects.filter(completed=False)
+    fu_done_in_range = LeadFollowUp.objects.filter(
+        completed=True,
+        completed_at__date__gte=range_from,
+        completed_at__date__lte=range_to,
+    ).count()
+    fu_total_open = fu_open.count()
+
+    payments_in_range = PaymentHistory.objects.filter(
+        payment_date__gte=range_from,
+        payment_date__lte=range_to,
+        refers_to__isnull=True,
+    )
+    prior_membership_qs = MemberMembership.objects.filter(
+        member=OuterRef('member_id'),
+        start_date__lt=OuterRef('period__start_date'),
+    ).exclude(pk=OuterRef('period_id'))
+    # Fresh/renewal KPIs exclude lifecycle-tagged payments (freeze/upgrade/resale)
+    payments_for_fresh_renewal = payments_in_range.exclude(
+        payment_type__in=['FREEZE', 'UPGRADE', 'RESALE']
+    )
+    payments_classified = payments_for_fresh_renewal.annotate(
+        has_prior=Exists(prior_membership_qs)
+    )
+    fresh_qs = payments_classified.filter(Q(period__isnull=True) | Q(has_prior=False))
+    renewal_qs = payments_classified.filter(period__isnull=False, has_prior=True)
+    pp_qs = payments_in_range.filter(Q(payment_type='PP') | Q(period__program_type='PP'))
+    pp_fresh_qs = payments_classified.filter(
+        Q(payment_type='PP') | Q(period__program_type='PP')
+    ).filter(Q(period__isnull=True) | Q(has_prior=False))
+    pp_renewal_qs = payments_classified.filter(
+        Q(payment_type='PP') | Q(period__program_type='PP'),
+        period__isnull=False,
+        has_prior=True,
+    )
+    # Transformation = packages/plans mentioning transform (none → 0)
+    transform_q = (
+        Q(period__package__name__icontains='transform')
+        | Q(period__plan__icontains='transform')
+        | Q(notes__icontains='transform')
+    )
+    transform_fresh_qs = fresh_qs.filter(transform_q)
+    transform_renewal_qs = renewal_qs.filter(transform_q)
+
+    def _agg(qs):
+        row = qs.aggregate(
+            total=Coalesce(
+                Sum('amount'),
+                Value(0, output_field=DecimalField(max_digits=12, decimal_places=2)),
+            ),
+            count=Count('id'),
+        )
+        return row['total'] or 0, row['count'] or 0
+
+    sales_total_amt, sales_total_n = _agg(payments_in_range)
+    fresh_amt, fresh_n = _agg(fresh_qs)
+    renewal_amt, renewal_n = _agg(renewal_qs)
+    pp_amt, pp_n = _agg(pp_qs)
+    pp_fresh_amt, pp_fresh_n = _agg(pp_fresh_qs)
+    pp_renewal_amt, pp_renewal_n = _agg(pp_renewal_qs)
+    xf_fresh_amt, xf_fresh_n = _agg(transform_fresh_qs)
+    xf_renewal_amt, xf_renewal_n = _agg(transform_renewal_qs)
+
+    balance_due_amt = (
+        Member.objects.filter(payments__rem_amount__gt=0)
+        .distinct()
+        .aggregate(
+            total=Coalesce(
+                Sum('payments__rem_amount', filter=Q(payments__rem_amount__gt=0)),
+                Value(0, output_field=DecimalField(max_digits=12, decimal_places=2)),
+            )
+        )['total']
+        or 0
+    )
+    balance_paid_amt, balance_paid_n = _agg(
+        payments_in_range.filter(Q(rem_amount__lte=0) | Q(rem_amount__isnull=True), amount__gt=0)
+    )
+
+    transfers_n = MemberMembership.objects.filter(
+        transferred_at__date__gte=range_from,
+        transferred_at__date__lte=range_to,
+        transferred_to__isnull=False,
+    ).count()
+    upgrades_n = payments_in_range.filter(payment_type='UPGRADE').count()
+    resales_n = payments_in_range.filter(payment_type='RESALE').count()
+
+    # Live ≈ members with a punch in the last 3 hours (no check-out device signal)
+    from .models import PunchLog
+    live_since = timezone.now() - timedelta(hours=3)
+    live_count = (
+        PunchLog.objects.filter(punched_at__gte=live_since, member__isnull=False)
+        .values('member_id')
+        .distinct()
+        .count()
+    )
+
+    lead_types = list(
+        Lead.objects.filter(created_at__date__gte=range_from, created_at__date__lte=range_to)
+        .values('source__name')
+        .annotate(count=Count('id'))
+        .order_by('-count')
+    )
+    if not lead_types:
+        lead_types = list(
+            LeadSource.objects.filter(is_active=True)
+            .annotate(count=Count('leads'))
+            .values('name', 'count')
+            .order_by('-count')[:8]
+        )
+        for row in lead_types:
+            row['source__name'] = row.pop('name', 'Unknown')
+
+    return {
+        'range_from': range_from,
+        'range_to': range_to,
+        'overview_active_count': active_count,
+        'overview_upcoming_count': upcoming_count,
+        'overview_inactive_count': inactive_count,
+        'overview_present_count': present_count,
+        'overview_absent_count': absent_count,
+        'overview_birthday_count': birthday_count,
+        'overview_anniversary_count': anniversary_count,
+        'overview_new_leads_count': new_leads_count,
+        'overview_enquiry_sales_count': enquiry_sales_count,
+        'overview_fu_total': fu_total_open,
+        'overview_fu_done': fu_done_in_range,
+        'sales_total_amt': sales_total_amt,
+        'sales_total_n': sales_total_n,
+        'sales_fresh_amt': fresh_amt,
+        'sales_fresh_n': fresh_n,
+        'sales_renewal_amt': renewal_amt,
+        'sales_renewal_n': renewal_n,
+        'sales_pp_amt': pp_amt,
+        'sales_pp_n': pp_n,
+        'sales_pp_fresh_amt': pp_fresh_amt,
+        'sales_pp_fresh_n': pp_fresh_n,
+        'sales_pp_renewal_amt': pp_renewal_amt,
+        'sales_pp_renewal_n': pp_renewal_n,
+        'sales_xf_fresh_amt': xf_fresh_amt,
+        'sales_xf_fresh_n': xf_fresh_n,
+        'sales_xf_renewal_amt': xf_renewal_amt,
+        'sales_xf_renewal_n': xf_renewal_n,
+        'sales_balance_due_amt': balance_due_amt,
+        'sales_balance_paid_amt': balance_paid_amt,
+        'sales_balance_paid_n': balance_paid_n,
+        'sales_transfers_n': transfers_n,
+        'sales_upgrades_n': upgrades_n,
+        'sales_resales_n': resales_n,
+        'live_members_count': live_count,
+        'lead_types_chart': lead_types,
+        'lead_types_total': sum(r.get('count') or 0 for r in lead_types),
+    }
+
+
+def _dashboard_follow_up_rows(request, today, range_from=None, range_to=None):
+    """GymOwl Follow Ups block — shared unified queue builder, scoped to dashboard dates."""
+    from django.core.paginator import Paginator
+    from crm.services.followup_queue import build_followup_rows
+
+    fu_type = (request.GET.get('fu_type') or 'all').strip().lower()
+    hide = request.GET.get('fu_hide') == '1'
+    per_page = request.GET.get('fu_per_page') or '5'
+    try:
+        per_page = max(5, min(int(per_page), 50))
+    except ValueError:
+        per_page = 5
+
+    if range_from is None or range_to is None:
+        range_from, range_to = today, today
+
+    rows = []
+    if not hide:
+        built = build_followup_rows(
+            user=request.user,
+            today=today,
+            follow_type='' if fu_type in ('all', '') else fu_type,
+            date_from=range_from,
+            date_to=range_to,
+            dismissed_renewal=set(request.session.get('dash_renewal_fu_done') or []),
+            dismissed_birthday=set(request.session.get('fu_birthday_done') or []),
+            dismissed_expired=set(request.session.get('fu_expired_done') or []),
+        )
+        for r in built:
+            rows.append({
+                'kind': r['kind'],
+                'pk': r['pk'],
+                'name': r['name'],
+                'phone': r['phone'],
+                'follow_up_type': r['follow_up_type'],
+                'when': r['when'],
+                'status': r.get('convertibility_display') or r.get('status_label') or '',
+                'score': r.get('score'),
+                'comment': r.get('comment') or '',
+                'lead_id': r.get('lead_pk'),
+                'member_id': r.get('member_id'),
+            })
+
+    page = Paginator(rows, per_page).get_page(request.GET.get('fu_page'))
+    return {
+        'fu_hide': hide,
+        'fu_type': fu_type,
+        'fu_per_page': per_page,
+        'fu_page_obj': page,
+        'fu_rows': page,
+        'fu_heading_count': len(rows) if not hide else 0,
+    }
+
+
+@login_required
+@require_POST
+def dashboard_renewal_followup_done(request, member_id):
+    """GymOwl Follow Ups → Done for membership-renewal rows (session dismiss)."""
+    get_object_or_404(Member, pk=member_id)
+    done = list(request.session.get('dash_renewal_fu_done') or [])
+    if member_id not in done:
+        done.append(member_id)
+        request.session['dash_renewal_fu_done'] = done
+        request.session.modified = True
+    messages.success(request, 'Renewal follow-up marked as done.')
+    next_url = (request.POST.get('next') or '').strip()
+    if next_url.startswith('/'):
+        return redirect(next_url)
+    return redirect('dashboard')
+
+
 # Dashboard View
 @login_required
 def dashboard(request):
     from django.core.cache import cache
 
     today = timezone.now().date()
+    range_from, range_to = _parse_dashboard_date_range(request, today)
+
     cache_key = f'dashboard_metrics:{today.isoformat()}'
     metrics = cache.get(cache_key)
     if metrics is None:
         metrics = _build_dashboard_metrics(today)
         cache.set(cache_key, metrics, 90)
 
+    punch_feed = _today_punch_feed(today)
+    ops_key = (
+        f'dashboard_ops_v2:{today.isoformat()}:'
+        f'{range_from.isoformat()}:{range_to.isoformat()}:'
+        f'{punch_feed["today_checkin_count"]}'
+    )
+    ops = cache.get(ops_key)
+    if ops is None:
+        ops = _build_dashboard_ops_overview(
+            today, range_from, range_to, punch_feed['today_checkin_count']
+        )
+        cache.set(ops_key, ops, 45)
+
+    search_q = (request.GET.get('q') or request.GET.get('search') or '').strip()
+
     context = {
         **metrics,
-        **_today_punch_feed(today),
+        **punch_feed,
+        **ops,
+        **_dashboard_follow_up_rows(request, today, range_from, range_to),
         'is_admin': request.user.is_superuser,
         'is_staff': request.user.is_staff and not request.user.is_superuser,
+        'member_search_q': search_q,
     }
     return render(request, 'members/dashboard.html', context)
 
@@ -1823,6 +2071,12 @@ def add_payment(request, pk):
                             form.add_error(None, error)
                     raise
                 
+                coupon = getattr(form, '_resolved_coupon', None)
+                discount = getattr(form, '_coupon_discount', None)
+                if coupon and discount is not None:
+                    from members.utils.coupons import stamp_payment_coupon
+                    stamp_payment_coupon(payment, coupon, discount)
+                
                 payment.save()
                 
                 # Log the payment creation
@@ -1837,6 +2091,8 @@ def add_payment(request, pk):
                         'payment_date': payment.payment_date.isoformat(),
                         'payment_type': payment.payment_type,
                         'notes': payment.notes,
+                        'coupon_code': payment.coupon_code or '',
+                        'discount_amount': str(payment.discount_amount) if payment.discount_amount is not None else '',
                     },
                     user=request.user,
                     request=request,
@@ -1896,6 +2152,7 @@ def delete_payment(request, pk, payment_pk):
             'payment_type': payment.payment_type,
             'payment_method': payment.payment_method,
             'period_id': payment.period_id,
+            'invoice_number': payment.invoice_number or '',
             'linked_refunds_count': refund_count,
         }
         
@@ -1918,11 +2175,21 @@ def delete_payment(request, pk, payment_pk):
         # Log activity
         payment_details = f"₹{payment.amount} via {payment.get_payment_method_display() or 'Cash'} on {payment.payment_date.strftime('%d-%m-%Y')}"
         refund_info = f" and {refund_count} linked refund record(s)" if refund_count > 0 else ""
+        inv = (payment.invoice_number or '').strip()
+        inv_info = f" [bill {inv}]" if inv else ""
         log_activity(
             user=request.user,
             action='Payment Deleted',
-            description=f'Deleted payment of {payment_details} for {member.name} ({payment.get_payment_type_display()}){refund_info}',
-            request=request
+            description=(
+                f'Deleted payment of {payment_details} for {member.name} '
+                f'({payment.get_payment_type_display()}){refund_info}{inv_info}'
+            ),
+            request=request,
+            additional_data={
+                'payment_id': payment.pk,
+                'invoice_number': inv,
+                'member_id': member.pk,
+            },
         )
         
         # Delete the payment itself
@@ -2025,6 +2292,7 @@ def _renewal_package_meta_json():
                 'base_rate': str(p.base_rate),
                 'program_type': p.program_type,
                 'legacy_plan': p.legacy_plan_label(),
+                'category': p.category,
             }
             for p in MembershipPackage.objects.filter(is_active=True)
         }
@@ -2032,9 +2300,17 @@ def _renewal_package_meta_json():
 
 
 @login_required
-def renew_member(request, pk):
+def renew_member(request, pk, sale_mode='renew'):
+    """Renew or Resale membership sale. `sale_mode` is 'renew' (default) or 'resale'."""
+    if sale_mode not in ('renew', 'resale'):
+        sale_mode = 'renew'
+    is_resale = sale_mode == 'resale'
     if not has_model_permission(request.user, 'Member', 'renew'):
-        raise PermissionDenied("You do not have permission to renew members.")
+        raise PermissionDenied(
+            "You do not have permission to resale members."
+            if is_resale
+            else "You do not have permission to renew members."
+        )
     # Ensure the `request` object is passed correctly to the `renew_member` function
     if not request:
         raise ValueError("The `request` object is missing. Ensure it is passed correctly.")
@@ -2042,6 +2318,28 @@ def renew_member(request, pk):
     member = get_object_or_404(Member, pk=pk)
     package_meta_json = _renewal_package_meta_json()
     today = timezone.now().date()
+
+    def _sale_form_context(form_obj):
+        from members.package_picker import packages_by_category
+        selected_pkg = None
+        if form_obj.is_bound:
+            selected_pkg = form_obj.data.get('package')
+        elif getattr(form_obj, 'initial', None):
+            selected_pkg = form_obj.initial.get('package')
+        gp_qs = form_obj.fields['package'].queryset
+        return {
+            'form': form_obj,
+            'member': member,
+            'has_pp': has_pp,
+            'membership_status': get_membership_status_data(member),
+            'package_meta_json': package_meta_json,
+            'gp_packages_by_category': packages_by_category(
+                gp_qs, selected_id=selected_pkg
+            ),
+            'sale_mode': sale_mode,
+            'is_resale': is_resale,
+        }
+
     # Check if member has any previous PP membership
     pp_membership = member.memberships.filter(membership_type='Personal Programme').first()
     has_pp = bool(pp_membership)
@@ -2049,9 +2347,12 @@ def renew_member(request, pk):
     if pp_membership:
         pp_payment = member.payments.filter(payment_type='PP', payment_date=pp_membership.start_date).first()
     if request.method == 'POST':
-        form = RenewalForm(request.POST)
+        form = RenewalForm(request.POST, request.FILES, member=member)
         if form.is_valid():
             try:
+                from members.sale_profile import apply_member_sale_profile
+                apply_member_sale_profile(member, form.cleaned_data, request.FILES)
+
                 selected_program = form.cleaned_data.get('program_selection', 'GP')
                 invoice_payment = None
                 
@@ -2085,6 +2386,22 @@ def renew_member(request, pk):
                     transaction_id = form.cleaned_data.get('transaction_id', '')
                     notes = form.cleaned_data.get('notes', '')
 
+                renewal_coupon = None
+                renewal_discount = None
+                coupon_code_raw = (form.cleaned_data.get('coupon_code') or '').strip()
+                if coupon_code_raw and selected_program == 'GP' and amount not in [None, '', 0]:
+                    from django.core.exceptions import ValidationError as DjangoValidationError
+                    from members.utils.coupons import apply_coupon_to_amounts, get_usable_coupon
+                    try:
+                        renewal_coupon = get_usable_coupon(coupon_code_raw)
+                        amount, rem_amount, renewal_discount = apply_coupon_to_amounts(
+                            renewal_coupon, amount, rem_amount
+                        )
+                    except DjangoValidationError as exc:
+                        msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
+                        messages.error(request, msg)
+                        return render(request, 'members/renewal_form.html', _sale_form_context(form))
+
                 from members.utils.member_create import next_invoice_number
 
                 def _tax_for(pkg, amt):
@@ -2108,15 +2425,10 @@ def renew_member(request, pk):
                     )
                     if not is_valid:
                         messages.error(request, error_message)
-                        return render(request, 'members/renewal_form.html', {
-                            'form': form, 
-                            'member': member, 
-                            'has_pp': has_pp,
-                            'membership_status': get_membership_status_data(member),
-                            'package_meta_json': _renewal_package_meta_json(),
-                        })
+                        return render(request, 'members/renewal_form.html', _sale_form_context(form))
 
                     # Create a new Gym membership period instead of a separate renewal record
+                    trainer = form.cleaned_data.get('trainer')
                     new_gp_period = MemberMembership.objects.create(
                         member=member,
                         package=package,
@@ -2126,25 +2438,149 @@ def renew_member(request, pk):
                         start_date=renewal_start_date,
                         end_date=renewal_end_date,
                         add_on_days=add_on_days,
+                        trainer=trainer,
                         status=MemberMembership.STATUS_ACTIVE,
                     )
 
-                    cgst, sgst = _tax_for(package, amount)
-                    # Create payment record for GP renewal using renewal start date
-                    invoice_payment = PaymentHistory.objects.create(
+                    apply_taxes = form.cleaned_data.get('apply_taxes', True)
+                    if apply_taxes is None:
+                        apply_taxes = True
+                    generate_invoice = form.cleaned_data.get('generate_invoice', True)
+                    if generate_invoice is None:
+                        generate_invoice = True
+                    cgst = sgst = None
+                    if apply_taxes:
+                        cgst, sgst = _tax_for(package, amount)
+                    pay_date = form.cleaned_data.get('payment_date') or renewal_start_date
+                    inv_date = form.cleaned_data.get('invoice_date') or pay_date
+                    gp_notes = (notes or '').strip()
+                    if is_resale and not gp_notes.lower().startswith('resale'):
+                        gp_notes = f"Resale. {gp_notes}".strip() if gp_notes else 'Resale.'
+                    # Create payment record for GP renewal/resale using start date
+                    invoice_payment = PaymentHistory(
                         member=member,
                         period=new_gp_period,
-                        payment_date=renewal_start_date,
+                        payment_date=pay_date,
+                        invoice_date=inv_date,
                         amount=amount,
                         rem_amount=rem_amount,
-                        payment_type='GYM',
+                        discount_amount=form.cleaned_data.get('discount_amount') or None,
+                        rem_amount_due_date=form.cleaned_data.get('rem_amount_due_date'),
+                        payment_type='RESALE' if is_resale else 'GYM',
                         payment_method=payment_method,
                         transaction_id=transaction_id,
-                        invoice_number=next_invoice_number(),
+                        bank_name=(form.cleaned_data.get('bank_name') or '').strip(),
+                        cheque_number=(form.cleaned_data.get('cheque_number') or '').strip(),
+                        approve_code=(form.cleaned_data.get('approve_code') or '').strip(),
+                        card_type=(form.cleaned_data.get('card_type') or '').strip(),
+                        upi_or_ref=(form.cleaned_data.get('upi_or_ref') or '').strip(),
+                        apply_taxes=bool(apply_taxes),
+                        generate_invoice=bool(generate_invoice),
+                        invoice_number=next_invoice_number() if generate_invoice else '',
                         cgst_amount=cgst,
                         sgst_amount=sgst,
-                        notes=notes
+                        notes=gp_notes,
                     )
+                    if renewal_coupon and renewal_discount is not None:
+                        from members.utils.coupons import stamp_payment_coupon
+                        stamp_payment_coupon(invoice_payment, renewal_coupon, renewal_discount)
+                    invoice_payment.save()
+                    from members.utils.invoice_lines import create_invoice_lines, line_spec_from_period
+                    create_invoice_lines(
+                        invoice_payment,
+                        [
+                            line_spec_from_period(
+                                period=new_gp_period,
+                                amount=amount,
+                                package=package,
+                                line_no=1,
+                            )
+                        ],
+                    )
+
+                # GP cart + PP add-on/renew on same submit → merge into one Bill No.
+                if (
+                    selected_program == 'GP'
+                    and invoice_payment
+                    and (
+                        form.cleaned_data.get('add_pp')
+                        or form.cleaned_data.get('renew_pp')
+                    )
+                ):
+                    pp_package = form.cleaned_data.get('pp_package')
+                    pp_plan = form.cleaned_data.get('pp_plan')
+                    pp_start_date = form.cleaned_data.get('pp_start_date')
+                    pp_end_date = form.cleaned_data.get('pp_end_date')
+                    if pp_package and pp_start_date:
+                        pp_plan = pp_package.legacy_plan_label()
+                        pp_end_date = pp_package.compute_end_date(pp_start_date)
+                    pp_amount = form.cleaned_data.get('pp_amount')
+                    pp_rem_amount = (
+                        form.cleaned_data.get('pp_rem_amount')
+                        if form.cleaned_data.get('pp_rem_amount') not in [None, '']
+                        else 0
+                    )
+                    if pp_plan and pp_start_date and pp_end_date and pp_amount not in [None, '']:
+                        from .models import MemberMembership as MM
+                        is_valid, error_message = MM.validate_membership_overlap(
+                            member=member,
+                            membership_type='Personal Programme',
+                            program_type='PP',
+                            start_date=pp_start_date,
+                            end_date=pp_end_date,
+                        )
+                        if not is_valid:
+                            messages.error(request, error_message)
+                            return render(request, 'members/renewal_form.html', _sale_form_context(form))
+                        new_pp_period = MemberMembership.objects.create(
+                            member=member,
+                            package=pp_package,
+                            membership_type='Personal Programme',
+                            plan=pp_plan,
+                            program_type='PP',
+                            start_date=pp_start_date,
+                            end_date=pp_end_date,
+                            status=MemberMembership.STATUS_ACTIVE,
+                        )
+                        from decimal import Decimal as _D
+                        from members.utils.invoice_lines import (
+                            create_invoice_lines,
+                            line_spec_from_period,
+                            sum_tax_for_specs,
+                        )
+                        existing_specs = [
+                            line_spec_from_period(
+                                period=invoice_payment.period,
+                                amount=invoice_payment.amount,
+                                package=getattr(invoice_payment.period, 'package', None) or package,
+                                line_no=1,
+                            )
+                        ]
+                        # Recompute line 1 amount from GP charged (before PP merge).
+                        gp_charged = _D(str(amount or 0))
+                        existing_specs[0]['amount'] = gp_charged
+                        existing_specs.append(
+                            line_spec_from_period(
+                                period=new_pp_period,
+                                amount=pp_amount,
+                                package=pp_package,
+                                line_no=2,
+                            )
+                        )
+                        apply_taxes = form.cleaned_data.get('apply_taxes', True)
+                        if apply_taxes is None:
+                            apply_taxes = True
+                        cgst, sgst = sum_tax_for_specs(existing_specs, apply_taxes=bool(apply_taxes))
+                        invoice_payment.amount = gp_charged + _D(str(pp_amount))
+                        invoice_payment.rem_amount = (
+                            _D(str(rem_amount or 0)) + _D(str(pp_rem_amount or 0))
+                        )
+                        invoice_payment.cgst_amount = cgst
+                        invoice_payment.sgst_amount = sgst
+                        invoice_payment.save(update_fields=[
+                            'amount', 'rem_amount', 'cgst_amount', 'sgst_amount',
+                        ])
+                        create_invoice_lines(invoice_payment, existing_specs)
 
                 if selected_program == 'PP' and has_pp:
                     if form.cleaned_data.get('renew_pp'):
@@ -2160,6 +2596,7 @@ def renew_member(request, pk):
                         pp_payment_method = form.cleaned_data.get('pp_payment_method', 'CASH')
                         pp_transaction_id = form.cleaned_data.get('pp_transaction_id', '')
                         pp_notes = form.cleaned_data.get('pp_notes', '')
+                        pp_pay_type = 'RESALE' if is_resale else 'PP'
                         # Centralized same-type validation for PP
                         from .models import MemberMembership as MM
                         if pp_plan and pp_start_date and pp_end_date:
@@ -2172,13 +2609,7 @@ def renew_member(request, pk):
                             )
                             if not is_valid:
                                 messages.error(request, error_message)
-                                return render(request, 'members/renewal_form.html', {
-                            'form': form, 
-                            'member': member, 
-                            'has_pp': has_pp,
-                            'membership_status': get_membership_status_data(member),
-                            'package_meta_json': _renewal_package_meta_json(),
-                        })
+                                return render(request, 'members/renewal_form.html', _sale_form_context(form))
                             # Create a new PP membership period
                             new_pp_period = MemberMembership.objects.create(
                                 member=member,
@@ -2191,16 +2622,26 @@ def renew_member(request, pk):
                                 status=MemberMembership.STATUS_ACTIVE,
                             )
                             # Create or update payment for PP using PP start date
-                            pp_payment = member.payments.filter(payment_type='PP', payment_date=pp_start_date).first()
-                        if pp_amount not in [None, '']:
+                            pp_payment = member.payments.filter(
+                                payment_type=pp_pay_type, payment_date=pp_start_date
+                            ).first()
+                        if pp_amount not in [None, ''] and pp_plan and pp_start_date and pp_end_date:
                             cgst, sgst = _tax_for(pp_package, pp_amount)
+                            stamped_pp_notes = (pp_notes or '').strip()
+                            if is_resale and not stamped_pp_notes.lower().startswith('resale'):
+                                stamped_pp_notes = (
+                                    f"Resale. {stamped_pp_notes}".strip()
+                                    if stamped_pp_notes
+                                    else 'Resale.'
+                                )
                             if pp_payment:
                                 pp_payment.amount = pp_amount
                                 pp_payment.rem_amount = pp_rem_amount
                                 pp_payment.payment_date = pp_start_date
                                 pp_payment.payment_method = pp_payment_method
                                 pp_payment.transaction_id = pp_transaction_id
-                                pp_payment.notes = pp_notes
+                                pp_payment.notes = stamped_pp_notes
+                                pp_payment.payment_type = pp_pay_type
                                 if not pp_payment.invoice_number:
                                     pp_payment.invoice_number = next_invoice_number()
                                 pp_payment.cgst_amount = cgst
@@ -2214,17 +2655,40 @@ def renew_member(request, pk):
                                     payment_date=pp_start_date,
                                     amount=pp_amount,
                                     rem_amount=pp_rem_amount,
-                                    payment_type='PP',
+                                    payment_type=pp_pay_type,
                                     payment_method=pp_payment_method,
                                     transaction_id=pp_transaction_id,
                                     invoice_number=next_invoice_number(),
                                     cgst_amount=cgst,
                                     sgst_amount=sgst,
-                                    notes=pp_notes
+                                    notes=stamped_pp_notes,
                                 )
                             if invoice_payment is None and pp_payment:
                                 invoice_payment = pp_payment
-                            messages.success(request, f"Personal Programme membership renewed successfully for {member.name}!")
+                            if invoice_payment:
+                                from members.utils.invoice_lines import (
+                                    create_invoice_lines,
+                                    line_spec_from_period,
+                                )
+                                create_invoice_lines(
+                                    invoice_payment,
+                                    [
+                                        line_spec_from_period(
+                                            period=new_pp_period,
+                                            amount=pp_amount,
+                                            package=pp_package,
+                                            line_no=1,
+                                        )
+                                    ],
+                                )
+                            messages.success(
+                                request,
+                                (
+                                    f"Personal Programme resale completed for {member.name}!"
+                                    if is_resale
+                                    else f"Personal Programme membership renewed successfully for {member.name}!"
+                                ),
+                            )
                 elif selected_program == 'PP' and not has_pp:
                     if form.cleaned_data.get('add_pp'):
                         pp_package = form.cleaned_data.get('pp_package')
@@ -2238,7 +2702,8 @@ def renew_member(request, pk):
                         pp_rem_amount = form.cleaned_data.get('pp_rem_amount') if form.cleaned_data.get('pp_rem_amount') not in [None, ''] else 0
                         pp_payment_method = form.cleaned_data.get('pp_payment_method', 'CASH')
                         pp_transaction_id = form.cleaned_data.get('pp_transaction_id', '')
-                        pp_notes = form.cleaned_data.get('pp_notes', 'PP payment on renewal')
+                        default_pp_note = 'PP payment on resale' if is_resale else 'PP payment on renewal'
+                        pp_notes = form.cleaned_data.get('pp_notes', default_pp_note)
                         # Centralized same-type validation for PP add
                         from .models import MemberMembership as MM
                         if pp_plan and pp_start_date and pp_end_date:
@@ -2251,13 +2716,7 @@ def renew_member(request, pk):
                             )
                             if not is_valid:
                                 messages.error(request, error_message)
-                                return render(request, 'members/renewal_form.html', {
-                            'form': form, 
-                            'member': member, 
-                            'has_pp': has_pp,
-                            'membership_status': get_membership_status_data(member),
-                            'package_meta_json': _renewal_package_meta_json(),
-                        })
+                                return render(request, 'members/renewal_form.html', _sale_form_context(form))
                             new_pp_period = MemberMembership.objects.create(
                                 member=member,
                                 package=pp_package,
@@ -2270,22 +2729,36 @@ def renew_member(request, pk):
                             )
                             if pp_amount not in [None, '']:
                                 cgst, sgst = _tax_for(pp_package, pp_amount)
+                                stamped_pp_notes = (pp_notes or '').strip()
+                                if is_resale and not stamped_pp_notes.lower().startswith('resale'):
+                                    stamped_pp_notes = (
+                                        f"Resale. {stamped_pp_notes}".strip()
+                                        if stamped_pp_notes
+                                        else 'Resale.'
+                                    )
                                 invoice_payment = PaymentHistory.objects.create(
                                     member=member,
                                     period=new_pp_period,
                                     payment_date=pp_start_date,
                                     amount=pp_amount,
                                     rem_amount=pp_rem_amount,
-                                    payment_type='PP',
+                                    payment_type='RESALE' if is_resale else 'PP',
                                     payment_method=pp_payment_method,
                                     transaction_id=pp_transaction_id,
                                     invoice_number=next_invoice_number(),
                                     cgst_amount=cgst,
                                     sgst_amount=sgst,
-                                    notes=pp_notes
+                                    notes=stamped_pp_notes,
                                 )
                 
-                messages.success(request, f"Membership renewed successfully for {member.name}")
+                messages.success(
+                    request,
+                    (
+                        f"Resale completed successfully for {member.name}"
+                        if is_resale
+                        else f"Membership renewed successfully for {member.name}"
+                    ),
+                )
                 if invoice_payment and member.phone:
                     request.session['offer_invoice_whatsapp'] = True
                     return redirect(
@@ -2298,7 +2771,10 @@ def renew_member(request, pk):
                 from members.utils.client_messages import client_safe_error
                 messages.error(
                     request,
-                    client_safe_error(e, action='renew this membership'),
+                    client_safe_error(
+                        e,
+                        action='complete this resale' if is_resale else 'renew this membership',
+                    ),
                 )
         else:
             # Form is invalid — always client-friendly wording (never JSON dumps).
@@ -2306,14 +2782,7 @@ def renew_member(request, pk):
                 from members.utils.client_messages import flash_form_errors
                 flash_form_errors(request, form)
 
-            membership_status = get_membership_status_data(member)
-            return render(request, 'members/renewal_form.html', {
-                'form': form,
-                'member': member,
-                'has_pp': has_pp,
-                'membership_status': membership_status,
-                'package_meta_json': package_meta_json,
-            })
+            return render(request, 'members/renewal_form.html', _sale_form_context(form))
     else:
         # Get the latest membership plan
         latest_membership = member.memberships.filter(membership_type='Gym').order_by('-end_date').first()
@@ -2347,17 +2816,8 @@ def renew_member(request, pk):
                 })
             elif pp_pkg:
                 initial['pp_amount'] = pp_pkg.base_rate
-        form = RenewalForm(initial=initial)
-    # Use centralized membership status utility for consistent data
-    membership_status = get_membership_status_data(member)
-    
-    return render(request, 'members/renewal_form.html', {
-        'form': form,
-        'member': member,
-        'has_pp': has_pp,
-        'membership_status': membership_status,
-        'package_meta_json': package_meta_json,
-    })
+        form = RenewalForm(initial=initial, member=member)
+    return render(request, 'members/renewal_form.html', _sale_form_context(form))
 
 @login_required
 def edit_renewal(request, member_pk, renewal_pk):
@@ -3010,7 +3470,9 @@ def convert_membership(request, pk, membership_pk):
 
 @login_required
 def transfer_membership(request, pk, membership_pk):
-    """Transfer a membership from one member to another."""
+    """Transfer a membership from one member to another (optional transfer fee + invoice)."""
+    from members.utils.member_create import next_invoice_number
+
     if not has_model_permission(request.user, 'MemberMembership', 'change'):
         raise PermissionDenied("You do not have permission to transfer memberships.")
     
@@ -3028,6 +3490,10 @@ def transfer_membership(request, pk, membership_pk):
             target_member = form.cleaned_data['target_member']
             start_date = form.cleaned_data['start_date']
             end_date = form.cleaned_data['end_date']
+            fee_amount = form.cleaned_data.get('fee_amount') or Decimal('0')
+            apply_taxes = bool(form.cleaned_data.get('apply_taxes'))
+            generate_invoice = bool(form.cleaned_data.get('generate_invoice')) and fee_amount > 0
+            fee_notes = (form.cleaned_data.get('notes') or '').strip()
             
             # Capture data before transfer for audit
             before_data = {
@@ -3046,18 +3512,22 @@ def transfer_membership(request, pk, membership_pk):
             membership.transferred_by = request.user
             membership.save()
             
-            # Create new membership for target member
+            trainer = form.cleaned_data.get('trainer')
+            # Create new membership for target member (preserve package when present)
             new_membership = MemberMembership.objects.create(
                 member=target_member,
                 membership_type=membership.membership_type,
                 plan=membership.plan,
                 program_type=membership.program_type,
+                package=membership.package,
                 start_date=start_date,
                 end_date=end_date,
                 notes=f"Transferred from {member.name} (Reg No: {member.reg_no})",
                 transferred_from=member,
                 transferred_at=timezone.now(),
-                transferred_by=request.user
+                transferred_by=request.user,
+                trainer=trainer,
+                assigned_trainer=trainer,
             )
             
             # Transfer linked payments to the new membership
@@ -3073,6 +3543,44 @@ def transfer_membership(request, pk, membership_pk):
                     refunds = PaymentHistory.objects.filter(refers_to=payment)
                     if refunds.exists():
                         refunds.update(member=target_member)
+
+            fee_payment = None
+            if fee_amount > 0:
+                cgst = sgst = None
+                if apply_taxes:
+                    if membership.package_id:
+                        cgst, sgst = membership.package.tax_split(fee_amount)
+                    else:
+                        from decimal import ROUND_HALF_UP
+                        rate = Decimal('18')
+                        tax_total = (
+                            fee_amount - (fee_amount / (Decimal('1') + (rate / Decimal('100'))))
+                        ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+                        half = (tax_total / Decimal('2')).quantize(
+                            Decimal('0.01'), rounding=ROUND_HALF_UP
+                        )
+                        cgst, sgst = half, (tax_total - half)
+                note_line = (
+                    f'Transfer fee from {member.name} (Reg {member.reg_no}) '
+                    f'to {target_member.name} (Reg {target_member.reg_no})'
+                )
+                fee_payment = PaymentHistory(
+                    member=target_member,
+                    period=new_membership,
+                    payment_date=timezone.localdate(),
+                    invoice_date=timezone.localdate(),
+                    amount=fee_amount,
+                    rem_amount=Decimal('0'),
+                    payment_type='TRANSFER',
+                    payment_method=form.cleaned_data.get('payment_method') or 'CASH',
+                    apply_taxes=apply_taxes,
+                    generate_invoice=generate_invoice,
+                    invoice_number=next_invoice_number() if generate_invoice else '',
+                    cgst_amount=cgst,
+                    sgst_amount=sgst,
+                    notes=fee_notes or note_line,
+                )
+                fee_payment.save()
             
             # Log audit for original membership
             log_audit(
@@ -3086,6 +3594,11 @@ def transfer_membership(request, pk, membership_pk):
                     'transferred_to_id': target_member.pk,
                     'transferred_at': membership.transferred_at.isoformat(),
                     'transferred_by': request.user.username,
+                    'transfer_fee': str(fee_amount),
+                    'fee_payment_id': fee_payment.pk if fee_payment else None,
+                    'fee_invoice_number': (
+                        fee_payment.invoice_number if fee_payment else ''
+                    ),
                 },
                 request=request
             )
@@ -3113,27 +3626,1008 @@ def transfer_membership(request, pk, membership_pk):
             
             # Log activity
             membership_details = f"{membership.get_plan_display()} {membership.get_program_type_display()}"
-            payment_info = f" ({payment_count} payment(s) transferred)" if payment_count > 0 else ""
+            payment_info = f" ({payment_count} payment(s) moved)" if payment_count > 0 else ""
+            fee_info = f"; transfer fee ₹{fee_amount}" if fee_amount > 0 else ""
+            fee_inv = (
+                f" [bill {fee_payment.invoice_number}]"
+                if fee_payment and fee_payment.invoice_number
+                else ""
+            )
             log_activity(
                 user=request.user,
                 action='Membership Transferred',
-                description=f'Transferred {membership_details} from {member.name} (Reg No: {member.reg_no}) to {target_member.name} (Reg No: {target_member.reg_no}) for period {start_date} to {end_date}{payment_info}',
-                request=request
+                description=(
+                    f'Transferred {membership_details} from {member.name} (Reg No: {member.reg_no}) '
+                    f'to {target_member.name} (Reg No: {target_member.reg_no}) '
+                    f'for period {start_date} to {end_date}{payment_info}{fee_info}{fee_inv}'
+                ),
+                request=request,
+                additional_data={
+                    'source_membership_id': membership.pk,
+                    'new_membership_id': new_membership.pk,
+                    'fee_payment_id': fee_payment.pk if fee_payment else None,
+                    'fee_invoice_number': (
+                        fee_payment.invoice_number if fee_payment else ''
+                    ),
+                },
             )
             
-            if payment_count > 0:
-                messages.success(request, f"Membership transferred successfully. {payment_count} linked payment(s) transferred to {target_member.name}.")
+            if fee_amount > 0:
+                messages.success(
+                    request,
+                    f"Membership transferred to {target_member.name}. "
+                    f"Transfer fee ₹{fee_amount} recorded"
+                    + (f"; {payment_count} linked payment(s) moved." if payment_count else "."),
+                )
+            elif payment_count > 0:
+                messages.success(
+                    request,
+                    f"Membership transferred successfully. {payment_count} linked payment(s) "
+                    f"transferred to {target_member.name}.",
+                )
             else:
                 messages.success(request, f"Membership transferred successfully to {target_member.name}.")
+
+            if fee_payment and generate_invoice and fee_payment.pk:
+                return redirect(
+                    'members:generate_invoice',
+                    pk=target_member.pk,
+                    payment_pk=fee_payment.pk,
+                )
             return redirect('members:member_detail', pk=pk)
     else:
-        form = TransferMembershipForm(source_member=member, source_membership=membership)
-    
+        initial = {}
+        if membership.start_date:
+            initial['start_date'] = membership.start_date
+        if membership.end_date:
+            initial['end_date'] = membership.end_date
+        form = TransferMembershipForm(
+            initial=initial,
+            source_member=member,
+            source_membership=membership,
+        )
+
+    quick_member_form = TransferQuickMemberForm()
     return render(request, 'members/membership_transfer_form.html', {
         'member': member,
         'membership': membership,
         'form': form,
+        'quick_member_form': quick_member_form,
+        'transfer_quick_member_url': reverse(
+            'members:transfer_quick_add_member',
+            kwargs={'pk': member.pk, 'membership_pk': membership.pk},
+        ),
     })
+
+
+@login_required
+@require_POST
+def transfer_quick_add_member(request, pk, membership_pk):
+    """Create a minimal member from Transfer Plan and return JSON for Transfer To."""
+    if not has_model_permission(request.user, 'Member', 'add'):
+        return JsonResponse({'ok': False, 'error': 'You do not have permission to add members.'}, status=403)
+    if not has_model_permission(request.user, 'MemberMembership', 'change'):
+        return JsonResponse(
+            {'ok': False, 'error': 'You do not have permission to transfer memberships.'},
+            status=403,
+        )
+
+    member = get_object_or_404(Member, pk=pk)
+    membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+    if membership.transferred_to_id:
+        return JsonResponse({'ok': False, 'error': 'This membership has already been transferred.'}, status=400)
+
+    form = TransferQuickMemberForm(request.POST)
+    if not form.is_valid():
+        errors = {
+            field: [str(e) for e in errs]
+            for field, errs in form.errors.items()
+        }
+        return JsonResponse({'ok': False, 'errors': errors}, status=400)
+
+    from members.utils.member_create import allocate_reg_no
+
+    cleaned = form.cleaned_data
+    series = cleaned.get('reg_no_series') or 'A'
+    reg_no = allocate_reg_no(series)
+    full_name = cleaned['name']
+    parts = full_name.split(None, 1)
+    first_name = parts[0] if parts else full_name
+    last_name = parts[1] if len(parts) > 1 else ''
+
+    new_member = Member(
+        reg_no=reg_no,
+        name=full_name,
+        first_name=first_name,
+        last_name=last_name,
+        phone=cleaned['phone'],
+        gender=cleaned.get('gender') or None,
+    )
+    new_member.save()
+
+    log_audit(
+        model_name='Member',
+        object_id=new_member.pk,
+        action='CREATE',
+        user=request.user,
+        before_data=None,
+        after_data={
+            'name': new_member.name,
+            'reg_no': new_member.reg_no,
+            'source': 'transfer_quick_add',
+            'transfer_source_member_id': member.pk,
+            'transfer_source_membership_id': membership.pk,
+        },
+        request=request,
+    )
+    log_activity(
+        user=request.user,
+        action='Member Created (Transfer)',
+        description=(
+            f'Created {new_member.name} (Reg {new_member.reg_no}) from Transfer Plan '
+            f'for source membership {membership.pk}'
+        ),
+        request=request,
+        additional_data={
+            'member_id': new_member.pk,
+            'source_membership_id': membership.pk,
+        },
+    )
+
+    label = f'{new_member.name} (Reg No: {new_member.reg_no})'
+    return JsonResponse({
+        'ok': True,
+        'id': new_member.pk,
+        'label': label,
+        'reg_no': new_member.reg_no,
+        'name': new_member.name,
+    })
+
+
+@login_required
+def upgrade_membership(request, pk, membership_pk):
+    """Upgrade an active membership to another package (credit remaining paid value)."""
+    if not has_model_permission(request.user, 'MemberMembership', 'change'):
+        raise PermissionDenied("You do not have permission to upgrade memberships.")
+
+    from members.membership_upgrade import (
+        apply_package_to_membership,
+        upgrade_credit,
+        upgrade_due,
+    )
+    from members.utils.member_create import next_invoice_number
+
+    member = get_object_or_404(Member, pk=pk)
+    membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+
+    if membership.transferred_to_id:
+        messages.error(request, 'Transferred memberships cannot be upgraded.')
+        return redirect('members:member_detail', pk=pk)
+    status = membership.get_status()
+    if status in ('Expired', 'Expired - Transferred', 'Unknown'):
+        messages.error(request, 'Only active (or frozen) memberships can be upgraded.')
+        return redirect('members:member_detail', pk=pk)
+
+    credit = upgrade_credit(membership)
+
+    if request.method == 'POST':
+        form = UpgradeMembershipForm(
+            request.POST, request.FILES, membership=membership, credit=credit, member=member
+        )
+        if form.is_valid():
+            from members.sale_profile import apply_member_sale_profile
+            apply_member_sale_profile(member, form.cleaned_data, request.FILES)
+
+            package = form.cleaned_data['package']
+            selected_price = package.base_rate or Decimal('0')
+            discount = form.cleaned_data.get('discount_amount') or Decimal('0')
+            surcharge = form.cleaned_data.get('surcharge_amount') or Decimal('0')
+            grace_days = int(form.cleaned_data.get('grace_days') or 0)
+            due = upgrade_due(
+                selected_price, credit, discount=discount, surcharge=surcharge
+            )
+            amount_paid = form.cleaned_data['amount_paid'] or Decimal('0')
+            rem_amount = form.cleaned_data.get('rem_amount') or Decimal('0')
+            apply_taxes = bool(form.cleaned_data.get('apply_taxes'))
+            generate_invoice = bool(form.cleaned_data.get('generate_invoice'))
+            pay_date = form.cleaned_data.get('payment_date') or timezone.localdate()
+            inv_date = form.cleaned_data.get('invoice_date') or pay_date
+            notes = (form.cleaned_data.get('notes') or '').strip()
+
+            before_data = {
+                'package': membership.package.name if membership.package_id else membership.plan,
+                'plan': membership.plan,
+                'end_date': membership.end_date.isoformat() if membership.end_date else None,
+                'credit': str(credit),
+            }
+            change = apply_package_to_membership(
+                membership, package, grace_days=grace_days
+            )
+            note_line = (
+                f'Upgraded from {before_data["package"]} → {package.name}; '
+                f'credit ₹{credit}; discount ₹{discount}; surcharge ₹{surcharge}; '
+                f'due ₹{due}; extra days {grace_days}.'
+            )
+            membership.notes = ((membership.notes or '').strip() + '\n' + note_line).strip()
+            membership.save()
+
+            cgst = sgst = None
+            if apply_taxes:
+                cgst, sgst = package.tax_split(amount_paid)
+
+            payment = PaymentHistory(
+                member=member,
+                period=membership,
+                payment_date=pay_date,
+                invoice_date=inv_date,
+                amount=amount_paid,
+                rem_amount=rem_amount,
+                rem_amount_due_date=form.cleaned_data.get('rem_amount_due_date'),
+                payment_type='UPGRADE',
+                payment_method=form.cleaned_data.get('payment_method') or 'CASH',
+                apply_taxes=apply_taxes,
+                generate_invoice=generate_invoice,
+                invoice_number=next_invoice_number() if generate_invoice else '',
+                cgst_amount=cgst,
+                sgst_amount=sgst,
+                discount_amount=discount if discount else None,
+                surcharge_amount=surcharge if surcharge else None,
+                notes=notes or note_line,
+            )
+            payment.save()
+            from members.utils.invoice_lines import create_invoice_lines, line_spec_from_period
+            create_invoice_lines(
+                payment,
+                [
+                    line_spec_from_period(
+                        period=membership,
+                        amount=amount_paid,
+                        package=package,
+                        line_no=1,
+                    )
+                ],
+            )
+
+            log_audit(
+                model_name='MemberMembership',
+                object_id=membership.pk,
+                action='UPDATE',
+                user=request.user,
+                before_data=before_data,
+                after_data={
+                    **change['after'],
+                    'upgrade_due': str(due),
+                    'discount': str(discount),
+                    'surcharge': str(surcharge),
+                    'grace_days': grace_days,
+                    'amount_paid': str(amount_paid),
+                    'payment_id': payment.pk,
+                },
+                request=request,
+            )
+            log_activity(
+                user=request.user,
+                action='Membership Upgraded',
+                description=(
+                    f'Upgraded {member.name} membership to {package.name} '
+                    f'(credit ₹{credit}, discount ₹{discount}, surcharge ₹{surcharge}, '
+                    f'paid ₹{amount_paid}, rem ₹{rem_amount}, +{grace_days} days)'
+                ),
+                request=request,
+            )
+            messages.success(
+                request,
+                f'Membership upgraded to {package.name}. '
+                f'Credit ₹{credit}; payable was ₹{due}; recorded ₹{amount_paid}.',
+            )
+            if generate_invoice and payment.pk:
+                return redirect('members:generate_invoice', pk=member.pk, payment_pk=payment.pk)
+            return redirect('members:member_detail', pk=pk)
+    else:
+        form = UpgradeMembershipForm(membership=membership, credit=credit, member=member)
+
+    from members.package_picker import packages_by_category
+
+    package_meta = {
+        str(p.pk): {
+            'base_rate': str(p.base_rate or '0'),
+            'rack_rate': str(p.rack_rate or '0'),
+            'label': f'{p.name} ({p.get_duration_display_label()})',
+            'category': p.category,
+            'grace_days': int(getattr(p, 'upgrade_grace_days', 0) or 0),
+        }
+        for p in form.fields['package'].queryset
+    }
+    selected_pkg = form.data.get('package') if form.is_bound else (
+        form['package'].value() if 'package' in form.fields else None
+    )
+
+    return render(request, 'members/membership_upgrade_form.html', {
+        'member': member,
+        'membership': membership,
+        'form': form,
+        'credit': credit,
+        'paid_total': None,
+        'package_meta_json': json.dumps(package_meta),
+        'packages_by_category': packages_by_category(
+            form.fields['package'].queryset, selected_id=selected_pkg
+        ),
+        'selected_package_id': selected_pkg,
+    })
+
+
+@login_required
+def addon_membership_days(request, pk, membership_pk):
+    """Add complimentary days/months to an existing membership (no payment)."""
+    from members.membership_addon import apply_addon_days, remove_addon_days
+
+    if not has_model_permission(request.user, 'MemberMembership', 'change'):
+        raise PermissionDenied('You do not have permission to edit memberships.')
+
+    member = get_object_or_404(Member, pk=pk)
+    membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+
+    if membership.transferred_to_id:
+        messages.error(request, 'Transferred memberships cannot receive add-on days.')
+        return redirect('members:member_detail', pk=pk)
+    status = membership.get_status()
+    # GymOWl still offers Add-On Days on past rows; only block transferred / unknown.
+    if status in ('Expired - Transferred', 'Unknown'):
+        messages.error(request, 'This membership cannot receive add-on days.')
+        return redirect('members:member_detail', pk=pk)
+
+    if request.method == 'POST' and request.POST.get('action') == 'remove':
+        if int(membership.add_on_days or 0) <= 0:
+            messages.info(request, 'No add-on days to remove on this membership.')
+            return redirect('members:addon_membership_days', pk=pk, membership_pk=membership_pk)
+        result = remove_addon_days(membership)
+        log_audit(
+            model_name='MemberMembership',
+            object_id=membership.pk,
+            action='UPDATE',
+            user=request.user,
+            before_data=result['before'],
+            after_data=result['after'],
+            request=request,
+            reason='Remove add-on days',
+        )
+        log_activity(
+            user=request.user,
+            action='Membership Add-On Removed',
+            description=(
+                f'Removed {result["after"]["days_removed"]} add-on day(s) '
+                f'from {member.name} membership #{membership.pk}'
+            ),
+            request=request,
+        )
+        messages.success(
+            request,
+            f'Removed {result["after"]["days_removed"]} add-on day(s). '
+            f'End date is now {membership.end_date}.',
+        )
+        return redirect('members:member_detail', pk=pk)
+
+    if request.method == 'POST':
+        form = AddonDaysForm(request.POST)
+        if form.is_valid():
+            quantity = form.cleaned_data['quantity']
+            unit = form.cleaned_data['unit']
+            remark = (form.cleaned_data.get('remark') or '').strip()
+            # Validate overlap before mutate: compute prospective end
+            old_end = membership.end_date
+            if unit == 'months':
+                trial_end = old_end + relativedelta(months=quantity)
+            else:
+                trial_end = old_end + timedelta(days=quantity)
+            is_valid, error_message = MemberMembership.validate_membership_overlap(
+                member=member,
+                membership_type=membership.membership_type,
+                program_type=membership.program_type,
+                start_date=membership.start_date,
+                end_date=trial_end,
+                exclude_period_id=membership.pk,
+            )
+            if not is_valid:
+                messages.error(request, error_message)
+            else:
+                result = apply_addon_days(membership, quantity, unit=unit, remark=remark)
+                log_audit(
+                    model_name='MemberMembership',
+                    object_id=membership.pk,
+                    action='UPDATE',
+                    user=request.user,
+                    before_data=result['before'],
+                    after_data=result['after'],
+                    request=request,
+                    reason='Add-on days',
+                )
+                log_activity(
+                    user=request.user,
+                    action='Membership Add-On Days',
+                    description=(
+                        f'Added {result["after"]["label"]} to {member.name} '
+                        f'membership #{membership.pk} (end → {membership.end_date})'
+                    ),
+                    request=request,
+                )
+                messages.success(
+                    request,
+                    f'Added {result["after"]["label"]}. '
+                    f'New end date: {membership.end_date}. No payment recorded.',
+                )
+                return redirect('members:member_detail', pk=pk)
+    else:
+        form = AddonDaysForm(initial={'unit': 'days', 'quantity': 1})
+
+    addon_by = (request.user.get_full_name() or '').strip() or request.user.get_username()
+    return render(request, 'members/membership_addon_days_form.html', {
+        'member': member,
+        'membership': membership,
+        'form': form,
+        'current_addon': int(membership.add_on_days or 0),
+        'addon_by': addon_by,
+    })
+
+
+@login_required
+def freeze_membership(request, pk, membership_pk):
+    """Freeze (pause) a membership — GymOWl freeze parity."""
+    from members.models import MembershipSettings
+    from members.utils.membership_freeze import apply_freeze
+
+    if not has_model_permission(request.user, 'MemberMembership', 'change'):
+        raise PermissionDenied('You do not have permission to freeze memberships.')
+
+    member = get_object_or_404(Member, pk=pk)
+    membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+    settings = MembershipSettings.load()
+
+    if not settings.allow_freeze_membership:
+        messages.error(request, 'Freeze membership is disabled in Membership Settings.')
+        return redirect('members:member_detail', pk=pk)
+    if membership.transferred_to_id:
+        messages.error(request, 'Cannot freeze a transferred membership.')
+        return redirect('members:member_detail', pk=pk)
+    if membership.is_suspended:
+        messages.info(request, 'This membership is already frozen.')
+        return redirect('members:unfreeze_membership', pk=pk, membership_pk=membership_pk)
+    if membership.freeze_pending:
+        messages.info(request, 'A freeze is already scheduled for this membership.')
+        return redirect('members:member_detail', pk=pk)
+
+    if request.method == 'POST':
+        form = FreezeMembershipForm(
+            request.POST, membership=membership, settings=settings
+        )
+        if form.is_valid():
+            before = {
+                'is_suspended': membership.is_suspended,
+                'end_date': membership.end_date.isoformat() if membership.end_date else None,
+                'freeze_count': membership.freeze_count,
+            }
+            try:
+                result = apply_freeze(
+                    membership,
+                    reason=form.cleaned_data['reason'],
+                    start_date=form.cleaned_data['suspension_start_date'],
+                    end_date=form.cleaned_data['suspension_end_date'],
+                    user=request.user,
+                    fee_amount=form.cleaned_data.get('fee_amount'),
+                    generate_invoice=bool(form.cleaned_data.get('generate_invoice')),
+                    also_block_device=bool(form.cleaned_data.get('also_block_device')),
+                    payment_method=form.cleaned_data.get('payment_method') or 'CASH',
+                )
+            except ValueError as exc:
+                messages.error(request, str(exc))
+                return render(request, 'members/membership_freeze_form.html', {
+                    'member': member,
+                    'membership': membership,
+                    'form': form,
+                    'membership_settings': settings,
+                })
+            membership.refresh_from_db()
+            log_audit(
+                model_name='MemberMembership',
+                object_id=membership.pk,
+                action='SUSPEND',
+                user=request.user,
+                before_data=before,
+                after_data={
+                    'is_suspended': membership.is_suspended,
+                    'freeze_pending': membership.freeze_pending,
+                    'suspension_start_date': form.cleaned_data['suspension_start_date'].isoformat(),
+                    'suspension_end_date': form.cleaned_data['suspension_end_date'].isoformat(),
+                    'reason': form.cleaned_data['reason'],
+                    'freeze_count': membership.freeze_count,
+                    'fee': str(result['event'].fee_amount),
+                    'also_blocked_device': result['blocked_device'],
+                },
+                request=request,
+            )
+            when = (
+                f'scheduled {form.cleaned_data["suspension_start_date"]}'
+                if result['scheduled']
+                else 'started'
+            )
+            log_activity(
+                user=request.user,
+                action='Membership Freeze Scheduled' if result['scheduled'] else 'Membership Frozen',
+                description=(
+                    f'Freeze {when} for {member.name} (Reg {member.reg_no}) '
+                    f'until {form.cleaned_data["suspension_end_date"]}'
+                ),
+                request=request,
+            )
+            if result['scheduled']:
+                messages.success(
+                    request,
+                    'Freeze scheduled. Entry pauses on the start date; end date extends on unfreeze.',
+                )
+            else:
+                messages.success(
+                    request,
+                    'Membership frozen. No gym entry while frozen; end date extends on unfreeze.',
+                )
+            if result['payment'] and result['payment'].generate_invoice:
+                return redirect(
+                    'members:generate_invoice',
+                    pk=member.pk,
+                    payment_pk=result['payment'].pk,
+                )
+            return redirect('members:member_detail', pk=pk)
+    else:
+        form = FreezeMembershipForm(membership=membership, settings=settings)
+
+    return render(request, 'members/membership_freeze_form.html', {
+        'member': member,
+        'membership': membership,
+        'form': form,
+        'membership_settings': settings,
+    })
+
+
+@login_required
+def unfreeze_membership(request, pk, membership_pk):
+    """Unfreeze a membership and extend end_date by days frozen."""
+    from members.utils.membership_freeze import end_freeze, preview_unfreeze_extension
+
+    if not has_model_permission(request.user, 'MemberMembership', 'change'):
+        raise PermissionDenied('You do not have permission to unfreeze memberships.')
+
+    member = get_object_or_404(Member, pk=pk)
+    membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+
+    if not membership.is_suspended and not membership.freeze_pending:
+        messages.info(request, 'This membership is not frozen.')
+        return redirect('members:member_detail', pk=pk)
+
+    preview = preview_unfreeze_extension(membership)
+
+    if request.method == 'POST':
+        before = {
+            'is_suspended': membership.is_suspended,
+            'freeze_pending': membership.freeze_pending,
+            'suspension_start_date': (
+                membership.suspension_start_date.isoformat()
+                if membership.suspension_start_date else None
+            ),
+            'end_date': membership.end_date.isoformat() if membership.end_date else None,
+        }
+        result = end_freeze(membership, user=request.user)
+        log_audit(
+            model_name='MemberMembership',
+            object_id=membership.pk,
+            action='UNSUSPEND',
+            user=request.user,
+            before_data=before,
+            after_data={
+                'is_suspended': False,
+                'end_date': (
+                    result['new_end'].isoformat() if result['new_end'] else None
+                ),
+                'days_applied': result['frozen_days'],
+            },
+            request=request,
+        )
+        log_activity(
+            user=request.user,
+            action='Membership Unfrozen',
+            description=(
+                f'Unfroze membership for {member.name} (Reg {member.reg_no}); '
+                f'+{result["frozen_days"]} day(s), end {result["old_end"]} → {result["new_end"]}'
+            ),
+            request=request,
+        )
+        if result['cancelled_scheduled']:
+            messages.success(request, 'Scheduled freeze cancelled. End date unchanged.')
+        else:
+            messages.success(
+                request,
+                f'Membership unfrozen. Applied +{result["frozen_days"]} day(s); '
+                f'end date is now {result["new_end"]}. '
+                f'Unused planned days were not added.',
+            )
+        return redirect('members:member_detail', pk=pk)
+
+    return render(request, 'members/membership_unfreeze_confirm.html', {
+        'member': member,
+        'membership': membership,
+        'preview': preview,
+    })
+
+
+@login_required
+def membership_settings(request):
+    """Gym-wide freeze policy (GymOWl Configuration → Allow Freeze / min-max days)."""
+    from decimal import Decimal, InvalidOperation
+
+    from members.models import MembershipSettings
+
+    if not (
+        request.user.is_superuser
+        or has_model_permission(request.user, 'MemberMembership', 'change')
+        or has_model_permission(request.user, 'Role', 'manage')
+    ):
+        raise PermissionDenied('You do not have permission to manage membership settings.')
+
+    settings_obj = MembershipSettings.load()
+    if request.method == 'POST':
+        settings_obj.allow_freeze_membership = request.POST.get(
+            'allow_freeze_membership'
+        ) in ('1', 'on', 'true', 'yes')
+        settings_obj.require_freeze_fee = request.POST.get(
+            'require_freeze_fee'
+        ) in ('1', 'on', 'true', 'yes')
+        try:
+            settings_obj.minimum_freeze_days = max(
+                1, int(request.POST.get('minimum_freeze_days') or 1)
+            )
+        except (TypeError, ValueError):
+            settings_obj.minimum_freeze_days = 1
+        try:
+            settings_obj.maximum_freeze_days = max(
+                0, int(request.POST.get('maximum_freeze_days') or 0)
+            )
+        except (TypeError, ValueError):
+            settings_obj.maximum_freeze_days = 90
+        freq_raw = (request.POST.get('freeze_frequency') or '').strip()
+        if freq_raw == '':
+            settings_obj.freeze_frequency = None
+        else:
+            try:
+                settings_obj.freeze_frequency = max(1, int(freq_raw))
+            except (TypeError, ValueError):
+                messages.error(request, 'Freeze frequency must be a positive number or blank.')
+                return render(request, 'members/membership_settings.html', {
+                    'settings': settings_obj,
+                })
+        try:
+            settings_obj.default_freeze_fee = max(
+                Decimal('0'),
+                Decimal(str(request.POST.get('default_freeze_fee') or '0')),
+            )
+        except (InvalidOperation, TypeError, ValueError):
+            settings_obj.default_freeze_fee = Decimal('0')
+        settings_obj.save()
+        messages.success(request, 'Membership freeze settings saved.')
+        return redirect('members:membership_settings')
+
+    return render(request, 'members/membership_settings.html', {
+        'settings': settings_obj,
+    })
+
+
+@login_required
+def tax_invoice_settings(request):
+    """GST / SAC / POS + invoice prefix + Term & Conditions / template size."""
+    import re
+
+    from members.models import GymTaxSettings
+    from members.utils.invoice_series import (
+        indian_fy_label,
+        normalize_invoice_prefix,
+        peek_next_invoice_number,
+    )
+
+    if not (
+        request.user.is_superuser
+        or has_model_permission(request.user, 'MemberMembership', 'change')
+        or has_model_permission(request.user, 'Role', 'manage')
+    ):
+        raise PermissionDenied('You do not have permission to manage tax & invoice settings.')
+
+    settings_obj = GymTaxSettings.load()
+
+    def _form_ctx(**overrides):
+        prefix = normalize_invoice_prefix(
+            overrides.get('form_invoice_prefix', settings_obj.invoice_prefix)
+        )
+        preview = peek_next_invoice_number(prefix=prefix)
+        seq = preview.rsplit('/', 1)[-1] if '/' in preview else '1'
+        ctx = {
+            'settings': settings_obj,
+            'form_gstin': settings_obj.gstin,
+            'form_sac_code': settings_obj.sac_code,
+            'form_place_of_supply': settings_obj.place_of_supply,
+            'form_invoice_prefix': prefix,
+            'form_term_type': 'all',
+            'form_terms_all': settings_obj.terms_all,
+            'form_terms_gp': settings_obj.terms_gp,
+            'form_terms_pp': settings_obj.terms_pp,
+            'form_template_size': settings_obj.template_size,
+            'template_size_choices': GymTaxSettings.TEMPLATE_SIZE_CHOICES,
+            'invoice_fy_label': indian_fy_label(),
+            'invoice_next_preview': preview,
+            'invoice_next_seq': seq,
+        }
+        ctx.update(overrides)
+        if 'form_invoice_prefix' in overrides:
+            ctx['form_invoice_prefix'] = normalize_invoice_prefix(overrides['form_invoice_prefix'])
+            ctx['invoice_next_preview'] = peek_next_invoice_number(
+                prefix=ctx['form_invoice_prefix']
+            )
+            ctx['invoice_next_seq'] = ctx['invoice_next_preview'].rsplit('/', 1)[-1]
+        return ctx
+
+    if request.method == 'POST':
+        gstin = (request.POST.get('gstin') or '').strip().upper()
+        sac_code = (request.POST.get('sac_code') or '').strip() or '999723'
+        place_of_supply = (request.POST.get('place_of_supply') or '').strip() or 'Gujarat'
+        invoice_prefix = normalize_invoice_prefix(request.POST.get('invoice_prefix'))
+        term_type = (request.POST.get('term_type') or 'all').strip().lower()
+        if term_type not in ('all', 'gp', 'pp'):
+            term_type = 'all'
+        terms_all = (request.POST.get('terms_all') or '').strip()
+        terms_gp = (request.POST.get('terms_gp') or '').strip()
+        terms_pp = (request.POST.get('terms_pp') or '').strip()
+        template_size = (request.POST.get('template_size') or GymTaxSettings.TEMPLATE_A4).strip().upper()
+        if template_size not in {c[0] for c in GymTaxSettings.TEMPLATE_SIZE_CHOICES}:
+            template_size = GymTaxSettings.TEMPLATE_A4
+        if gstin and not re.fullmatch(
+            r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$',
+            gstin,
+        ):
+            messages.error(
+                request,
+                'GSTIN must be 15 characters in the standard Indian format, or left blank.',
+            )
+            return render(
+                request,
+                'members/tax_invoice_settings.html',
+                _form_ctx(
+                    form_gstin=gstin,
+                    form_sac_code=sac_code,
+                    form_place_of_supply=place_of_supply,
+                    form_invoice_prefix=invoice_prefix,
+                    form_term_type=term_type,
+                    form_terms_all=terms_all,
+                    form_terms_gp=terms_gp,
+                    form_terms_pp=terms_pp,
+                    form_template_size=template_size,
+                ),
+            )
+        before = {
+            'gstin': settings_obj.gstin,
+            'sac_code': settings_obj.sac_code,
+            'place_of_supply': settings_obj.place_of_supply,
+            'invoice_prefix': settings_obj.invoice_prefix,
+            'template_size': settings_obj.template_size,
+        }
+        settings_obj.gstin = gstin
+        settings_obj.sac_code = sac_code
+        settings_obj.place_of_supply = place_of_supply
+        settings_obj.invoice_prefix = invoice_prefix
+        settings_obj.terms_all = terms_all
+        settings_obj.terms_gp = terms_gp
+        settings_obj.terms_pp = terms_pp
+        settings_obj.template_size = template_size
+        settings_obj.save()
+        log_activity(
+            request.user,
+            'Tax & Invoice Settings Updated',
+            (
+                f'GSTIN={"(blank)" if not gstin else gstin}; '
+                f'SAC={sac_code}; POS={place_of_supply}; '
+                f'Prefix={settings_obj.invoice_prefix}; '
+                f'Template={settings_obj.template_size}'
+            ),
+            request=request,
+            additional_data={
+                'before': before,
+                'after': {
+                    'gstin': gstin,
+                    'sac_code': sac_code,
+                    'place_of_supply': place_of_supply,
+                    'invoice_prefix': settings_obj.invoice_prefix,
+                    'template_size': settings_obj.template_size,
+                },
+            },
+        )
+        messages.success(
+            request,
+            'Tax & invoice settings saved. New invoices use the updated prefix; '
+            'existing bill numbers are unchanged.',
+        )
+        return redirect('members:tax_invoice_settings')
+
+    return render(request, 'members/tax_invoice_settings.html', _form_ctx())
+
+
+@login_required
+def gym_details_settings(request):
+    """Facility profile (GymOWl Setting → Gym Details). GST owned by Tax & Invoice."""
+    from members.models import GymProfileSettings, GymTaxSettings
+
+    if not (
+        request.user.is_superuser
+        or has_model_permission(request.user, 'MemberMembership', 'change')
+        or has_model_permission(request.user, 'Role', 'manage')
+    ):
+        raise PermissionDenied('You do not have permission to manage gym details.')
+
+    profile = GymProfileSettings.load()
+    tax = GymTaxSettings.load()
+
+    def _ctx(**overrides):
+        return {
+            'profile': profile,
+            'form_name': overrides.get('form_name', profile.name),
+            'form_short_name': overrides.get('form_short_name', profile.short_name),
+            'form_branch': overrides.get('form_branch', profile.branch),
+            'form_address': overrides.get('form_address', profile.address),
+            'form_contact': overrides.get('form_contact', profile.contact),
+            'form_tagline': overrides.get('form_tagline', profile.tagline),
+            'form_accent_color': overrides.get(
+                'form_accent_color', profile.accent_color or '#E53935'
+            ),
+            'tax_gstin': (tax.gstin or '').strip(),
+            'logo_preview_url': (
+                profile.logo.url if profile.logo else None
+            ),
+        }
+
+    if request.method == 'POST':
+        name = (request.POST.get('name') or '').strip()
+        short_name = (request.POST.get('short_name') or '').strip()
+        branch = (request.POST.get('branch') or '').strip()
+        address = (request.POST.get('address') or '').strip()
+        contact = (request.POST.get('contact') or '').strip()
+        tagline = (request.POST.get('tagline') or '').strip()
+        accent_color = (request.POST.get('accent_color') or '').strip() or '#E53935'
+        if not name:
+            messages.error(request, 'Gym name is required.')
+            return render(
+                request,
+                'members/gym_details_settings.html',
+                _ctx(
+                    form_name=name,
+                    form_short_name=short_name,
+                    form_branch=branch,
+                    form_address=address,
+                    form_contact=contact,
+                    form_tagline=tagline,
+                    form_accent_color=accent_color,
+                ),
+            )
+        profile.name = name
+        profile.short_name = short_name
+        profile.branch = branch
+        profile.address = address
+        profile.contact = contact
+        profile.tagline = tagline
+        profile.accent_color = accent_color
+        if request.POST.get('clear_logo') in ('1', 'on', 'true', 'yes'):
+            if profile.logo:
+                profile.logo.delete(save=False)
+            profile.logo = None
+        uploaded = request.FILES.get('logo')
+        if uploaded:
+            profile.logo = uploaded
+        profile.save()
+        messages.success(
+            request,
+            'Gym details saved. Invoices and app chrome use these values immediately.',
+        )
+        return redirect('members:gym_details_settings')
+
+    return render(request, 'members/gym_details_settings.html', _ctx())
+
+
+@login_required
+def member_biometric(request, pk):
+    """Member biometric / Essl surface (GymOWl Biometric tab parity — software layer)."""
+    from members.models import Device, DeviceCommandLog, DeviceUserMapping
+    from members.utils.device_access import device_commands_live, queue_device_command
+
+    if not has_model_permission(request.user, 'Member', 'view'):
+        raise PermissionDenied('You do not have permission to view members.')
+
+    member = get_object_or_404(Member, pk=pk)
+    can_change = has_model_permission(request.user, 'Member', 'change') or request.user.is_superuser
+
+    if request.method == 'POST':
+        if not can_change:
+            raise PermissionDenied('You do not have permission to change device access.')
+        action = (request.POST.get('action') or '').strip().upper()
+        try:
+            if action == 'BLOCK':
+                log = queue_device_command(
+                    member,
+                    action=DeviceCommandLog.ACTION_BLOCK,
+                    requested_by=request.user,
+                )
+                log_activity(
+                    user=request.user,
+                    action='Device Block',
+                    description=f'Block door access for {member.name} ({log.status})',
+                    request=request,
+                )
+                messages.success(
+                    request,
+                    'Member blocked at the door in the app. Live send to the reader stays off unless it is enabled for this gym.',
+                )
+            elif action == 'UNBLOCK':
+                log = queue_device_command(
+                    member,
+                    action=DeviceCommandLog.ACTION_UNBLOCK,
+                    requested_by=request.user,
+                )
+                log_activity(
+                    user=request.user,
+                    action='Device Unblock',
+                    description=f'Allow door access for {member.name} ({log.status})',
+                    request=request,
+                )
+                messages.success(
+                    request,
+                    'Member allowed at the door in the app. Live send to the reader stays off unless it is enabled for this gym.',
+                )
+            elif action == 'ENROLL':
+                log = queue_device_command(
+                    member,
+                    action=DeviceCommandLog.ACTION_ENROLL,
+                    requested_by=request.user,
+                )
+                log_activity(
+                    user=request.user,
+                    action='Device Enroll',
+                    description=f'Set up door PIN for {member.name} ({log.status})',
+                    request=request,
+                )
+                messages.success(
+                    request,
+                    'Door PIN linked in the app. Live enroll on the reader stays off unless it is enabled for this gym.',
+                )
+            else:
+                messages.error(request, 'Unknown biometric action.')
+        except ValueError as exc:
+            messages.error(request, str(exc))
+        return redirect('members:member_biometric', pk=pk)
+
+    mappings = list(
+        DeviceUserMapping.objects.filter(member=member)
+        .select_related('device')
+        .order_by('-updated_at')[:20]
+    )
+    commands = (
+        DeviceCommandLog.objects.filter(member=member)
+        .select_related('requested_by')
+        .order_by('-created_at')[:20]
+    )
+    active_mapping = next((m for m in mappings if m.is_active), None)
+    device_count = Device.objects.filter(is_active=True).count()
+    return render(request, 'members/member_biometric.html', {
+        'member': member,
+        'mappings': mappings,
+        'commands': commands,
+        'can_change_device': can_change,
+        'device_commands_live': device_commands_live(),
+        'device_pin': member.terminal_pin,
+        'is_enrolled': bool(active_mapping),
+        'active_mapping': active_mapping,
+        'device_count': device_count,
+    })
+
 
 @login_required
 def delete_membership(request, pk, membership_pk):
@@ -3555,6 +5049,154 @@ def user_roles(request):
         'user_roles': user_roles,
     })
 
+def _membership_duration_label(membership):
+    """Human duration for ID card / invoice-style display."""
+    if not membership:
+        return '—'
+    if membership.start_date and membership.end_date:
+        start = membership.start_date
+        end = membership.end_date
+        days = (end - start).days
+        if days <= 1:
+            return '1 Day'
+        if 15 <= days <= 20:
+            return f'{days} Days'
+        year_diff = end.year - start.year
+        month_diff = end.month - start.month
+        day_diff = end.day - start.day
+        total_months = year_diff * 12 + month_diff
+        if day_diff < 0:
+            total_months -= 1
+        if total_months <= 0 and days >= 28:
+            total_months = 1
+        if total_months <= 0:
+            return f'{days} Days'
+        if total_months == 1:
+            return '1 Month'
+        return f'{total_months} Months'
+    if membership.package_id:
+        try:
+            pkg = membership.package
+            unit = (pkg.duration_unit or 'months').lower().rstrip('s')
+            value = pkg.duration_value or 1
+            label = unit if value == 1 else f'{unit}s'
+            return f'{value} {label.title()}'
+        except Exception:
+            pass
+    return '—'
+
+
+def _build_id_card_context(member, membership):
+    """Template context for membership ID card preview / print."""
+    from decimal import Decimal
+    from gym_manager.brand import brand_context
+    from members.utils.invoice_pdf import logo_data_uri, signature_data_uri
+
+    gym = brand_context()
+    payment = (
+        membership.payments
+        .filter(refers_to__isnull=True)
+        .exclude(payment_type='FREEZE')
+        .order_by('payment_date', 'pk')
+        .first()
+    )
+
+    enrolled_for = '—'
+    if membership.package_id and membership.package:
+        enrolled_for = membership.package.name
+    elif membership.plan:
+        enrolled_for = membership.get_plan_display()
+    elif membership.membership_type:
+        enrolled_for = membership.membership_type
+
+    batch_label = '—'
+    if membership.program_type == 'PP' or membership.membership_type == 'Personal Programme':
+        batch_label = 'Personal Programme'
+    elif membership.program_type == 'GP' or membership.membership_type == 'Gym':
+        batch_label = 'General Programme'
+
+    fees = '—'
+    receipt_no = '—'
+    payment_type = '—'
+    transaction = '—'
+    if payment:
+        amount = payment.amount if payment.amount is not None else Decimal('0')
+        fees = f'₹{amount:,.0f}'
+        receipt_no = (payment.invoice_number or '').strip() or f'{payment.pk:03d}'
+        payment_type = (
+            payment.get_payment_method_display()
+            if payment.payment_method
+            else payment.get_payment_type_display()
+        ) or '—'
+        transaction = (
+            (payment.transaction_id or '').strip()
+            or (payment.upi_or_ref or '').strip()
+            or '—'
+        )
+
+    return {
+        'member': member,
+        'membership': membership,
+        'gym': gym,
+        'logo_data_uri': logo_data_uri(gym.get('logo') or ''),
+        'signature_data_uri': signature_data_uri(gym.get('signature') or ''),
+        'membership_no': (member.reg_no or '').strip() or '—',
+        'member_name': (member.name or '').strip() or '—',
+        'contact_no': (member.phone or '').strip() or '—',
+        'blood_group': (getattr(member, 'blood_group', None) or '').strip() or '—',
+        'enrolled_for': enrolled_for,
+        'batch_label': batch_label,
+        'valid_till': (
+            membership.end_date.strftime('%d/%m/%Y') if membership.end_date else '—'
+        ),
+        'receipt_no': receipt_no,
+        'duration_label': _membership_duration_label(membership),
+        'fees': fees,
+        'payment_type': payment_type,
+        'transaction': transaction,
+        'jurisdiction': 'Subject to Vadodara Jurisdiction',
+        'photo_url': member.photo_url if getattr(member, 'has_photo', False) else '',
+    }
+
+
+@login_required
+def member_id_card(request, pk, membership_pk):
+    """ID card preview (front + reverse) for a membership period."""
+    if not has_model_permission(request.user, 'Member', 'view'):
+        raise PermissionDenied('You do not have permission to view ID cards.')
+
+    member = get_object_or_404(Member, pk=pk)
+    membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+    ctx = _build_id_card_context(member, membership)
+    ctx['auto_print'] = False
+    log_activity(
+        user=request.user,
+        action='ID Card Preview',
+        description=f'Opened ID card for {member.name} (membership #{membership.pk})',
+        request=request,
+    )
+    return render(request, 'members/member_id_card.html', ctx)
+
+
+@login_required
+def member_id_card_print(request, pk, membership_pk):
+    """Printable ID card surface; triggers browser print dialog."""
+    if not has_model_permission(request.user, 'Member', 'view'):
+        raise PermissionDenied('You do not have permission to print ID cards.')
+
+    member = get_object_or_404(Member, pk=pk)
+    membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+    ctx = _build_id_card_context(member, membership)
+    ctx['auto_print'] = True
+    log_activity(
+        user=request.user,
+        action='ID Card Print',
+        description=f'Printed ID card for {member.name} (membership #{membership.pk})',
+        request=request,
+    )
+    return render(request, 'members/member_id_card.html', ctx)
+
+
 def _build_invoice_context(payment):
     """Shared invoice template context for view + email."""
     from django.db.models import Sum
@@ -3591,30 +5233,127 @@ def _build_invoice_context(payment):
         period = original_payment.period if original_payment.period else payment.period
         payment_method = original_payment.payment_method or payment.payment_method or 'CASH'
         display_amount = refund_info['net_amount'] or Decimal('0')
-        bill_no = f"REF-{payment.pk:03d}"
+        bill_no = (payment.invoice_number or '').strip() or f"REF-{payment.pk:03d}"
     else:
         period = payment.period
         payment_method = payment.payment_method or 'CASH'
         display_amount = payment.amount or Decimal('0')
-        bill_no = f"{payment.pk:03d}"
+        bill_no = (payment.invoice_number or '').strip() or f"{payment.pk:03d}"
 
+    inv_date = (
+        getattr(payment, 'invoice_date', None)
+        or payment.payment_date
+        or timezone.localdate()
+    )
+    cgst = payment.cgst_amount
+    sgst = payment.sgst_amount
+    show_taxes = bool(
+        getattr(payment, 'apply_taxes', False)
+        and ((cgst is not None and cgst > 0) or (sgst is not None and sgst > 0))
+    )
+    taxable = None
+    if show_taxes and display_amount is not None:
+        tax_total = (cgst or Decimal('0')) + (sgst or Decimal('0'))
+        taxable = display_amount - tax_total
+
+    # GymOWl-style footer Discount: (list − charged) + (tax_rate% × list).
+    # Does not reduce Paid Amount (Paid stays = charged total).
+    from decimal import ROUND_HALF_UP
+
+    list_price = Decimal(str(display_amount or 0))
+    pkg = getattr(period, 'package', None) if period else None
+    # Package list price only for plan sales — not transfer/freeze fees.
+    plan_sale_types = {'GYM', 'PP', 'UPGRADE', 'RESALE'}
+    if (
+        pkg is not None
+        and (payment.payment_type or '') in plan_sale_types
+    ):
+        # Prefer rack (list) then base as GymOWl "Membership Price".
+        for candidate in (getattr(pkg, 'rack_rate', None), getattr(pkg, 'base_rate', None)):
+            if candidate is None:
+                continue
+            try:
+                cand = Decimal(str(candidate))
+            except Exception:
+                continue
+            if cand > 0:
+                list_price = cand
+                break
+    coupon_disc = payment.discount_amount
+    if coupon_disc is not None:
+        try:
+            coupon_disc = Decimal(str(coupon_disc))
+        except Exception:
+            coupon_disc = Decimal('0')
+    else:
+        coupon_disc = Decimal('0')
+    if coupon_disc > 0:
+        list_price = max(list_price, Decimal(str(display_amount or 0)) + coupon_disc)
+
+    tax_rate = Decimal('0')
+    if show_taxes:
+        if pkg is not None and getattr(pkg, 'tax_rate_percent', None) is not None:
+            try:
+                tax_rate = Decimal(str(pkg.tax_rate_percent or 0))
+            except Exception:
+                tax_rate = Decimal('0')
+        if tax_rate <= 0 and taxable and taxable > 0:
+            tax_rate = (
+                ((cgst or Decimal('0')) + (sgst or Decimal('0')))
+                / taxable
+                * Decimal('100')
+            ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+    commercial = max(Decimal('0'), list_price - Decimal(str(display_amount or 0)))
+    tax_slice = Decimal('0.00')
+    if tax_rate > 0 and list_price > 0:
+        tax_slice = (list_price * tax_rate / Decimal('100')).quantize(
+            Decimal('0.01'), rounding=ROUND_HALF_UP
+        )
+    gymowl_discount = (commercial + tax_slice).quantize(
+        Decimal('0.01'), rounding=ROUND_HALF_UP
+    )
+
+    payment_mode_label = (
+        payment.get_payment_method_display()
+        if payment.payment_method
+        else payment_method
+    )
     invoice_data = {
         'client_name': member.name,
-        'payment_mode': payment_method,
+        'client_phone': (member.phone or '').strip(),
+        'client_id': (getattr(member, 'client_id', None) or '').strip(),
+        'client_gstin': (getattr(member, 'gstin', None) or '').strip(),
+        'client_firm': (getattr(member, 'firm_name', None) or '').strip(),
+        'payment_mode': payment_mode_label,
         'bill_no': bill_no,
         'start_date': period.start_date.strftime('%d/%m/%y') if period else 'N/A',
         'end_date': period.end_date.strftime('%d/%m/%y') if period else 'N/A',
         'particulars': f"Reg. No - {member.reg_no}",
         'rate': f"{display_amount:,.0f}",
         'amount': f"{display_amount:,.0f}",
-        'remarks': f"{display_amount:,.0f}/-",
         'invoice_amount': f"{display_amount:,.0f}",
-        'invoice_date': timezone.now().strftime('%d/%m/%Y'),
+        'invoice_date': inv_date.strftime('%d/%m/%Y') if hasattr(inv_date, 'strftime') else str(inv_date),
         'is_refund': is_refund,
         'refund_info': refund_info,
         'member': member,
         'payment': payment,
         'member_email': member.email,
+        'show_taxes': show_taxes,
+        'taxable_amount': f"{taxable:,.2f}" if taxable is not None else '',
+        'cgst_amount': f"{(cgst or Decimal('0')):,.2f}" if show_taxes else '',
+        'sgst_amount': f"{(sgst or Decimal('0')):,.2f}" if show_taxes else '',
+        'document_title': 'Tax Invoice' if show_taxes else 'Invoice',
+        'payment_type_label': payment.get_payment_type_display() if payment.payment_type else '',
+        'plans_total': f"{list_price:,.2f}",
+        'grand_total': f"{Decimal(str(display_amount or 0)):,.2f}",
+        'discount_display': f"{gymowl_discount:,.2f}",
+        'surcharge_display': (
+            f"{Decimal(str(payment.surcharge_amount or 0)):,.2f}"
+            if getattr(payment, 'surcharge_amount', None) is not None
+            else '0.00'
+        ),
+        'show_discount_block': True,
     }
 
     from gym_manager.brand import brand_context
@@ -3623,6 +5362,55 @@ def _build_invoice_context(payment):
     invoice_data['gym'] = gym
     invoice_data['logo_data_uri'] = logo_data_uri(gym.get('logo') or '')
     invoice_data['signature_data_uri'] = signature_data_uri(gym.get('signature') or '')
+
+    # Received by: staff who created the payment (audit) else gym short name.
+    received_by = ''
+    try:
+        from members.models import AuditLog
+        create_row = (
+            AuditLog.objects.filter(
+                model_name='PaymentHistory',
+                object_id=str(payment.pk),
+                action='CREATE',
+            )
+            .select_related('changed_by')
+            .order_by('changed_at')
+            .first()
+        )
+        if create_row and create_row.changed_by_id:
+            u = create_row.changed_by
+            received_by = (
+                (u.get_full_name() or '').strip()
+                or (u.get_username() or '').strip()
+            )
+    except Exception:
+        received_by = ''
+    if not received_by:
+        received_by = (gym.get('short_name') or gym.get('name') or '').strip()
+    invoice_data['received_by'] = received_by
+
+    # GymOWl-style Payment log (one row for this face payment).
+    pay_date = payment.payment_date or inv_date
+    pay_date_str = (
+        pay_date.strftime('%d-%m-%Y') if hasattr(pay_date, 'strftime') else str(pay_date or '')
+    )
+    log_amount = (
+        f"{taxable:,.2f}" if (show_taxes and taxable is not None) else f"{display_amount:,.2f}"
+    )
+    invoice_data['show_payment_log'] = True
+    invoice_data['payment_log'] = [
+        {
+            'id': payment.pk,
+            'receipt_no': bill_no,
+            'amount': log_amount,
+            'cgst': f"{(cgst or Decimal('0')):,.2f}" if show_taxes else '—',
+            'sgst': f"{(sgst or Decimal('0')):,.2f}" if show_taxes else '—',
+            'amount_paid': f"{display_amount:,.2f}",
+            'mode': payment_mode_label,
+            'date': pay_date_str,
+            'received_by': received_by,
+        }
+    ]
 
     try:
         duration_text = None
@@ -3662,6 +5450,130 @@ def _build_invoice_context(payment):
     except Exception:
         invoice_data['program_label'] = 'General Programme (GP)'
 
+    # GymOWl Configuration → Term & Conditions + Template Size
+    try:
+        from members.models import GymTaxSettings
+        tax_settings = GymTaxSettings.load()
+        program_type = ''
+        if period:
+            program_type = (
+                getattr(period, 'program_type', '')
+                or (
+                    'PP'
+                    if getattr(period, 'membership_type', '') == 'Personal Programme'
+                    else 'GP'
+                )
+            )
+        invoice_data['terms_text'] = tax_settings.terms_for_program(program_type)
+        invoice_data['template_size'] = tax_settings.template_size or GymTaxSettings.TEMPLATE_A4
+        invoice_data['authorized_by'] = (gym.get('name') or gym.get('short_name') or '').strip()
+    except Exception:
+        invoice_data.setdefault('terms_text', '')
+        invoice_data.setdefault('template_size', 'A4')
+        invoice_data.setdefault('authorized_by', '')
+
+    # Comments: staff free text on PaymentHistory.notes (hide auto-stamps).
+    _auto_notes = {
+        'Initial payment on member creation',
+        'Initial PP payment on member creation',
+        'Payment added during member edit',
+        'PP payment on creation',
+    }
+    raw_notes = (payment.notes or '').strip()
+    invoice_data['comments'] = '' if raw_notes in _auto_notes else raw_notes
+    # Legacy key kept empty so old Remarks amount echo is not printed.
+    invoice_data['remarks'] = ''
+
+    # Plan / particulars rows — prefer PaymentInvoiceLine; else synthesize one row.
+    from members.utils.invoice_lines import (
+        context_rows_from_payment,
+        ensure_single_line_for_payment,
+        rack_list_total,
+    )
+
+    try:
+        ensure_single_line_for_payment(payment)
+    except Exception:
+        pass
+    sac_code = (gym.get('sac_code') or '').strip()
+    stored_rows = context_rows_from_payment(
+        payment, member_reg_no=member.reg_no or '', sac_code=sac_code
+    )
+    if stored_rows:
+        invoice_data['invoice_lines'] = stored_rows
+        # Multi-line: Selected Plans Total = sum of package rack rates when available.
+        try:
+            specs = []
+            for line in payment.invoice_lines.select_related('package'):
+                specs.append({'package': line.package, 'amount': line.amount})
+            if len(specs) > 1:
+                list_total = rack_list_total(specs, Decimal(str(display_amount or 0)))
+                invoice_data['plans_total'] = f'{list_total:,.2f}'
+        except Exception:
+            pass
+    elif not invoice_data.get('invoice_lines'):
+        pkg = getattr(period, 'package', None) if period else None
+        duration_cell = invoice_data.get('duration_label') or ''
+        sessions_cell = '—'
+        plan_name = ''
+        if pkg is not None:
+            plan_name = (pkg.name or '').strip()
+            unit = (pkg.duration_unit or 'MONTHS').upper()
+            val = int(pkg.duration_value or 0)
+            if unit == 'DAYS':
+                duration_cell = f'{val} Day' if val == 1 else f'{val} Days'
+            elif unit == 'WEEKS':
+                duration_cell = f'{val} Week' if val == 1 else f'{val} Weeks'
+            elif unit == 'MONTHS':
+                duration_cell = f'{val} Month' if val == 1 else f'{val} Months'
+            if getattr(pkg, 'session_limit', None) is not None:
+                sessions_cell = str(pkg.session_limit)
+        # Particulars = Reg / description only; Plan Name is a separate column (GymOWl).
+        particulars_cell = invoice_data.get('particulars') or (
+            f'Reg. No - {member.reg_no}' if member.reg_no else '—'
+        )
+        prog = invoice_data.get('program_label') or ''
+        start_cell = (
+            period.start_date.strftime('%d-%m-%Y')
+            if period and getattr(period, 'start_date', None)
+            else ''
+        )
+        end_cell = (
+            period.end_date.strftime('%d-%m-%y')
+            if period and getattr(period, 'end_date', None)
+            else ''
+        )
+        sac_cell = sac_code or '—'
+        if period and getattr(period, 'pk', None):
+            plan_id_cell = str(period.pk)
+        elif pkg is not None and getattr(pkg, 'pk', None):
+            plan_id_cell = str(pkg.pk)
+        else:
+            plan_id_cell = '—'
+        invoice_data['invoice_lines'] = [
+            {
+                'num': 1,
+                'plan_id': plan_id_cell,
+                'plan_name': plan_name or prog or '—',
+                'particulars': particulars_cell,
+                'duration': duration_cell or '—',
+                'sessions': sessions_cell,
+                'start_date': start_cell,
+                'end_date': end_cell,
+                'sac': sac_cell,
+                'rate': invoice_data.get('rate') or '',
+                'amount': invoice_data.get('amount') or '',
+            }
+        ]
+    invoice_data['show_sessions_col'] = any(
+        (line.get('sessions') not in (None, '', '—'))
+        for line in (invoice_data.get('invoice_lines') or [])
+    )
+    invoice_data['show_dates_col'] = any(
+        (line.get('start_date') or line.get('end_date'))
+        for line in (invoice_data.get('invoice_lines') or [])
+    )
+
     return invoice_data
 
 
@@ -3692,9 +5604,32 @@ def generate_invoice(request, pk, payment_pk):
 
     log_activity(
         user=request.user,
-        action='Invoice Generated',
-        description=f'Generated invoice for payment #{payment.pk} of member {member.name}',
+        action='Invoice Viewed',
+        description=(
+            f'Opened invoice {invoice_data.get("bill_no")} for payment #{payment.pk} '
+            f'of member {member.name}'
+        ),
         request=request,
+        additional_data={
+            'payment_id': payment.pk,
+            'member_id': member.pk,
+            'bill_no': invoice_data.get('bill_no'),
+            'invoice_number': payment.invoice_number or '',
+            'show_taxes': bool(invoice_data.get('show_taxes')),
+        },
+    )
+    log_audit(
+        model_name='PaymentHistory',
+        object_id=payment.pk,
+        action='VIEW',
+        before_data=None,
+        after_data={
+            'bill_no': invoice_data.get('bill_no'),
+            'invoice_number': payment.invoice_number or '',
+        },
+        user=request.user,
+        request=request,
+        reason='Invoice document opened',
     )
     return render(request, 'members/invoice.html', invoice_data)
 
@@ -3944,11 +5879,13 @@ def _body_snapshot_from_cleaned(cleaned: dict) -> dict:
     }
 
 
-@login_required
-def member_plan_generate(request, pk):
-    """Collect body inputs, compute macros, generate AI plan, save plan."""
+def _member_plan_generate_for_kind(request, pk, *, kind: str):
+    """Collect body inputs, compute macros, generate AI workout or diet plan."""
     from members.plan_math import compute_health_targets, SOURCES, DISCLAIMER
-    from members.groq_plans import generate_plan_content, PlanError, check_internet
+    from members import groq_plans as groq_plans_mod
+
+    if kind not in (MemberPlan.KIND_WORKOUT, MemberPlan.KIND_DIET):
+        kind = MemberPlan.KIND_WORKOUT
 
     member = get_object_or_404(Member, pk=pk)
     can_generate = has_model_permission(request.user, 'MemberPlan', 'generate')
@@ -3957,12 +5894,23 @@ def member_plan_generate(request, pk):
         raise PermissionDenied('You do not have permission to access member plans.')
 
     profile = MemberBodyProfile.objects.filter(member=member).first()
-    recent_plans = MemberPlan.objects.filter(member=member)[:10]
-    online = check_internet()
+    kind_filter = (
+        [MemberPlan.KIND_WORKOUT, MemberPlan.KIND_COMBINED]
+        if kind == MemberPlan.KIND_WORKOUT
+        else [MemberPlan.KIND_DIET, MemberPlan.KIND_COMBINED]
+    )
+    recent_plans = MemberPlan.objects.filter(member=member, kind__in=kind_filter)[:10]
+    online = groq_plans_mod.check_internet()
     groq_configured = bool((getattr(settings, 'GROQ_API_KEY', None) or '').strip())
     plan_api_configured = groq_configured
     plan_error = None
     health_preview = None
+    generate_fn = (
+        groq_plans_mod.generate_workout_plan_content
+        if kind == MemberPlan.KIND_WORKOUT
+        else groq_plans_mod.generate_diet_plan_content
+    )
+    kind_label = 'Workout' if kind == MemberPlan.KIND_WORKOUT else 'Diet'
 
     if request.method == 'POST':
         if not can_generate:
@@ -3979,12 +5927,12 @@ def member_plan_generate(request, pk):
                 activity_level=body['activity_level'],
             )
             try:
-                plan_json, model_used = generate_plan_content(
+                plan_json, model_used = generate_fn(
                     member_name=member.name,
                     body=body,
                     health_targets=health_preview,
                 )
-            except PlanError as exc:
+            except groq_plans_mod.PlanError as exc:
                 plan_error = {'code': exc.code, 'message': exc.message}
             else:
                 body_profile = form.save(commit=False)
@@ -3992,6 +5940,7 @@ def member_plan_generate(request, pk):
                 body_profile.save()
                 plan = MemberPlan.objects.create(
                     member=member,
+                    kind=kind,
                     body_snapshot=body,
                     health_targets=health_preview,
                     plan_json=plan_json,
@@ -4011,6 +5960,7 @@ def member_plan_generate(request, pk):
                         'member_id': member.pk,
                         'member_reg_no': member.reg_no,
                         'member_name': member.name,
+                        'kind': kind,
                         'calories': plan.calories,
                         'protein_g': plan.protein_g,
                         'carbs_g': plan.carbs_g,
@@ -4021,15 +5971,15 @@ def member_plan_generate(request, pk):
                     },
                     user=request.user,
                     request=request,
-                    reason=f'Generated fitness plan for {member.reg_no} - {member.name}',
+                    reason=f'Generated {kind} plan for {member.reg_no} - {member.name}',
                 )
                 log_activity(
                     user=request.user,
-                    action='Member Plan Generated',
-                    description=f'Generated plan #{plan.pk} for {member.name}',
+                    action=f'{kind_label} Plan Generated',
+                    description=f'Generated {kind} plan #{plan.pk} for {member.name}',
                     request=request,
                 )
-                messages.success(request, 'Plan generated and saved.')
+                messages.success(request, f'{kind_label} plan generated and saved.')
                 return redirect('members:member_plan_detail', pk=member.pk, plan_pk=plan.pk)
         else:
             plan_error = {
@@ -4051,6 +6001,8 @@ def member_plan_generate(request, pk):
     return render(request, 'members/member_plan_generate.html', {
         'member': member,
         'form': form,
+        'plan_kind': kind,
+        'kind_label': kind_label,
         'online': online,
         'plan_api_configured': plan_api_configured,
         'can_generate': can_generate,
@@ -4060,6 +6012,18 @@ def member_plan_generate(request, pk):
         'disclaimer': DISCLAIMER,
         'recent_plans': recent_plans,
     })
+
+
+@login_required
+def member_plan_generate(request, pk):
+    """Generate a workout-only AI plan."""
+    return _member_plan_generate_for_kind(request, pk, kind=MemberPlan.KIND_WORKOUT)
+
+
+@login_required
+def member_diet_generate(request, pk):
+    """Generate a diet-only AI plan."""
+    return _member_plan_generate_for_kind(request, pk, kind=MemberPlan.KIND_DIET)
 
 
 @login_required
@@ -4077,6 +6041,11 @@ def member_plan_detail(request, pk, plan_pk):
     health = plan.health_targets or {}
     gym = brand_context()
     gym_label = gym.get('name') or gym.get('short_name') or 'SHG'
+    generate_url_name = (
+        'members:member_diet_generate'
+        if plan.kind == MemberPlan.KIND_DIET
+        else 'members:member_plan_generate'
+    )
     return render(request, 'members/member_plan_detail.html', {
         'member': member,
         'plan': plan,
@@ -4090,6 +6059,8 @@ def member_plan_detail(request, pk, plan_pk):
         'full_plan_text': build_full_plan_text(member=member, plan=plan, gym_name=gym_label),
         'email_send_success': request.session.pop('plan_email_sent', None),
         'email_send_error': request.session.pop('plan_email_error', None),
+        'generate_url_name': generate_url_name,
+        'is_legacy_combined': plan.kind == MemberPlan.KIND_COMBINED,
     })
 
 

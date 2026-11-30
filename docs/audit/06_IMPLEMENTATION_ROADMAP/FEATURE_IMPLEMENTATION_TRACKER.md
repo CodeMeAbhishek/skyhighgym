@@ -3,6 +3,14 @@
 | Feature ID | Feature Name | Priority | Target Phase | Status | Assigned Module |
 |---|---|---|---|---|---|
 | MEM-001 | Tenant-Scoped Member Directory | P0 | Phase 1 | PENDING | Members |
+| DASH-PARITY | Dashboard GymOwl ops overview (range, follow-ups, sales KPIs) | P0 | Screen 01 | DONE | Dashboard |
+| ENQ-PARITY | Enquiry pipeline tabs + row status | P1 | Screen 02 | DONE | CRM |
+| FU-PARITY | Follow-up queue columns + done redirect | P1 | Screen 03 | DONE | CRM |
+| MEM-PARITY | Member segment strip + row menu | P0 | Screen 04 | DONE | Members |
+| PAY-HUB | Dedicated payments list hub | P0 | Screen 23 | DONE | Payments |
+| EXP-001 | Expense management module | P1 | Screen 24 | DONE | Expenses |
+| MBR-LIST | Dedicated memberships list | P0 | Screen 06 | DONE | Memberships |
+| DEV-UI | Biometric devices staff UI | P0 | Screen 30 | DONE | Devices |
 | MEM-002 | Decoupled E.164 Phone Normalization | P0 | Phase 1 | DONE | Members |
 | DEV-001 | Biometric Device Registry | P0 | Phase 1 | DONE | Devices |
 | DEV-002 | DeviceUserMapping (Phone != PIN) | P0 | Phase 1 | DONE | Devices |

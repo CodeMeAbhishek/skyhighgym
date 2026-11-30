@@ -12,8 +12,30 @@ from openpyxl.utils import get_column_letter
 
 from dateutil.relativedelta import relativedelta
 
-from .models import Member, MemberMembership, PaymentHistory, MemberPlan, MemberBodyProfile, MemberReferralReward, AttendanceRecord
+from .models import (
+    AttendanceRecord,
+    Coupon,
+    DeviceUserMapping,
+    Employee,
+    Member,
+    MemberBodyProfile,
+    MemberMembership,
+    MemberPlan,
+    MemberReferralReward,
+    MembershipPackage,
+    PaymentHistory,
+    PaymentInvoiceLine,
+)
 from .utils.email_helpers import get_backup_emails
+
+
+def _naive_dt(val):
+    """Strip timezone for Excel-safe datetime cells."""
+    if val is None:
+        return None
+    if getattr(val, 'tzinfo', None):
+        return timezone.localtime(val).replace(tzinfo=None)
+    return val
 
 
 def _natural_sort_key(value):
@@ -301,11 +323,29 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
             "id",
             "reg_no",
             "name",
+            "first_name",
+            "last_name",
             "phone",
+            "client_id",
             "email",
+            "email_verified",
+            "email_verified_at",
             "gender",
             "dob",
             "aadhaar_number",
+            "has_aadhaar_card",
+            "blood_group",
+            "address",
+            "emergency_contact_name",
+            "emergency_contact_number",
+            "marital_status",
+            "anniversary_date",
+            "is_vaccinated",
+            "gstin",
+            "firm_name",
+            "firm_employee_name",
+            "firm_address",
+            "is_device_blocked",
             "referred_by_id",
             "referred_by_reg_no",
             "photo_cloudinary_id",
@@ -316,21 +356,159 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
                 m.pk,
                 m.reg_no,
                 m.name,
+                m.first_name or '',
+                m.last_name or '',
                 m.phone or '',
+                m.client_id or '',
                 m.email or '',
+                'Yes' if m.email_verified else 'No',
+                _naive_dt(m.email_verified_at) or '',
                 m.gender or '',
                 m.dob,
                 m.aadhaar_number or '',
+                '' if m.has_aadhaar_card is None else ('Yes' if m.has_aadhaar_card else 'No'),
+                m.blood_group or '',
+                m.address or '',
+                m.emergency_contact_name or '',
+                m.emergency_contact_number or '',
+                m.marital_status or '',
+                m.anniversary_date,
+                '' if m.is_vaccinated is None else ('Yes' if m.is_vaccinated else 'No'),
+                m.gstin or '',
+                m.firm_name or '',
+                m.firm_employee_name or '',
+                m.firm_address or '',
+                'Yes' if m.is_device_blocked else 'No',
                 m.referred_by_id or '',
                 m.referred_by.reg_no if m.referred_by_id else '',
                 (m.photo_cloudinary_id or '').strip(),
             ])
-        _populate_sheet(ws, member_db_headers, member_db_rows, date_cols=[7])
+        _populate_sheet(ws, member_db_headers, member_db_rows, date_cols=[10, 12, 20])
+
+        # Membership packages catalogue (needed before memberships for restore)
+        packages = MembershipPackage.objects.all().order_by('sort_order', 'name', 'pk')
+        ws = wb.create_sheet(title="Packages DB")
+        pkg_headers = [
+            "id",
+            "name",
+            "category",
+            "duration_value",
+            "duration_unit",
+            "session_limit",
+            "rack_rate",
+            "base_rate",
+            "tax_rate_percent",
+            "program_type",
+            "upgrade_grace_days",
+            "is_active",
+            "sort_order",
+            "created_at",
+            "updated_at",
+        ]
+        pkg_rows = []
+        for pkg in packages:
+            pkg_rows.append([
+                pkg.pk,
+                pkg.name,
+                pkg.category,
+                pkg.duration_value,
+                pkg.duration_unit,
+                pkg.session_limit if pkg.session_limit is not None else '',
+                _safe_number(pkg.rack_rate),
+                _safe_number(pkg.base_rate),
+                _safe_number(pkg.tax_rate_percent),
+                pkg.program_type,
+                pkg.upgrade_grace_days,
+                'Yes' if pkg.is_active else 'No',
+                pkg.sort_order,
+                _naive_dt(pkg.created_at) or '',
+                _naive_dt(pkg.updated_at) or '',
+            ])
+        _populate_sheet(ws, pkg_headers, pkg_rows, date_cols=[14, 15])
+
+        # Coupons catalogue
+        coupons = Coupon.objects.select_related('created_by').order_by('pk')
+        ws = wb.create_sheet(title="Coupons DB")
+        coupon_headers = [
+            "id",
+            "code",
+            "description",
+            "discount_type",
+            "value",
+            "max_redemptions",
+            "valid_until",
+            "status",
+            "created_by_id",
+            "created_by_username",
+            "created_at",
+            "updated_at",
+        ]
+        coupon_rows = []
+        for c in coupons:
+            coupon_rows.append([
+                c.pk,
+                c.code,
+                c.description or '',
+                c.discount_type,
+                _safe_number(c.value),
+                c.max_redemptions,
+                c.valid_until,
+                c.status,
+                c.created_by_id or '',
+                c.created_by.username if c.created_by_id else '',
+                _naive_dt(c.created_at) or '',
+                _naive_dt(c.updated_at) or '',
+            ])
+        _populate_sheet(ws, coupon_headers, coupon_rows, date_cols=[7, 11, 12])
+
+        # Employees (trainers / staff) for membership FK restore
+        employees = Employee.objects.select_related('user').order_by('pk')
+        ws = wb.create_sheet(title="Employees DB")
+        emp_headers = [
+            "id",
+            "name",
+            "phone",
+            "email",
+            "job_role",
+            "activities",
+            "is_active",
+            "user_id",
+            "user_username",
+            "notes",
+            "created_at",
+            "updated_at",
+        ]
+        emp_rows = []
+        for e in employees:
+            emp_rows.append([
+                e.pk,
+                e.name,
+                e.phone or '',
+                e.email or '',
+                e.job_role,
+                e.activities or '',
+                'Yes' if e.is_active else 'No',
+                e.user_id or '',
+                e.user.username if e.user_id else '',
+                e.notes or '',
+                _naive_dt(e.created_at) or '',
+                _naive_dt(e.updated_at) or '',
+            ])
+        _populate_sheet(ws, emp_headers, emp_rows, date_cols=[11, 12])
 
         # Structural Memberships table
         memberships = (
             MemberMembership.objects
-            .select_related('member', 'transferred_to', 'transferred_from', 'suspended_by', 'transferred_by')
+            .select_related(
+                'member',
+                'package',
+                'trainer',
+                'assigned_trainer',
+                'transferred_to',
+                'transferred_from',
+                'suspended_by',
+                'transferred_by',
+            )
             .order_by('member_id', 'start_date', 'pk')
         )
         if memberships.exists():
@@ -339,11 +517,19 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
                 "id",
                 "member_id",
                 "member_reg_no",
+                "package_id",
+                "package_name",
+                "trainer_id",
+                "trainer_name",
+                "assigned_trainer_id",
+                "assigned_trainer_name",
                 "membership_type",
                 "plan",
                 "program_type",
                 "start_date",
                 "end_date",
+                "add_on_days",
+                "status",
                 "notes",
                 "is_suspended",
                 "suspension_start_date",
@@ -352,6 +538,8 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
                 "suspended_by_id",
                 "suspended_by_username",
                 "suspended_at",
+                "freeze_count",
+                "freeze_pending",
                 "transferred_to_id",
                 "transferred_to_reg_no",
                 "transferred_from_id",
@@ -362,21 +550,23 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
             ]
             mm_rows = []
             for mm in memberships:
-                suspended_at = mm.suspended_at
-                if suspended_at and getattr(suspended_at, 'tzinfo', None):
-                    suspended_at = timezone.localtime(suspended_at).replace(tzinfo=None)
-                transferred_at = mm.transferred_at
-                if transferred_at and getattr(transferred_at, 'tzinfo', None):
-                    transferred_at = timezone.localtime(transferred_at).replace(tzinfo=None)
                 mm_rows.append([
                     mm.pk,
                     mm.member_id,
                     mm.member.reg_no if mm.member_id else '',
+                    mm.package_id or '',
+                    mm.package.name if mm.package_id else '',
+                    mm.trainer_id or '',
+                    mm.trainer.name if mm.trainer_id else '',
+                    mm.assigned_trainer_id or '',
+                    mm.assigned_trainer.name if mm.assigned_trainer_id else '',
                     mm.membership_type,
                     mm.plan,
                     mm.program_type,
                     mm.start_date,
                     mm.end_date,
+                    mm.add_on_days or 0,
+                    mm.status or '',
                     mm.notes or '',
                     'Yes' if mm.is_suspended else 'No',
                     mm.suspension_start_date,
@@ -384,12 +574,14 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
                     mm.suspension_reason or '',
                     mm.suspended_by_id or '',
                     mm.suspended_by.username if mm.suspended_by_id else '',
-                    suspended_at or '',
+                    _naive_dt(mm.suspended_at) or '',
+                    mm.freeze_count or 0,
+                    'Yes' if mm.freeze_pending else 'No',
                     mm.transferred_to_id or '',
                     mm.transferred_to.reg_no if mm.transferred_to_id else '',
                     mm.transferred_from_id or '',
                     mm.transferred_from.reg_no if mm.transferred_from_id else '',
-                    transferred_at or '',
+                    _naive_dt(mm.transferred_at) or '',
                     mm.transferred_by_id or '',
                     mm.transferred_by.username if mm.transferred_by_id else '',
                 ])
@@ -397,8 +589,50 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
                 ws,
                 mm_headers,
                 mm_rows,
-                date_cols=[7, 8, 11, 12, 16, 21],
+                date_cols=[13, 14, 19, 20, 24, 31],
             )
+
+        # Device user mappings (door PIN ↔ member)
+        dum_qs = (
+            DeviceUserMapping.objects
+            .select_related('member', 'device', 'linked_by')
+            .order_by('pk')
+        )
+        if dum_qs.exists():
+            ws = wb.create_sheet(title="Device Mappings DB")
+            dum_headers = [
+                "id",
+                "device_id",
+                "device_serial",
+                "member_id",
+                "member_reg_no",
+                "device_user_id",
+                "mapping_source",
+                "is_active",
+                "linked_by_id",
+                "linked_by_username",
+                "linked_at",
+                "created_at",
+                "updated_at",
+            ]
+            dum_rows = []
+            for dum in dum_qs:
+                dum_rows.append([
+                    dum.pk,
+                    dum.device_id or '',
+                    dum.device.serial_number if dum.device_id else '',
+                    dum.member_id or '',
+                    dum.member.reg_no if dum.member_id else '',
+                    dum.device_user_id,
+                    dum.mapping_source,
+                    'Yes' if dum.is_active else 'No',
+                    dum.linked_by_id or '',
+                    dum.linked_by.username if dum.linked_by_id else '',
+                    _naive_dt(dum.linked_at) or '',
+                    _naive_dt(dum.created_at) or '',
+                    _naive_dt(dum.updated_at) or '',
+                ])
+            _populate_sheet(ws, dum_headers, dum_rows, date_cols=[11, 12, 13])
 
     # ---- Renewals (list of gym membership periods) ----
     if all_renewals:
@@ -461,17 +695,45 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
 
     # ---- Payments ----
     if all_payments:
-        pqs = PaymentHistory.objects.all().select_related('member').order_by('member__reg_no', '-payment_date')
+        pqs = (
+            PaymentHistory.objects.all()
+            .select_related('member', 'period', 'period__package', 'coupon')
+            .order_by('member__reg_no', '-payment_date')
+        )
         items = sorted(list(pqs), key=lambda p: _natural_sort_key(p.member.reg_no))
         ws = wb.create_sheet(title="Payment History")
-        headers = ["Member REG No", "Member Name", "Payment Date", "Amount", "Remaining Amount", "Payment Type", "Duration", "Notes"]
+        headers = [
+            "Member REG No",
+            "Member Name",
+            "Payment Date",
+            "Invoice Number",
+            "Amount",
+            "Remaining Amount",
+            "Discount Amount",
+            "Surcharge Amount",
+            "CGST",
+            "SGST",
+            "Coupon Code",
+            "Payment Type",
+            "Payment Method",
+            "Package",
+            "Duration",
+            "Transaction ID",
+            "Notes",
+        ]
         rows = []
         for p in items:
             # derive duration from the linked membership period if available
             if getattr(p, 'period', None):
-                dur = _infer_duration_label(getattr(p.period, 'start_date', None), getattr(p.period, 'end_date', None), getattr(p.period, 'plan', None))
+                dur = _infer_duration_label(
+                    getattr(p.period, 'start_date', None),
+                    getattr(p.period, 'end_date', None),
+                    getattr(p.period, 'plan', None),
+                )
+                pkg_name = p.period.package.name if p.period.package_id else ''
             else:
                 dur = "N/A"
+                pkg_name = ''
             pay_dt = p.payment_date
             if hasattr(pay_dt, 'tzinfo') and pay_dt and pay_dt.tzinfo:
                 pay_dt = pay_dt.replace(tzinfo=None)
@@ -479,10 +741,19 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
                 p.member.reg_no,
                 p.member.name,
                 pay_dt,
+                p.invoice_number or '',
                 _safe_number(p.amount) if p.amount is not None else 'N/A',
                 _safe_number(p.rem_amount) if p.rem_amount is not None else 'N/A',
+                _safe_number(p.discount_amount) if p.discount_amount is not None else '',
+                _safe_number(p.surcharge_amount) if p.surcharge_amount is not None else '',
+                _safe_number(p.cgst_amount) if p.cgst_amount is not None else '',
+                _safe_number(p.sgst_amount) if p.sgst_amount is not None else '',
+                p.coupon_code or (p.coupon.code if p.coupon_id else ''),
                 p.get_payment_type_display(),
+                p.payment_method or '',
+                pkg_name,
                 dur,
+                p.transaction_id or '',
                 _format_notes(p.notes) if p.notes is not None else 'N/A',
             ])
         _populate_sheet(ws, headers, rows, date_cols=[3])
@@ -495,34 +766,112 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
             "member_reg_no",
             "period_id",
             "payment_date",
+            "invoice_date",
             "amount",
             "rem_amount",
+            "rem_amount_due_date",
+            "discount_amount",
+            "surcharge_amount",
+            "cgst_amount",
+            "sgst_amount",
+            "apply_taxes",
+            "generate_invoice",
+            "invoice_number",
             "payment_type",
             "payment_method",
             "transaction_id",
+            "bank_name",
+            "cheque_number",
+            "approve_code",
+            "card_type",
+            "upi_or_ref",
+            "coupon_id",
+            "coupon_code",
             "refers_to_id",
             "notes",
         ]
         pay_rows = []
-        for p in PaymentHistory.objects.select_related('member').order_by('pk'):
-            pay_dt = p.payment_date
-            if hasattr(pay_dt, 'tzinfo') and pay_dt and pay_dt.tzinfo:
-                pay_dt = pay_dt.replace(tzinfo=None)
+        for p in PaymentHistory.objects.select_related('member', 'coupon').order_by('pk'):
             pay_rows.append([
                 p.pk,
                 p.member_id,
                 p.member.reg_no if p.member_id else '',
                 p.period_id or '',
-                pay_dt,
+                p.payment_date,
+                p.invoice_date,
                 _safe_number(p.amount) if p.amount is not None else '',
                 _safe_number(p.rem_amount) if p.rem_amount is not None else '',
+                p.rem_amount_due_date,
+                _safe_number(p.discount_amount) if p.discount_amount is not None else '',
+                _safe_number(p.surcharge_amount) if p.surcharge_amount is not None else '',
+                _safe_number(p.cgst_amount) if p.cgst_amount is not None else '',
+                _safe_number(p.sgst_amount) if p.sgst_amount is not None else '',
+                'Yes' if p.apply_taxes else 'No',
+                'Yes' if p.generate_invoice else 'No',
+                p.invoice_number or '',
                 p.payment_type,
                 p.payment_method or '',
                 p.transaction_id or '',
+                p.bank_name or '',
+                p.cheque_number or '',
+                p.approve_code or '',
+                p.card_type or '',
+                p.upi_or_ref or '',
+                p.coupon_id or '',
+                p.coupon_code or '',
                 p.refers_to_id or '',
                 p.notes or '',
             ])
-        _populate_sheet(ws, pay_headers, pay_rows, date_cols=[5])
+        _populate_sheet(ws, pay_headers, pay_rows, date_cols=[5, 6, 9])
+
+        # Invoice line items (multi-plan bills)
+        line_qs = (
+            PaymentInvoiceLine.objects
+            .select_related('payment', 'payment__member', 'period', 'package')
+            .order_by('payment_id', 'line_no', 'pk')
+        )
+        if line_qs.exists():
+            ws = wb.create_sheet(title="Invoice Lines DB")
+            line_headers = [
+                "id",
+                "payment_id",
+                "member_reg_no",
+                "invoice_number",
+                "period_id",
+                "package_id",
+                "package_name",
+                "line_no",
+                "plan_name",
+                "program_type",
+                "program_label",
+                "duration_label",
+                "sessions",
+                "start_date",
+                "end_date",
+                "amount",
+            ]
+            line_rows = []
+            for line in line_qs:
+                pay = line.payment
+                line_rows.append([
+                    line.pk,
+                    line.payment_id,
+                    pay.member.reg_no if pay and pay.member_id else '',
+                    pay.invoice_number if pay else '',
+                    line.period_id or '',
+                    line.package_id or '',
+                    line.package.name if line.package_id else '',
+                    line.line_no,
+                    line.plan_name or '',
+                    line.program_type or '',
+                    line.program_label or '',
+                    line.duration_label or '',
+                    line.sessions if line.sessions is not None else '',
+                    line.start_date,
+                    line.end_date,
+                    _safe_number(line.amount),
+                ])
+            _populate_sheet(ws, line_headers, line_rows, date_cols=[14, 15])
 
     # ---- Transfers ----
     transfers = MemberMembership.objects.filter(transferred_to__isnull=False)

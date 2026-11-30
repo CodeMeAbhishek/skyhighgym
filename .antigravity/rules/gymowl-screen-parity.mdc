@@ -1,0 +1,34 @@
+---
+description: GymOWl vs SHG screen-by-screen parity — never mix sides; GymOWl-only then SHG-only per screen
+alwaysApply: true
+---
+
+# GymOWl Screen Parity Workflow
+
+## Hard rule — never mix sides
+
+For each screen, finish **one side completely** before touching the other:
+
+1. **GymOWl ONLY** — open that GymOWl screen; inventory features, buttons, actions, flows. Do not open or edit SHG in this step.
+2. **SHG ONLY** — open our equivalent (or mark MISSING); same inventory. Do not re-browse GymOWl mid-pass except to note a path.
+3. **Gap note** — write `docs/audit/10_SCREEN_PARITY/<NN>_<slug>.md` with **separate** GymOWl and SHG sections (no blended bullets).
+4. **Implement SHG only** — agreed gaps for that screen.
+5. **Re-verify** — open both again; walk the matrix; fix/loop; then next screen.
+
+```
+❌ BAD: jump GymOWl ↔ SHG while exploring; batch screens; mix inventories in one paragraph
+✅ GOOD: GymOWl done → SHG done → note → code → re-verify → stop → next screen
+```
+
+## Mandatory post-implement gate
+
+- Re-open the **same** GymOWl screen and updated SHG screen.
+- Each gap → closed / still partial / deferred with reason.
+- Do not advance until agreed gaps pass or are explicitly deferred.
+- Write **Post-implement verification** in the parity note.
+
+## Safety
+
+- Browsers: `https://admin.gymowl.in` and local SHG only.
+- No GymOWl save/delete/SMS/send; no live device commands; no prior-provider IP.
+- No cookies/tokens/PII in docs. REA only when UI is not enough.

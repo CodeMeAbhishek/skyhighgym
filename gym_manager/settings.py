@@ -39,7 +39,8 @@ def _load_env_files():
     for env_path in candidate_paths:
         try:
             if env_path and env_path.exists():
-                load_dotenv(env_path, override=False)
+                # override=True so .env edits (e.g. GYM_GSTIN) apply on reloader restart
+                load_dotenv(env_path, override=True)
                 loaded = str(env_path)
                 break
         except Exception:
@@ -49,7 +50,7 @@ def _load_env_files():
     # Final fallback: default search in current process env (dotenv without path)
     if not loaded:
         try:
-            load_dotenv(override=False)
+            load_dotenv(override=True)
             loaded = 'auto'
         except Exception:
             loaded = None
@@ -124,6 +125,9 @@ GYM_ADDRESS = os.environ.get(
     'SF-03, The Iconic, Opp. The Landmark, 30 Mtr Rd, Sama-Harni Link Rd, Vadodara, Gujarat 390022',
 )
 GYM_GSTIN = os.environ.get('GYM_GSTIN', '')
+# SAC for fitness centre services (GymOWl tax invoice uses 999723)
+GYM_SAC_CODE = (os.environ.get('GYM_SAC_CODE', '999723') or '999723').strip()
+GYM_PLACE_OF_SUPPLY = (os.environ.get('GYM_PLACE_OF_SUPPLY', 'Gujarat') or 'Gujarat').strip()
 GYM_CONTACT = os.environ.get('GYM_CONTACT', '+91 85111 49051 / +91 85111 55051')
 GYM_TAGLINE = os.environ.get('GYM_TAGLINE', 'Elevate Together')
 GYM_ACCENT_COLOR = os.environ.get('GYM_ACCENT_COLOR', '#E53935')
@@ -220,6 +224,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'gym_manager.context_processors.gym_brand',
                 'gym_manager.context_processors.backup_status',
+                'gym_manager.context_processors.header_profile',
             ],
         },
     },

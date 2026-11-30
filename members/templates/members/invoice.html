@@ -2,208 +2,20 @@
 {% load static %}
 
 {% block title %}{{ gym.name }} Invoice - {{ bill_no }}{% endblock %}
+{% block body_class %} shg-print-doc{% endblock %}
 
 {% block extra_css %}
+<link href="{% static 'shg_invoice.css' %}" rel="stylesheet">
 <style>
-    :root {
-        --brand: {{ gym.accent_color|default:'#E53935' }};
-        --brand-dark: #1a1a1a;
-    }
-    .invoice-wrap {
-        max-width: 210mm;
-        margin: 0 auto 2rem;
-    }
-    .invoice-page {
-        width: 100%;
-        max-width: 210mm;
-        margin: 0 auto;
-        padding: 20px 18px 30px;
-        background: #fff;
-        box-shadow: 0 2px 10px rgba(0,0,0,0.08);
-        font-family: Arial, Helvetica, sans-serif;
-        font-size: 12px;
-        color: #333;
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-    }
-    .invoice-page .header {
-        text-align: center;
-        border-top: 4px solid {{ gym.accent_color|default:'#E53935' }};
-        border-bottom: 2px solid {{ gym.accent_color|default:'#E53935' }};
-        padding: 12px 0;
-        margin-bottom: 22px;
-    }
-    .invoice-page .header .logo {
-        width: auto;
-        height: 56px;
-        max-height: 56px;
-        max-width: 220px;
-        object-fit: contain;
-        margin: 0 auto 6px;
-        display: block;
-    }
-    .invoice-page .header .title {
-        font-size: 22px;
-        font-weight: bold;
-        color: #1a1a1a;
-        letter-spacing: 1px;
-        margin-bottom: 4px;
-    }
-    .invoice-page .header .title span.accent {
-        color: var(--brand);
-    }
-    .invoice-page .header .subline {
-        font-size: 11px;
-        color: #555;
-        line-height: 1.45;
-    }
-    .invoice-page .details-table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-bottom: 18px;
-    }
-    .invoice-page .details-table td {
-        border: 1px solid #dcdcdc;
-        padding: 8px 10px;
-        vertical-align: top;
-        width: 50%;
-    }
-    .invoice-page .details-table .label {
-        font-weight: bold;
-        color: #333;
-        display: inline-block;
-        min-width: 95px;
-    }
-    .invoice-page .payment-badge {
-        display: inline-block;
-        padding: 2px 10px;
-        font-size: 11px;
-        font-weight: bold;
-        color: #fff;
-        background: #28a745;
-        border-radius: 4px;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-    }
-    .invoice-page .items-table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-bottom: 16px;
-    }
-    .invoice-page .items-table th,
-    .invoice-page .items-table td {
-        border: 1px solid #c4c4c4;
-        padding: 8px 10px;
-        text-align: center;
-    }
-    .invoice-page .items-table th {
-        background: {{ gym.accent_color|default:'#E53935' }};
-        color: #1a1a1a;
-        font-weight: bold;
-    }
-    .invoice-page .items-table td:last-child,
-    .invoice-page .items-table th:last-child {
-        text-align: right;
-    }
-    .invoice-page .summary-table {
-        width: 240px;
-        margin-left: auto;
-        border-collapse: collapse;
-        margin-bottom: 18px;
-    }
-    .invoice-page .summary-table td {
-        border: 1px solid #dcdcdc;
-        padding: 8px 10px;
-        font-weight: bold;
-    }
-    .invoice-page .summary-table td:first-child {
-        font-weight: normal;
-    }
-    .invoice-page .summary-table .total {
-        background: {{ gym.accent_color|default:'#E53935' }};
-        color: #1a1a1a;
-        font-weight: bold;
-    }
-    .invoice-page .remarks-box {
-        border-left: 4px solid {{ gym.accent_color|default:'#E53935' }};
-        background: #f9f9f9;
-        padding: 10px 12px;
-        margin-bottom: 14px;
-    }
-    .invoice-page .refund-box {
-        border: 1px solid #f0c36d;
-        background: #fff7e0;
-        padding: 10px 12px;
-        margin-bottom: 14px;
-        font-size: 11px;
-        color: #7a5a00;
-    }
-    .invoice-page .footer-table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-top: 30px;
-    }
-    .invoice-page .footer-table td {
-        vertical-align: bottom;
-        padding-top: 20px;
-    }
-    .invoice-page .thank-you {
-        color: var(--brand-dark);
-        font-style: italic;
-        font-weight: bold;
-        font-size: 14px;
-    }
-    .invoice-page .signature-block {
-        text-align: right;
-        width: 220px;
-    }
-    .invoice-page .signature-image {
-        max-width: 180px;
-        max-height: 70px;
-        width: auto;
-        height: auto;
-        display: block;
-        margin-left: auto;
-        margin-bottom: 2px;
-    }
-    .invoice-page .signature-line {
-        border-bottom: 1px solid #333;
-        height: 4px;
-        margin-bottom: 4px;
-    }
-    .invoice-page .signature-label {
-        font-size: 10px;
-        margin-top: 4px;
-        color: #666;
-    }
-    .invoice-actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        justify-content: flex-end;
-        margin-bottom: 1rem;
-    }
-    .invoice-actions .action-button {
-        background: #28a745;
-        color: #fff;
-        border: none;
-        padding: 10px 16px;
-        border-radius: 4px;
-        font-size: 13px;
-        font-weight: bold;
-        text-decoration: none;
-        cursor: pointer;
-        box-shadow: 0 2px 5px rgba(0,0,0,0.15);
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-    }
-    .invoice-actions .action-button.print { background: #0d6efd; }
-    .invoice-actions .action-button.whatsapp { background: #25d366; }
-    .invoice-actions .action-button:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-    }
+    {# Named @page rules are unreliable in Chromium; emit the active size inline. #}
+    {% if template_size == 'A5' %}
+    @page { size: A5; margin: 0; }
+    {% elif template_size == 'DOUBLE_A5' %}
+    @page { size: A4 landscape; margin: 0; }
+    {% else %}
+    @page { size: A4; margin: 0; }
+    {% endif %}
+    .shg-inv { --inv-brand-override: {{ gym.accent_color|default:'#E53935' }}; }
     .invoice-toast-success {
         background: #d4edda;
         color: #155724;
@@ -289,32 +101,14 @@
         animation: btn-spin 0.65s linear infinite;
     }
     @keyframes btn-spin { to { transform: rotate(360deg); } }
-
-    @media print {
-        .navbar, .footer, .invoice-actions, .invoice-toast-success, .invoice-toast-error,
-        .confirm-overlay, .main-container > .container, #notification-container {
-            /* keep structure; hide chrome below */
-        }
-        body { background: #fff !important; padding-top: 0 !important; }
-        .navbar, .footer, .invoice-actions,
-        .invoice-toast-success, .invoice-toast-error,
-        .confirm-overlay { display: none !important; }
-        .main-container.container, .container.main-container, .main-container {
-            margin: 0 !important;
-            max-width: none !important;
-            padding: 0 !important;
-        }
-        .invoice-page {
-            margin: 0;
-            box-shadow: none;
-            max-width: none;
-        }
+    @media (prefers-reduced-motion: reduce) {
+        .btn-spinner { animation: none; }
     }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="invoice-wrap">
+<div class="invoice-wrap" data-template-size="{{ template_size|default:'A4' }}">
     {% if email_send_success %}
     <div class="invoice-toast-success">Invoice sent successfully to {{ email_send_success }}</div>
     {% endif %}
@@ -362,12 +156,12 @@
                 Send this invoice PDF to <strong>{{ member_email }}</strong> from the gym email account?
             </div>
             <div class="confirm-dialog-actions">
-                <button type="button" class="confirm-btn cancel" id="cancelSendInvoice">Cancel</button>
+                <button type="button" class="confirm-btn cancel" id="cancelSendInvoice"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
                 <a href="{% url 'members:send_invoice_email' member.pk payment.pk %}"
                    class="confirm-btn send"
                    id="confirmSendInvoice"
                    style="text-decoration:none; display:inline-block;">
-                    Send Invoice
+                    <i class="fas fa-paper-plane" aria-hidden="true"></i> Send Invoice
                 </a>
             </div>
         </div>
@@ -385,126 +179,20 @@
             </div>
             <form method="post" action="{% url 'members:send_invoice_whatsapp' member.pk payment.pk %}" id="whatsappInvoiceForm" class="confirm-dialog-actions">
                 {% csrf_token %}
-                <button type="button" class="confirm-btn cancel" id="cancelSendWhatsApp">Cancel</button>
-                <button type="submit" class="confirm-btn send" id="confirmSendWhatsApp">Send WhatsApp</button>
+                <button type="button" class="confirm-btn cancel" id="cancelSendWhatsApp"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
+                <button type="submit" class="confirm-btn send" id="confirmSendWhatsApp"><i class="fab fa-whatsapp" aria-hidden="true"></i> Send WhatsApp</button>
             </form>
         </div>
     </div>
     {% endif %}
 
-    <div class="invoice-page">
-        <div class="header">
-            {% if logo_data_uri %}
-            <img src="{{ logo_data_uri }}" alt="{{ gym.name }}" class="logo">
-            {% elif gym.logo %}
-            <img src="{% static gym.logo %}" alt="{{ gym.name }}" class="logo">
-            {% endif %}
-            <div class="title">{{ gym.name }}</div>
-            {% if gym.address %}
-            <div class="subline">{{ gym.address }}</div>
-            {% endif %}
-            <div class="subline">
-                {% if gym.contact_line %}
-                    {{ gym.contact_line }}
-                {% else %}
-                    {% if gym.gstin %}GSTIN: {{ gym.gstin }} | {% endif %}Contact: {{ gym.contact }}
-                {% endif %}
-            </div>
-        </div>
-
-        <table class="details-table">
-            <tr>
-                <td>
-                    <span class="label">Client Name:</span> {{ client_name }}<br>
-                    <span class="label">Payment Mode:</span>
-                    <span class="payment-badge">{{ payment_mode }}</span><br>
-                    {% if program_label %}
-                    <span class="label">Program:</span> {{ program_label }}<br>
-                    {% endif %}
-                    <span class="label">Particulars:</span> {{ particulars }}
-                </td>
-                <td>
-                    <span class="label">Bill No:</span> {{ bill_no }}<br>
-                    <span class="label">Period:</span> {{ start_date }} to {{ end_date }}<br>
-                    {% if duration_label %}
-                    <span class="label">Duration:</span> {{ duration_label }}<br>
-                    {% endif %}
-                    <span class="label">Date:</span> {{ invoice_date }}
-                </td>
-            </tr>
-        </table>
-
-        <table class="items-table">
-            <thead>
-                <tr>
-                    <th style="width: 12%;">Sr. No</th>
-                    <th style="width: 40%;">Particulars</th>
-                    <th style="width: 18%;">HSN Code</th>
-                    <th style="width: 15%;">Rate</th>
-                    <th style="width: 15%;">Amount</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td>1</td>
-                    <td style="text-align: left;">{{ particulars }}{% if program_label %} — {{ program_label }}{% endif %}</td>
-                    <td>-</td>
-                    <td>Rs {{ rate }}</td>
-                    <td>Rs {{ amount }}</td>
-                </tr>
-            </tbody>
-        </table>
-
-        <table class="summary-table">
-            {% if is_refund and refund_info %}
-                <tr>
-                    <td>Original Amount</td>
-                    <td>Rs {{ refund_info.original_amount|floatformat:0 }}</td>
-                </tr>
-                {% for refund in refund_info.refund_details %}
-                <tr>
-                    <td>Refunded ({{ refund.date }})</td>
-                    <td>-Rs {{ refund.amount|floatformat:0 }}</td>
-                </tr>
-                {% endfor %}
-            {% endif %}
-            <tr class="total">
-                <td>Invoice Amount</td>
-                <td>Rs {{ invoice_amount }}</td>
-            </tr>
-        </table>
-
-        {% if remarks %}
-        <div class="remarks-box">
-            <strong>Remarks:</strong> Rs {{ remarks }}
+    <div class="invoice-page{% if template_size == 'DOUBLE_A5' %} invoice-page--double{% endif %}">
+        {% include "members/_invoice_document.html" %}
+        {% if template_size == 'DOUBLE_A5' %}
+        <div class="shg-inv-twin" aria-hidden="true">
+            {% include "members/_invoice_document.html" %}
         </div>
         {% endif %}
-
-        {% if is_refund and refund_info %}
-        <div class="refund-box">
-            <strong>Refund Information:</strong>
-            Original payment of Rs {{ refund_info.original_amount|floatformat:0 }}.
-            Total refunded: Rs {{ refund_info.total_refunded|floatformat:0 }}.
-            Net amount after refunds: Rs {{ refund_info.net_amount|floatformat:0 }}.
-        </div>
-        {% endif %}
-
-        <table class="footer-table">
-            <tr>
-                <td class="thank-you">Thank You... Visit Again...</td>
-                <td class="signature-block">
-                    {% if signature_data_uri %}
-                    <img src="{{ signature_data_uri }}" alt="Authorized Signature" class="signature-image">
-                    {% elif gym.signature %}
-                    <img src="{% static gym.signature %}" alt="Authorized Signature" class="signature-image">
-                    {% else %}
-                    <div class="signature-line" style="height:40px;"></div>
-                    {% endif %}
-                    <div class="signature-line"></div>
-                    <div class="signature-label">Authorized Signature<br>{{ gym.short_name }}</div>
-                </td>
-            </tr>
-        </table>
     </div>
 </div>
 {% endblock %}

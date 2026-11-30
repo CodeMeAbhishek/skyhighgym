@@ -9,6 +9,7 @@ from .models import (
     SMTPSettings,
     UserProfile,
     MemberBodyProfile,
+    MemberReportCard,
     MemberPlan,
     MemberReferralReward,
     AttendanceRecord,
@@ -19,6 +20,8 @@ from .models import (
     MembershipPackage,
     Employee,
     StaffShift,
+    Expense,
+    Coupon,
 )
 from .forms import MemberMembershipAdminForm
 from members import excel_utils as members_utils
@@ -279,11 +282,20 @@ class MemberBodyProfileAdmin(admin.ModelAdmin):
     list_filter = ('sex', 'goal', 'equipment', 'diet_preference')
 
 
+@admin.register(MemberReportCard)
+class MemberReportCardAdmin(admin.ModelAdmin):
+    list_display = ('member', 'recorded_on', 'weight_kg', 'bmi', 'body_fat_percent', 'created_by', 'created_at')
+    search_fields = ('member__name', 'member__reg_no')
+    list_filter = ('recorded_on',)
+    readonly_fields = ('created_at', 'updated_at')
+    raw_id_fields = ('member',)
+
+
 @admin.register(MemberPlan)
 class MemberPlanAdmin(admin.ModelAdmin):
-    list_display = ('member', 'calories', 'protein_g', 'model_name', 'created_by', 'created_at', 'emailed_at')
+    list_display = ('member', 'kind', 'calories', 'protein_g', 'model_name', 'created_by', 'created_at', 'emailed_at')
     search_fields = ('member__name', 'member__reg_no')
-    list_filter = ('created_at',)
+    list_filter = ('kind', 'created_at')
     readonly_fields = ('created_at', 'body_snapshot', 'health_targets', 'plan_json')
 
     @admin.display(description='Model', ordering='groq_model')
@@ -311,8 +323,9 @@ class MembershipPackageAdmin(admin.ModelAdmin):
 
 @admin.register(Device)
 class DeviceAdmin(admin.ModelAdmin):
-    list_display = ('serial_number', 'name', 'model', 'is_active', 'last_seen_at')
-    list_filter = ('is_active',)
+    list_display = ('serial_number', 'name', 'model', 'device_type', 'is_active', 'last_seen_at')
+    list_filter = ('is_active', 'device_type')
+    list_editable = ('device_type',)
     search_fields = ('serial_number', 'name', 'model')
     readonly_fields = ('created_at',)
 
@@ -355,3 +368,20 @@ class StaffShiftAdmin(admin.ModelAdmin):
     search_fields = ('employee__name', 'notes')
     raw_id_fields = ('employee', 'recorded_by')
     date_hierarchy = 'work_date'
+
+
+@admin.register(Expense)
+class ExpenseAdmin(admin.ModelAdmin):
+    list_display = ('expense_date', 'category', 'amount', 'payment_method', 'paid_to', 'created_by')
+    list_filter = ('category', 'payment_method', 'expense_date')
+    search_fields = ('description', 'paid_to')
+    raw_id_fields = ('created_by',)
+    date_hierarchy = 'expense_date'
+
+
+@admin.register(Coupon)
+class CouponAdmin(admin.ModelAdmin):
+    list_display = ('code', 'discount_type', 'value', 'max_redemptions', 'valid_until', 'status', 'created_at')
+    list_filter = ('discount_type', 'status', 'valid_until')
+    search_fields = ('code', 'description')
+    raw_id_fields = ('created_by',)

@@ -5,7 +5,9 @@
     <meta charset="utf-8">
     <title>{{ gym.name }} — Plan {{ member.reg_no }}</title>
     <style>
-        @page { size: A4; margin: 1.4cm; }
+        /* margin:0 suppresses Chrome Headers & Footers; body padding restores inset */
+        @page { size: A4; margin: 0; }
+        body { margin: 0; padding: 1.4cm; }
         body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #222; line-height: 1.35; }
         h1 { font-size: 16pt; margin: 0 0 4px 0; }
         h2 { font-size: 12pt; margin: 16px 0 6px 0; border-bottom: 1px solid #ccc; padding-bottom: 3px; }
@@ -80,6 +82,7 @@
     </div>
     {% endwith %}
 
+    {% if plan.kind == 'workout' or plan.kind == 'combined' %}
     {% with workout=plan_content.workout %}
     {% if workout %}
     <h2>{{ workout.split_name|default:"Workout" }}</h2>
@@ -99,7 +102,9 @@
     {% endfor %}
     {% endif %}
     {% endwith %}
+    {% endif %}
 
+    {% if plan.kind == 'diet' or plan.kind == 'combined' %}
     {% with diet=plan_content.diet %}
     {% if diet %}
     <h2>Diet</h2>
@@ -117,6 +122,7 @@
     {% endif %}
     {% endif %}
     {% endwith %}
+    {% endif %}
 
     {% if plan_content.coach_notes %}
     <h2>Coach notes</h2>

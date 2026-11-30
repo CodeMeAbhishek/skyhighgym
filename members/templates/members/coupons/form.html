@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ title }} | {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 640px;">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+            <a href="{% url 'members:coupon_list' %}" class="text-decoration-none small"><i class="fas fa-arrow-left me-1"></i>Back to coupons</a>
+            <h2 class="mb-1 mt-1">{{ title }}</h2>
+            <p class="text-muted mb-0">Staff-only promo codes for renewals and payments.</p>
+        </div>
+    </div>
+
+    <form method="post" novalidate class="border rounded p-3">
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+        {% endif %}
+        <div class="row g-3">
+            {% for field in form %}
+            <div class="col-12 {% if field.name == 'value' or field.name == 'max_redemptions' or field.name == 'discount_type' or field.name == 'status' %}col-md-6{% endif %}">
+                <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>
+                {{ field }}
+                {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                {% if field.errors %}<div class="invalid-feedback d-block">{{ field.errors }}</div>{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        <div class="d-flex gap-2 mt-3">
+            <button type="submit" class="btn btn-primary">{% if is_edit %}<i class="fas fa-save" aria-hidden="true"></i> Save changes{% else %}<i class="fas fa-plus" aria-hidden="true"></i> Add coupon{% endif %}</button>
+            <a href="{% url 'members:coupon_list' %}" class="btn btn-outline-secondary"><i class="fas fa-times" aria-hidden="true"></i> Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

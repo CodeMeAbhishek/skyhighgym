@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+{% block title %}Memberships | SHG{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h1 class="h3 mb-0">Memberships</h1>
+    <a href="{% url 'members:member_add' %}" class="btn btn-sm btn-primary"><i class="fas fa-user-plus" aria-hidden="true"></i> New Sale / Member</a>
+</div>
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <a class="btn btn-sm {% if not status %}btn-dark{% else %}btn-outline-secondary{% endif %}" href="{% url 'members:membership_list' %}"><i class="fas fa-list" aria-hidden="true"></i> All ({{ counts.all }})</a>
+    <a class="btn btn-sm {% if status == 'ACTIVE' %}btn-success{% else %}btn-outline-success{% endif %}" href="?status=ACTIVE"><i class="fas fa-check-circle" aria-hidden="true"></i> Active ({{ counts.active }})</a>
+    <a class="btn btn-sm {% if status == 'UPCOMING' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?status=UPCOMING"><i class="fas fa-clock" aria-hidden="true"></i> Upcoming ({{ counts.upcoming }})</a>
+    <a class="btn btn-sm {% if status == 'EXPIRED' %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="?status=EXPIRED"><i class="fas fa-hourglass-end" aria-hidden="true"></i> Expired ({{ counts.expired }})</a>
+    <a class="btn btn-sm {% if status == 'FROZEN' %}btn-info{% else %}btn-outline-info{% endif %}" href="?status=FROZEN"><i class="fas fa-snowflake" aria-hidden="true"></i> Frozen ({{ counts.frozen }})</a>
+    <a class="btn btn-sm {% if status == 'TRANSFERRED' %}btn-warning{% else %}btn-outline-warning{% endif %}" href="?status=TRANSFERRED"><i class="fas fa-exchange-alt" aria-hidden="true"></i> Transferred</a>
+</div>
+<form method="get" class="row g-2 mb-3">
+    {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+    <div class="col-auto">
+        <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Search member / plan">
+    </div>
+    <div class="col-auto">
+        <select name="program" class="form-select form-select-sm">
+            <option value="">All programs</option>
+            <option value="GP" {% if program == 'GP' %}selected{% endif %}>GP</option>
+            <option value="PP" {% if program == 'PP' %}selected{% endif %}>PP</option>
+        </select>
+    </div>
+    <div class="col-auto"><button class="btn btn-sm btn-outline-primary"><i class="fas fa-filter" aria-hidden="true"></i> Filter</button></div>
+</form>
+<div class="table-responsive card border-0 shadow-sm">
+    <table class="table table-hover mb-0 align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>Member</th>
+                <th>Plan</th>
+                <th>Program</th>
+                <th>Start</th>
+                <th>End</th>
+                <th>Status</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for m in memberships %}
+            <tr>
+                <td>
+                    <a href="{% url 'members:member_detail' m.member_id %}">{{ m.member.name }}</a>
+                    <div class="small text-muted">{{ m.member.reg_no }}</div>
+                </td>
+                <td>{{ m.plan }}{% if m.package %} <span class="text-muted small">({{ m.package.name }})</span>{% endif %}</td>
+                <td>{{ m.program_type }}</td>
+                <td>{{ m.start_date|date:"d-m-Y" }}</td>
+                <td>{{ m.end_date|date:"d-m-Y" }}</td>
+                <td><span class="badge bg-secondary">{{ m.get_status_display }}</span></td>
+                <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{% url 'members:member_detail' m.member_id %}"><i class="fas fa-folder-open" aria-hidden="true"></i> Open</a></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="7" class="text-muted p-3">No memberships found.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% if page_obj.has_other_pages %}
+<nav class="mt-3">
+    <ul class="pagination pagination-sm">
+        {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&status={{ status }}&program={{ program }}&q={{ q }}">Prev</a></li>{% endif %}
+        <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }}</span></li>
+        {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&status={{ status }}&program={{ program }}&q={{ q }}">Next</a></li>{% endif %}
+    </ul>
+</nav>
+{% endif %}
+{% endblock %}

@@ -86,8 +86,8 @@
                         <div class="row">
                             <div class="col-md-6">
                                 <div class="mb-3">
-                                    <label for="{{ form.reg_no_series.id_for_label }}" class="form-label">
-                                        {{ form.reg_no_series.label }} <span class="text-danger">*</span>
+                                    <label for="{{ form.reg_no_series.id_for_label }}" class="form-label required-asterisk">
+                                        {{ form.reg_no_series.label }}
                                     </label>
                                     {{ form.reg_no_series }}
                                     {% if form.reg_no_series.errors %}
@@ -162,36 +162,40 @@
                         <h5 class="mb-0"><i class="fas fa-user me-2"></i>Member Information</h5>
                     </div>
                     <div class="card-body">
+                        {{ form.name }}
                         <div class="row">
                             <div class="col-md-6">
                                 <div class="mb-3">
-                                    <label for="{{ form.name.id_for_label }}" class="form-label required-asterisk">
-                                        <i class="fas fa-user me-1"></i>{{ form.name.label }}
-                                    </label>
-                                    {{ form.name }}
-                                    {% if form.name.errors %}
-                                        <div class="invalid-feedback d-block">{% for error in form.name.errors %}{{ error }}{% endfor %}</div>
-                                    {% endif %}
+                                    <label for="{{ form.first_name.id_for_label }}" class="form-label required-asterisk">First Name</label>
+                                    {{ form.first_name }}
+                                    {% if form.first_name.errors %}<div class="invalid-feedback d-block">{{ form.first_name.errors|striptags }}</div>{% endif %}
                                 </div>
                             </div>
                             <div class="col-md-6">
                                 <div class="mb-3">
-                                    <label for="{{ form.phone.id_for_label }}" class="form-label">
-                                        <i class="fas fa-phone me-1"></i>{{ form.phone.label }} <span class="text-muted">(unique — biometric PIN)</span>
-                                    </label>
-                                    {{ form.phone }}
-                                    <div class="form-text">10-digit mobile. Same number must be the User ID on the eSSL face machine.</div>
-                                    {% if form.phone.errors %}
-                                        <div class="invalid-feedback d-block">{% for error in form.phone.errors %}{{ error }}{% endfor %}</div>
-                                    {% endif %}
+                                    <label for="{{ form.last_name.id_for_label }}" class="form-label required-asterisk">Last Name</label>
+                                    {{ form.last_name }}
+                                    {% if form.last_name.errors %}<div class="invalid-feedback d-block">{{ form.last_name.errors|striptags }}</div>{% endif %}
                                 </div>
                             </div>
                         </div>
                         <div class="row">
                             <div class="col-md-6">
                                 <div class="mb-3">
+                                    <label for="{{ form.phone.id_for_label }}" class="form-label required-asterisk">
+                                        <i class="fas fa-phone me-1"></i>Mobile Number
+                                    </label>
+                                    {{ form.phone }}
+                                    <div class="form-text">10-digit mobile. Use the same number as the member ID on the door face reader.</div>
+                                    {% if form.phone.errors %}
+                                        <div class="invalid-feedback d-block">{% for error in form.phone.errors %}{{ error }}{% endfor %}</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
                                     <label for="{{ form.email.id_for_label }}" class="form-label">
-                                        <i class="fas fa-envelope me-1"></i>{{ form.email.label }}
+                                        <i class="fas fa-envelope me-1"></i>Email Address
                                     </label>
                                     {{ form.email }}
                                     <div id="member-email-status" class="form-text mt-1" aria-live="polite"></div>
@@ -205,53 +209,134 @@
                                         </div>
                                         <div class="input-group input-group-sm" style="max-width: 280px;">
                                             <input type="text" class="form-control" id="member-email-otp-input" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code">
-                                            <button type="button" class="btn btn-primary" id="btn-verify-member-email-otp">Confirm</button>
+                                            <button type="button" class="btn btn-primary" id="btn-verify-member-email-otp"><i class="fas fa-check" aria-hidden="true"></i> Confirm</button>
                                         </div>
                                     </div>
                                     {% endif %}
                                     {% if form.email.errors %}
                                         <div class="invalid-feedback d-block">{% for error in form.email.errors %}{{ error }}{% endfor %}</div>
-                        {% endif %}
+                                    {% endif %}
                                 </div>
                             </div>
-                            <div class="col-md-6">
+                        </div>
+                        <div class="row">
+                            <div class="col-md-4">
                                 <div class="mb-3">
-                                    <label for="{{ form.gender.id_for_label }}" class="form-label">
-                                        <i class="fas fa-venus-mars me-1"></i>{{ form.gender.label }} <span class="text-muted">(optional)</span>
-                                    </label>
+                                    <label for="{{ form.gender.id_for_label }}" class="form-label required-asterisk">{{ form.gender.label }}</label>
                                     {{ form.gender }}
-                                    {% if form.gender.errors %}
-                                        <div class="invalid-feedback d-block">{% for error in form.gender.errors %}{{ error }}{% endfor %}</div>
-                                    {% endif %}
-                                    <small class="form-text text-muted">Optional — Male, Female, Other, or Prefer not to say</small>
+                                    {% if form.gender.errors %}<div class="invalid-feedback d-block">{{ form.gender.errors|striptags }}</div>{% endif %}
                                 </div>
                             </div>
-                        </div>
-                        <div class="row">
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <div class="mb-3">
-                                    <label for="{{ form.dob.id_for_label }}" class="form-label">
-                                        <i class="fas fa-birthday-cake me-1"></i>{{ form.dob.label }}
-                                    </label>
+                                    <label for="{{ form.dob.id_for_label }}" class="form-label required-asterisk">Birth Date</label>
                                     {{ form.dob }}
-                                    {% if form.dob.errors %}
-                                        <div class="invalid-feedback d-block">{% for error in form.dob.errors %}{{ error }}{% endfor %}</div>
-                                    {% endif %}
-                                    <small class="form-text text-muted">Optional - Date of Birth</small>
+                                    {% if form.dob.errors %}<div class="invalid-feedback d-block">{{ form.dob.errors|striptags }}</div>{% endif %}
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    <label for="{{ form.client_id.id_for_label }}" class="form-label">Client ID</label>
+                                    {{ form.client_id }}
+                                    <div class="form-text">
+                                        Door PIN / mobile (10 digits). Not the Reg No.
+                                        {% if object %} Current Reg No: <strong>{{ object.reg_no }}</strong>.{% endif %}
+                                    </div>
+                                    {% if form.client_id.errors %}<div class="invalid-feedback d-block">{{ form.client_id.errors|striptags }}</div>{% endif %}
                                 </div>
                             </div>
                         </div>
                         <div class="row">
                             <div class="col-md-6">
                                 <div class="mb-3">
-                                    <label for="{{ form.aadhaar_number.id_for_label }}" class="form-label">
-                                        <i class="fas fa-id-card me-1"></i>{{ form.aadhaar_number.label }} <span class="text-muted">(optional)</span>
-                                    </label>
+                                    <label for="{{ form.emergency_contact_name.id_for_label }}" class="form-label required-asterisk">Emergency Contact Name</label>
+                                    {{ form.emergency_contact_name }}
+                                    {% if form.emergency_contact_name.errors %}<div class="invalid-feedback d-block">{{ form.emergency_contact_name.errors|striptags }}</div>{% endif %}
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="{{ form.emergency_contact_number.id_for_label }}" class="form-label required-asterisk">Emergency Contact Number</label>
+                                    {{ form.emergency_contact_number }}
+                                    {% if form.emergency_contact_number.errors %}<div class="invalid-feedback d-block">{{ form.emergency_contact_number.errors|striptags }}</div>{% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    <label for="{{ form.marital_status.id_for_label }}" class="form-label">Marital Status</label>
+                                    {{ form.marital_status }}
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    <label for="{{ form.anniversary_date.id_for_label }}" class="form-label">Anniversary Date</label>
+                                    {{ form.anniversary_date }}
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    <label for="{{ form.aadhaar_number.id_for_label }}" class="form-label">Aadhar No.</label>
                                     {{ form.aadhaar_number }}
-                                    {% if form.aadhaar_number.errors %}
-                                        <div class="invalid-feedback d-block">{% for error in form.aadhaar_number.errors %}{{ error }}{% endfor %}</div>
-                                    {% endif %}
-                                    <small class="form-text text-muted">Optional - 12-digit Aadhaar number</small>
+                                    {% if form.aadhaar_number.errors %}<div class="invalid-feedback d-block">{{ form.aadhaar_number.errors|striptags }}</div>{% endif %}
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    <label for="{{ form.blood_group.id_for_label }}" class="form-label">Blood Group</label>
+                                    {{ form.blood_group }}
+                                    {% if form.blood_group.errors %}<div class="invalid-feedback d-block">{{ form.blood_group.errors|striptags }}</div>{% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-12">
+                                <div class="mb-3">
+                                    <label for="{{ form.address.id_for_label }}" class="form-label">Residential Address</label>
+                                    {{ form.address }}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="{{ form.is_vaccinated.id_for_label }}" class="form-label">Vaccination</label>
+                                    {{ form.is_vaccinated }}
+                                    {{ form.vaccination_document }}
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="{{ form.has_aadhaar_card.id_for_label }}" class="form-label">Aadhaar Card</label>
+                                    {{ form.has_aadhaar_card }}
+                                    {{ form.aadhaar_document }}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    <label for="{{ form.gstin.id_for_label }}" class="form-label">GSTIN No.</label>
+                                    {{ form.gstin }}
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    <label for="{{ form.firm_name.id_for_label }}" class="form-label">Firm Name</label>
+                                    {{ form.firm_name }}
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    <label for="{{ form.firm_employee_name.id_for_label }}" class="form-label">Firm Employee Name</label>
+                                    {{ form.firm_employee_name }}
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <div class="mb-3">
+                                    <label for="{{ form.firm_address.id_for_label }}" class="form-label">Firm Address</label>
+                                    {{ form.firm_address }}
                                 </div>
                             </div>
                         </div>
@@ -308,7 +393,7 @@
                                                     <i class="fas fa-camera me-1"></i>Capture
                                                 </button>
                                                 <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="btn-stop-webcam">
-                                                    Stop camera
+                                                    <i class="fas fa-video-slash" aria-hidden="true"></i> Stop camera
                                                 </button>
                                             </div>
                                             <label for="id_photo" class="form-label small mb-1">Or upload a file</label>
@@ -317,7 +402,7 @@
                                             {{ form.clear_photo }}
                                             <div class="mt-2">
                                                 <button type="button" class="btn btn-outline-danger btn-sm" id="btn-clear-photo">
-                                                    Clear photo
+                                                    <i class="fas fa-times-circle" aria-hidden="true"></i> Clear photo
                                                 </button>
                                             </div>
                                             <small class="form-text text-muted d-block mt-2">
@@ -429,6 +514,15 @@
                                         <i class="fas fa-receipt me-1"></i>Transaction ID
                                     </label>
                                     <input type="text" name="transaction_id" class="form-control" id="id_transaction_id" placeholder="Optional transaction reference" value="{{ form.transaction_id.value|default_if_none:'' }}">
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <div class="mb-3">
+                                    <label for="id_comments" class="form-label">
+                                        <i class="fas fa-comment me-1"></i>Comments
+                                    </label>
+                                    <textarea name="comments" class="form-control" id="id_comments" rows="2" placeholder="Shown on invoice (e.g. AXIS QR)">{{ form.comments.value|default_if_none:'' }}</textarea>
+                                    <div class="form-text">Optional free text printed under Comments on the invoice.</div>
                                 </div>
                             </div>
                         </div>
@@ -576,7 +670,7 @@
         }
         
         .form-check-card .form-check-input:checked + .form-check-label .card .card-body {
-            background-color: #f8f9fa;
+            background-color: var(--bg-hover, #f8f9fa);
         }
         
         .form-check-card .form-check-label {
@@ -589,18 +683,13 @@
             transition: all 0.2s ease;
         }
         
-        .required-asterisk::after {
-            content: " *";
-            color: #dc3545;
-        }
-        
         .card-header h5 {
             font-weight: 700;
-            color: #212529;
+            color: var(--text-dark, #212529);
         }
         
         .card-header.bg-light h5 {
-            color: #495057;
+            color: var(--muted-text, #495057);
         }
         
         .card-header.bg-primary h5,

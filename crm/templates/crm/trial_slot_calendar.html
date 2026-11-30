@@ -1,0 +1,140 @@
+{% extends 'base.html' %}
+
+{% block title %}Free-trial slots | {{ gym.short_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .trial-week-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.5rem; }
+    .trial-day-chip {
+        display: block; text-decoration: none; color: inherit;
+        border: 1px solid var(--bs-border-color, #dee2e6); border-radius: 0.375rem;
+        padding: 0.5rem; text-align: center; transition: border-color 150ms ease, background 150ms ease;
+        cursor: pointer;
+    }
+    .trial-day-chip:hover { border-color: var(--primary-dark, #2c3e50); }
+    .trial-day-chip:focus-visible { outline: 2px solid var(--primary-dark, #2c3e50); outline-offset: 2px; }
+    .trial-day-chip.is-focus { background: rgba(44, 62, 80, 0.08); border-color: var(--primary-dark, #2c3e50); }
+    .trial-day-chip.is-today .trial-day-label { font-weight: 600; }
+    .trial-slot-row.is-past { opacity: 0.72; }
+    @media (prefers-reduced-motion: reduce) {
+        .trial-day-chip { transition: none; }
+    }
+    @media (max-width: 767.98px) {
+        .trial-week-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 1100px;">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+            <h2 class="mb-1"><i class="fas fa-calendar-alt me-2" aria-hidden="true"></i>Free-trial time slots</h2>
+            <p class="text-muted mb-0">
+                Schedule free trials for <strong>enquiries and walk-ins</strong> who have not joined yet.
+                Existing members should use group classes or regular visits instead.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'crm:trial_management' %}" class="btn btn-outline-secondary btn-sm">
+                <i class="fas fa-walking" aria-hidden="true"></i> Trial list
+            </a>
+            {% if can_change %}
+            <a href="{% url 'crm:trial_slot_add' %}" class="btn btn-primary btn-sm">
+                <i class="fas fa-plus me-1" aria-hidden="true"></i>Create slots
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <form method="get" class="row g-2 align-items-end mb-3">
+        <input type="hidden" name="week" value="{{ week_start|date:'Y-m-d' }}">
+        <input type="hidden" name="day" value="{{ focus_day|date:'Y-m-d' }}">
+        <div class="col-auto">
+            <label class="form-label small mb-0" for="show">Show</label>
+            <select name="show" id="show" class="form-select form-select-sm">
+                <option value="active" {% if show == 'active' %}selected{% endif %}>Active</option>
+                <option value="inactive" {% if show == 'inactive' %}selected{% endif %}>Closed</option>
+                <option value="all" {% if show == 'all' %}selected{% endif %}>All</option>
+            </select>
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-check" aria-hidden="true"></i> Apply</button>
+        </div>
+        <div class="col-auto ms-auto d-flex gap-2">
+            <a class="btn btn-sm btn-outline-secondary" href="?week={{ prev_week }}&amp;day={{ prev_week }}&amp;show={{ show }}">← Prev week</a>
+            <a class="btn btn-sm btn-outline-secondary" href="?week={{ next_week }}&amp;day={{ next_week }}&amp;show={{ show }}">Next week →</a>
+        </div>
+    </form>
+
+    <p class="text-muted small mb-2">
+        Week of {{ week_start|date:"d M Y" }} – {{ week_end|date:"d M Y" }}
+        · {{ slot_count_week }} slot{{ slot_count_week|pluralize }}
+    </p>
+
+    <div class="trial-week-strip mb-3" role="navigation" aria-label="Week days">
+        {% for day in days %}
+        <a class="trial-day-chip{% if day.is_focus %} is-focus{% endif %}{% if day.is_today %} is-today{% endif %}"
+           href="?week={{ week_start|date:'Y-m-d' }}&amp;day={{ day.date|date:'Y-m-d' }}&amp;show={{ show }}">
+            <div class="trial-day-label small">{{ day.date|date:"D" }}</div>
+            <div class="fw-semibold">{{ day.date|date:"d M" }}</div>
+            <div class="small text-muted">{{ day.slots|length }} slot{{ day.slots|length|pluralize }}</div>
+        </a>
+        {% endfor %}
+    </div>
+
+    <h3 class="h5 mb-2">{{ focus_day|date:"l, d M Y" }}</h3>
+
+    {% if day_slots %}
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    <th>Activity</th>
+                    <th>Time</th>
+                    <th>Trainer</th>
+                    <th>Prospects</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in day_slots %}
+                <tr class="{% if s.is_past %}trial-slot-row is-past{% endif %}">
+                    <td>
+                        <a href="{% url 'crm:trial_slot_detail' s.pk %}">{{ s.get_activity_type_display }}</a>
+                        {% if not s.is_active %}<span class="badge bg-secondary ms-1">Inactive</span>{% endif %}
+                        {% if s.is_past %}<span class="badge text-bg-light border ms-1">Past</span>{% endif %}
+                    </td>
+                    <td class="text-nowrap">{{ s.start_time|time:"H:i" }} – {{ s.end_time|time:"H:i" }}</td>
+                    <td>{{ s.trainer.name|default:"—" }}</td>
+                    <td>
+                        {{ s.active_bookings }}/{{ s.capacity }}
+                        {% if s.active_bookings >= s.capacity %}<span class="badge text-bg-warning text-dark ms-1">Full</span>{% endif %}
+                    </td>
+                    <td>{% if s.is_active %}<span class="text-success">Open</span>{% else %}<span class="text-muted">Closed</span>{% endif %}</td>
+                    <td class="text-end">
+                        <a class="btn btn-sm btn-outline-primary" href="{% url 'crm:trial_slot_detail' s.pk %}">
+                            <i class="fas fa-folder-open" aria-hidden="true"></i> Open
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="border rounded p-4 text-center text-muted">
+        {% if slot_count_week == 0 %}
+        No free-trial slots this week.
+        {% if can_change %}
+        <a href="{% url 'crm:trial_slot_add' %}">Create slots</a> for enquiries who want to try the gym before joining.
+        {% endif %}
+        {% else %}
+        No slots on this day. Pick another day above, or
+        {% if can_change %}<a href="{% url 'crm:trial_slot_add' %}">create slots</a>{% else %}ask a manager to create slots{% endif %}.
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

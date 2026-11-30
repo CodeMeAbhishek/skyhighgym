@@ -1,40 +1,322 @@
 {% extends 'crm/base_crm.html' %}
 
-{% block title %}Follow-up Queue - CRM - {{ gym.short_name }}{% endblock %}
+{% block crm_title %}Follow Up{% endblock %}
 
 {% block crm_content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h1><i class="fas fa-phone-volume me-2"></i> Follow-up Queue</h1>
-    <div class="btn-group">
-        <a href="?{% if not mine_only %}mine=1{% endif %}" class="btn btn-outline-primary {% if mine_only %}active{% endif %}">
-            {% if mine_only %}All follow-ups{% else %}My queue{% endif %}
-        </a>
-        <a href="{% url 'crm:inquiry_intake' %}" class="btn btn-primary">
-            <i class="fas fa-bolt me-1"></i> Quick inquiry
-        </a>
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h1 class="mb-0">Follow Up</h1>
+</div>
+
+{# GymOWl: flat filter row — Follow Type / Convertibility / Status / Assigned To / Allocate To Me / date / Apply / Clear #}
+<form method="get" class="row g-2 align-items-end mb-3" role="search" aria-label="Filter follow-ups">
+    <div class="col-6 col-md-2">
+        <label class="form-label visually-hidden" for="fuFollowType">Follow Type</label>
+        <select name="follow_type" id="fuFollowType" class="form-select form-select-sm" title="Follow Type">
+            <option value="">Follow Type</option>
+            {% for value, label in follow_types %}
+            <option value="{{ value }}" {% if filters.follow_type == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label visually-hidden" for="fuConvertibility">Convertibility Type</label>
+        <select name="convertibility" id="fuConvertibility" class="form-select form-select-sm" title="Convertibility Type">
+            <option value="">Convertibility Type</option>
+            <option value="HOT" {% if filters.convertibility == 'HOT' %}selected{% endif %}>Hot</option>
+            <option value="WARM" {% if filters.convertibility == 'WARM' %}selected{% endif %}>Warm</option>
+            <option value="COLD" {% if filters.convertibility == 'COLD' %}selected{% endif %}>Cold</option>
+        </select>
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label visually-hidden" for="fuStatus">Status</label>
+        <select name="status" id="fuStatus" class="form-select form-select-sm" title="Status">
+            <option value="">Status</option>
+            {% for value, label in status_choices %}
+            <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label visually-hidden" for="fuAssignedTo">Assigned To</label>
+        <select name="assigned_to" id="fuAssignedTo" class="form-select form-select-sm" title="Assigned To">
+            <option value="">Assigned To</option>
+            {% for u in assignees %}
+            <option value="{{ u.pk }}" {% if filters.assigned_to == u.pk|stringformat:'s' %}selected{% endif %}>
+                {{ u.get_full_name|default:u.username }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label visually-hidden" for="fuAllocateToMe">Allocate To Me</label>
+        <select name="allocate_to_me" id="fuAllocateToMe" class="form-select form-select-sm" title="Allocate To Me">
+            <option value="">Allocate To Me</option>
+            <option value="1" {% if filters.allocate_to_me %}selected{% endif %}>Allocate To Me</option>
+        </select>
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label visually-hidden" for="fuDate">Date</label>
+        <input type="date" name="date" id="fuDate" class="form-control form-control-sm" value="{{ date_value }}" title="Follow-up date">
+    </div>
+    <div class="col-12 col-md-auto d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-check" aria-hidden="true"></i> Apply</button>
+        <a href="{% url 'crm:follow_up_queue' %}" class="btn btn-outline-secondary btn-sm">Clear</a>
+    </div>
+</form>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <form method="get" class="flex-grow-1" style="max-width:28rem" role="search" aria-label="Search follow-ups">
+        {% if filters.follow_type %}<input type="hidden" name="follow_type" value="{{ filters.follow_type }}">{% endif %}
+        {% if filters.convertibility %}<input type="hidden" name="convertibility" value="{{ filters.convertibility }}">{% endif %}
+        {% if filters.status %}<input type="hidden" name="status" value="{{ filters.status }}">{% endif %}
+        {% if filters.assigned_to %}<input type="hidden" name="assigned_to" value="{{ filters.assigned_to }}">{% endif %}
+        {% if filters.allocate_to_me %}<input type="hidden" name="allocate_to_me" value="1">{% endif %}
+        {% if date_value %}<input type="hidden" name="date" value="{{ date_value }}">{% endif %}
+        <input type="hidden" name="per_page" value="{{ per_page }}">
+        <div class="input-group input-group-sm">
+            <span class="input-group-text" aria-hidden="true"><i class="fas fa-search"></i></span>
+            <label class="visually-hidden" for="fuSearch">Search</label>
+            <input type="search" name="search" id="fuSearch" class="form-control" placeholder="Search" value="{{ filters.search }}" autocomplete="off">
+        </div>
+    </form>
+    <a href="{% url 'crm:follow_up_export' %}?{{ request.GET.urlencode }}" class="btn btn-outline-success btn-sm">
+        <i class="fas fa-download me-1" aria-hidden="true"></i> Generate XLS Report
+    </a>
+</div>
+
+<h3 class="h5 mb-3">Total Follow Ups ({{ total_count }})</h3>
+
+<div class="card lead-card mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <h2 class="h5 mb-0">Follow Ups</h2>
+        <form method="get" class="d-flex align-items-center gap-2 mb-0">
+            {% if filters.follow_type %}<input type="hidden" name="follow_type" value="{{ filters.follow_type }}">{% endif %}
+            {% if filters.convertibility %}<input type="hidden" name="convertibility" value="{{ filters.convertibility }}">{% endif %}
+            {% if filters.status %}<input type="hidden" name="status" value="{{ filters.status }}">{% endif %}
+            {% if filters.assigned_to %}<input type="hidden" name="assigned_to" value="{{ filters.assigned_to }}">{% endif %}
+            {% if filters.allocate_to_me %}<input type="hidden" name="allocate_to_me" value="1">{% endif %}
+            {% if date_value %}<input type="hidden" name="date" value="{{ date_value }}">{% endif %}
+            {% if filters.search %}<input type="hidden" name="search" value="{{ filters.search }}">{% endif %}
+            <label class="form-label small mb-0 text-nowrap" for="fuPerPage">Rows per page</label>
+            <select name="per_page" id="fuPerPage" class="form-select form-select-sm" style="width:auto" onchange="this.form.submit()">
+                <option value="5" {% if per_page == 5 %}selected{% endif %}>5</option>
+                <option value="10" {% if per_page == 10 %}selected{% endif %}>10</option>
+                <option value="20" {% if per_page == 20 %}selected{% endif %}>20</option>
+                <option value="50" {% if per_page == 50 %}selected{% endif %}>50</option>
+            </select>
+        </form>
+    </div>
+    <div class="card-body p-0">
+        {% include 'crm/_follow_up_section.html' with items=rows empty='No follow-ups match these filters. Clear filters or schedule a follow-up from Enquiry / Members.' %}
     </div>
 </div>
 
-<div class="row mb-4">
-    <div class="col-md-6">
-        <div class="card lead-card text-center">
-            <div class="card-body">
-                <h3 class="text-danger">{{ overdue_count }}</h3>
-                <p class="mb-0">Overdue</p>
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4" aria-label="Follow-up pagination">
+    <ul class="pagination pagination-sm mb-0">
+        {% if page_obj.has_previous %}
+        <li class="page-item"><a class="page-link" href="?{% if fu_qs %}{{ fu_qs }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">« Previous</a></li>
+        {% else %}
+        <li class="page-item disabled"><span class="page-link">« Previous</span></li>
+        {% endif %}
+        <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+        {% if page_obj.has_next %}
+        <li class="page-item"><a class="page-link" href="?{% if fu_qs %}{{ fu_qs }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next »</a></li>
+        {% else %}
+        <li class="page-item disabled"><span class="page-link">Next »</span></li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}
+
+{# GymOWl: Edit Response + History stay on /follow-up/list (modal, no new page) #}
+<div class="modal fade" id="followUpResponseModal" tabindex="-1" aria-labelledby="followUpResponseModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header border-bottom-0 pb-0">
+                <div class="w-100">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <h5 class="modal-title mb-2" id="followUpResponseModalLabel">Follow-up</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <ul class="nav nav-tabs card-header-tabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active" id="fu-tab-response" data-bs-toggle="tab" data-bs-target="#fu-pane-response" type="button" role="tab">Edit Response</button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="fu-tab-history" data-bs-toggle="tab" data-bs-target="#fu-pane-history" type="button" role="tab">History</button>
+                        </li>
+                    </ul>
+                </div>
             </div>
-        </div>
-    </div>
-    <div class="col-md-6">
-        <div class="card lead-card text-center">
-            <div class="card-body">
-                <h3 class="text-warning">{{ due_today_count }}</h3>
-                <p class="mb-0">Due today</p>
+            <div class="tab-content">
+                <div class="tab-pane fade show active" id="fu-pane-response" role="tabpanel">
+                    <form method="post" id="followUpResponseForm" action="#">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <div class="modal-body">
+                            <p class="text-muted small mb-3" id="followUpResponseLeadLabel"></p>
+                            <input type="hidden" name="kind" id="fuResponseKind" value="">
+                            <input type="hidden" name="member_id" id="fuResponseMemberId" value="">
+                            {% if response_form %}
+                                <div class="mb-3">
+                                    <label class="form-label" for="{{ response_form.convertibility.id_for_label }}">Convertibility Status</label>
+                                    {{ response_form.convertibility }}
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label required-asterisk" for="{{ response_form.customer_response.id_for_label }}">Customer Response</label>
+                                    {{ response_form.customer_response }}
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label required-asterisk" for="{{ response_form.customer_remarks.id_for_label }}">Customer Remarks</label>
+                                    {{ response_form.customer_remarks }}
+                                </div>
+                                <div class="form-check mb-0">
+                                    {{ response_form.mark_done }}
+                                    <label class="form-check-label" for="{{ response_form.mark_done.id_for_label }}">Also mark follow-up done</label>
+                                </div>
+                            {% else %}
+                                <div class="mb-3">
+                                    <label class="form-label" for="id_response_convertibility">Convertibility Status</label>
+                                    <select name="convertibility" class="form-select" id="id_response_convertibility" required>
+                                        <option value="HOT">Hot</option>
+                                        <option value="WARM">Warm</option>
+                                        <option value="COLD">Cold</option>
+                                        <option value="UNKNOWN">Unknown</option>
+                                    </select>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label required-asterisk" for="id_customer_response">Customer Response</label>
+                                    <input type="text" name="customer_response" class="form-control" id="id_customer_response" placeholder="Short outcome (e.g. Will visit tomorrow)" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label required-asterisk" for="id_customer_remarks">Customer Remarks</label>
+                                    <textarea name="customer_remarks" class="form-control" id="id_customer_remarks" rows="3" placeholder="Notes from the call / visit…" required></textarea>
+                                </div>
+                                <div class="form-check mb-0">
+                                    <input type="checkbox" name="mark_done" value="on" class="form-check-input" id="id_mark_done">
+                                    <label class="form-check-label" for="id_mark_done">Also mark follow-up done</label>
+                                </div>
+                            {% endif %}
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i> Cancel</button>
+                            <button type="submit" class="btn btn-primary btn-sm" data-loading-text="Please wait..."><i class="fas fa-save me-1" aria-hidden="true"></i> Save response</button>
+                        </div>
+                    </form>
+                </div>
+                <div class="tab-pane fade" id="fu-pane-history" role="tabpanel">
+                    <div class="modal-body">
+                        <p class="text-muted small mb-3" id="followUpHistoryLeadLabel"></p>
+                        <div id="followUpHistoryList" class="list-group list-group-flush" role="status">
+                            <div class="text-muted small py-3">Loading history…</div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 </div>
 
-{% include 'crm/_follow_up_section.html' with title='Overdue' items=overdue badge='danger' empty='No overdue follow-ups.' %}
-{% include 'crm/_follow_up_section.html' with title='Due today' items=due_today badge='warning' empty='Nothing due today.' %}
-{% include 'crm/_follow_up_section.html' with title='Upcoming' items=upcoming badge='info' empty='No upcoming follow-ups scheduled.' %}
+<script>
+(function () {
+    var responseModal = document.getElementById('followUpResponseModal');
+    if (!responseModal) return;
+
+    function showTab(tab) {
+        var respBtn = document.getElementById('fu-tab-response');
+        var histBtn = document.getElementById('fu-tab-history');
+        if (tab === 'history' && histBtn && window.bootstrap) {
+            bootstrap.Tab.getOrCreateInstance(histBtn).show();
+        } else if (respBtn && window.bootstrap) {
+            bootstrap.Tab.getOrCreateInstance(respBtn).show();
+        }
+    }
+
+    function renderHistoryItems(items) {
+        var box = document.getElementById('followUpHistoryList');
+        if (!box) return;
+        if (!items.length) {
+            box.innerHTML = '<div class="text-muted small py-3">No responses logged yet.</div>';
+            return;
+        }
+        box.innerHTML = items.map(function (it) {
+            return '<div class="list-group-item px-0">' +
+                '<div class="d-flex justify-content-between gap-2"><strong class="small">' + (it.type || 'Note') + '</strong><span class="text-muted small">' + (it.when || '') + '</span></div>' +
+                (it.subject ? '<div class="small">' + it.subject + '</div>' : '') +
+                (it.description ? '<div class="small text-muted">' + it.description + '</div>' : '') +
+                (it.outcome ? '<div class="small">Outcome: ' + it.outcome + '</div>' : '') +
+                (it.by ? '<div class="small text-muted">By ' + it.by + '</div>' : '') +
+                '</div>';
+        }).join('');
+    }
+
+    function loadHistory() {
+        var box = document.getElementById('followUpHistoryList');
+        if (!box) return;
+        box.innerHTML = '<div class="text-muted small py-3">Loading history…</div>';
+        var followUpId = responseModal.dataset.followUpId || '';
+        var kind = responseModal.dataset.fuKind || '';
+        var memberId = responseModal.dataset.memberId || '';
+        var url = followUpId
+            ? ('/crm/follow-ups/' + followUpId + '/history/')
+            : ('/crm/follow-ups/synthetic/history/?kind=' + encodeURIComponent(kind) + '&member_id=' + encodeURIComponent(memberId));
+        fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (data) { renderHistoryItems((data && data.items) || []); })
+            .catch(function () {
+                box.innerHTML = '<div class="text-danger small py-3">Could not load history.</div>';
+            });
+    }
+
+    responseModal.addEventListener('show.bs.modal', function (event) {
+        var btn = event.relatedTarget;
+        if (!btn) return;
+        var followUpId = btn.getAttribute('data-follow-up-id') || '';
+        var kind = btn.getAttribute('data-fu-kind') || '';
+        var memberId = btn.getAttribute('data-member-id') || '';
+        var leadName = btn.getAttribute('data-lead-name') || '';
+        var tab = btn.getAttribute('data-fu-tab') || 'response';
+        var form = document.getElementById('followUpResponseForm');
+        var label = document.getElementById('followUpResponseLeadLabel');
+        var hLabel = document.getElementById('followUpHistoryLeadLabel');
+        var kindInput = document.getElementById('fuResponseKind');
+        var memberInput = document.getElementById('fuResponseMemberId');
+        if (form) {
+            form.action = followUpId
+                ? ('/crm/follow-ups/' + followUpId + '/response/')
+                : '/crm/follow-ups/synthetic/response/';
+        }
+        if (kindInput) kindInput.value = kind;
+        if (memberInput) memberInput.value = memberId;
+        var who = leadName ? ((followUpId ? 'Enquiry: ' : 'Member: ') + leadName) : '';
+        if (label) label.textContent = who;
+        if (hLabel) hLabel.textContent = who;
+        responseModal.dataset.followUpId = followUpId;
+        responseModal.dataset.fuKind = kind;
+        responseModal.dataset.memberId = memberId;
+        showTab(tab);
+        if (tab === 'history') loadHistory();
+    });
+
+    var histTab = document.getElementById('fu-tab-history');
+    if (histTab) {
+        histTab.addEventListener('shown.bs.tab', function () {
+            loadHistory();
+        });
+    }
+
+    var searchInput = document.getElementById('fuSearch');
+    if (searchInput && searchInput.form) {
+        var t;
+        searchInput.addEventListener('input', function () {
+            clearTimeout(t);
+            t = setTimeout(function () { searchInput.form.submit(); }, 400);
+        });
+    }
+})();
+</script>
 {% endblock %}

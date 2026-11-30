@@ -116,12 +116,31 @@ def _attendance_note(punched_at: datetime, verify_type: int, *, expired: bool = 
 
 
 def member_has_active_membership(member: Member, on_date) -> bool:
-    """True if member has a non-transferred membership covering on_date."""
+    """True if member may enter/use the gym on on_date.
+
+    Covers date range, not transferred, and not frozen. Freeze pauses entry
+    (industry standard); punches may still log with an inactive note.
+    Software Essl block (`is_device_blocked`) also denies entry eligibility.
+    """
+    if getattr(member, 'is_device_blocked', False):
+        return False
     return MemberMembership.objects.filter(
         member=member,
         start_date__lte=on_date,
         end_date__gte=on_date,
         transferred_to__isnull=True,
+        is_suspended=False,
+    ).exists()
+
+
+def member_has_frozen_membership(member: Member, on_date) -> bool:
+    """True if a covering membership is frozen on on_date (entry paused)."""
+    return MemberMembership.objects.filter(
+        member=member,
+        start_date__lte=on_date,
+        end_date__gte=on_date,
+        transferred_to__isnull=True,
+        is_suspended=True,
     ).exists()
 
 

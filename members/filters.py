@@ -342,6 +342,17 @@ class DueRenewalMemberFilter(django_filters.FilterSet):
         label='Birthday Today',
         widget=forms.CheckboxInput(attrs={'class': 'form-check-input'})
     )
+    without_resale = django_filters.BooleanFilter(
+        method='filter_without_resale',
+        label='Without Resale Payment',
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+    )
+
+    def filter_without_resale(self, queryset, name, value):
+        """Exclude members who already have a RESALE payment on file."""
+        if value:
+            return queryset.exclude(payments__payment_type='RESALE').distinct()
+        return queryset
 
     class Meta:
         model = Member

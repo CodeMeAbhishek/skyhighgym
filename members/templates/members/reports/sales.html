@@ -11,8 +11,8 @@
         </div>
         {% if can_export %}
         <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-outline-success btn-sm" href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}&method={{ payment_method }}&type={{ payment_type }}&search={{ search|urlencode }}&format=xlsx">Excel</a>
-            <a class="btn btn-outline-secondary btn-sm" href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}&method={{ payment_method }}&type={{ payment_type }}&search={{ search|urlencode }}&format=csv">CSV</a>
+            <a class="btn btn-outline-success btn-sm" href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}&method={{ payment_method }}&type={{ payment_type }}&search={{ search|urlencode }}&format=xlsx"><i class="fas fa-file-excel" aria-hidden="true"></i> Excel</a>
+            <a class="btn btn-outline-secondary btn-sm" href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}&method={{ payment_method }}&type={{ payment_type }}&search={{ search|urlencode }}&format=csv"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
         </div>
         {% endif %}
     </div>
@@ -50,7 +50,7 @@
                     <input type="text" class="form-control" id="search" name="search" value="{{ search }}" placeholder="Name, reg, invoice">
                 </div>
                 <div class="col-12 col-md-1">
-                    <button type="submit" class="btn btn-primary w-100">Go</button>
+                    <button type="submit" class="btn btn-primary w-100"><i class="fas fa-arrow-right" aria-hidden="true"></i> Go</button>
                 </div>
             </form>
         </div>
@@ -126,7 +126,10 @@
                     <td class="text-end">{% if p.rem_amount %}₹{{ p.rem_amount }}{% else %}—{% endif %}</td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="8" class="text-muted text-center py-4">No payments in this range.</td></tr>
+                <tr><td colspan="8" class="text-muted text-center py-4">
+                    <p class="mb-1">No payments in this date range.</p>
+                    <p class="small mb-0">Widen the dates or clear filters to see sales activity.</p>
+                </td></tr>
                 {% endfor %}
             </tbody>
         </table>

@@ -1,0 +1,256 @@
+{% extends 'base.html' %}
+
+{% block title %}Attendance | {{ gym.short_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+.att-hub-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+}
+.att-hub-kpi {
+    background: var(--bg-lighter);
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 0.5rem;
+    padding: 0.85rem 1rem;
+    border-left: 4px solid var(--accent-blue);
+}
+.att-hub-kpi--ok { border-left-color: var(--accent-green); }
+.att-hub-kpi--warn { border-left-color: var(--accent-orange); }
+.att-hub-kpi--danger { border-left-color: var(--accent-red, #e74c3c); }
+.att-hub-kpi__label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted-text, #6c757d);
+}
+.att-hub-kpi__value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--text-dark);
+    line-height: 1.2;
+    margin-top: 0.15rem;
+}
+.att-hub-grid {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+@media (max-width: 900px) {
+    .att-hub-grid { grid-template-columns: 1fr; }
+}
+.att-hub-panel .card-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+}
+.att-hub-panel .card-header a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    opacity: 0.9;
+}
+.att-hub-panel .card-header a:hover,
+.att-hub-panel .card-header a:focus-visible {
+    opacity: 1;
+}
+.att-hub-present {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    padding: 1rem;
+}
+.att-hub-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.65rem;
+    border-radius: 0.35rem;
+    background: rgba(39, 174, 96, 0.12);
+    color: #1e7a43;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+.att-hub-chip:hover,
+.att-hub-chip:focus-visible {
+    background: rgba(39, 174, 96, 0.2);
+    color: #1e7a43;
+    text-decoration: none;
+}
+.att-hub-streak-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.65rem 1rem;
+    border-bottom: 1px solid var(--border-color, #dee2e6);
+}
+.att-hub-streak-row:last-child { border-bottom: 0; }
+.att-hub-streak-rank {
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 0.3rem;
+    background: rgba(243, 156, 18, 0.18);
+    color: #8a5a00;
+    font-weight: 700;
+    font-size: 0.8rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.att-hub-streak-fire {
+    font-weight: 700;
+    color: #8a5a00;
+    white-space: nowrap;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 1100px;">
+    <div class="shg-page-header">
+        <div class="min-w-0">
+            <h1 class="shg-page-header__title">
+                <i class="fas fa-clipboard-check me-2" aria-hidden="true"></i>Attendance
+            </h1>
+            <p class="shg-page-header__sub">
+                Today’s biometric check-in snapshot.
+            </p>
+        </div>
+        <div class="shg-page-header__actions">
+            {% if unmapped_punch_count %}
+            <a href="{% url 'members:unmapped_punches' %}" class="btn btn-sm btn-warning">
+                <i class="fas fa-fingerprint me-1" aria-hidden="true"></i>
+                Unmapped PINs ({{ unmapped_punch_count }})
+            </a>
+            {% endif %}
+            <a href="{% url 'members:report_attendance' %}" class="btn btn-sm btn-outline-secondary">
+                <i class="fas fa-chart-bar me-1" aria-hidden="true"></i>Report
+            </a>
+        </div>
+    </div>
+
+    <div class="att-hub-kpis" aria-label="Today at a glance">
+        <div class="att-hub-kpi">
+            <div class="att-hub-kpi__label">Punches today</div>
+            <div class="att-hub-kpi__value">{{ punch_count }}</div>
+        </div>
+        <div class="att-hub-kpi att-hub-kpi--ok">
+            <div class="att-hub-kpi__label">Present</div>
+            <div class="att-hub-kpi__value">{{ present_count }}</div>
+        </div>
+        <div class="att-hub-kpi att-hub-kpi--danger">
+            <div class="att-hub-kpi__label">Absent</div>
+            <div class="att-hub-kpi__value">{{ absent_count }}</div>
+        </div>
+        <div class="att-hub-kpi att-hub-kpi--warn">
+            <div class="att-hub-kpi__label">Not marked</div>
+            <div class="att-hub-kpi__value">{{ unmarked_count }}</div>
+        </div>
+        <div class="att-hub-kpi">
+            <div class="att-hub-kpi__label">Active members</div>
+            <div class="att-hub-kpi__value">{{ total_active }}</div>
+        </div>
+    </div>
+
+    <div class="att-hub-grid">
+        <div class="card shadow-sm att-hub-panel mb-0">
+            <div class="card-header">
+                <span><i class="fas fa-broadcast-tower me-1" aria-hidden="true"></i>Latest punches</span>
+                <a href="{% url 'members:attendance_live' %}">Open live feed</a>
+            </div>
+            {% if recent_punches %}
+            <div class="table-responsive shg-table-wrap">
+                <table class="table table-sm table-hover align-middle mb-0" aria-label="Latest punches today">
+                    <thead>
+                        <tr>
+                            <th scope="col">Time</th>
+                            <th scope="col">Member</th>
+                            <th scope="col">Verify</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for punch in recent_punches %}
+                        <tr {% if not punch.member_id %}class="table-warning"{% endif %}>
+                            <td class="text-nowrap fw-semibold">{{ punch.punched_at|date:"H:i:s" }}</td>
+                            <td>
+                                {% if punch.member %}
+                                <a href="{% url 'members:member_detail' punch.member.pk %}" class="text-decoration-none">{{ punch.member.name }}</a>
+                                {% else %}
+                                <span class="text-dark fw-semibold">Unmapped</span>
+                                {% endif %}
+                            </td>
+                            <td class="small text-muted">{{ punch.verify_label }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="shg-empty border-0 rounded-0" role="status">
+                <p class="shg-empty__body mb-0">No punches yet today.</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="card shadow-sm att-hub-panel mb-0">
+            <div class="card-header">
+                <span><i class="fas fa-fire me-1" aria-hidden="true"></i>Hot streaks</span>
+                <a href="{% url 'members:attendance_leaders' %}">Open leaders</a>
+            </div>
+            {% if top_streaks %}
+            <div>
+                {% for row in top_streaks %}
+                <div class="att-hub-streak-row">
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                        <span class="att-hub-streak-rank" aria-hidden="true">{{ forloop.counter }}</span>
+                        <a href="{% url 'members:member_detail' row.member.pk %}" class="fw-semibold text-decoration-none text-truncate">
+                            {{ row.member.name }}
+                        </a>
+                    </div>
+                    <span class="att-hub-streak-fire">
+                        <i class="fas fa-fire me-1" aria-hidden="true"></i>{{ row.current_streak }}
+                    </span>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="shg-empty border-0 rounded-0" role="status">
+                <p class="shg-empty__body mb-0">No active streaks yet.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card shadow-sm att-hub-panel">
+        <div class="card-header">
+            <span><i class="fas fa-user-check me-1" aria-hidden="true"></i>Present today</span>
+            {% if present_count %}<span class="small opacity-75">{{ present_count }} member{{ present_count|pluralize }}</span>{% endif %}
+        </div>
+        {% if present_members %}
+        <div class="att-hub-present" aria-label="Members present today">
+            {% for m in present_members %}
+            <a class="att-hub-chip" href="{% url 'members:member_detail' m.pk %}">{{ m.name }}</a>
+            {% endfor %}
+            {% if present_more_count %}
+            <span class="small text-muted align-self-center">+{{ present_more_count }} more</span>
+            {% endif %}
+        </div>
+        {% else %}
+        <div class="shg-empty border-0 rounded-0" role="status">
+            <p class="shg-empty__body mb-0">Nobody marked present yet today.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

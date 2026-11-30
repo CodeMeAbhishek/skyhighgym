@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+{% block title %}Biometric Devices | SHG{% endblock %}
+{% block content %}
+<div class="shg-page-header">
+    <div class="min-w-0">
+        <h1 class="shg-page-header__title">
+            <i class="fas fa-fingerprint me-2" aria-hidden="true"></i>Biometric Devices
+        </h1>
+        <p class="shg-page-header__sub mb-1">
+            Active PIN mappings: <strong>{{ mapping_count }}</strong>.
+            Door device list only — enroll and block actions stay on each member’s biometric page.
+        </p>
+        {% if sync_caption %}
+        <p class="small mb-0 {% if sync_caption.state == 'down' %}text-danger{% elif sync_caption.state == 'ok' %}text-success{% else %}text-muted{% endif %}">
+            {{ sync_caption.label }}
+        </p>
+        {% endif %}
+    </div>
+    <div class="shg-page-header__actions">
+        <a href="{% url 'members:unmapped_punches' %}" class="btn btn-sm btn-warning">
+            <i class="fas fa-unlink" aria-hidden="true"></i>
+            Unmapped punches{% if unmapped_count is not None %} ({{ unmapped_count }}){% endif %}
+        </a>
+        <a href="{% url 'members:device_create' %}" class="btn btn-sm btn-primary">
+            <i class="fas fa-plus" aria-hidden="true"></i> Add door device
+        </a>
+        <a href="{% url 'admin:members_device_changelist' %}" class="btn btn-sm btn-outline-secondary">
+            <i class="fas fa-user-cog" aria-hidden="true"></i> Admin
+        </a>
+    </div>
+</div>
+
+<div class="table-responsive card border-0 shadow-sm">
+    <table class="table table-hover mb-0 align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>Name</th>
+                <th>Serial</th>
+                <th>Role</th>
+                <th>Model</th>
+                <th>Active</th>
+                <th>Last seen</th>
+                <th class="text-end">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in devices %}
+            <tr>
+                <td>{{ d.name|default:"—" }}</td>
+                <td><code>{{ d.serial_number }}</code></td>
+                <td>{% if d.device_type %}<span class="badge bg-secondary">{{ d.device_type }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+                <td>{{ d.model|default:"—" }}</td>
+                <td>{% if d.is_active %}<span class="badge bg-success">Yes</span>{% else %}<span class="badge bg-secondary">No</span>{% endif %}</td>
+                <td>{% if d.last_seen_at %}{{ d.last_seen_at|date:"d-m-Y H:i" }}{% else %}<span class="text-muted">Never</span>{% endif %}</td>
+                <td class="text-end">
+                    <a href="{% url 'members:device_edit' d.pk %}" class="btn btn-sm btn-outline-primary" title="Edit {{ d.serial_number }}">
+                        <i class="fas fa-pen" aria-hidden="true"></i><span class="visually-hidden">Edit</span>
+                    </a>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="7" class="p-4">
+                    <div class="shg-empty shg-empty--filtered border-0 bg-transparent p-0">
+                        <div class="shg-empty__title">No door devices yet</div>
+                        <p class="shg-empty__body">Add a door device by serial number, or it can appear automatically after the first attendance punch.</p>
+                        <div class="shg-empty__actions">
+                            <a href="{% url 'members:device_create' %}" class="btn btn-primary btn-sm">Add door device</a>
+                        </div>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% include 'partials/pagination.html' with page_obj=page_obj aria_label='Devices pagination' %}
+{% endblock %}

@@ -1,31 +1,36 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
 from django.contrib import messages
 from django.contrib.auth.models import User
 from django.core.paginator import Paginator
-from django.db.models import Q, Count, Avg, Sum
+from django.db.models import Q, Count, Avg, Sum, F
 from django.utils import timezone
 from django.http import JsonResponse, HttpResponse
 from django.urls import reverse
 from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models.functions import TruncMonth, TruncDay
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import json
 
 from .models import (
     Lead, LeadInteraction, LeadTask, LeadFollowUp, LeadConversion,
-    CRMNote, LeadSource, LeadStatus, CRMSettings
+    CRMNote, LeadSource, LeadStatus, CRMSettings,
+    TrialSlot, TrialBooking,
 )
 from .forms import (
     LeadForm, LeadInteractionForm, LeadTaskForm, LeadFollowUpForm,
-    CRMNoteForm, LeadSearchForm, LeadConversionForm, CRMSettingsForm
+    FollowUpResponseForm,
+    CRMNoteForm, LeadSearchForm, LeadConversionForm, CRMSettingsForm,
+    TrialSlotCreateForm, TrialBookLeadForm,
 )
 from .user_choices import assignable_users_queryset
 from .utils.notify import notify_lead_assigned, notify_lead_received, notify_task_assigned
 from members.models import Member
 from members.audit_utils import log_audit, log_activity
 from .permissions import LeadPermissionMixin, require_lead_permission
+from members.enhanced_permissions import has_model_permission
 
 
 class LeadListView(LoginRequiredMixin, LeadPermissionMixin, ListView):
@@ -35,9 +40,24 @@ class LeadListView(LoginRequiredMixin, LeadPermissionMixin, ListView):
     context_object_name = 'leads'
     paginate_by = 20
     lead_permission = 'view'
+
+    def get_paginate_by(self, queryset):
+        raw = (self.request.GET.get('per_page') or '20').strip()
+        try:
+            n = int(raw)
+        except ValueError:
+            n = 20
+        return max(5, min(n, 100))
     
     def get_queryset(self):
-        queryset = Lead.objects.select_related('source', 'status', 'assigned_to').order_by('-created_at')
+        from crm.bootstrap import ensure_crm_defaults
+        ensure_crm_defaults()
+
+        # GymOWl sorts by enquiry id DESC; imported rows use gymowl_enquiry_id
+        queryset = (
+            Lead.objects.select_related('source', 'status', 'assigned_to')
+            .order_by(F('gymowl_enquiry_id').desc(nulls_last=True), '-created_at', '-pk')
+        )
         
         # Apply filters
         search = self.request.GET.get('search')
@@ -48,6 +68,8 @@ class LeadListView(LoginRequiredMixin, LeadPermissionMixin, ListView):
         assigned_to = self.request.GET.get('assigned_to')
         date_from = self.request.GET.get('date_from')
         date_to = self.request.GET.get('date_to')
+        gender = (self.request.GET.get('gender') or '').strip()
+        trial_booked = (self.request.GET.get('trial_booked') or '').strip().lower()
         
         if search:
             queryset = queryset.filter(
@@ -78,27 +100,100 @@ class LeadListView(LoginRequiredMixin, LeadPermissionMixin, ListView):
         
         if date_to:
             queryset = queryset.filter(created_at__date__lte=date_to)
+
+        if gender in {'M', 'F', 'O'}:
+            queryset = queryset.filter(gender=gender)
+
+        if trial_booked == 'yes':
+            queryset = queryset.filter(trial_booked=True)
+        elif trial_booked == 'no':
+            queryset = queryset.filter(trial_booked=False)
+
+        # GymOWl /enquiry/list defaults to Open (enq_type=0)
+        pipeline = (self.request.GET.get('pipeline') or '').strip().lower()
+        if not pipeline and not status:
+            pipeline = 'open'
+        if pipeline == 'open':
+            queryset = queryset.filter(
+                converted_to_member__isnull=True,
+                status__is_final=False,
+            )
+        elif pipeline == 'closed':
+            queryset = queryset.filter(
+                Q(converted_to_member__isnull=False) | Q(status__is_final=True)
+            )
+        elif pipeline == 'not_interested':
+            queryset = queryset.filter(status__name__iexact='Not Interested')
+        elif pipeline == 'call_done':
+            queryset = queryset.filter(status__name__iexact='Call Done')
+        elif pipeline == 'call_not_connected':
+            queryset = queryset.filter(status__name__iexact='Call Not Connected')
+        elif pipeline == 'all':
+            pass
         
         return queryset
     
     def get_context_data(self, **kwargs):
+        from crm.bootstrap import ensure_crm_defaults, PIPELINE_STATUS_NAMES
+        ensure_crm_defaults()
+
         context = super().get_context_data(**kwargs)
         context['search_form'] = LeadSearchForm(self.request.GET)
         context['lead_sources'] = LeadSource.objects.filter(is_active=True)
         context['lead_statuses'] = LeadStatus.objects.all()
         context['users'] = assignable_users_queryset()
+        context['per_page'] = self.get_paginate_by(None)
         
         # Add filter counts
         context['total_leads'] = Lead.objects.count()
+        context['open_leads'] = Lead.objects.filter(
+            converted_to_member__isnull=True, status__is_final=False
+        ).count()
         context['new_leads'] = Lead.objects.filter(status__name__icontains='new').count()
         context['converted_leads'] = Lead.objects.filter(converted_to_member__isnull=False).count()
+        context['closed_leads'] = Lead.objects.filter(
+            Q(converted_to_member__isnull=False) | Q(status__is_final=True)
+        ).count()
         context['stale_leads'] = Lead.objects.filter(
             last_contacted__lt=timezone.now() - timedelta(days=7)
         ).count()
         context['hot_leads'] = Lead.objects.filter(
             score_tier=Lead.SCORE_HOT, converted_to_member__isnull=True
         ).count()
-        
+        counts = {
+            row['status_id']: row['c']
+            for row in Lead.objects.values('status_id').annotate(c=Count('id'))
+        }
+        for s in context['lead_statuses']:
+            s.lead_count = counts.get(s.id, 0)
+
+        # GymOWl pipeline card counts
+        pipeline_cards = []
+        for name in PIPELINE_STATUS_NAMES:
+            st = LeadStatus.objects.filter(name__iexact=name).first()
+            pipeline_cards.append({
+                'name': name,
+                'count': counts.get(st.id, 0) if st else 0,
+                'status_id': st.id if st else None,
+                'slug': name.lower().replace(' ', '_'),
+            })
+        context['pipeline_cards'] = pipeline_cards
+        open_n = context['open_leads']
+        closed_n = context['closed_leads']
+        denom = open_n + closed_n
+        context['enquiry_ratio_pct'] = round((open_n / denom) * 100, 1) if denom else 0
+        # Active pipeline chip (GymOWl defaults to Open)
+        pipe = (self.request.GET.get('pipeline') or '').strip().lower()
+        if not pipe and not self.request.GET.get('status'):
+            pipe = 'open'
+        context['active_pipeline'] = pipe
+        # Named status actions for row menu (GymOWl parity)
+        context['named_status_actions'] = list(
+            LeadStatus.objects.filter(name__in=PIPELINE_STATUS_NAMES).order_by('order')
+        )
+        if has_model_permission(self.request.user, 'Lead', 'add'):
+            context['add_form'] = LeadForm()
+        context['schedule_follow_up_form'] = LeadFollowUpForm()
         return context
 
 
@@ -136,7 +231,7 @@ class LeadCreateView(LoginRequiredMixin, LeadPermissionMixin, CreateView):
     
     def form_valid(self, form):
         response = super().form_valid(form)
-        messages.success(self.request, f'Lead {form.instance.full_name} created successfully!')
+        messages.success(self.request, f'Enquiry for {form.instance.full_name} saved.')
         
         # Log the lead creation
         log_audit(
@@ -173,11 +268,14 @@ class LeadCreateView(LoginRequiredMixin, LeadPermissionMixin, CreateView):
                 notify_lead_assigned(self.object, self.object.assigned_to)
             notify_lead_received(self.object)
         except Exception:
-            messages.warning(self.request, 'Lead saved, but notification email could not be sent.')
+            messages.warning(self.request, 'Enquiry saved, but the notification email could not be sent.')
         
         return response
     
     def get_success_url(self):
+        next_url = (self.request.POST.get('next') or self.request.GET.get('next') or '').strip()
+        if next_url.startswith('/'):
+            return next_url
         return reverse('crm:lead_detail', kwargs={'pk': self.object.pk})
 
 
@@ -204,7 +302,7 @@ class LeadUpdateView(LoginRequiredMixin, LeadPermissionMixin, UpdateView):
         }
         
         response = super().form_valid(form)
-        messages.success(self.request, f'Lead {form.instance.full_name} updated successfully!')
+        messages.success(self.request, f'Enquiry for {form.instance.full_name} updated.')
         
         # Log the lead update
         log_audit(
@@ -242,11 +340,14 @@ class LeadUpdateView(LoginRequiredMixin, LeadPermissionMixin, UpdateView):
             if new_assignee_id and new_assignee_id != before_data.get('assigned_to_id'):
                 notify_lead_assigned(self.object, self.object.assigned_to)
         except Exception:
-            messages.warning(self.request, 'Lead updated, but assignment notification could not be sent.')
+            messages.warning(self.request, 'Enquiry updated, but the assignment email could not be sent.')
         
         return response
     
     def get_success_url(self):
+        next_url = (self.request.POST.get('next') or self.request.GET.get('next') or '').strip()
+        if next_url.startswith('/'):
+            return next_url
         return reverse('crm:lead_detail', kwargs={'pk': self.object.pk})
 
 
@@ -295,7 +396,7 @@ class LeadDeleteView(LoginRequiredMixin, LeadPermissionMixin, DeleteView):
             request=request
         )
         
-        messages.success(request, f'Lead {lead.full_name} deleted successfully!')
+        messages.success(request, f'Enquiry for {lead.full_name} deleted.')
         return super().delete(request, *args, **kwargs)
 
 
@@ -421,7 +522,7 @@ def add_interaction(request, lead_id):
             lead.last_contacted = timezone.now()
             lead.save()
             
-            messages.success(request, 'Interaction recorded successfully!')
+            messages.success(request, 'Contact noted.')
         else:
             from members.utils.client_messages import flash_form_errors
             flash_form_errors(request, form)
@@ -476,9 +577,9 @@ def add_task(request, lead_id):
             try:
                 notify_task_assigned(task)
             except Exception:
-                messages.warning(request, 'Task created, but notification email could not be sent.')
+                messages.warning(request, 'Task saved, but the notification email could not be sent.')
             
-            messages.success(request, 'Task created successfully!')
+            messages.success(request, 'Task added.')
         else:
             from members.utils.client_messages import flash_form_errors
             flash_form_errors(request, form)
@@ -527,13 +628,16 @@ def add_follow_up(request, lead_id):
                 request=request
             )
             
-            messages.success(request, 'Follow-up scheduled successfully!')
+            messages.success(request, 'Follow-up scheduled.')
         else:
             from members.utils.client_messages import flash_form_errors
             flash_form_errors(request, form)
     else:
         form = LeadFollowUpForm()
     
+    next_url = (request.POST.get('next') or request.GET.get('next') or '').strip()
+    if next_url.startswith('/'):
+        return redirect(next_url)
     return redirect('crm:lead_detail', pk=lead_id)
 
 
@@ -575,7 +679,7 @@ def add_note(request, lead_id):
                 request=request
             )
             
-            messages.success(request, 'Note added successfully!')
+            messages.success(request, 'Note saved.')
         else:
             from members.utils.client_messages import flash_form_errors
             flash_form_errors(request, form)
@@ -585,21 +689,43 @@ def add_note(request, lead_id):
     return redirect('crm:lead_detail', pk=lead_id)
 
 
+def _member_matching_lead_phone(lead):
+    """Return existing Member whose phone matches the lead, if any."""
+    if lead.converted_to_member_id:
+        return lead.converted_to_member
+    phone = (lead.phone or '').strip()
+    if not phone:
+        return None
+    try:
+        from members.utils.phone import normalize_member_phone
+        phone = normalize_member_phone(phone)
+    except Exception:
+        pass
+    if not phone:
+        return None
+    return Member.objects.filter(phone=phone).order_by('pk').first()
+
+
 @login_required
 def convert_lead(request, lead_id):
     """Confirm conversion, then open member registration with lead pre-fill."""
     require_lead_permission(request.user, 'change')
     lead = get_object_or_404(Lead, pk=lead_id)
+    matched_member = _member_matching_lead_phone(lead)
 
-    if lead.converted_to_member:
+    if lead.converted_to_member and not request.GET.get('force_fresh'):
         messages.info(
             request,
-            f'This lead has already been converted to member '
-            f'{lead.converted_to_member.name} (Reg ID: {lead.converted_to_member.reg_no})',
+            f'This enquiry already joined as member '
+            f'{lead.converted_to_member.name} (Reg. no. {lead.converted_to_member.reg_no}).',
         )
         return redirect('crm:lead_detail', pk=lead.pk)
 
     if request.method == 'POST':
+        action = (request.POST.get('action') or 'fresh').strip().lower()
+        if action == 'resale' and matched_member:
+            return redirect('crm:lead_resale', lead_id=lead.pk)
+
         log_audit(
             model_name='Lead',
             object_id=lead.pk,
@@ -625,7 +751,68 @@ def convert_lead(request, lead_id):
         })
         return redirect(f'{member_create_url}?{qs}')
 
-    return render(request, 'crm/convert_lead.html', {'lead': lead})
+    return render(request, 'crm/convert_lead.html', {
+        'lead': lead,
+        'matched_member': matched_member,
+    })
+
+
+@login_required
+def lead_resale(request, lead_id):
+    """Enquiry → Resale: open Resale Plan for the matched / converted member."""
+    require_lead_permission(request.user, 'change')
+    if not has_model_permission(request.user, 'Member', 'renew'):
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied('You do not have permission to resale members.')
+
+    lead = get_object_or_404(Lead, pk=lead_id)
+    member = _member_matching_lead_phone(lead)
+    if not member:
+        messages.warning(
+            request,
+            'No member matches this phone yet. Register them as a member first, '
+            'then use Resale — or open Resale from an existing member profile.',
+        )
+        return redirect(f"{reverse('crm:convert_lead', kwargs={'lead_id': lead.pk})}?intent=resale")
+
+    if not lead.converted_to_member_id:
+        before = {
+            'converted_to_member_id': None,
+            'converted_at': None,
+        }
+        lead.converted_to_member = member
+        lead.converted_at = timezone.now()
+        # Prefer a Converted status if present
+        converted_status = LeadStatus.objects.filter(name__icontains='convert').first()
+        if converted_status:
+            lead.status = converted_status
+        lead.save()
+        log_audit(
+            model_name='Lead',
+            object_id=lead.pk,
+            action='UPDATE',
+            before_data=before,
+            after_data={
+                'converted_to_member_id': member.pk,
+                'converted_at': lead.converted_at.isoformat(),
+                'via': 'enquiry_resale',
+            },
+            user=request.user,
+            request=request,
+            reason='Enquiry linked via Resale',
+        )
+        log_activity(
+            user=request.user,
+            action='Enquiry Resale',
+            description=f'Opened resale for {member.name} from enquiry {lead.full_name}',
+            request=request,
+        )
+
+    messages.info(
+        request,
+        f'Opening Resale Plan for {member.name} (from enquiry {lead.full_name}).',
+    )
+    return redirect('members:resale_member', pk=member.pk)
 
 
 @login_required
@@ -668,7 +855,7 @@ def complete_task(request, task_id):
             request=request
         )
         
-        messages.success(request, 'Task marked as completed!')
+        messages.success(request, 'Task marked done.')
     
     return redirect('crm:lead_detail', pk=task.lead.pk)
 
@@ -720,9 +907,43 @@ def complete_follow_up(request, follow_up_id):
         follow_up.lead.last_contacted = timezone.now()
         follow_up.lead.save()
         
-        messages.success(request, 'Follow-up marked as completed!')
+        messages.success(request, 'Follow-up marked done.')
+        next_url = (request.POST.get('next') or request.GET.get('next') or '').strip()
+        if next_url.startswith('/'):
+            return redirect(next_url)
+        referer = request.META.get('HTTP_REFERER') or ''
+        if '/crm/follow-ups' in referer:
+            return redirect('crm:follow_up_queue')
     
     return redirect('crm:lead_detail', pk=follow_up.lead.pk)
+
+
+@login_required
+@require_POST
+def set_lead_status(request, pk):
+    """Quick status change from enquiry list (GymOwl row-menu parity)."""
+    require_lead_permission(request.user, 'change')
+    lead = get_object_or_404(Lead, pk=pk)
+    status_id = request.POST.get('status_id')
+    status = get_object_or_404(LeadStatus, pk=status_id)
+    before = {'status_id': lead.status_id, 'status_name': lead.status.name}
+    lead.status = status
+    lead.save()
+    log_audit(
+        model_name='Lead',
+        object_id=lead.pk,
+        action='UPDATE',
+        before_data=before,
+        after_data={'status_id': lead.status_id, 'status_name': lead.status.name},
+        user=request.user,
+        request=request,
+        reason='Enquiry status set from list',
+    )
+    messages.success(request, f'Status for {lead.full_name} set to {status.name}.')
+    next_url = (request.POST.get('next') or '').strip()
+    if next_url.startswith('/'):
+        return redirect(next_url)
+    return redirect('crm:lead_list')
 
 
 @login_required
@@ -735,7 +956,7 @@ def crm_settings(request):
         form = CRMSettingsForm(request.POST, instance=settings)
         if form.is_valid():
             form.save()
-            messages.success(request, 'CRM settings updated successfully!')
+            messages.success(request, 'Enquiry settings saved.')
             return redirect('crm:settings')
     else:
         form = CRMSettingsForm(instance=settings)
@@ -811,6 +1032,63 @@ def lead_analytics(request):
     })
 
 
+def _apply_lead_list_filters(queryset, request):
+    """Shared filters for list + export (GymOWl desk parity)."""
+    search = (request.GET.get('search') or '').strip()
+    status = request.GET.get('status')
+    source = request.GET.get('source')
+    priority = request.GET.get('priority')
+    score_tier = request.GET.get('score_tier')
+    assigned_to = request.GET.get('assigned_to')
+    date_from = request.GET.get('date_from')
+    date_to = request.GET.get('date_to')
+    gender = request.GET.get('gender')
+    trial_booked = request.GET.get('trial_booked')
+    pipeline = (request.GET.get('pipeline') or '').strip().lower()
+
+    if search:
+        queryset = queryset.filter(
+            Q(first_name__icontains=search)
+            | Q(last_name__icontains=search)
+            | Q(email__icontains=search)
+            | Q(phone__icontains=search)
+            | Q(lead_id__icontains=search)
+        )
+    if status:
+        queryset = queryset.filter(status_id=status)
+    if source:
+        queryset = queryset.filter(source_id=source)
+    if priority:
+        queryset = queryset.filter(priority=priority)
+    if score_tier:
+        queryset = queryset.filter(score_tier=score_tier)
+    if assigned_to:
+        queryset = queryset.filter(assigned_to_id=assigned_to)
+    if date_from:
+        queryset = queryset.filter(created_at__date__gte=date_from)
+    if date_to:
+        queryset = queryset.filter(created_at__date__lte=date_to)
+    if gender:
+        queryset = queryset.filter(gender=gender)
+    if trial_booked == 'yes':
+        queryset = queryset.filter(trial_booked=True)
+    elif trial_booked == 'no':
+        queryset = queryset.filter(trial_booked=False)
+    if pipeline == 'open':
+        queryset = queryset.filter(converted_to_member__isnull=True, status__is_final=False)
+    elif pipeline == 'closed':
+        queryset = queryset.filter(
+            Q(converted_to_member__isnull=False) | Q(status__is_final=True)
+        )
+    elif pipeline == 'not_interested':
+        queryset = queryset.filter(status__name__iexact='Not Interested')
+    elif pipeline == 'call_done':
+        queryset = queryset.filter(status__name__iexact='Call Done')
+    elif pipeline == 'call_not_connected':
+        queryset = queryset.filter(status__name__iexact='Call Not Connected')
+    return queryset
+
+
 @login_required
 def lead_export(request):
     """Export leads to Excel"""
@@ -820,16 +1098,8 @@ def lead_export(request):
     
     # Get filtered leads
     leads = Lead.objects.select_related('source', 'status', 'assigned_to').order_by('-created_at')
-    
-    # Apply filters from request
-    search = request.GET.get('search')
-    if search:
-        leads = leads.filter(
-            Q(first_name__icontains=search) |
-            Q(last_name__icontains=search) |
-            Q(email__icontains=search) |
-            Q(phone__icontains=search)
-        )
+    leads = _apply_lead_list_filters(leads, request)
+    search = (request.GET.get('search') or '').strip()
     
     # Create Excel workbook
     wb = Workbook()
@@ -868,6 +1138,9 @@ def lead_export(request):
             'record_count': leads.count(),
             'filters_applied': {
                 'search': search,
+                'status': request.GET.get('status'),
+                'pipeline': request.GET.get('pipeline'),
+                'assigned_to': request.GET.get('assigned_to'),
             }
         },
         user=request.user,
@@ -893,41 +1166,417 @@ def lead_export(request):
     return response
 
 
+def _parse_followup_date(raw: str):
+    """Accept yyyy-mm-dd (HTML date) or dd/mm/yyyy (GymOWl)."""
+    raw = (raw or '').strip()
+    if not raw:
+        return None
+    for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%d-%m-%Y'):
+        try:
+            return datetime.strptime(raw, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _followup_queue_filters(request):
+    allocate_raw = (request.GET.get('allocate_to_me') or '').strip().lower()
+    allocate_to_me = allocate_raw in ('1', 'true', 'yes', 'allocate_to_me', 'me')
+    follow_type = (request.GET.get('follow_type') or '').strip()
+    convertibility = (request.GET.get('convertibility') or '').strip()
+    status = (request.GET.get('status') or '').strip()
+    assigned_to = (request.GET.get('assigned_to') or '').strip()
+    search = (request.GET.get('search') or request.GET.get('q') or '').strip()
+    date_on = _parse_followup_date(request.GET.get('date') or '')
+    try:
+        per_page = max(5, min(int(request.GET.get('per_page') or '5'), 100))
+    except ValueError:
+        per_page = 5
+    return {
+        'allocate_to_me': allocate_to_me,
+        'follow_type': follow_type,
+        'convertibility': convertibility,
+        'status': status,
+        'assigned_to': assigned_to,
+        'search': search,
+        'date_on': date_on,
+        'per_page': per_page,
+    }
+
+
 @login_required
 def follow_up_queue(request):
-    """Due / overdue / upcoming follow-up work queue."""
+    """Unified Follow Up queue (GymOWl flat list + filters)."""
     require_lead_permission(request.user, 'view')
-    now = timezone.now()
-    mine = request.GET.get('mine') == '1'
-    qs = (
-        LeadFollowUp.objects.filter(completed=False)
-        .select_related('lead', 'lead__status', 'lead__assigned_to', 'created_by')
-        .order_by('scheduled_date')
+    from crm.services.followup_queue import (
+        GYMOWL_FOLLOW_TYPES,
+        GYMOWL_STATUS,
+        build_followup_rows,
     )
-    if mine:
-        qs = qs.filter(
-            Q(lead__assigned_to=request.user) | Q(created_by=request.user)
-        )
 
-    overdue = qs.filter(scheduled_date__lt=now)
-    due_today = qs.filter(
-        scheduled_date__date=now.date(),
-        scheduled_date__gte=now,
+    filters = _followup_queue_filters(request)
+    session = request.session
+    rows = build_followup_rows(
+        user=request.user,
+        allocate_to_me=filters['allocate_to_me'],
+        follow_type=filters['follow_type'],
+        convertibility=filters['convertibility'],
+        status=filters['status'],
+        assigned_to=filters['assigned_to'],
+        search=filters['search'],
+        date_on=filters['date_on'],
+        dismissed_renewal=set(session.get('dash_renewal_fu_done') or []),
+        dismissed_birthday=set(session.get('fu_birthday_done') or []),
+        dismissed_expired=set(session.get('fu_expired_done') or []),
     )
-    upcoming = qs.filter(scheduled_date__date__gt=now.date())[:50]
+    page_obj = Paginator(rows, filters['per_page']).get_page(request.GET.get('page'))
+    q = request.GET.copy()
+    q.pop('page', None)
+    fu_qs = q.urlencode()
 
     return render(
         request,
         'crm/follow_up_queue.html',
         {
-            'overdue': overdue,
-            'due_today': due_today,
-            'upcoming': upcoming,
-            'mine_only': mine,
-            'overdue_count': overdue.count(),
-            'due_today_count': due_today.count(),
+            'rows': page_obj,
+            'page_obj': page_obj,
+            'total_count': len(rows),
+            'per_page': filters['per_page'],
+            'follow_types': GYMOWL_FOLLOW_TYPES,
+            'status_choices': GYMOWL_STATUS,
+            'assignees': assignable_users_queryset(),
+            'filters': filters,
+            'date_value': filters['date_on'].isoformat() if filters['date_on'] else '',
+            'fu_qs': fu_qs,
+            'response_form': FollowUpResponseForm(),
         },
     )
+
+
+@login_required
+def follow_up_export(request):
+    """Generate XLS Report for Follow Up queue (GymOWl parity)."""
+    require_lead_permission(request.user, 'view')
+    from openpyxl import Workbook
+    from crm.services.followup_queue import build_followup_rows
+
+    filters = _followup_queue_filters(request)
+    session = request.session
+    rows = build_followup_rows(
+        user=request.user,
+        allocate_to_me=filters['allocate_to_me'],
+        follow_type=filters['follow_type'],
+        convertibility=filters['convertibility'],
+        status=filters['status'],
+        assigned_to=filters['assigned_to'],
+        search=filters['search'],
+        date_on=filters['date_on'],
+        dismissed_renewal=set(session.get('dash_renewal_fu_done') or []),
+        dismissed_birthday=set(session.get('fu_birthday_done') or []),
+        dismissed_expired=set(session.get('fu_expired_done') or []),
+    )
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Follow Ups'
+    headers = [
+        'Follow Up Date & Time', 'Status', 'Follow Up Type', 'Name', 'Number',
+        'Allocate', 'Scheduled By', 'Convertibility Status', 'Comment',
+    ]
+    for col, h in enumerate(headers, 1):
+        ws.cell(row=1, column=col, value=h)
+    for i, row in enumerate(rows, 2):
+        when = row.get('when')
+        when_s = when.strftime('%d %b, %Y %I:%M %p') if when else ''
+        ws.cell(row=i, column=1, value=when_s)
+        ws.cell(row=i, column=2, value=row.get('status_label') or '')
+        ws.cell(row=i, column=3, value=row.get('follow_up_type') or '')
+        ws.cell(row=i, column=4, value=row.get('name') or '')
+        ws.cell(row=i, column=5, value=row.get('phone') or '')
+        ws.cell(row=i, column=6, value=row.get('allocate') or '')
+        ws.cell(row=i, column=7, value=row.get('scheduled_by') or '')
+        ws.cell(row=i, column=8, value=row.get('convertibility_display') or row.get('convertibility') or '')
+        ws.cell(row=i, column=9, value=row.get('comment') or '')
+
+    log_audit(
+        model_name='LeadFollowUp',
+        object_id='export',
+        action='EXPORT',
+        after_data={'export_type': 'Excel', 'record_count': len(rows)},
+        user=request.user,
+        request=request,
+        reason='Follow-ups exported to Excel',
+    )
+    response = HttpResponse(
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    )
+    response['Content-Disposition'] = 'attachment; filename="follow_ups_export.xlsx"'
+    wb.save(response)
+    return response
+
+
+@login_required
+def follow_up_history(request, follow_up_id):
+    """JSON history for Follow Up modal (same-page, GymOWl History tab)."""
+    require_lead_permission(request.user, 'view')
+    follow_up = get_object_or_404(
+        LeadFollowUp.objects.select_related('lead'),
+        pk=follow_up_id,
+    )
+    items = []
+    for ix in follow_up.lead.interactions.order_by('-created_at')[:20]:
+        items.append({
+            'when': ix.created_at.strftime('%d %b %Y %H:%M'),
+            'type': ix.get_interaction_type_display(),
+            'subject': ix.subject or '',
+            'description': ix.description or '',
+            'outcome': ix.outcome or '',
+            'by': ix.created_by.get_full_name() or ix.created_by.username,
+        })
+    # Also surface prior follow-up notes as history rows
+    for fu in follow_up.lead.follow_ups.exclude(pk=follow_up.pk).order_by('-scheduled_date')[:10]:
+        if not (fu.notes or '').strip():
+            continue
+        items.append({
+            'when': (fu.completed_at or fu.scheduled_date).strftime('%d %b %Y %H:%M'),
+            'type': 'Follow Up',
+            'subject': fu.get_convertibility_display() if fu.convertibility else '',
+            'description': fu.notes,
+            'outcome': 'Done' if fu.completed else 'Pending',
+            'by': fu.created_by.get_full_name() or fu.created_by.username if fu.created_by_id else '',
+        })
+    return JsonResponse({
+        'lead': follow_up.lead.full_name,
+        'follow_up_id': follow_up.pk,
+        'items': items,
+    })
+
+
+@login_required
+def lead_edit_modal(request, pk):
+    """
+    Same-page Edit Enquiry (GymOWl stays on /enquiry/list).
+    GET → HTML form fragment; POST → save and redirect back to next/list.
+    """
+    require_lead_permission(request.user, 'change')
+    lead = get_object_or_404(Lead, pk=pk)
+    next_url = (request.POST.get('next') or request.GET.get('next') or reverse('crm:lead_list')).strip()
+    if not next_url.startswith('/'):
+        next_url = reverse('crm:lead_list')
+
+    if request.method == 'POST':
+        form = LeadForm(request.POST, instance=lead)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f'Enquiry for {lead.full_name} updated.')
+            return redirect(next_url)
+        from members.utils.client_messages import flash_form_errors
+        flash_form_errors(request, form)
+        return redirect(next_url)
+
+    form = LeadForm(instance=lead)
+    return render(request, 'crm/_lead_edit_modal_body.html', {
+        'form': form,
+        'lead': lead,
+        'next': next_url,
+    })
+
+
+@login_required
+@require_POST
+def follow_up_response(request, follow_up_id):
+    """Save GymOWl-style follow-up response (+ optional mark done)."""
+    require_lead_permission(request.user, 'change')
+    follow_up = get_object_or_404(LeadFollowUp, pk=follow_up_id)
+    form = FollowUpResponseForm(request.POST)
+    next_url = (request.POST.get('next') or '').strip()
+    if not form.is_valid():
+        from members.utils.client_messages import flash_form_errors
+        flash_form_errors(request, form)
+        if next_url.startswith('/'):
+            return redirect(next_url)
+        return redirect('crm:follow_up_queue')
+
+    data = form.cleaned_data
+    follow_up.convertibility = data['convertibility']
+    note_bits = [data['customer_response'].strip(), data['customer_remarks'].strip()]
+    follow_up.notes = ' | '.join(b for b in note_bits if b)
+    follow_up.save(update_fields=['convertibility', 'notes'])
+
+    LeadInteraction.objects.create(
+        lead=follow_up.lead,
+        interaction_type='FOLLOW_UP',
+        subject=data['customer_response'][:200],
+        description=data['customer_remarks'],
+        outcome=data['convertibility'],
+        created_by=request.user,
+    )
+    follow_up.lead.last_contacted = timezone.now()
+    follow_up.lead.score_tier = data['convertibility'] if data['convertibility'] in {
+        Lead.SCORE_HOT, Lead.SCORE_WARM, Lead.SCORE_COLD
+    } else follow_up.lead.score_tier
+    follow_up.lead.save(update_fields=['last_contacted', 'score_tier', 'updated_at'])
+
+    if data.get('mark_done'):
+        follow_up.completed = True
+        follow_up.completed_at = timezone.now()
+        follow_up.completed_by = request.user
+        follow_up.save(update_fields=['completed', 'completed_at', 'completed_by'])
+        messages.success(request, 'Response saved and follow-up marked done.')
+    else:
+        messages.success(request, 'Follow-up response saved.')
+
+    if next_url.startswith('/'):
+        return redirect(next_url)
+    return redirect('crm:follow_up_queue')
+
+
+def _synthetic_history_key(kind: str, member_id: int) -> str:
+    return f'{kind}:{member_id}'
+
+
+def _mark_synthetic_done(session, kind: str, member_id: int) -> bool:
+    key_map = {
+        'renewal': 'dash_renewal_fu_done',
+        'birthday': 'fu_birthday_done',
+        'expired': 'fu_expired_done',
+    }
+    session_key = key_map.get(kind)
+    if not session_key or not member_id:
+        return False
+    done = list(session.get(session_key) or [])
+    if member_id not in done:
+        done.append(member_id)
+        session[session_key] = done
+        session.modified = True
+    return True
+
+
+@login_required
+@require_POST
+def dismiss_synthetic_followup(request):
+    """Mark birthday / renewal / expired queue rows done (session)."""
+    require_lead_permission(request.user, 'change')
+    kind = (request.POST.get('kind') or '').strip()
+    try:
+        member_id = int(request.POST.get('member_id') or 0)
+    except (TypeError, ValueError):
+        member_id = 0
+    if _mark_synthetic_done(request.session, kind, member_id):
+        messages.success(request, 'Follow-up marked done.')
+    else:
+        messages.error(request, 'Could not mark that follow-up done.')
+    next_url = (request.POST.get('next') or '').strip()
+    if next_url.startswith('/'):
+        return redirect(next_url)
+    return redirect('crm:follow_up_queue')
+
+
+@login_required
+@require_POST
+def synthetic_follow_up_response(request):
+    """GymOWl Edit Response for renewal / birthday / expired queue rows."""
+    require_lead_permission(request.user, 'change')
+    form = FollowUpResponseForm(request.POST)
+    kind = (request.POST.get('kind') or '').strip()
+    try:
+        member_id = int(request.POST.get('member_id') or 0)
+    except (TypeError, ValueError):
+        member_id = 0
+    next_url = (request.POST.get('next') or '').strip()
+    if kind not in ('renewal', 'birthday', 'expired') or not member_id:
+        messages.error(request, 'Could not save that follow-up response.')
+        return redirect(next_url if next_url.startswith('/') else 'crm:follow_up_queue')
+    if not form.is_valid():
+        from members.utils.client_messages import flash_form_errors
+        flash_form_errors(request, form)
+        return redirect(next_url if next_url.startswith('/') else 'crm:follow_up_queue')
+
+    data = form.cleaned_data
+    hist = dict(request.session.get('fu_synthetic_history') or {})
+    key = _synthetic_history_key(kind, member_id)
+    items = list(hist.get(key) or [])
+    items.insert(0, {
+        'when': timezone.localtime().strftime('%d %b %Y %H:%M'),
+        'type': 'Follow Up',
+        'subject': data['customer_response'][:200],
+        'description': data['customer_remarks'],
+        'outcome': data['convertibility'],
+        'by': request.user.get_full_name() or request.user.username,
+    })
+    hist[key] = items[:50]
+    request.session['fu_synthetic_history'] = hist
+    request.session.modified = True
+
+    if data.get('mark_done'):
+        _mark_synthetic_done(request.session, kind, member_id)
+        messages.success(request, 'Response saved and follow-up marked done.')
+    else:
+        messages.success(request, 'Follow-up response saved.')
+
+    if next_url.startswith('/'):
+        return redirect(next_url)
+    return redirect('crm:follow_up_queue')
+
+
+@login_required
+def synthetic_follow_up_history(request):
+    """JSON history for synthetic Follow Up modal History tab."""
+    require_lead_permission(request.user, 'view')
+    kind = (request.GET.get('kind') or '').strip()
+    try:
+        member_id = int(request.GET.get('member_id') or 0)
+    except (TypeError, ValueError):
+        member_id = 0
+    hist = dict(request.session.get('fu_synthetic_history') or {})
+    items = list(hist.get(_synthetic_history_key(kind, member_id)) or [])
+    member_name = ''
+    if member_id:
+        m = Member.objects.filter(pk=member_id).only('name').first()
+        member_name = m.name if m else ''
+    return JsonResponse({
+        'kind': kind,
+        'member_id': member_id,
+        'lead': member_name,
+        'items': items,
+    })
+
+
+@login_required
+@require_POST
+def bulk_assign_leads(request):
+    """Assign multiple enquiries to one staff user."""
+    require_lead_permission(request.user, 'change')
+    raw_ids = request.POST.getlist('lead_ids')
+    assignee_id = (request.POST.get('assigned_to') or '').strip()
+    next_url = (request.POST.get('next') or reverse('crm:lead_list')).strip()
+    if not next_url.startswith('/'):
+        next_url = reverse('crm:lead_list')
+    if not raw_ids or not assignee_id.isdigit():
+        messages.error(request, 'Select enquiries and a staff member to assign.')
+        return redirect(next_url)
+    assignee = get_object_or_404(User, pk=int(assignee_id))
+    if assignee not in list(assignable_users_queryset()) and not request.user.is_superuser:
+        # still allow if assignee is active staff in queryset
+        if not assignable_users_queryset().filter(pk=assignee.pk).exists():
+            messages.error(request, 'That user cannot be assigned enquiries.')
+            return redirect(next_url)
+    updated = 0
+    for lid in raw_ids:
+        if not str(lid).isdigit():
+            continue
+        lead = Lead.objects.filter(pk=int(lid)).first()
+        if not lead:
+            continue
+        lead.assigned_to = assignee
+        lead.save(update_fields=['assigned_to', 'updated_at'])
+        try:
+            notify_lead_assigned(lead, assignee)
+        except Exception:
+            pass
+        updated += 1
+    messages.success(request, f'Assigned {updated} enquir{"y" if updated == 1 else "ies"} to {assignee.get_full_name() or assignee.username}.')
+    return redirect(next_url)
 
 
 @login_required
@@ -942,7 +1591,7 @@ def inquiry_intake(request):
             lead = form.save()
             messages.success(
                 request,
-                f'Inquiry captured for {lead.full_name} ({lead.lead_id}) — score {lead.get_score_tier_display()}.',
+                f'Inquiry saved for {lead.full_name} ({lead.lead_id}) — interest: {lead.get_score_tier_display()}.',
             )
             return redirect('crm:lead_detail', pk=lead.pk)
         from members.utils.client_messages import flash_form_errors
@@ -952,3 +1601,350 @@ def inquiry_intake(request):
         form = InquiryIntakeForm()
 
     return render(request, 'crm/inquiry_intake.html', {'form': form})
+
+
+def _sync_lead_trial_flags_from_booking(lead: Lead, slot: TrialSlot) -> None:
+    """Mark enquiry as trial-booked using the slot date window (prospect-only)."""
+    lead.trial_booked = True
+    lead.trial_start_date = slot.slot_date
+    lead.trial_end_date = slot.slot_date
+    lead.save(
+        update_fields=[
+            'trial_booked',
+            'trial_start_date',
+            'trial_end_date',
+            'updated_at',
+        ]
+    )
+
+
+@login_required
+def trial_management(request):
+    """Business Setting hub: CRM leads with trial booked (GymOWl Trial Management nav parity)."""
+    require_lead_permission(request.user, 'view')
+
+    qs = Lead.objects.filter(trial_booked=True).select_related(
+        'source', 'status', 'assigned_to',
+    )
+
+    search = (request.GET.get('q') or request.GET.get('search') or '').strip()
+    confirmation = (request.GET.get('confirmation') or 'all').strip().lower()
+    assigned_to = (request.GET.get('assigned_to') or '').strip()
+
+    if search:
+        qs = qs.filter(
+            Q(first_name__icontains=search)
+            | Q(last_name__icontains=search)
+            | Q(phone__icontains=search)
+            | Q(email__icontains=search)
+            | Q(lead_id__icontains=search)
+        )
+    if confirmation == 'pending':
+        qs = qs.filter(trial_confirmed=False)
+    elif confirmation == 'confirmed':
+        qs = qs.filter(trial_confirmed=True)
+    if assigned_to.isdigit():
+        qs = qs.filter(assigned_to_id=int(assigned_to))
+
+    qs = qs.order_by('-updated_at', '-created_at')
+
+    booked_total = Lead.objects.filter(trial_booked=True).count()
+    confirmed_total = Lead.objects.filter(trial_booked=True, trial_confirmed=True).count()
+    pending_total = booked_total - confirmed_total
+
+    page_obj = Paginator(qs, 25).get_page(request.GET.get('page'))
+    can_change = has_model_permission(request.user, 'Lead', 'change')
+
+    has_filters = bool(search) or confirmation != 'all' or bool(assigned_to)
+
+    upcoming_slots = (
+        TrialSlot.objects.filter(is_active=True, slot_date__gte=date.today())
+        .annotate(
+            active_bookings=Count(
+                'bookings',
+                filter=Q(
+                    bookings__status__in=[
+                        TrialBooking.STATUS_BOOKED,
+                        TrialBooking.STATUS_ATTENDED,
+                    ]
+                ),
+            )
+        )
+        .order_by('slot_date', 'start_time')[:8]
+    )
+
+    return render(
+        request,
+        'crm/trial_management.html',
+        {
+            'page_obj': page_obj,
+            'leads': page_obj.object_list,
+            'search': search,
+            'confirmation': confirmation,
+            'assigned_to': assigned_to,
+            'assignees': assignable_users_queryset(),
+            'booked_total': booked_total,
+            'pending_total': pending_total,
+            'confirmed_total': confirmed_total,
+            'can_change': can_change,
+            'has_filters': has_filters,
+            'upcoming_slots': upcoming_slots,
+            'slot_total': TrialSlot.objects.filter(is_active=True).count(),
+        },
+    )
+
+
+@login_required
+@require_POST
+def trial_confirm(request, pk):
+    """Toggle trial_confirmed for a booked trial lead (prospect enquiry — not a member)."""
+    require_lead_permission(request.user, 'change')
+    lead = get_object_or_404(Lead, pk=pk, trial_booked=True)
+    action = (request.POST.get('action') or 'confirm').strip().lower()
+    before = {'trial_confirmed': lead.trial_confirmed}
+    if action == 'unconfirm':
+        lead.trial_confirmed = False
+        msg = f'Trial for {lead.full_name} marked as still pending confirmation.'
+    else:
+        lead.trial_confirmed = True
+        msg = f'Trial confirmed for {lead.full_name}.'
+    lead.save(update_fields=['trial_confirmed', 'updated_at'])
+    log_audit(
+        model_name='Lead',
+        object_id=lead.pk,
+        action='UPDATE',
+        before_data=before,
+        after_data={'trial_confirmed': lead.trial_confirmed},
+        user=request.user,
+        request=request,
+        reason='Trial confirmation from Trial Management hub',
+    )
+    messages.success(request, msg)
+    next_url = (request.POST.get('next') or '').strip()
+    if next_url.startswith('/'):
+        return redirect(next_url)
+    return redirect('crm:trial_management')
+
+
+@login_required
+def trial_slot_calendar(request):
+    """Week/day agenda of prospect trial slots."""
+    require_lead_permission(request.user, 'view')
+
+    try:
+        anchor = date.fromisoformat((request.GET.get('week') or '').strip())
+    except ValueError:
+        anchor = date.today()
+    week_start = anchor - timedelta(days=anchor.weekday())  # Monday
+    week_end = week_start + timedelta(days=6)
+    day_raw = (request.GET.get('day') or '').strip()
+    try:
+        focus_day = date.fromisoformat(day_raw) if day_raw else date.today()
+    except ValueError:
+        focus_day = date.today()
+    if focus_day < week_start or focus_day > week_end:
+        focus_day = week_start
+
+    show = (request.GET.get('show') or 'active').strip().lower()
+    qs = TrialSlot.objects.select_related('trainer').annotate(
+        active_bookings=Count(
+            'bookings',
+            filter=Q(
+                bookings__status__in=[
+                    TrialBooking.STATUS_BOOKED,
+                    TrialBooking.STATUS_ATTENDED,
+                ]
+            ),
+        )
+    )
+    if show == 'active':
+        qs = qs.filter(is_active=True)
+    elif show == 'inactive':
+        qs = qs.filter(is_active=False)
+
+    week_slots = list(
+        qs.filter(slot_date__gte=week_start, slot_date__lte=week_end).order_by(
+            'slot_date', 'start_time'
+        )
+    )
+    day_slots = [s for s in week_slots if s.slot_date == focus_day]
+
+    days = []
+    for i in range(7):
+        d = week_start + timedelta(days=i)
+        days.append(
+            {
+                'date': d,
+                'slots': [s for s in week_slots if s.slot_date == d],
+                'is_focus': d == focus_day,
+                'is_today': d == date.today(),
+            }
+        )
+
+    can_change = has_model_permission(request.user, 'Lead', 'change')
+    return render(
+        request,
+        'crm/trial_slot_calendar.html',
+        {
+            'week_start': week_start,
+            'week_end': week_end,
+            'prev_week': (week_start - timedelta(days=7)).isoformat(),
+            'next_week': (week_start + timedelta(days=7)).isoformat(),
+            'focus_day': focus_day,
+            'days': days,
+            'day_slots': day_slots,
+            'show': show,
+            'can_change': can_change,
+            'slot_count_week': len(week_slots),
+        },
+    )
+
+
+@login_required
+def trial_slot_add(request):
+    """Create prospect trial slot(s) across a date range."""
+    require_lead_permission(request.user, 'change')
+    if request.method == 'POST':
+        form = TrialSlotCreateForm(request.POST)
+        if form.is_valid():
+            created = form.create_slots()
+            n = len(created)
+            messages.success(
+                request,
+                f'Created {n} free-trial time slot{"s" if n != 1 else ""}.',
+            )
+            return redirect('crm:trial_slot_calendar')
+        from members.utils.client_messages import flash_form_errors
+
+        flash_form_errors(request, form)
+    else:
+        tomorrow = date.today() + timedelta(days=1)
+        form = TrialSlotCreateForm(
+            initial={
+                'start_date': tomorrow,
+                'end_date': tomorrow,
+                'capacity': 5,
+                'interval': '60',
+                'activity_type': TrialSlot.ACTIVITY_GENERAL,
+            }
+        )
+    return render(
+        request,
+        'crm/trial_slot_form.html',
+        {'form': form, 'title': 'Create free-trial time slots'},
+    )
+
+
+@login_required
+def trial_slot_detail(request, pk):
+    """Slot detail + book enquiry into this prospect trial."""
+    require_lead_permission(request.user, 'view')
+    slot = get_object_or_404(
+        TrialSlot.objects.select_related('trainer'),
+        pk=pk,
+    )
+    bookings = (
+        slot.bookings.exclude(status=TrialBooking.STATUS_CANCELLED)
+        .select_related('lead', 'lead__status')
+        .order_by('booked_at')
+    )
+    can_change = has_model_permission(request.user, 'Lead', 'change')
+    form = None
+    if can_change and request.method == 'POST':
+        form = TrialBookLeadForm(request.POST, slot=slot)
+        if form.is_valid():
+            lead = form.cleaned_data['lead']
+            # Rebook: cancel other active bookings for this prospect on other slots
+            TrialBooking.objects.filter(
+                lead=lead,
+            ).exclude(status=TrialBooking.STATUS_CANCELLED).exclude(slot=slot).update(
+                status=TrialBooking.STATUS_CANCELLED,
+            )
+            booking = TrialBooking.objects.create(
+                slot=slot,
+                lead=lead,
+                status=TrialBooking.STATUS_BOOKED,
+                booked_by=request.user,
+                notes=form.cleaned_data.get('notes') or '',
+            )
+            _sync_lead_trial_flags_from_booking(lead, slot)
+            log_audit(
+                model_name='TrialBooking',
+                object_id=booking.pk,
+                action='CREATE',
+                after_data={
+                    'slot_id': slot.pk,
+                    'lead_id': lead.pk,
+                    'status': booking.status,
+                },
+                user=request.user,
+                request=request,
+                reason='Prospect booked into trial slot',
+            )
+            messages.success(
+                request,
+                f'Booked a free trial for {lead.full_name} on {slot.slot_date}.',
+            )
+            return redirect('crm:trial_slot_detail', pk=slot.pk)
+        from members.utils.client_messages import flash_form_errors
+
+        flash_form_errors(request, form)
+    elif can_change:
+        form = TrialBookLeadForm(slot=slot)
+
+    return render(
+        request,
+        'crm/trial_slot_detail.html',
+        {
+            'slot': slot,
+            'bookings': bookings,
+            'form': form,
+            'can_change': can_change,
+        },
+    )
+
+
+@login_required
+@require_POST
+def trial_slot_toggle(request, pk):
+    """Activate / deactivate a prospect trial slot (soft; keeps bookings)."""
+    require_lead_permission(request.user, 'change')
+    slot = get_object_or_404(TrialSlot, pk=pk)
+    active_n = slot.bookings.filter(
+        status__in=[TrialBooking.STATUS_BOOKED, TrialBooking.STATUS_ATTENDED]
+    ).count()
+    slot.is_active = not slot.is_active
+    slot.save(update_fields=['is_active', 'updated_at'])
+    if slot.is_active:
+        messages.success(request, 'Trial slot is open for bookings.')
+    else:
+        if active_n:
+            messages.warning(
+                request,
+                f'Trial slot closed. {active_n} existing booking(s) are still listed; '
+                f'new bookings are paused.',
+            )
+        else:
+            messages.success(request, 'Trial slot closed for new bookings.')
+    next_url = (request.POST.get('next') or '').strip()
+    if next_url.startswith('/'):
+        return redirect(next_url)
+    return redirect('crm:trial_slot_detail', pk=slot.pk)
+
+
+@login_required
+@require_POST
+def trial_booking_cancel(request, pk):
+    """Cancel a prospect's trial booking (frees capacity)."""
+    require_lead_permission(request.user, 'change')
+    booking = get_object_or_404(
+        TrialBooking.objects.select_related('lead', 'slot'),
+        pk=pk,
+    )
+    booking.status = TrialBooking.STATUS_CANCELLED
+    booking.save(update_fields=['status'])
+    messages.success(
+        request,
+        f'Trial booking cancelled for {booking.lead.full_name}.',
+    )
+    return redirect('crm:trial_slot_detail', pk=booking.slot_id)

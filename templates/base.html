@@ -1,10 +1,21 @@
 <!DOCTYPE html>
 {% load static %}
-<html lang="en">
+<html lang="en" data-theme="light" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}{{ gym.short_name }}{% endblock %}</title>
+    <script>
+    (function () {
+        var t = 'light';
+        try {
+            var stored = localStorage.getItem('shg-theme');
+            if (stored === 'dark' || stored === 'light') t = stored;
+        } catch (e) { /* private mode */ }
+        document.documentElement.setAttribute('data-theme', t);
+        document.documentElement.setAttribute('data-bs-theme', t);
+    })();
+    </script>
     <!-- Favicon -->
     <link rel="icon" type="image/x-icon" href="{% static 'favicon.ico' %}">
     <!-- Bootstrap CSS -->
@@ -13,6 +24,8 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
     <!-- Professional Notifications CSS -->
     <link href="{% static 'notifications.css' %}" rel="stylesheet">
+    <link href="{% static 'shg_surfaces.css' %}" rel="stylesheet">
+    <link href="{% static 'shg_theme.css' %}" rel="stylesheet">
     {% block extra_css %}{% endblock %}
     <!-- Custom CSS -->
     <style>
@@ -29,6 +42,9 @@
             --border-color: #dee2e6;     /* Subtle border color */
             --bg-light: #f8f9fa;         /* Light background */
             --bg-lighter: #ffffff;       /* White background */
+            --bg-hover: #f1f5f9;
+            --surface-border: #e3e3e3;
+            --muted-text: #5a6570;
             --sidebar-width: 248px;
             --sidebar-collapsed-width: 64px;
             --topbar-height: 56px;
@@ -55,9 +71,9 @@
         
         /* Style for readonly fields */
         .readonly-field {
-            background-color: #f8f9fa !important;
-            border-color: #ced4da !important;
-            color: #6c757d !important;
+            background-color: var(--bg-light) !important;
+            border-color: var(--border-color) !important;
+            color: var(--muted-text, #6c757d) !important;
             cursor: not-allowed;
             pointer-events: none;
         }
@@ -109,22 +125,58 @@
             max-width: 100%;
         }
 
-        /* Laptop / mid screens: slightly narrower sidebar for more content room */
+        /*
+         * Laptop / mid screens (root fix for 100% zoom on ~1280–1440):
+         * reclaim shell width; do not hide labels/columns — denser chrome only.
+         */
+        @media (max-width: 1599.98px) and (min-width: 992px) {
+            :root {
+                --sidebar-width: 212px;
+            }
+        }
+
         @media (max-width: 1399.98px) and (min-width: 992px) {
             :root {
-                --sidebar-width: 200px;
+                --sidebar-width: 176px;
             }
             .app-sidebar .nav-link {
-                font-size: 0.86rem;
-                padding: 0.45rem 0.55rem !important;
-                gap: 0.5rem;
+                font-size: 0.82rem;
+                padding: 0.4rem 0.45rem !important;
+                gap: 0.4rem;
             }
             .app-sidebar-section {
-                padding-left: 0.55rem;
-                padding-right: 0.55rem;
+                padding-left: 0.45rem;
+                padding-right: 0.45rem;
             }
             .navbar-brand-logo {
-                max-width: 140px;
+                max-width: 128px;
+            }
+            body.app-shell-auth .main-container.container,
+            body.app-shell-auth .main-container.container-fluid {
+                padding-left: 0.75rem;
+                padding-right: 0.75rem;
+            }
+            .card-body {
+                padding: 0.85rem 0.95rem;
+            }
+            .btn.btn-sm {
+                padding: 0.28rem 0.55rem;
+                font-size: 0.8125rem;
+            }
+        }
+
+        @media (max-width: 1199.98px) and (min-width: 992px) {
+            :root {
+                --sidebar-width: 156px;
+            }
+            .app-sidebar .nav-link {
+                font-size: 0.78rem;
+                padding: 0.35rem 0.4rem !important;
+            }
+            body.app-shell-auth .main-container.container,
+            body.app-shell-auth .main-container.container-fluid {
+                padding-left: 0.55rem;
+                padding-right: 0.55rem;
             }
         }
 
@@ -157,6 +209,19 @@
 
         .app-topbar-brand:hover { color: var(--text-light); }
 
+        /* Logo art has dark wordmark — sit it on white inside the dark topbar */
+        .app-topbar-brand .navbar-brand-logo {
+            height: 40px;
+            width: auto;
+            max-width: 180px;
+            object-fit: contain;
+            display: block;
+            background: #fff;
+            padding: 0.2rem 0.45rem;
+            border-radius: 0.35rem;
+            box-sizing: content-box;
+        }
+
         .navbar-brand-logo {
             height: 40px;
             width: auto;
@@ -171,6 +236,226 @@
             gap: 0.5rem;
             margin-left: auto;
             padding-right: 0.35rem;
+        }
+
+        /* Header profile hover menu (GymOWl-aligned; SHG tokens) */
+        .shg-user-menu {
+            position: relative;
+        }
+        .shg-user-menu-trigger {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.55rem;
+            max-width: 240px;
+            padding: 0.28rem 0.55rem;
+            border: 1px solid rgba(236, 240, 241, 0.28);
+            border-radius: 0.4rem;
+            background: transparent;
+            color: var(--text-light);
+            text-align: left;
+            cursor: pointer;
+            transition: background 0.2s ease, border-color 0.2s ease;
+        }
+        .shg-user-menu-trigger:hover,
+        .shg-user-menu:focus-within .shg-user-menu-trigger {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(236, 240, 241, 0.45);
+        }
+        .shg-user-menu-trigger:focus-visible {
+            outline: 2px solid var(--accent-blue);
+            outline-offset: 2px;
+        }
+        .shg-user-menu-text {
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            line-height: 1.15;
+        }
+        .shg-user-menu-gym {
+            font-size: 0.72rem;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 150px;
+        }
+        .shg-user-menu-name {
+            font-size: 0.68rem;
+            opacity: 0.85;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 150px;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+        }
+        .shg-user-menu-avatar {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            object-fit: cover;
+            background: #fff;
+            flex-shrink: 0;
+        }
+        .shg-user-menu-chevron {
+            font-size: 0.65rem;
+            opacity: 0.75;
+            flex-shrink: 0;
+        }
+        .shg-profile-dropdown {
+            position: absolute;
+            top: calc(100% + 1px);
+            right: 0;
+            width: 242px;
+            z-index: 1050;
+            background: var(--bg-lighter);
+            color: var(--text-dark);
+            border: 1px solid #e3e3e3;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(26, 26, 26, 0.2);
+            visibility: hidden;
+            opacity: 0;
+            transform: translateY(12px);
+            pointer-events: none;
+            transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s ease;
+        }
+        .shg-user-menu:hover .shg-profile-dropdown,
+        .shg-user-menu:focus-within .shg-profile-dropdown {
+            visibility: visible;
+            opacity: 1;
+            transform: translateY(0);
+            pointer-events: auto;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .shg-user-menu-trigger,
+            .shg-profile-dropdown {
+                transition: none;
+            }
+        }
+        .shg-profile-dropdown .shg-profile-identity {
+            padding: 12px;
+            border-bottom: 1px solid #e3e3e3;
+        }
+        .shg-profile-dropdown .shg-profile-title {
+            font-weight: 600;
+            font-size: 14px;
+            color: var(--text-dark);
+        }
+        .shg-profile-dropdown .shg-profile-subtitle {
+            font-weight: 500;
+            font-size: 12px;
+            color: var(--muted-text, #6c757d);
+            margin-top: 4px;
+            word-break: break-all;
+        }
+        .shg-profile-dropdown .shg-profile-section {
+            padding: 12px;
+            border-bottom: 1px solid #e3e3e3;
+        }
+        .shg-profile-dropdown .shg-profile-section:last-child {
+            border-bottom: 0;
+        }
+        .shg-profile-dropdown .shg-profile-subheading {
+            font-weight: 500;
+            font-size: 12px;
+            line-height: 1.7;
+            color: var(--muted-text, #6c757d);
+            margin-bottom: 4px;
+        }
+        .shg-profile-dropdown .shg-profile-link {
+            display: flex;
+            align-items: center;
+            min-height: 40px;
+            width: 100%;
+            padding: 0;
+            color: var(--text-dark);
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 500;
+            background: transparent;
+            border: 0;
+            text-align: left;
+            cursor: pointer;
+        }
+        .shg-profile-dropdown .shg-profile-link:hover,
+        .shg-profile-dropdown .shg-profile-link:focus-visible {
+            color: var(--accent-blue);
+        }
+        .shg-profile-theme {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 13px;
+        }
+        .shg-profile-theme label {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            margin: 0;
+            cursor: default;
+            color: var(--text-dark);
+        }
+        .shg-profile-theme input:disabled + span {
+            opacity: 0.45;
+        }
+        .shg-device-status-item {
+            display: flex;
+            gap: 0.55rem;
+            align-items: flex-start;
+            margin-bottom: 0.65rem;
+        }
+        .shg-device-status-item:last-child {
+            margin-bottom: 0;
+        }
+        .shg-device-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-top: 4px;
+            flex-shrink: 0;
+            background: var(--accent-red);
+        }
+        .shg-device-dot.is-online {
+            background: var(--accent-green);
+        }
+        .shg-device-dot.is-quiet {
+            background: var(--accent-orange, #f0ad4e);
+        }
+        .shg-device-status-text {
+            margin: 0;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-dark);
+            line-height: 1.35;
+        }
+        .shg-device-status-time {
+            display: block;
+            margin-top: 2px;
+            font-size: 12px;
+            font-weight: 400;
+            color: var(--muted-text, #6c757d);
+        }
+        .shg-profile-logout {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            padding: 12px;
+            border: 0;
+            background: transparent;
+            color: #f9804c;
+            font-weight: 500;
+            font-size: 14px;
+            cursor: pointer;
+            text-align: left;
+        }
+        .shg-profile-logout:hover,
+        .shg-profile-logout:focus-visible {
+            background: rgba(249, 128, 76, 0.08);
+            color: #e36a35;
+        }
+        .shg-profile-logout i {
+            font-size: 1rem;
         }
 
         .app-sidebar-toggle {
@@ -282,10 +567,12 @@
             color: var(--accent-blue);
         }
 
+        /* Active nav: dark ink + accent bar (blue-on-blue-tint failed WCAG ~1:1) */
         .app-sidebar .nav-link.active {
-            background: rgba(52, 152, 219, 0.12);
-            color: var(--accent-blue) !important;
+            background: rgba(44, 62, 80, 0.08);
+            color: var(--primary-dark) !important;
             font-weight: 600;
+            box-shadow: inset 3px 0 0 var(--accent-blue);
         }
 
         .app-sidebar .nav-link.active i {
@@ -321,6 +608,42 @@
         .app-sidebar .collapse .nav-link {
             padding-left: 2.35rem !important;
             font-size: 0.88rem;
+        }
+
+        .app-sidebar .nav-group-toggle {
+            width: 100%;
+            text-align: left;
+            background: transparent;
+            border: 0;
+            cursor: pointer;
+        }
+
+        .app-sidebar .nav-group-toggle .nav-chevron {
+            margin-left: auto;
+            font-size: 0.7rem;
+            opacity: 0.65;
+            transition: transform 0.2s ease;
+        }
+
+        .app-sidebar .nav-group-toggle[aria-expanded="true"] .nav-chevron {
+            transform: rotate(180deg);
+        }
+
+        .app-sidebar .nav-group-label {
+            padding: 0.35rem 0.85rem 0.15rem 2.35rem;
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #64748b;
+        }
+
+        .app-sidebar .collapse .collapse .nav-link {
+            padding-left: 3.1rem !important;
+        }
+
+        body.sidebar-collapsed .app-sidebar .nav-group-toggle .nav-chevron,
+        body.sidebar-collapsed .app-sidebar .nav-group-label {
+            display: none;
         }
 
         .app-sidebar-backdrop {
@@ -428,17 +751,35 @@
             border-radius: 10px 10px 0 0 !important;
         }
 
-        /* Light headers must keep dark text (Bootstrap bg-white/bg-light override) */
+        /* Headings/links inside dark headers inherit light text */
+        .card-header > h1,
+        .card-header > h2,
+        .card-header > h3,
+        .card-header > h4,
+        .card-header > h5,
+        .card-header > h6,
+        .card-header .card-title {
+            color: inherit;
+        }
+
+        /* Light headers must keep dark text (Bootstrap + page overrides that lighten the bg) */
         .card-header.bg-white,
         .card-header.bg-light,
-        .card-header.bg-transparent {
-            color: #212529;
+        .card-header.bg-transparent,
+        .card-header.shg-card-header-light,
+        .lead-card .card-header {
+            color: #212529 !important;
+            background-color: #f8f9fa;
         }
 
         .card-header.bg-white .card-title,
         .card-header.bg-light .card-title,
-        .card-header.bg-transparent .card-title {
-            color: #212529;
+        .card-header.bg-transparent .card-title,
+        .card-header.shg-card-header-light .card-title,
+        .lead-card .card-header h5,
+        .lead-card .card-header .mb-0,
+        .lead-card .card-header a:not(.btn) {
+            color: #212529 !important;
         }
 
         /* Table Styling — Bootstrap 5.3 root alignment
@@ -560,8 +901,8 @@
             to { transform: rotate(360deg); }
         }
 
-        /* Global top progress (all navigations / form posts) */
-        #vfg-top-progress {
+        /* Global top progress (all navigations / form posts) — ids must match static/shg_loaders.js */
+        #shg-top-progress {
             position: fixed;
             top: 0;
             left: 0;
@@ -572,19 +913,31 @@
             opacity: 0;
             transition: opacity 0.15s ease;
         }
-        #vfg-top-progress.is-active {
+        #shg-top-progress.is-active {
             opacity: 1;
         }
-        #vfg-top-progress .vfg-top-progress-bar {
+        #shg-top-progress .shg-top-progress-bar {
             height: 100%;
             width: 0%;
             background: linear-gradient(90deg, var(--accent-blue), var(--accent-green));
             box-shadow: 0 0 8px rgba(52, 152, 219, 0.55);
             transition: width 0.2s ease-out;
         }
-        html.vfg-loading,
-        html.vfg-loading body {
+        html.shg-loading,
+        html.shg-loading body {
             cursor: wait;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #shg-top-progress,
+            #shg-top-progress .shg-top-progress-bar,
+            .btn-spinner {
+                transition: none !important;
+                animation: none !important;
+            }
+            body.app-shell-auth .main-container,
+            body.app-shell-auth .footer {
+                transition: none !important;
+            }
         }
 
         .btn-danger {
@@ -626,24 +979,52 @@
             padding: 0.5em 0.8em;
         }
 
-        .badge.bg-primary { background-color: var(--accent-blue) !important; }
-        .badge.bg-success { background-color: var(--accent-green) !important; }
-        .badge.bg-warning { background-color: var(--accent-orange) !important; color: #000 !important; } /* Ensure text is readable */
-        .badge.bg-danger { background-color: var(--accent-red) !important; }
+        /* Darker badge fills so white text clears ~4.5:1 */
+        .badge.bg-primary { background-color: #1f6ea5 !important; color: #fff !important; }
+        .badge.bg-success { background-color: #1e8449 !important; color: #fff !important; }
+        .badge.bg-warning { background-color: var(--accent-orange) !important; color: #1a1a1a !important; }
+        .badge.bg-danger { background-color: #c0392b !important; color: #fff !important; }
+        .badge.bg-info { background-color: #1a6a9a !important; color: #fff !important; }
 
-        /* Required field asterisk (class + auto via :has / sibling for common layouts) */
+        /* Colored card headers: keep white text on darkened fills (not Bootstrap cyan/green) */
+        .card-header.bg-info {
+            background-color: #1a6a9a !important;
+            color: #fff !important;
+        }
+        .card-header.bg-success,
+        .card-header.bg-gradient-success {
+            background-color: #1e8449 !important;
+            background-image: none !important;
+            color: #fff !important;
+        }
+        .card-header.bg-primary {
+            background-color: var(--primary-dark) !important;
+            color: #fff !important;
+        }
+        .card-header.bg-secondary {
+            background-color: var(--primary-light) !important;
+            color: #fff !important;
+        }
+        .card-header.bg-info .card-title,
+        .card-header.bg-success .card-title,
+        .card-header.bg-gradient-success .card-title,
+        .card-header.bg-primary .card-title,
+        .card-header.bg-secondary .card-title,
+        .card-header.bg-info h6,
+        .card-header.bg-success h6,
+        .card-header.bg-primary h6,
+        .card-header.bg-secondary h6 {
+            color: #fff !important;
+        }
+
+        /*
+         * Required field asterisk — single source of truth.
+         * Do NOT combine with manual <span>*</span> or :has(+ input:required)
+         * (those caused double asterisks). JS markRequiredFieldAsterisks adds
+         * .required-asterisk for required controls that lack a marker.
+         */
         .required-asterisk::after,
-        .field-label.required::after,
-        label.form-label:has(+ input:required)::after,
-        label.form-label:has(+ select:required)::after,
-        label.form-label:has(+ textarea:required)::after,
-        label.form-label:has(+ .form-select:required)::after,
-        label.col-form-label:has(+ input:required)::after,
-        label.col-form-label:has(+ select:required)::after,
-        label.col-form-label:has(+ textarea:required)::after,
-        input:required + label.form-check-label::after,
-        label.form-check-label:has(> input:required)::after,
-        .form-check:has(> input:required) > label.form-check-label::after {
+        .field-label.required::after {
             content: ' *';
             color: #e74c3c;
             font-weight: 700;
@@ -780,43 +1161,114 @@
             display: none !important;
         }
         */
+
+        /* Print: hide app shell chrome (topbar/sidebar). Document pages
+           (invoice, etc.) add body.shg-print-doc for invoice-only output. */
+        @media print {
+            .app-topbar,
+            .app-sidebar,
+            .app-sidebar-backdrop,
+            .app-sidebar-toggle,
+            .footer,
+            .skip-link,
+            a.visually-hidden-focusable,
+            #notification-container {
+                display: none !important;
+            }
+            body.app-shell-auth,
+            body.app-shell-auth.sidebar-collapsed {
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            body.app-shell-auth .main-container,
+            body.app-shell-auth .main-container.container,
+            body.app-shell-auth .main-container.container-fluid,
+            body.app-shell-auth.sidebar-collapsed .main-container,
+            body.app-shell-auth.sidebar-collapsed .main-container.container,
+            body.app-shell-auth.sidebar-collapsed .main-container.container-fluid {
+                margin: 0 !important;
+                margin-left: 0 !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                padding: 0 !important;
+            }
+        }
     </style>
 </head>
-<body class="{% if user.is_authenticated %}app-shell-auth{% endif %}">
-    <div id="vfg-top-progress" aria-hidden="true">
-        <div class="vfg-top-progress-bar"></div>
+<body class="{% if user.is_authenticated %}app-shell-auth{% endif %}{% block body_class %}{% endblock %}">
+    <a class="visually-hidden-focusable position-absolute top-0 start-0 m-2 btn btn-sm btn-light z-3" href="#shg-main"><i class="fas fa-arrow-down" aria-hidden="true"></i> Skip to main content</a>
+    <div id="shg-top-progress" role="progressbar" aria-hidden="true" aria-valuemin="0" aria-valuemax="100">
+        <div class="shg-top-progress-bar"></div>
     </div>
     {% if user.is_authenticated %}
     {% load members_extras %}
-    <header class="app-topbar">
+    <header class="app-topbar" role="banner" aria-label="App top bar">
         <button type="button" class="app-sidebar-toggle" id="appSidebarToggle" aria-label="Collapse sidebar" aria-controls="appSidebar" aria-expanded="true" title="Collapse / expand sidebar">
-            <i class="fas fa-bars"></i>
+            <i class="fas fa-bars" aria-hidden="true"></i>
         </button>
         <a class="app-topbar-brand" href="{% url 'dashboard' %}">
-            <img src="{% static gym.logo %}" alt="{{ gym.name }}" class="navbar-brand-logo">
+            <img src="{{ gym.logo_src }}" alt="{{ gym.name }}" class="navbar-brand-logo">
         </a>
         <div class="app-topbar-actions">
-            <div class="dropdown">
-                <button class="btn btn-sm btn-outline-light dropdown-toggle" type="button" id="userMenu" data-bs-toggle="dropdown" aria-expanded="false">
-                    <i class="fas fa-user-circle"></i> {{ user.username|truncatechars:15 }}
+            <div class="shg-user-menu">
+                <button type="button" class="shg-user-menu-trigger" id="userMenu" aria-haspopup="true" aria-expanded="false" aria-controls="shgProfileDropdown">
+                    <span class="shg-user-menu-text">
+                        <span class="shg-user-menu-gym">{{ gym.name|default:"Skyhigh Gym"|truncatechars:22 }}</span>
+                        <span class="shg-user-menu-name">{% firstof user.get_full_name user.username %}</span>
+                    </span>
+                    <img src="{{ gym.logo_src }}" alt="" class="shg-user-menu-avatar" width="28" height="28">
+                    <i class="fas fa-chevron-down shg-user-menu-chevron" aria-hidden="true"></i>
                 </button>
-                <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userMenu">
-                    <li><span class="dropdown-item-text"><i class="fas fa-user"></i> {{ user.username }}</span></li>
-                    <li><hr class="dropdown-divider"></li>
-                    <li>
-                        <a class="dropdown-item" href="{% url 'user_profile' %}">
-                            <i class="fas fa-id-card me-2"></i> My Profile
-                        </a>
-                    </li>
-                    <li>
-                        <form action="{% url 'logout' %}" method="post" class="px-2">
-                            {% csrf_token %}
-                            <button type="submit" class="dropdown-item">
-                                <i class="fas fa-sign-out-alt me-2"></i> Logout
-                            </button>
-                        </form>
-                    </li>
-                </ul>
+                <div class="shg-profile-dropdown" id="shgProfileDropdown" role="menu" aria-labelledby="userMenu">
+                    <div class="shg-profile-identity">
+                        <div class="shg-profile-title">{% firstof user.get_full_name user.username %}</div>
+                        {% if user.email %}
+                        <div class="shg-profile-subtitle">{{ user.email }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="shg-profile-section">
+                        <div class="shg-profile-subheading">Theme</div>
+                        <div class="shg-profile-theme" role="radiogroup" aria-label="Theme">
+                            <label>
+                                <input type="radio" name="shg-theme" value="light" checked>
+                                <span>Light</span>
+                            </label>
+                            <label>
+                                <input type="radio" name="shg-theme" value="dark">
+                                <span>Dark</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="shg-profile-section">
+                        <a class="shg-profile-link" role="menuitem" href="{% url 'members:membership_analytics' %}">Analytics</a>
+                        <a class="shg-profile-link" role="menuitem" href="{% url 'crm:settings' %}">Enquiry settings</a>
+                        <a class="shg-profile-link" role="menuitem" href="{% url 'user_profile' %}">My Profile</a>
+                    </div>
+                    {% if header_devices %}
+                    <div class="shg-profile-section" aria-label="Device status">
+                        {% for device in header_devices %}
+                        <div class="shg-device-status-item">
+                            <span class="shg-device-dot {% if device.state == 'online' %}is-online{% elif device.state == 'quiet' %}is-quiet{% endif %}" aria-hidden="true"></span>
+                            <p class="shg-device-status-text">
+                                {{ device.label }}
+                                {% if device.last_seen %}
+                                <span class="shg-device-status-time">{{ device.stamp_caption|default:"Last punch" }} · {{ device.last_seen|date:"d-m-Y g:i A" }}</span>
+                                {% else %}
+                                <span class="shg-device-status-time">{{ device.stamp_caption|default:"Never seen" }}</span>
+                                {% endif %}
+                            </p>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                    <form action="{% url 'logout' %}" method="post">
+                        {% csrf_token %}
+                        <button type="submit" class="shg-profile-logout" role="menuitem">
+                            <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
+                            Log Out
+                        </button>
+                    </form>
+                </div>
             </div>
         </div>
     </header>
@@ -824,8 +1276,22 @@
     <button type="button" class="app-sidebar-backdrop" id="appSidebarBackdrop" hidden aria-label="Close menu"></button>
     <aside class="app-sidebar" id="appSidebar" aria-label="Main navigation">
         <div class="app-sidebar-scroll">
-            <p class="app-sidebar-section">Main</p>
+            {# Permissions used across GymOWl-aligned groups #}
+            {% has_permission user 'Lead' 'view' as can_view_crm %}
+            {% has_permission user 'Member' 'view' as can_view_members_nav %}
+            {% has_permission user 'Member' 'add' as can_manage_packages_nav %}
+            {% has_permission user 'AttendanceRecord' 'view' as can_view_attendance %}
+            {% has_permission user 'PaymentHistory' 'view' as can_view_payment_reports %}
+            {% has_permission user 'Expense' 'view' as can_view_expenses %}
+            {% has_permission user 'Coupon' 'view' as can_view_coupons %}
+            {% has_permission user 'Employee' 'view' as can_view_staff %}
+            {% has_permission user 'AuditLog' 'view' as can_view_audit %}
+            {% has_permission user 'Role' 'manage' as can_manage_roles %}
+            {% has_permission user 'UserRole' 'manage' as can_manage_user_roles %}
+            {% has_permission user 'Lead' 'manage' as can_manage_crm %}
+
             <nav class="nav flex-column gap-1">
+                {# —— Top: Dashboard → Enquiry → Follow Up (GymOWl) —— #}
                 <a class="nav-link nav-dashboard {% if request.resolver_match.view_name == 'dashboard' %}active{% endif %}"
                    href="{% if backup_overdue %}{% url 'dashboard' %}#email-backup{% else %}{% url 'dashboard' %}{% endif %}">
                     <i class="fas fa-chart-line"></i> <span>Dashboard</span>
@@ -839,167 +1305,270 @@
                     </span>
                     {% endif %}
                 </a>
-                <a class="nav-link {% if request.resolver_match.view_name == 'members:member_list' %}active{% endif %}" href="{% url 'members:member_list' %}">
-                    <i class="fas fa-users"></i> <span>Members</span>
+                {% if can_view_crm %}
+                <a class="nav-link {% if request.resolver_match.view_name == 'crm:lead_list' or request.resolver_match.view_name == 'crm:lead_detail' or request.resolver_match.view_name == 'crm:lead_edit' or request.resolver_match.view_name == 'crm:lead_add' or request.resolver_match.view_name == 'crm:inquiry_intake' or request.resolver_match.view_name == 'crm:convert_lead' %}active{% endif %}" href="{% url 'crm:lead_list' %}">
+                    <i class="fas fa-microphone"></i> <span>Enquiry</span>
                 </a>
-                {% has_permission user 'Member' 'add' as can_manage_packages_nav %}
-                {% if can_manage_packages_nav or user.is_superuser %}
-                <a class="nav-link {% if request.resolver_match and 'package' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:package_list' %}">
-                    <i class="fas fa-box-open"></i> <span>Packages</span>
-                </a>
-                {% endif %}
-                {% has_permission user 'AttendanceRecord' 'view' as can_view_attendance %}
-                {% has_permission user 'Member' 'view' as can_view_members_nav %}
-                {% if can_view_attendance or can_view_members_nav or user.is_superuser %}
-                <a class="nav-link {% if 'attendance' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:attendance' %}">
-                    <i class="fas fa-clipboard-check"></i> <span>Attendance</span>
-                </a>
-                <a class="nav-link {% if request.resolver_match.view_name == 'members:unmapped_punches' %}active{% endif %}" href="{% url 'members:unmapped_punches' %}">
-                    <i class="fas fa-unlink"></i> <span>Unmapped punches</span>
-                </a>
-                {% endif %}
-            </nav>
-
-            <p class="app-sidebar-section">Member status</p>
-            <nav class="nav flex-column gap-1 nav-status">
-                <a class="nav-link {% if request.resolver_match.view_name == 'members:active_members' %}active{% endif %}" href="{% url 'members:active_members' %}">
-                    <i class="fas fa-check-circle text-success"></i> <span>Active</span>
-                </a>
-                <a class="nav-link {% if request.resolver_match.view_name == 'members:renewal_members' %}active{% endif %}" href="{% url 'members:renewal_members' %}">
-                    <i class="fas fa-clock text-warning"></i> <span>Renewal</span>
-                </a>
-                <a class="nav-link {% if request.resolver_match.view_name == 'members:expired_members' %}active{% endif %}" href="{% url 'members:expired_members' %}">
-                    <i class="fas fa-exclamation-circle text-danger"></i> <span>Expired</span>
-                </a>
-                <a class="nav-link {% if request.resolver_match.view_name == 'members:incomplete_info_members' %}active{% endif %}" href="{% url 'members:incomplete_info_members' %}">
-                    <i class="fas fa-money-bill text-warning"></i> <span>Dues</span>
-                </a>
-            </nav>
-
-            {% has_permission user 'PaymentHistory' 'view' as can_view_payment_reports %}
-            {% has_permission user 'AttendanceRecord' 'view' as can_view_attendance_reports %}
-            {% if can_view_payment_reports or can_view_attendance_reports or can_view_members_nav or user.is_superuser %}
-            <p class="app-sidebar-section">Reports</p>
-            <nav class="nav flex-column gap-1">
-                {% if can_view_payment_reports or can_view_members_nav or user.is_superuser %}
-                <a class="nav-link {% if request.resolver_match.view_name == 'members:report_sales' %}active{% endif %}" href="{% url 'members:report_sales' %}">
-                    <i class="fas fa-chart-line"></i> <span>Sales</span>
-                </a>
-                <a class="nav-link {% if request.resolver_match.view_name == 'members:report_balance_due' %}active{% endif %}" href="{% url 'members:report_balance_due' %}">
-                    <i class="fas fa-rupee-sign"></i> <span>Balance due</span>
-                </a>
-                <a class="nav-link {% if request.resolver_match.view_name == 'members:report_expired' %}active{% endif %}" href="{% url 'members:report_expired' %}">
-                    <i class="fas fa-user-clock"></i> <span>Expired report</span>
-                </a>
-                {% endif %}
-                {% if can_view_attendance_reports or can_view_members_nav or user.is_superuser %}
-                <a class="nav-link {% if request.resolver_match.view_name == 'members:report_attendance' %}active{% endif %}" href="{% url 'members:report_attendance' %}">
-                    <i class="fas fa-calendar-check"></i> <span>Attendance history</span>
-                </a>
-                {% endif %}
-            </nav>
-            {% endif %}
-
-            {% has_permission user 'Employee' 'view' as can_view_staff %}
-            {% if can_view_staff or can_view_members_nav or user.is_superuser %}
-            <p class="app-sidebar-section">Staff</p>
-            <nav class="nav flex-column gap-1">
-                <a class="nav-link {% if request.resolver_match.view_name == 'members:employee_list' or request.resolver_match.view_name == 'members:employee_add' or request.resolver_match.view_name == 'members:employee_edit' %}active{% endif %}" href="{% url 'members:employee_list' %}">
-                    <i class="fas fa-id-badge"></i> <span>Staff & trainers</span>
-                </a>
-                <a class="nav-link {% if 'staff_shift' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:staff_shift_list' %}">
-                    <i class="fas fa-clock"></i> <span>Staff shifts</span>
-                </a>
-            </nav>
-            {% endif %}
-
-            {% if can_view_members_nav or can_view_staff or user.is_superuser %}
-            <p class="app-sidebar-section">Classes</p>
-            <nav class="nav flex-column gap-1">
-                <a class="nav-link {% if 'classes:class' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'classes:class_list' %}">
-                    <i class="fas fa-calendar-alt"></i> <span>Group classes</span>
-                </a>
-                <a class="nav-link {% if request.resolver_match.view_name == 'classes:booking_list' %}active{% endif %}" href="{% url 'classes:booking_list' %}">
-                    <i class="fas fa-clipboard-list"></i> <span>Class bookings</span>
-                </a>
-            </nav>
-            {% endif %}
-
-            {% has_permission user 'Lead' 'view' as can_view_crm %}
-            {% if can_view_crm %}
-            <p class="app-sidebar-section">CRM</p>
-            <nav class="nav flex-column gap-1">
-                <a class="nav-link {% if request.resolver_match.view_name == 'crm:dashboard' %}active{% endif %}" href="{% url 'crm:dashboard' %}">
-                    <i class="fas fa-tachometer-alt"></i> <span>CRM Dashboard</span>
-                </a>
-                <a class="nav-link {% if request.resolver_match.view_name == 'crm:lead_list' %}active{% endif %}" href="{% url 'crm:lead_list' %}">
-                    <i class="fas fa-users"></i> <span>All Leads</span>
-                </a>
-                {% has_permission user 'Lead' 'add' as can_add_lead %}
-                {% if can_add_lead %}
-                <a class="nav-link {% if request.resolver_match.view_name == 'crm:lead_add' %}active{% endif %}" href="{% url 'crm:lead_add' %}">
-                    <i class="fas fa-plus"></i> <span>Add Lead</span>
-                </a>
-                <a class="nav-link {% if request.resolver_match.view_name == 'crm:inquiry_intake' %}active{% endif %}" href="{% url 'crm:inquiry_intake' %}">
-                    <i class="fas fa-bolt"></i> <span>Quick Inquiry</span>
-                </a>
-                {% endif %}
                 <a class="nav-link {% if request.resolver_match.view_name == 'crm:follow_up_queue' %}active{% endif %}" href="{% url 'crm:follow_up_queue' %}">
-                    <i class="fas fa-phone-volume"></i> <span>Follow-up Queue</span>
-                </a>
-                <a class="nav-link {% if request.resolver_match.view_name == 'crm:analytics' %}active{% endif %}" href="{% url 'crm:analytics' %}">
-                    <i class="fas fa-chart-bar"></i> <span>Analytics</span>
-                </a>
-                {% has_permission user 'Lead' 'manage' as can_manage_crm %}
-                {% if can_manage_crm %}
-                <a class="nav-link {% if request.resolver_match.view_name == 'crm:settings' %}active{% endif %}" href="{% url 'crm:settings' %}">
-                    <i class="fas fa-cog"></i> <span>CRM Settings</span>
+                    <i class="fas fa-redo"></i> <span>Follow Up</span>
                 </a>
                 {% endif %}
-            </nav>
-            {% endif %}
 
-            {% if user|has_audit_permission %}
-            <p class="app-sidebar-section">Settings</p>
-            <nav class="nav flex-column gap-1">
-                {% has_permission user 'AuditLog' 'view' as can_view_audit %}
-                {% if can_view_audit %}
-                <a class="nav-link {% if request.resolver_match.view_name == 'members:audit_dashboard' %}active{% endif %}" href="{% url 'members:audit_dashboard' %}">
-                    <i class="fas fa-chart-line"></i> <span>Audit Dashboard</span>
-                </a>
-                <a class="nav-link {% if request.resolver_match.view_name == 'members:audit_log' %}active{% endif %}" href="{% url 'members:audit_log' %}">
-                    <i class="fas fa-clipboard-list"></i> <span>Audit Logs</span>
-                </a>
-                <a class="nav-link {% if request.resolver_match.view_name == 'members:activity_log' %}active{% endif %}" href="{% url 'members:activity_log' %}">
-                    <i class="fas fa-user-clock"></i> <span>Activity Logs</span>
+                {# —— Members (expandable) —— #}
+                {% if can_view_members_nav or can_manage_packages_nav or user.is_superuser %}
+                <button type="button"
+                        class="nav-link nav-group-toggle {% if 'members:member' in request.resolver_match.view_name or 'membership' in request.resolver_match.view_name or 'package' in request.resolver_match.view_name or request.resolver_match.view_name == 'members:active_members' or request.resolver_match.view_name == 'members:renewal_members' or request.resolver_match.view_name == 'members:expired_members' or request.resolver_match.view_name == 'members:incomplete_info_members' or 'workout_card' in request.resolver_match.view_name or request.resolver_match.view_name == 'members:membership_analytics' %}active{% endif %}"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#navMembersGroup"
+                        aria-expanded="{% if 'members:member' in request.resolver_match.view_name or 'membership' in request.resolver_match.view_name or 'package' in request.resolver_match.view_name or request.resolver_match.view_name == 'members:active_members' or request.resolver_match.view_name == 'members:renewal_members' or request.resolver_match.view_name == 'members:expired_members' or request.resolver_match.view_name == 'members:incomplete_info_members' or 'workout_card' in request.resolver_match.view_name or request.resolver_match.view_name == 'members:membership_analytics' %}true{% else %}false{% endif %}"
+                        aria-controls="navMembersGroup">
+                    <i class="fas fa-users"></i> <span>Members</span>
+                    <i class="fas fa-chevron-down nav-chevron"></i>
+                </button>
+                <div class="collapse {% if 'members:member' in request.resolver_match.view_name or 'membership' in request.resolver_match.view_name or 'package' in request.resolver_match.view_name or request.resolver_match.view_name == 'members:active_members' or request.resolver_match.view_name == 'members:renewal_members' or request.resolver_match.view_name == 'members:expired_members' or request.resolver_match.view_name == 'members:incomplete_info_members' or 'workout_card' in request.resolver_match.view_name or request.resolver_match.view_name == 'members:membership_analytics' %}show{% endif %}" id="navMembersGroup" data-nav-group="members" data-nav-default-open="1">
+                    <nav class="nav flex-column gap-1">
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:member_list' %}active{% endif %}" href="{% url 'members:member_list' %}">
+                            <i class="fas fa-user-friends"></i> <span>All members</span>
+                        </a>
+                        {% if can_manage_packages_nav or user.is_superuser %}
+                        <a class="nav-link {% if 'package' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:package_list' %}">
+                            <i class="fas fa-box-open"></i> <span>Membership Packages</span>
+                        </a>
+                        {% endif %}
+                        {% if can_view_members_nav or user.is_superuser %}
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:membership_list' %}active{% endif %}" href="{% url 'members:membership_list' %}">
+                            <i class="fas fa-id-card"></i> <span>Memberships</span>
+                        </a>
+                        {% endif %}
+                        {% if can_view_payment_reports or can_view_members_nav or user.is_superuser %}
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:membership_analytics' %}active{% endif %}" href="{% url 'members:membership_analytics' %}">
+                            <i class="fas fa-chart-pie"></i> <span>Membership Analytics</span>
+                        </a>
+                        {% endif %}
+                        <a class="nav-link {% if 'workout_card' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:workout_card_list' %}">
+                            <i class="fas fa-dumbbell"></i> <span>Members Workout Card</span>
+                        </a>
+                    </nav>
+                </div>
+                {% endif %}
+
+                {# —— Attendance (expandable, same pattern as Members) —— #}
+                {% if can_view_attendance or can_view_members_nav or user.is_superuser %}
+                <button type="button"
+                        class="nav-link nav-group-toggle {% if request.resolver_match.view_name == 'members:attendance' or request.resolver_match.view_name == 'members:attendance_live' or request.resolver_match.view_name == 'members:attendance_leaders' or request.resolver_match.view_name == 'members:attendance_streaks' or request.resolver_match.view_name == 'members:attendance_mark' or request.resolver_match.view_name == 'members:unmapped_punches' %}active{% endif %}"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#navAttendanceGroup"
+                        aria-expanded="{% if request.resolver_match.view_name == 'members:attendance' or request.resolver_match.view_name == 'members:attendance_live' or request.resolver_match.view_name == 'members:attendance_leaders' or request.resolver_match.view_name == 'members:attendance_streaks' or request.resolver_match.view_name == 'members:attendance_mark' or request.resolver_match.view_name == 'members:unmapped_punches' %}true{% else %}false{% endif %}"
+                        aria-controls="navAttendanceGroup">
+                    <i class="fas fa-clipboard-check"></i> <span>Attendance</span>
+                    <i class="fas fa-chevron-down nav-chevron"></i>
+                </button>
+                <div class="collapse {% if request.resolver_match.view_name == 'members:attendance' or request.resolver_match.view_name == 'members:attendance_live' or request.resolver_match.view_name == 'members:attendance_leaders' or request.resolver_match.view_name == 'members:attendance_streaks' or request.resolver_match.view_name == 'members:attendance_mark' or request.resolver_match.view_name == 'members:unmapped_punches' %}show{% endif %}" id="navAttendanceGroup" data-nav-group="attendance" data-nav-default-open="1">
+                    <nav class="nav flex-column gap-1">
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:attendance' %}active{% endif %}" href="{% url 'members:attendance' %}">
+                            <i class="fas fa-th-large"></i> <span>Overview</span>
+                        </a>
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:attendance_live' %}active{% endif %}" href="{% url 'members:attendance_live' %}">
+                            <i class="fas fa-broadcast-tower"></i> <span>Live check-ins</span>
+                        </a>
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:attendance_leaders' or request.resolver_match.view_name == 'members:attendance_streaks' %}active{% endif %}" href="{% url 'members:attendance_leaders' %}">
+                            <i class="fas fa-trophy"></i> <span>Leaders</span>
+                        </a>
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:unmapped_punches' %}active{% endif %}" href="{% url 'members:unmapped_punches' %}">
+                            <i class="fas fa-fingerprint"></i> <span>Unlinked check-ins</span>
+                        </a>
+                    </nav>
+                </div>
+                {% endif %}
+
+                {# —— Reports (expandable) —— #}
+                {% if can_view_payment_reports or can_view_attendance or can_view_members_nav or user.is_superuser %}
+                <button type="button"
+                        class="nav-link nav-group-toggle {% if request.resolver_match.view_name == 'members:report_sales' or request.resolver_match.view_name == 'members:report_balance_due' or request.resolver_match.view_name == 'members:report_due_membership' or request.resolver_match.view_name == 'members:report_expired' or request.resolver_match.view_name == 'members:report_attendance' or request.resolver_match.view_name == 'members:report_messages' or request.resolver_match.view_name == 'members:report_pt_sales' or request.resolver_match.view_name == 'members:report_referrals' or request.resolver_match.view_name == 'members:report_coupons' or 'report_card' in request.resolver_match.view_name %}active{% endif %}"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#navReportsGroup"
+                        aria-expanded="{% if request.resolver_match.view_name == 'members:report_sales' or request.resolver_match.view_name == 'members:report_balance_due' or request.resolver_match.view_name == 'members:report_due_membership' or request.resolver_match.view_name == 'members:report_expired' or request.resolver_match.view_name == 'members:report_attendance' or request.resolver_match.view_name == 'members:report_messages' or request.resolver_match.view_name == 'members:report_pt_sales' or request.resolver_match.view_name == 'members:report_referrals' or request.resolver_match.view_name == 'members:report_coupons' or 'report_card' in request.resolver_match.view_name %}true{% else %}false{% endif %}"
+                        aria-controls="navReportsGroup">
+                    <i class="fas fa-chart-bar"></i> <span>Reports</span>
+                    <i class="fas fa-chevron-down nav-chevron"></i>
+                </button>
+                <div class="collapse {% if request.resolver_match.view_name == 'members:report_sales' or request.resolver_match.view_name == 'members:report_balance_due' or request.resolver_match.view_name == 'members:report_due_membership' or request.resolver_match.view_name == 'members:report_expired' or request.resolver_match.view_name == 'members:report_attendance' or request.resolver_match.view_name == 'members:report_messages' or request.resolver_match.view_name == 'members:report_pt_sales' or request.resolver_match.view_name == 'members:report_referrals' or request.resolver_match.view_name == 'members:report_coupons' or 'report_card' in request.resolver_match.view_name %}show{% endif %}" id="navReportsGroup" data-nav-group="reports" data-nav-default-open="1">
+                    <nav class="nav flex-column gap-1">
+                        {% if can_view_payment_reports or can_view_members_nav or user.is_superuser %}
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:report_balance_due' %}active{% endif %}" href="{% url 'members:report_balance_due' %}">
+                            <i class="fas fa-rupee-sign"></i> <span>Balance Due Reports</span>
+                        </a>
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:report_sales' %}active{% endif %}" href="{% url 'members:report_sales' %}">
+                            <i class="fas fa-chart-line"></i> <span>Sales Reports</span>
+                        </a>
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:report_due_membership' %}active{% endif %}" href="{% url 'members:report_due_membership' %}">
+                            <i class="fas fa-calendar-alt"></i> <span>Due Membership Report</span>
+                        </a>
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:report_expired' %}active{% endif %}" href="{% url 'members:report_expired' %}">
+                            <i class="fas fa-user-clock"></i> <span>Expired Member Report</span>
+                        </a>
+                        <a class="nav-link {% if 'report_card' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:report_card_list' %}">
+                            <i class="fas fa-clipboard-list"></i> <span>Members Report Card</span>
+                        </a>
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:report_messages' %}active{% endif %}" href="{% url 'members:report_messages' %}">
+                            <i class="fas fa-comment-dots"></i> <span>Messages sent</span>
+                        </a>
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:report_pt_sales' %}active{% endif %}" href="{% url 'members:report_pt_sales' %}">
+                            <i class="fas fa-dumbbell"></i> <span>PT Sales</span>
+                        </a>
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:report_referrals' %}active{% endif %}" href="{% url 'members:report_referrals' %}">
+                            <i class="fas fa-user-friends"></i> <span>Referral Reports</span>
+                        </a>
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:report_coupons' %}active{% endif %}" href="{% url 'members:report_coupons' %}">
+                            <i class="fas fa-ticket-alt"></i> <span>Coupon Report</span>
+                        </a>
+                        {% endif %}
+                        {% if can_view_attendance or can_view_members_nav or user.is_superuser %}
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:report_attendance' %}active{% endif %}" href="{% url 'members:report_attendance' %}">
+                            <i class="fas fa-calendar-check"></i> <span>Attendance Report</span>
+                        </a>
+                        {% endif %}
+                    </nav>
+                </div>
+                {% endif %}
+
+                {# —— DietPlan Management (GymOWl top-level; AI diet hub) —— #}
+                {% if can_view_members_nav or user.is_superuser %}
+                <a class="nav-link {% if request.resolver_match.view_name == 'members:diet_plan_list' or request.resolver_match.view_name == 'members:member_diet_generate' %}active{% endif %}"
+                   href="{% url 'members:diet_plan_list' %}">
+                            <i class="fas fa-utensils"></i> <span>Diet Plans</span>
                 </a>
                 {% endif %}
-                {% has_permission user 'Role' 'manage' as can_manage_roles %}
-                {% has_permission user 'UserRole' 'manage' as can_manage_user_roles %}
-                {% if can_manage_roles %}
-                <a class="nav-link {% if request.resolver_match.view_name == 'members:role_management' %}active{% endif %}" href="{% url 'members:role_management' %}">
-                    <i class="fas fa-user-shield"></i> <span>Access Levels</span>
-                </a>
+
+                {# —— Business Setting —— #}
+                {% if can_view_staff or can_view_payment_reports or can_view_expenses or can_view_coupons or can_view_members_nav or can_view_crm or user.is_superuser %}
+                <button type="button"
+                        class="nav-link nav-group-toggle {% if 'employee' in request.resolver_match.view_name or 'staff_shift' in request.resolver_match.view_name or request.resolver_match.view_name == 'members:payment_list' or 'expense' in request.resolver_match.view_name or 'coupon' in request.resolver_match.view_name or 'classes:' in request.resolver_match.view_name or 'crm:trial_' in request.resolver_match.view_name %}active{% endif %}"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#navBusinessGroup"
+                        aria-expanded="{% if 'employee' in request.resolver_match.view_name or 'staff_shift' in request.resolver_match.view_name or request.resolver_match.view_name == 'members:payment_list' or 'expense' in request.resolver_match.view_name or 'coupon' in request.resolver_match.view_name or 'classes:' in request.resolver_match.view_name or 'crm:trial_' in request.resolver_match.view_name %}true{% else %}false{% endif %}"
+                        aria-controls="navBusinessGroup">
+                    <i class="fas fa-briefcase"></i> <span>Business Setting</span>
+                    <i class="fas fa-chevron-down nav-chevron"></i>
+                </button>
+                <div class="collapse {% if 'employee' in request.resolver_match.view_name or 'staff_shift' in request.resolver_match.view_name or request.resolver_match.view_name == 'members:payment_list' or 'expense' in request.resolver_match.view_name or 'coupon' in request.resolver_match.view_name or 'classes:' in request.resolver_match.view_name or 'crm:trial_' in request.resolver_match.view_name %}show{% endif %}" id="navBusinessGroup" data-nav-group="business" data-nav-default-open="1">
+                    <nav class="nav flex-column gap-1">
+                        {% if can_view_staff or can_view_members_nav or user.is_superuser %}
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:employee_list' or request.resolver_match.view_name == 'members:employee_add' or request.resolver_match.view_name == 'members:employee_edit' %}active{% endif %}" href="{% url 'members:employee_list' %}">
+                            <i class="fas fa-id-badge"></i> <span>Employees</span>
+                        </a>
+                        <a class="nav-link {% if 'staff_shift' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:staff_shift_list' %}">
+                            <i class="fas fa-clock"></i> <span>Employee Attendance</span>
+                        </a>
+                        {% endif %}
+                        {% if can_view_payment_reports or can_view_members_nav or user.is_superuser %}
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:payment_list' %}active{% endif %}" href="{% url 'members:payment_list' %}">
+                            <i class="fas fa-money-check-alt"></i> <span>Payments</span>
+                        </a>
+                        {% endif %}
+                        {% if can_view_expenses or can_view_members_nav or user.is_superuser %}
+                        <a class="nav-link {% if 'expense' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:expense_list' %}">
+                            <i class="fas fa-receipt"></i> <span>Expense Management</span>
+                        </a>
+                        {% endif %}
+                        {% if can_view_coupons or can_view_payment_reports or user.is_superuser %}
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:coupon_list' or request.resolver_match.view_name == 'members:coupon_add' or request.resolver_match.view_name == 'members:coupon_edit' or request.resolver_match.view_name == 'members:coupon_delete' or request.resolver_match.view_name == 'members:coupon_toggle_status' %}active{% endif %}" href="{% url 'members:coupon_list' %}">
+                            <i class="fas fa-ticket-alt"></i> <span>Coupon Management</span>
+                        </a>
+                        {% endif %}
+                        {% if can_view_crm %}
+                        <a class="nav-link {% if 'crm:trial_' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'crm:trial_management' %}">
+                            <i class="fas fa-walking"></i> <span>Trial Management</span>
+                        </a>
+                        {% endif %}
+                        {% if can_view_members_nav or can_view_staff or user.is_superuser %}
+                        <a class="nav-link {% if 'classes:class' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'classes:class_list' %}">
+                            <i class="fas fa-calendar-alt"></i> <span>Group Classes</span>
+                        </a>
+                        <a class="nav-link {% if request.resolver_match.view_name == 'classes:booking_list' %}active{% endif %}" href="{% url 'classes:booking_list' %}">
+                            <i class="fas fa-clipboard-list"></i> <span>Class Bookings</span>
+                        </a>
+                        {% endif %}
+                    </nav>
+                </div>
                 {% endif %}
-                {% if can_manage_user_roles %}
-                <a class="nav-link {% if request.resolver_match.view_name == 'members:user_roles' %}active{% endif %}" href="{% url 'members:user_roles' %}">
-                    <i class="fas fa-users-cog"></i> <span>User Access</span>
-                </a>
-                {% endif %}
-                {% if user.is_superuser or can_manage_roles %}
-                <a class="nav-link {% if request.resolver_match.view_name == 'members:security_settings' %}active{% endif %}" href="{% url 'members:security_settings' %}">
-                    <i class="fas fa-lock"></i> <span>Security Settings</span>
-                </a>
+
+                {# —— Setting —— #}
+                {% if user.is_staff or user.is_superuser or can_view_crm or user|has_audit_permission or can_manage_roles or can_manage_user_roles %}
+                <button type="button"
+                        class="nav-link nav-group-toggle {% if request.resolver_match.view_name == 'members:device_list' or request.resolver_match.view_name == 'members:gym_details_settings' or request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' or request.resolver_match.view_name == 'crm:settings' or request.resolver_match.view_name == 'members:audit_dashboard' or request.resolver_match.view_name == 'members:audit_log' or request.resolver_match.view_name == 'members:activity_log' or request.resolver_match.view_name == 'members:role_management' or request.resolver_match.view_name == 'members:user_roles' or request.resolver_match.view_name == 'members:security_settings' or request.resolver_match.view_name == 'members:membership_settings' or request.resolver_match.view_name == 'members:tax_invoice_settings' %}active{% endif %}"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#navSettingGroup"
+                        aria-expanded="{% if request.resolver_match.view_name == 'members:device_list' or request.resolver_match.view_name == 'members:gym_details_settings' or request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' or request.resolver_match.view_name == 'crm:settings' or request.resolver_match.view_name == 'members:audit_dashboard' or request.resolver_match.view_name == 'members:audit_log' or request.resolver_match.view_name == 'members:activity_log' or request.resolver_match.view_name == 'members:role_management' or request.resolver_match.view_name == 'members:user_roles' or request.resolver_match.view_name == 'members:security_settings' or request.resolver_match.view_name == 'members:membership_settings' or request.resolver_match.view_name == 'members:tax_invoice_settings' %}true{% else %}false{% endif %}"
+                        aria-controls="navSettingGroup">
+                    <i class="fas fa-cog"></i> <span>Setting</span>
+                    <i class="fas fa-chevron-down nav-chevron"></i>
+                </button>
+                <div class="collapse {% if request.resolver_match.view_name == 'members:device_list' or request.resolver_match.view_name == 'members:gym_details_settings' or request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' or request.resolver_match.view_name == 'crm:settings' or request.resolver_match.view_name == 'members:audit_dashboard' or request.resolver_match.view_name == 'members:audit_log' or request.resolver_match.view_name == 'members:activity_log' or request.resolver_match.view_name == 'members:role_management' or request.resolver_match.view_name == 'members:user_roles' or request.resolver_match.view_name == 'members:security_settings' or request.resolver_match.view_name == 'members:membership_settings' or request.resolver_match.view_name == 'members:tax_invoice_settings' %}show{% endif %}" id="navSettingGroup" data-nav-group="setting">
+                    <nav class="nav flex-column gap-1">
+                        {% if user.is_staff or user.is_superuser %}
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:device_list' %}active{% endif %}" href="{% url 'members:device_list' %}">
+                            <i class="fas fa-fingerprint"></i> <span>Door access</span>
+                        </a>
+                        {% endif %}
+                        {% if user.is_superuser or can_manage_roles %}
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:gym_details_settings' %}active{% endif %}" href="{% url 'members:gym_details_settings' %}">
+                            <i class="fas fa-info-circle"></i> <span>Gym Details</span>
+                        </a>
+                        {% endif %}
+                        {% if can_view_crm %}
+                        <a class="nav-link {% if request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' %}active{% endif %}" href="{% url 'crm:dashboard' %}">
+                            <i class="fas fa-chart-pie"></i> <span>Enquiry analytics</span>
+                        </a>
+                        {% if can_manage_crm %}
+                        <a class="nav-link {% if request.resolver_match.view_name == 'crm:settings' %}active{% endif %}" href="{% url 'crm:settings' %}">
+                            <i class="fas fa-sliders-h"></i> <span>Enquiry settings</span>
+                        </a>
+                        {% endif %}
+                        {% endif %}
+                        {% if can_view_audit %}
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:audit_dashboard' %}active{% endif %}" href="{% url 'members:audit_dashboard' %}">
+                            <i class="fas fa-chart-line"></i> <span>Audit Dashboard</span>
+                        </a>
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:audit_log' %}active{% endif %}" href="{% url 'members:audit_log' %}">
+                            <i class="fas fa-clipboard-list"></i> <span>Audit Logs</span>
+                        </a>
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:activity_log' %}active{% endif %}" href="{% url 'members:activity_log' %}">
+                            <i class="fas fa-user-clock"></i> <span>Activity Logs</span>
+                        </a>
+                        {% endif %}
+                        {% if can_manage_roles %}
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:role_management' %}active{% endif %}" href="{% url 'members:role_management' %}">
+                            <i class="fas fa-user-shield"></i> <span>Access Levels</span>
+                        </a>
+                        {% endif %}
+                        {% if can_manage_user_roles %}
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:user_roles' %}active{% endif %}" href="{% url 'members:user_roles' %}">
+                            <i class="fas fa-users-cog"></i> <span>User Access</span>
+                        </a>
+                        {% endif %}
+                        {% if user.is_superuser or can_manage_roles %}
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:security_settings' %}active{% endif %}" href="{% url 'members:security_settings' %}">
+                            <i class="fas fa-lock"></i> <span>Security Settings</span>
+                        </a>
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:membership_settings' %}active{% endif %}" href="{% url 'members:membership_settings' %}">
+                            <i class="fas fa-sliders-h"></i> <span>Membership Settings</span>
+                        </a>
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:tax_invoice_settings' %}active{% endif %}" href="{% url 'members:tax_invoice_settings' %}">
+                            <i class="fas fa-file-invoice"></i> <span>Tax &amp; Invoice</span>
+                        </a>
+                        {% endif %}
+                    </nav>
+                </div>
                 {% endif %}
             </nav>
-            {% endif %}
         </div>
     </aside>
     {% else %}
     <nav class="navbar navbar-expand-lg navbar-dark fixed-top guest-navbar">
         <div class="container-fluid">
             <a class="navbar-brand" href="{% url 'landing_page' %}">
-                <img src="{% static gym.logo %}" alt="{{ gym.name }}" class="navbar-brand-logo">
+                <img src="{{ gym.logo_src }}" alt="{{ gym.name }}" class="navbar-brand-logo">
             </a>
             <a href="{% url 'custom_login' %}?next={{ request.path }}" class="btn btn-outline-light btn-sm">
                 <i class="fas fa-sign-in-alt"></i> Login
@@ -1012,7 +1581,7 @@
         <!-- Professional Notification System -->
         {% include 'notifications.html' %}
 
-        <main>
+        <main id="shg-main" tabindex="-1" aria-label="Main content">
             {% block content %}
             {% endblock %}
         </main>
@@ -1055,6 +1624,8 @@
     <!-- Professional Notifications JS -->
     <script src="{% static 'notifications.js' %}"></script>
     <script src="{% static 'shg_loaders.js' %}"></script>
+    <script src="{% static 'shg_surfaces.js' %}"></script>
+    <script src="{% static 'shg_theme.js' %}"></script>
     <script>
       // Sidebar: desktop collapse to icon rail; mobile drawer
       (function () {
@@ -1133,6 +1704,39 @@
             setDrawerOpen(false);
           }
           syncToggleLabel();
+        });
+      })();
+
+      // Nav groups: GymOWl-style default-expanded primary menus; remember user toggles
+      (function () {
+        var PREFIX = 'shg.nav.group.';
+        document.querySelectorAll('#appSidebar .collapse[data-nav-group]').forEach(function (panel) {
+          var key = PREFIX + panel.dataset.navGroup;
+          var toggle = document.querySelector('[data-bs-target="#' + panel.id + '"]');
+          var routeOpen = panel.classList.contains('show');
+          var defOpen = panel.getAttribute('data-nav-default-open') === '1';
+          var stored = null;
+          try { stored = localStorage.getItem(key); } catch (e) {}
+
+          var open = routeOpen || (stored === null ? defOpen : stored === '1');
+          if (routeOpen) open = true;
+
+          if (open) {
+            panel.classList.add('show');
+            if (toggle) toggle.setAttribute('aria-expanded', 'true');
+          } else {
+            panel.classList.remove('show');
+            if (toggle) toggle.setAttribute('aria-expanded', 'false');
+          }
+
+          panel.addEventListener('shown.bs.collapse', function () {
+            try { localStorage.setItem(key, '1'); } catch (e) {}
+            if (toggle) toggle.setAttribute('aria-expanded', 'true');
+          });
+          panel.addEventListener('hidden.bs.collapse', function () {
+            try { localStorage.setItem(key, '0'); } catch (e) {}
+            if (toggle) toggle.setAttribute('aria-expanded', 'false');
+          });
         });
       })();
     </script>
@@ -1550,11 +2154,15 @@
             }
           }
           if (!label || label.classList.contains('required-asterisk')) return;
-          // Skip labels that already include a manual red asterisk
-          if (label.querySelector('.text-danger')) return;
+          // Skip labels that already show a required marker (manual span, class, or trailing *)
+          if (label.querySelector('.text-danger, .required-mark, .required-asterisk')) return;
+          if (label.querySelector('[aria-hidden="true"]') && /\*/.test(label.textContent || '')) return;
           var text = (label.textContent || '').replace(/\s+/g, ' ').trim();
-          if (/\*$/.test(text)) return;
+          if (/\*\s*$/.test(text) || text.indexOf('*') !== -1) return;
+          // Avoid stacking if a CSS :has rule somehow remains in page CSS
+          if (label.dataset.requiredMarked === '1') return;
           label.classList.add('required-asterisk');
+          label.dataset.requiredMarked = '1';
         });
       }
 

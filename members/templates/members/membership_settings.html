@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% block title %}Membership Settings | {{ gym.short_name }}{% endblock %}
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 720px;">
+    <div class="shg-page-header">
+        <div class="min-w-0">
+            <h1 class="shg-page-header__title">
+                <i class="fas fa-sliders-h me-2" aria-hidden="true"></i>Membership Settings
+            </h1>
+            <p class="shg-page-header__sub mb-0">Freeze policy for membership periods.</p>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mt-3">
+        <div class="card-header">
+            <h2 class="h6 mb-0 text-light">Freeze policy</h2>
+        </div>
+        <div class="card-body">
+            <p class="small text-muted mb-3">
+                When freeze is allowed, staff can pause a membership from the member profile.
+                On unfreeze (or auto-unfreeze), the end date extends by calendar days actually frozen.
+            </p>
+            <form method="post" class="js-busy-on-submit" autocomplete="off">
+                {% csrf_token %}
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" role="switch"
+                           id="allow_freeze_membership" name="allow_freeze_membership" value="1"
+                           {% if settings.allow_freeze_membership %}checked{% endif %}>
+                    <label class="form-check-label" for="allow_freeze_membership">Allow freeze membership</label>
+                </div>
+                <div class="form-check form-switch mb-4">
+                    <input class="form-check-input" type="checkbox" role="switch"
+                           id="require_freeze_fee" name="require_freeze_fee" value="1"
+                           {% if settings.require_freeze_fee %}checked{% endif %}>
+                    <label class="form-check-label" for="require_freeze_fee">Require freeze fee</label>
+                </div>
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4">
+                        <label class="form-label" for="minimum_freeze_days">Minimum freeze days</label>
+                        <input class="form-control" type="number" min="1" id="minimum_freeze_days"
+                               name="minimum_freeze_days" value="{{ settings.minimum_freeze_days }}"
+                               required aria-describedby="minFreezeHelp">
+                        <div class="form-text" id="minFreezeHelp">Shortest allowed freeze.</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="maximum_freeze_days">Maximum freeze days</label>
+                        <input class="form-control" type="number" min="0" id="maximum_freeze_days"
+                               name="maximum_freeze_days" value="{{ settings.maximum_freeze_days }}"
+                               aria-describedby="maxFreezeHelp">
+                        <div class="form-text" id="maxFreezeHelp">0 = no upper limit.</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="freeze_frequency">Freeze frequency</label>
+                        <input class="form-control" type="number" min="1" id="freeze_frequency"
+                               name="freeze_frequency" value="{{ settings.freeze_frequency|default_if_none:'' }}"
+                               aria-describedby="freqHelp">
+                        <div class="form-text" id="freqHelp">Max freezes per membership (blank = unlimited).</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="default_freeze_fee">Default freeze fee (₹)</label>
+                        <input class="form-control" type="number" min="0" step="0.01" id="default_freeze_fee"
+                               name="default_freeze_fee" value="{{ settings.default_freeze_fee }}"
+                               aria-describedby="feeHelp">
+                        <div class="form-text" id="feeHelp">Pre-filled on the freeze form.</div>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save me-1" aria-hidden="true"></i>Save settings
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

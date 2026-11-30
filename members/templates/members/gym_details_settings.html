@@ -1,0 +1,220 @@
+{% extends 'base.html' %}
+{% block title %}Gym Details | {{ gym.short_name }}{% endblock %}
+{% block extra_css %}
+<style>
+    .shg-gym-details-logo {
+        width: 96px;
+        height: 96px;
+        object-fit: contain;
+        background: #fff;
+        border: 1px solid rgba(0, 0, 0, 0.08);
+        border-radius: 0.5rem;
+        padding: 0.35rem;
+    }
+    .shg-gym-details-preview .shg-empty-hint {
+        border: 1px dashed rgba(0, 0, 0, 0.15);
+        border-radius: 0.5rem;
+        padding: 1rem 1.1rem;
+        color: var(--bs-secondary-color, #6c757d);
+        background: rgba(0, 0, 0, 0.02);
+    }
+    .shg-gym-details-form .form-control:focus,
+    .shg-gym-details-form .form-check-input:focus,
+    .shg-gym-details-form .btn:focus-visible {
+        outline: 2px solid var(--bs-primary, #0d6efd);
+        outline-offset: 2px;
+        box-shadow: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .shg-gym-details-form .btn,
+        .shg-gym-details-form .form-control,
+        .shg-gym-details-logo {
+            transition: none !important;
+        }
+    }
+</style>
+{% endblock %}
+{% block content %}
+<div class="container-fluid px-2 px-sm-3 shg-gym-details-form" style="max-width: 820px;">
+    <div class="shg-page-header">
+        <div class="min-w-0">
+            <h1 class="shg-page-header__title">
+                <i class="fas fa-info-circle me-2" aria-hidden="true"></i>Gym Details
+            </h1>
+            <p class="shg-page-header__sub mb-0">
+                Facility name, contact, address, and logo for invoices and the staff app.
+            </p>
+        </div>
+    </div>
+
+    <form method="post" enctype="multipart/form-data" class="js-busy-on-submit" autocomplete="off" novalidate>
+        {% csrf_token %}
+
+        <div class="card shadow-sm border-0 mt-3">
+            <div class="card-header">
+                <h2 class="h6 mb-0 text-light">Gym information</h2>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted mb-3">
+                    Changes apply immediately — no server restart. GSTIN is managed under
+                    <a href="{% url 'members:tax_invoice_settings' %}">Tax &amp; Invoice</a>.
+                </p>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-8">
+                        <label class="form-label" for="id_name">Gym name</label>
+                        <input class="form-control" type="text" id="id_name" name="name"
+                               value="{{ form_name }}" maxlength="120" required
+                               aria-describedby="nameHelp">
+                        <div class="form-text" id="nameHelp">Shown on invoices and the app header.</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="id_short_name">Short name</label>
+                        <input class="form-control" type="text" id="id_short_name" name="short_name"
+                               value="{{ form_short_name }}" maxlength="32"
+                               placeholder="SHG" aria-describedby="shortHelp">
+                        <div class="form-text" id="shortHelp">Compact label in titles.</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="id_branch">Branch</label>
+                        <input class="form-control" type="text" id="id_branch" name="branch"
+                               value="{{ form_branch }}" maxlength="64"
+                               placeholder="Sama" aria-describedby="branchHelp">
+                        <div class="form-text" id="branchHelp">Location label for alerts.</div>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label" for="id_contact">Contact number</label>
+                        <input class="form-control" type="text" id="id_contact" name="contact"
+                               value="{{ form_contact }}" maxlength="120"
+                               placeholder="e.g. +91 85111 49051"
+                               aria-describedby="contactHelp">
+                        <div class="form-text" id="contactHelp">Printed on invoices.</div>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="id_address">Gym address</label>
+                    <textarea class="form-control" id="id_address" name="address" rows="3"
+                              maxlength="1000" aria-describedby="addressHelp"
+                              placeholder="Street, landmark, city, PIN">{{ form_address }}</textarea>
+                    <div class="form-text" id="addressHelp">Bill-from address on tax invoices.</div>
+                </div>
+
+                <div class="row g-3 mb-1">
+                    <div class="col-md-8">
+                        <label class="form-label" for="id_tagline">Tagline</label>
+                        <input class="form-control" type="text" id="id_tagline" name="tagline"
+                               value="{{ form_tagline }}" maxlength="120"
+                               placeholder="Elevate Together">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="id_accent_color">Accent color</label>
+                        <input class="form-control form-control-color w-100" type="color"
+                               id="id_accent_color" name="accent_color"
+                               value="{{ form_accent_color|default:'#E53935' }}"
+                               title="Brand accent">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0 mt-3">
+            <div class="card-header">
+                <h2 class="h6 mb-0 text-light">Logo</h2>
+            </div>
+            <div class="card-body">
+                <div class="d-flex flex-wrap align-items-start gap-3 mb-3">
+                    {% if logo_preview_url %}
+                    <img src="{{ logo_preview_url }}" alt="Current gym logo" class="shg-gym-details-logo">
+                    {% else %}
+                    <img src="{{ gym.logo_src }}" alt="Current gym logo" class="shg-gym-details-logo">
+                    {% endif %}
+                    <div class="flex-grow-1 min-w-0">
+                        <label class="form-label" for="id_logo">Upload logo</label>
+                        <input class="form-control" type="file" id="id_logo" name="logo"
+                               accept="image/png,image/jpeg,image/webp,image/gif"
+                               aria-describedby="logoHelp">
+                        <div class="form-text" id="logoHelp">
+                            Optional. Leave empty to keep the current logo
+                            (packaged static default when no upload is stored).
+                        </div>
+                        {% if logo_preview_url %}
+                        <div class="form-check mt-2">
+                            <input class="form-check-input" type="checkbox" value="1"
+                                   id="clear_logo" name="clear_logo">
+                            <label class="form-check-label" for="clear_logo">
+                                Remove uploaded logo (revert to static default)
+                            </label>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0 mt-3">
+            <div class="card-header">
+                <h2 class="h6 mb-0 text-light">GST No.</h2>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted mb-2">
+                    GST details are managed under Tax &amp; Invoice so SAC, place of supply,
+                    and bill series stay together.
+                </p>
+                {% if tax_gstin %}
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="font-monospace fw-semibold">{{ tax_gstin }}</span>
+                    <a class="btn btn-sm btn-outline-secondary" href="{% url 'members:tax_invoice_settings' %}">
+                        Edit in Tax &amp; Invoice
+                    </a>
+                </div>
+                {% else %}
+                <div class="shg-gym-details-preview">
+                    <div class="shg-empty-hint" role="status">
+                        No GSTIN set. Invoices hide the GST NO line until you add one under
+                        <a href="{% url 'members:tax_invoice_settings' %}">Tax &amp; Invoice</a>.
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0 mt-3 shg-gym-details-preview">
+            <div class="card-header">
+                <h2 class="h6 mb-0 text-light">Bill-from preview</h2>
+            </div>
+            <div class="card-body">
+                {% if form_name or form_address or form_contact or tax_gstin %}
+                <div class="fw-semibold">{{ form_name|default:gym.name }}</div>
+                {% if form_address %}
+                <div class="small" style="white-space: pre-line;">{{ form_address }}</div>
+                {% else %}
+                <div class="small text-muted">Address — not set</div>
+                {% endif %}
+                {% if tax_gstin %}
+                <div class="small">GST NO {{ tax_gstin }}</div>
+                {% endif %}
+                {% if form_contact %}
+                <div class="small">Contact {{ form_contact }}</div>
+                {% else %}
+                <div class="small text-muted">Contact — not set</div>
+                {% endif %}
+                {% else %}
+                <div class="shg-empty-hint" role="status">
+                    Add a gym name, address, or contact to preview how Bill from will look on invoices.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="mt-3 mb-4 d-flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-primary">
+                <i class="fas fa-save me-1" aria-hidden="true"></i>Save gym details
+            </button>
+            <a class="btn btn-outline-secondary" href="{% url 'members:tax_invoice_settings' %}">
+                Tax &amp; Invoice
+            </a>
+        </div>
+    </form>
+</div>
+{% endblock %}

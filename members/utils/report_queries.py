@@ -6,12 +6,15 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Optional
 
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Exists, OuterRef, Q, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from members.membership_utils import get_member_list_annotations
-from members.models import AttendanceRecord, Member, PaymentHistory
+from members.models import AttendanceRecord, Member, MemberMembership, PaymentHistory
+
+PAYMENT_HUB_KPI_CHOICES = ('revenue', 'pending', 'renewal', 'due_paid')
+BALANCE_PAYMENT_NOTE_PREFIX = 'Balance payment'
 
 
 def parse_report_date(raw: Optional[str], default: Optional[date] = None) -> date:
@@ -23,29 +26,80 @@ def parse_report_date(raw: Optional[str], default: Optional[date] = None) -> dat
         return default or timezone.now().date()
 
 
+def parse_optional_report_date(raw: Optional[str]) -> Optional[date]:
+    """Parse YYYY-MM-DD; empty/invalid → None (no filter on that bound)."""
+    if raw is None or not str(raw).strip():
+        return None
+    try:
+        return date.fromisoformat(str(raw).strip())
+    except (TypeError, ValueError):
+        return None
+
+
 def default_sales_range() -> tuple[date, date]:
     today = timezone.now().date()
     start = today.replace(day=1)
     return start, today
 
 
+def normalize_date_bounds(
+    date_from: Optional[date],
+    date_to: Optional[date],
+) -> tuple[Optional[date], Optional[date]]:
+    if date_from and date_to and date_from > date_to:
+        return date_to, date_from
+    return date_from, date_to
+
+
 def sales_payments_qs(
     *,
-    date_from: date,
-    date_to: date,
+    date_from: Optional[date] = None,
+    date_to: Optional[date] = None,
+    invoice_from: Optional[date] = None,
+    invoice_to: Optional[date] = None,
+    due_from: Optional[date] = None,
+    due_to: Optional[date] = None,
     payment_method: str = '',
     payment_type: str = '',
     search: str = '',
 ):
+    """
+    Payment hub / sales list queryset.
+
+    Date axes (GymOWl /payment/list dual filters + SHG payment_date):
+    - payment_date: date_from / date_to
+    - invoice: invoice_from / invoice_to on Coalesce(invoice_date, payment_date)
+    - due: due_from / due_to on rem_amount_due_date (GymOWl Due Date)
+    """
+    date_from, date_to = normalize_date_bounds(date_from, date_to)
+    invoice_from, invoice_to = normalize_date_bounds(invoice_from, invoice_to)
+    due_from, due_to = normalize_date_bounds(due_from, due_to)
+
     qs = (
-        PaymentHistory.objects.filter(
-            refers_to__isnull=True,
-            payment_date__gte=date_from,
-            payment_date__lte=date_to,
-        )
+        PaymentHistory.objects.filter(refers_to__isnull=True)
         .select_related('member', 'period', 'period__package')
         .order_by('-payment_date', '-pk')
     )
+    if date_from is not None:
+        qs = qs.filter(payment_date__gte=date_from)
+    if date_to is not None:
+        qs = qs.filter(payment_date__lte=date_to)
+
+    if invoice_from is not None or invoice_to is not None:
+        # GymOWl Invoice Date; fall back to payment_date when invoice_date is unset.
+        qs = qs.annotate(
+            _eff_invoice_date=Coalesce('invoice_date', 'payment_date'),
+        )
+        if invoice_from is not None:
+            qs = qs.filter(_eff_invoice_date__gte=invoice_from)
+        if invoice_to is not None:
+            qs = qs.filter(_eff_invoice_date__lte=invoice_to)
+
+    if due_from is not None:
+        qs = qs.filter(rem_amount_due_date__gte=due_from)
+    if due_to is not None:
+        qs = qs.filter(rem_amount_due_date__lte=due_to)
+
     method = (payment_method or '').strip().upper()
     if method:
         qs = qs.filter(payment_method=method)
@@ -93,6 +147,87 @@ def sales_summary(qs) -> dict[str, Any]:
         **aggregates,
         'by_method': by_method,
         'by_type': by_type,
+    }
+
+
+def _as_money(value) -> Decimal:
+    return (value or Decimal('0')).quantize(Decimal('0.01'))
+
+
+def _sum_amount(qs) -> Decimal:
+    return _as_money(qs.aggregate(total=Coalesce(Sum('amount'), Decimal('0')))['total'])
+
+
+def _renewal_payments_qs(qs):
+    """Renewal = linked period with a prior membership for the same member (dashboard rule)."""
+    prior_membership_qs = MemberMembership.objects.filter(
+        member=OuterRef('member_id'),
+        start_date__lt=OuterRef('period__start_date'),
+    ).exclude(pk=OuterRef('period_id'))
+    return (
+        qs.exclude(payment_type__in=['FREEZE', 'UPGRADE', 'RESALE', 'TRANSFER'])
+        .annotate(has_prior=Exists(prior_membership_qs))
+        .filter(period__isnull=False, has_prior=True)
+    )
+
+
+def normalize_payment_hub_kpi(raw: Optional[str]) -> str:
+    value = (raw or 'revenue').strip().lower()
+    if value in {'all', 'total', 'total_revenue'}:
+        return 'revenue'
+    if value in {'balance', 'pending_payment', 'total_pending'}:
+        return 'pending'
+    if value in {'paiddue', 'due', 'due_paid_payments'}:
+        return 'due_paid'
+    if value not in PAYMENT_HUB_KPI_CHOICES:
+        return 'revenue'
+    return value
+
+
+def apply_payment_hub_kpi(qs, kpi: str):
+    """Narrow list rows for a selected hub KPI; amounts stay on full base qs."""
+    key = normalize_payment_hub_kpi(kpi)
+    if key == 'pending':
+        return qs.filter(rem_amount__gt=0), key
+    if key == 'renewal':
+        return _renewal_payments_qs(qs), key
+    if key == 'due_paid':
+        return qs.filter(notes__istartswith=BALANCE_PAYMENT_NOTE_PREFIX), key
+    return qs, key
+
+
+def payment_hub_kpis(base_qs) -> dict[str, Any]:
+    """
+    GymOWl /payment/list-comparable summary cards for the current filter range.
+
+    Computed on the date/method/type base queryset (not on the active kpi slice).
+    """
+    revenue_amount = _sum_amount(base_qs)
+    revenue_count = base_qs.count()
+
+    pending_qs = base_qs.filter(rem_amount__gt=0)
+    pending_agg = pending_qs.aggregate(
+        total=Coalesce(Sum('rem_amount'), Decimal('0')),
+        count=Count('id'),
+    )
+
+    renewal_qs = _renewal_payments_qs(base_qs)
+    renewal_amount = _sum_amount(renewal_qs)
+    renewal_count = renewal_qs.count()
+
+    due_paid_qs = base_qs.filter(notes__istartswith=BALANCE_PAYMENT_NOTE_PREFIX)
+    due_paid_amount = _sum_amount(due_paid_qs)
+    due_paid_count = due_paid_qs.count()
+
+    return {
+        'revenue_amount': revenue_amount,
+        'revenue_count': revenue_count,
+        'pending_amount': _as_money(pending_agg['total']),
+        'pending_count': pending_agg['count'] or 0,
+        'renewal_amount': renewal_amount,
+        'renewal_count': renewal_count,
+        'due_paid_amount': due_paid_amount,
+        'due_paid_count': due_paid_count,
     }
 
 
@@ -219,3 +354,398 @@ def attendance_range_summary(qs) -> dict[str, Any]:
 def default_attendance_range() -> tuple[date, date]:
     today = timezone.now().date()
     return today - timedelta(days=6), today
+
+
+def default_due_membership_range() -> tuple[date, date]:
+    """GymOWl-style short end-date window (today → +7 days)."""
+    today = timezone.now().date()
+    return today, today + timedelta(days=7)
+
+
+def param_truthy(raw: Optional[str]) -> bool:
+    return (raw or '').strip().lower() in {'1', 'true', 'yes', 'on'}
+
+
+def due_membership_qs(
+    *,
+    date_from: date,
+    date_to: date,
+    without_resale: bool = False,
+    exclude_upcoming: bool = False,
+    search: str = '',
+):
+    """
+    Membership periods whose end_date falls in [date_from, date_to].
+
+    - without_resale: exclude members who already have a RESALE payment
+    - exclude_upcoming: exclude periods that have not started yet (start_date > today)
+    """
+    date_from, date_to = normalize_date_bounds(date_from, date_to)
+    today = timezone.now().date()
+
+    qs = (
+        MemberMembership.objects.filter(
+            end_date__gte=date_from,
+            end_date__lte=date_to,
+            transferred_to__isnull=True,
+        )
+        .exclude(status=MemberMembership.STATUS_TRANSFERRED)
+        .select_related(
+            'member',
+            'package',
+            'trainer',
+            'assigned_trainer',
+        )
+        .prefetch_related('payments')
+        .order_by('end_date', 'member__name', 'pk')
+    )
+
+    if exclude_upcoming:
+        qs = qs.filter(Q(start_date__isnull=True) | Q(start_date__lte=today))
+
+    if without_resale:
+        resale_members = PaymentHistory.objects.filter(
+            payment_type='RESALE',
+            member_id=OuterRef('member_id'),
+        )
+        qs = qs.annotate(_has_resale=Exists(resale_members)).filter(_has_resale=False)
+
+    term = (search or '').strip()
+    if term:
+        qs = qs.filter(
+            Q(member__name__icontains=term)
+            | Q(member__reg_no__icontains=term)
+            | Q(member__phone__icontains=term)
+        )
+    return qs
+
+
+def due_membership_row(membership: MemberMembership, *, today: Optional[date] = None) -> dict[str, Any]:
+    today = today or timezone.now().date()
+    member = membership.member
+    package = membership.package
+    trainer = membership.assigned_trainer or membership.trainer
+
+    sale_payments = [
+        p
+        for p in membership.payments.all()
+        if p.refers_to_id is None and (p.payment_type or '') != 'FREEZE'
+    ]
+    sale_payments.sort(key=lambda p: (p.payment_date or date.min, p.pk or 0), reverse=True)
+    primary = sale_payments[0] if sale_payments else None
+
+    price = None
+    discount = None
+    if primary is not None:
+        price = primary.amount
+        discount = primary.discount_amount
+    if price is None and package is not None:
+        price = package.rack_rate or package.base_rate
+
+    if membership.start_date and membership.start_date > today:
+        status_label = 'Upcoming'
+    else:
+        status_label = membership.get_status_display() if membership.status else 'Active'
+
+    plan_label = ''
+    if package and package.name:
+        plan_label = package.name
+    elif membership.plan:
+        plan_label = membership.plan
+    if membership.program_type:
+        plan_label = f'{plan_label} ({membership.program_type})'.strip() if plan_label else membership.program_type
+
+    return {
+        'membership': membership,
+        'member': member,
+        'plan': plan_label or '—',
+        'start_date': membership.start_date,
+        'end_date': membership.end_date,
+        'trainer_name': trainer.name if trainer else '',
+        'price': price,
+        'discount': discount,
+        'status': status_label,
+    }
+
+
+def due_membership_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    expected = sum((r['price'] or Decimal('0') for r in rows), Decimal('0'))
+    return {
+        'member_count': len({r['member'].pk for r in rows}),
+        'row_count': len(rows),
+        'expected_business': expected,
+    }
+
+
+# --- SMS / WhatsApp send log, PT sales, referrals (screen 39) ---
+
+
+def message_send_log_rows(
+    *,
+    date_from: date,
+    date_to: date,
+    search: str = '',
+    kind: str = '',
+) -> list[dict[str, Any]]:
+    """
+    Desk-side message send log from WhatsApp reminder + birthday logs.
+
+    Not a carrier SMS delivery report — no gateway delivery status.
+    """
+    from datetime import datetime, time
+
+    from django.utils import timezone as dj_tz
+
+    from members.models import WhatsAppBirthdayLog, WhatsAppReminderLog
+
+    start_dt = dj_tz.make_aware(datetime.combine(date_from, time.min))
+    end_dt = dj_tz.make_aware(datetime.combine(date_to, time.max))
+    search = (search or '').strip()
+    kind = (kind or '').strip().lower()
+
+    rows: list[dict[str, Any]] = []
+
+    if kind in {'', 'reminder', 'expiry'}:
+        rem_qs = (
+            WhatsAppReminderLog.objects.filter(sent_at__gte=start_dt, sent_at__lte=end_dt)
+            .select_related('member', 'membership')
+            .order_by('-sent_at')
+        )
+        if search:
+            rem_qs = rem_qs.filter(
+                Q(member__name__icontains=search)
+                | Q(member__reg_no__icontains=search)
+                | Q(member__phone__icontains=search)
+                | Q(message_id__icontains=search)
+            )
+        stage_labels = dict(WhatsAppReminderLog.STAGE_CHOICES)
+        for log in rem_qs:
+            rows.append(
+                {
+                    'sent_at': log.sent_at,
+                    'channel': 'WhatsApp',
+                    'kind': 'Expiry reminder',
+                    'detail': stage_labels.get(log.stage, log.stage),
+                    'member': log.member,
+                    'phone': (log.member.phone if log.member_id else '') or '',
+                    'message_id': log.message_id or '',
+                    'status': 'Sent',
+                }
+            )
+
+    if kind in {'', 'birthday'}:
+        bday_qs = (
+            WhatsAppBirthdayLog.objects.filter(sent_at__gte=start_dt, sent_at__lte=end_dt)
+            .select_related('member')
+            .order_by('-sent_at')
+        )
+        if search:
+            bday_qs = bday_qs.filter(
+                Q(member__name__icontains=search)
+                | Q(member__reg_no__icontains=search)
+                | Q(member__phone__icontains=search)
+                | Q(message_id__icontains=search)
+            )
+        for log in bday_qs:
+            rows.append(
+                {
+                    'sent_at': log.sent_at,
+                    'channel': 'WhatsApp',
+                    'kind': 'Birthday',
+                    'detail': f'Year {log.year}',
+                    'member': log.member,
+                    'phone': (log.member.phone if log.member_id else '') or '',
+                    'message_id': log.message_id or '',
+                    'status': 'Sent',
+                }
+            )
+
+    rows.sort(key=lambda r: r['sent_at'] or start_dt, reverse=True)
+    return rows
+
+
+def pt_sales_qs(
+    *,
+    date_from: date,
+    date_to: date,
+    trainer_id: str = '',
+    search: str = '',
+):
+    """Personal Programme periods with start_date in range (PT sales proxy)."""
+    qs = (
+        MemberMembership.objects.filter(
+            program_type='PP',
+            start_date__gte=date_from,
+            start_date__lte=date_to,
+        )
+        .select_related('member', 'package', 'trainer', 'assigned_trainer')
+        .prefetch_related('payments')
+        .order_by('-start_date', '-pk')
+    )
+    if trainer_id:
+        try:
+            tid = int(str(trainer_id).strip())
+        except (TypeError, ValueError):
+            tid = None
+        if tid:
+            qs = qs.filter(Q(trainer_id=tid) | Q(assigned_trainer_id=tid))
+    search = (search or '').strip()
+    if search:
+        qs = qs.filter(
+            Q(member__name__icontains=search)
+            | Q(member__reg_no__icontains=search)
+            | Q(member__phone__icontains=search)
+            | Q(package__name__icontains=search)
+            | Q(trainer__name__icontains=search)
+            | Q(assigned_trainer__name__icontains=search)
+        )
+    return qs
+
+
+def pt_sales_row(membership: MemberMembership) -> dict[str, Any]:
+    trainer = membership.trainer or membership.assigned_trainer
+    package = membership.package
+    amount = Decimal('0')
+    invoice = ''
+    for pay in membership.payments.all():
+        if pay.refers_to_id:
+            continue
+        if pay.payment_type in ('PP', 'RESALE') or (
+            pay.period_id == membership.pk and membership.program_type == 'PP'
+        ):
+            amount += pay.amount or Decimal('0')
+            if not invoice and pay.invoice_number:
+                invoice = pay.invoice_number
+    if amount == 0 and package is not None:
+        amount = package.base_rate or package.rack_rate or Decimal('0')
+
+    sessions = package.session_limit if package is not None else None
+    today = timezone.localdate()
+    if membership.status == MemberMembership.STATUS_TRANSFERRED:
+        status = 'Transferred'
+    elif membership.status == MemberMembership.STATUS_FROZEN or membership.is_suspended:
+        status = 'Frozen'
+    elif membership.end_date and membership.end_date < today:
+        status = 'Past'
+    elif membership.start_date and membership.start_date > today:
+        status = 'Upcoming'
+    else:
+        status = 'Active'
+
+    return {
+        'membership': membership,
+        'member': membership.member,
+        'trainer_name': trainer.name if trainer else '',
+        'package_name': package.name if package else (membership.plan or ''),
+        'start_date': membership.start_date,
+        'end_date': membership.end_date,
+        'total_sessions': sessions,
+        'attended_sessions': None,
+        'amount': amount,
+        'invoice': invoice,
+        'status': status,
+    }
+
+
+def pt_sales_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    total = sum((r['amount'] or Decimal('0') for r in rows), Decimal('0'))
+    return {
+        'pt_count': len(rows),
+        'total_amount': total,
+    }
+
+
+def referral_report_rows(
+    *,
+    date_from: date,
+    date_to: date,
+    search: str = '',
+    status: str = '',
+) -> list[dict[str, Any]]:
+    """Referral rewards in range, plus referred members without a reward row."""
+    from datetime import datetime, time
+
+    from django.utils import timezone as dj_tz
+
+    from members.models import MemberReferralReward
+
+    start_dt = dj_tz.make_aware(datetime.combine(date_from, time.min))
+    end_dt = dj_tz.make_aware(datetime.combine(date_to, time.max))
+    search = (search or '').strip()
+    status = (status or '').strip()
+
+    reward_qs = (
+        MemberReferralReward.objects.filter(applied_at__gte=start_dt, applied_at__lte=end_dt)
+        .select_related('referred_member', 'referrer')
+        .order_by('-applied_at')
+    )
+    if status:
+        reward_qs = reward_qs.filter(status=status)
+    if search:
+        reward_qs = reward_qs.filter(
+            Q(referred_member__name__icontains=search)
+            | Q(referred_member__reg_no__icontains=search)
+            | Q(referred_member__phone__icontains=search)
+            | Q(referrer__name__icontains=search)
+            | Q(referrer__reg_no__icontains=search)
+        )
+
+    rows: list[dict[str, Any]] = []
+    rewarded_ids: set[int] = set()
+    status_labels = dict(MemberReferralReward.STATUS_CHOICES)
+    for reward in reward_qs:
+        rewarded_ids.add(reward.referred_member_id)
+        rows.append(
+            {
+                'member': reward.referred_member,
+                'referrer': reward.referrer,
+                'referral_date': reward.applied_at,
+                'referral_type': status_labels.get(reward.status, reward.status),
+                'status_code': reward.status,
+                'email': (reward.referred_member.email if reward.referred_member_id else '') or '',
+                'source': 'reward',
+            }
+        )
+
+    # Members linked via referred_by with no reward row yet
+    # (Member has no created_at — use earliest membership start as join proxy)
+    if not status:
+        from django.db.models import Min
+
+        linked_qs = (
+            Member.objects.filter(referred_by__isnull=False)
+            .exclude(pk__in=rewarded_ids)
+            .annotate(joined_on=Min('memberships__start_date'))
+            .filter(joined_on__gte=date_from, joined_on__lte=date_to)
+            .select_related('referred_by')
+            .order_by('-joined_on')
+        )
+        if search:
+            linked_qs = linked_qs.filter(
+                Q(name__icontains=search)
+                | Q(reg_no__icontains=search)
+                | Q(phone__icontains=search)
+                | Q(referred_by__name__icontains=search)
+                | Q(referred_by__reg_no__icontains=search)
+            )
+        for member in linked_qs:
+            rows.append(
+                {
+                    'member': member,
+                    'referrer': member.referred_by,
+                    'referral_date': member.joined_on,
+                    'referral_type': 'Linked (no reward yet)',
+                    'status_code': 'linked',
+                    'email': member.email or '',
+                    'source': 'link',
+                }
+            )
+
+    def _sort_key(row):
+        val = row.get('referral_date') or start_dt
+        if isinstance(val, date) and not isinstance(val, datetime):
+            return dj_tz.make_aware(datetime.combine(val, time.min))
+        return val
+
+    rows.sort(key=_sort_key, reverse=True)
+    return rows

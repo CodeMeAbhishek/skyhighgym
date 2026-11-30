@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+
+{% block title %}Export coupon catalog | {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 520px;">
+    <div class="mb-3">
+        <a href="{% url 'members:coupon_list' %}" class="text-decoration-none small">
+            <i class="fas fa-arrow-left me-1" aria-hidden="true"></i>Back to Coupon Management
+        </a>
+    </div>
+
+    <h2 class="mb-1"><i class="fas fa-file-csv me-2" aria-hidden="true"></i>Export coupon catalog</h2>
+    <p class="text-muted mb-3">
+        For security, enter the verification code we emailed you. The code expires in a few minutes.
+    </p>
+
+    {% if debug_otp %}
+    <div class="alert alert-warning" role="status">
+        For local testing, your code is <code>{{ debug_otp }}</code>.
+    </div>
+    {% endif %}
+
+    <form method="post" action="{% url 'members:coupon_export_verify' %}" class="border rounded p-3 js-busy-on-submit">
+        {% csrf_token %}
+        <div class="mb-3">
+            <label class="form-label" for="otp">Verification code</label>
+            <input type="text"
+                   class="form-control form-control-lg"
+                   id="otp"
+                   name="otp"
+                   inputmode="numeric"
+                   autocomplete="one-time-code"
+                   maxlength="6"
+                   pattern="[0-9]{6}"
+                   required
+                   autofocus
+                   aria-describedby="otpHelp">
+            <div id="otpHelp" class="form-text">6-digit code from your email.</div>
+        </div>
+        <div class="d-grid gap-2">
+            <button type="submit" class="btn btn-primary" data-loading-text="Checking…">
+                <i class="fas fa-download me-1" aria-hidden="true"></i>Verify and download CSV
+            </button>
+            <a href="{% url 'members:coupon_export_request_otp' %}" class="btn btn-outline-secondary">
+                Send a new code
+            </a>
+        </div>
+    </form>
+</div>
+{% endblock %}

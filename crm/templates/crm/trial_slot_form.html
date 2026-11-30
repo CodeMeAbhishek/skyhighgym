@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ title }} | {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 720px;">
+    <div class="mb-3">
+        <h2 class="mb-1">{{ title }}</h2>
+        <p class="text-muted mb-0">
+            These slots are for <strong>prospects and enquiries</strong> who have not joined yet.
+            Do not use this for existing members.
+        </p>
+    </div>
+
+    <form method="post" class="border rounded p-3" novalidate>
+        {% csrf_token %}
+        <div class="row g-3">
+            <div class="col-12 col-md-6">
+                <label class="form-label" for="{{ form.activity_type.id_for_label }}">Activity type *</label>
+                {{ form.activity_type }}
+                {% if form.activity_type.errors %}<div class="text-danger small">{{ form.activity_type.errors }}</div>{% endif %}
+            </div>
+            <div class="col-12 col-md-6">
+                <label class="form-label" for="{{ form.interval.id_for_label }}">Duration</label>
+                {{ form.interval }}
+                <div class="form-text">{{ form.interval.help_text }}</div>
+            </div>
+            <div class="col-6">
+                <label class="form-label" for="{{ form.start_time.id_for_label }}">Start time *</label>
+                {{ form.start_time }}
+                {% if form.start_time.errors %}<div class="text-danger small">{{ form.start_time.errors }}</div>{% endif %}
+            </div>
+            <div class="col-6">
+                <label class="form-label" for="{{ form.end_time.id_for_label }}">End time *</label>
+                {{ form.end_time }}
+                {% if form.end_time.errors %}<div class="text-danger small">{{ form.end_time.errors }}</div>{% endif %}
+            </div>
+            <div class="col-6">
+                <label class="form-label" for="{{ form.start_date.id_for_label }}">Start date *</label>
+                {{ form.start_date }}
+                {% if form.start_date.errors %}<div class="text-danger small">{{ form.start_date.errors }}</div>{% endif %}
+            </div>
+            <div class="col-6">
+                <label class="form-label" for="{{ form.end_date.id_for_label }}">End date *</label>
+                {{ form.end_date }}
+                <div class="form-text">{{ form.end_date.help_text }}</div>
+                {% if form.end_date.errors %}<div class="text-danger small">{{ form.end_date.errors }}</div>{% endif %}
+            </div>
+            <div class="col-6">
+                <label class="form-label" for="{{ form.capacity.id_for_label }}">Max people *</label>
+                {{ form.capacity }}
+                <div class="form-text">{{ form.capacity.help_text }}</div>
+                {% if form.capacity.errors %}<div class="text-danger small">{{ form.capacity.errors }}</div>{% endif %}
+            </div>
+            <div class="col-6">
+                <label class="form-label" for="{{ form.trainer.id_for_label }}">Trainer</label>
+                {{ form.trainer }}
+            </div>
+            <div class="col-12">
+                <label class="form-label" for="{{ form.notes.id_for_label }}">Notes</label>
+                {{ form.notes }}
+            </div>
+        </div>
+        {% if form.non_field_errors %}
+        <div class="alert alert-danger mt-3 mb-0">{{ form.non_field_errors }}</div>
+        {% endif %}
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1" aria-hidden="true"></i>Create slots</button>
+            <a href="{% url 'crm:trial_slot_calendar' %}" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var interval = document.getElementById('id_trial_interval');
+    var start = document.getElementById('id_trial_start_time');
+    var end = document.getElementById('id_trial_end_time');
+    if (!interval || !start || !end) return;
+    function fillEnd() {
+        var mins = parseInt(interval.value, 10);
+        if (!mins || !start.value) return;
+        var parts = start.value.split(':');
+        if (parts.length < 2) return;
+        var d = new Date(1970, 0, 1, parseInt(parts[0], 10), parseInt(parts[1], 10), 0);
+        d.setMinutes(d.getMinutes() + mins);
+        var hh = String(d.getHours()).padStart(2, '0');
+        var mm = String(d.getMinutes()).padStart(2, '0');
+        end.value = hh + ':' + mm;
+    }
+    interval.addEventListener('change', fillEnd);
+    start.addEventListener('change', fillEnd);
+})();
+</script>
+{% endblock %}

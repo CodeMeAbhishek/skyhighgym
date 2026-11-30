@@ -82,7 +82,8 @@ class Phase6CrmTests(TestCase):
         resp = self.client.get(reverse('crm:follow_up_queue'))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'Queue Lead')
-        self.assertContains(resp, 'Overdue')
+        self.assertContains(resp, 'Total Follow Ups')
+        self.assertNotContains(resp, 'Due today')
 
     def test_mark_lead_converted_sets_status(self):
         lead = Lead.objects.create(
@@ -337,7 +338,7 @@ class Phase6ClassesTests(TestCase):
             ).exists()
         )
 
-    def test_capacity_blocks_extra_booking(self):
+    def test_capacity_full_goes_to_waitlist(self):
         m2 = Member.objects.create(reg_no='G2', name='Second', phone='+919888877755')
         m3 = Member.objects.create(reg_no='G3', name='Third', phone='+919888877744')
         ClassBooking.objects.create(group_class=self.session, member=self.member, booked_by=self.user)
@@ -346,10 +347,95 @@ class Phase6ClassesTests(TestCase):
             reverse('classes:class_detail', args=[self.session.pk]),
             {'member': m3.pk, 'notes': ''},
         )
-        self.assertEqual(resp.status_code, 200)
-        self.assertFalse(
-            ClassBooking.objects.filter(group_class=self.session, member=m3).exists()
+        self.assertEqual(resp.status_code, 302)
+        booking = ClassBooking.objects.get(group_class=self.session, member=m3)
+        self.assertEqual(booking.status, ClassBooking.STATUS_WAITLIST)
+
+    def test_promote_waitlist_and_member_status(self):
+        m2 = Member.objects.create(reg_no='G2', name='Second', phone='+919888877755')
+        m3 = Member.objects.create(reg_no='G3', name='Third', phone='+919888877744')
+        ClassBooking.objects.create(group_class=self.session, member=self.member, booked_by=self.user)
+        ClassBooking.objects.create(group_class=self.session, member=m2, booked_by=self.user)
+        wait = ClassBooking.objects.create(
+            group_class=self.session,
+            member=m3,
+            booked_by=self.user,
+            status=ClassBooking.STATUS_WAITLIST,
         )
+        # Full — promote blocked
+        resp = self.client.post(
+            reverse('classes:booking_set_status', args=[wait.pk]),
+            {'action': 'promote'},
+        )
+        self.assertEqual(resp.status_code, 302)
+        wait.refresh_from_db()
+        self.assertEqual(wait.status, ClassBooking.STATUS_WAITLIST)
+
+        first = ClassBooking.objects.get(group_class=self.session, member=self.member)
+        self.client.post(reverse('classes:booking_cancel', args=[first.pk]))
+        resp = self.client.post(
+            reverse('classes:booking_set_status', args=[wait.pk]),
+            {'action': 'promote'},
+        )
+        self.assertEqual(resp.status_code, 302)
+        wait.refresh_from_db()
+        self.assertEqual(wait.status, ClassBooking.STATUS_BOOKED)
+
+        resp = self.client.post(
+            reverse('classes:booking_set_status', args=[wait.pk]),
+            {'action': 'attended'},
+        )
+        self.assertEqual(resp.status_code, 302)
+        wait.refresh_from_db()
+        self.assertEqual(wait.status, ClassBooking.STATUS_ATTENDED)
+
+        resp = self.client.post(
+            reverse('classes:booking_set_status', args=[wait.pk]),
+            {'action': 'no_show'},
+        )
+        self.assertEqual(resp.status_code, 302)
+        wait.refresh_from_db()
+        self.assertEqual(wait.status, ClassBooking.STATUS_NO_SHOW)
+
+    def test_toggle_status_and_date_filter(self):
+        resp = self.client.post(reverse('classes:class_toggle_status', args=[self.session.pk]))
+        self.assertEqual(resp.status_code, 302)
+        self.session.refresh_from_db()
+        self.assertFalse(self.session.is_active)
+
+        day = self.session.session_date.isoformat()
+        resp = self.client.get(reverse('classes:class_list'), {'session_date': day, 'show': 'all'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Morning Yoga')
+        self.assertContains(resp, 'Activate')
+
+    def test_past_class_blocks_book_and_cancel(self):
+        past = GroupClass.objects.create(
+            name='Yesterday Yoga',
+            instructor=self.trainer,
+            session_date=date.today() - timedelta(days=1),
+            start_time=time(7, 0),
+            end_time=time(8, 0),
+            capacity=5,
+        )
+        booking = ClassBooking.objects.create(
+            group_class=past, member=self.member, booked_by=self.user
+        )
+        resp = self.client.post(
+            reverse('classes:class_detail', args=[past.pk]),
+            {'member': self.member.pk, 'notes': ''},
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(
+            ClassBooking.objects.filter(group_class=past).exclude(
+                status=ClassBooking.STATUS_CANCELLED
+            ).count(),
+            1,
+        )
+        resp = self.client.post(reverse('classes:booking_cancel', args=[booking.pk]))
+        self.assertEqual(resp.status_code, 302)
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, ClassBooking.STATUS_BOOKED)
 
     def test_duplicate_booking_blocked(self):
         ClassBooking.objects.create(group_class=self.session, member=self.member, booked_by=self.user)
@@ -398,7 +484,9 @@ class Phase6ClassesTests(TestCase):
                 'name': 'HIIT Blast',
                 'description': 'Cardio',
                 'instructor': self.trainer.pk,
-                'session_date': tomorrow,
+                'interval': '60',
+                'start_date': tomorrow,
+                'end_date': tomorrow,
                 'start_time': '18:00',
                 'end_time': '19:00',
                 'capacity': '15',
@@ -431,14 +519,74 @@ class Phase6ClassesTests(TestCase):
         self.assertContains(resp, 'HIIT Blast')
         self.assertContains(resp, 'Class Member')
 
+        # Cancel from booking list
+        booking = ClassBooking.objects.get(group_class=session, member=self.member)
+        resp = self.client.post(
+            reverse('classes:booking_cancel', args=[booking.pk]),
+            {'next': reverse('classes:booking_list')},
+        )
+        self.assertEqual(resp.status_code, 302)
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, ClassBooking.STATUS_CANCELLED)
+
+    def test_date_range_create_expands_sessions(self):
+        start = date.today() + timedelta(days=1)
+        end = start + timedelta(days=2)
+        resp = self.client.post(
+            reverse('classes:class_add'),
+            {
+                'name': 'Spin Week',
+                'description': '',
+                'instructor': self.trainer.pk,
+                'interval': '',
+                'start_date': start.isoformat(),
+                'end_date': end.isoformat(),
+                'start_time': '09:00',
+                'end_time': '10:00',
+                'capacity': '10',
+                'is_active': 'on',
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        sessions = list(
+            GroupClass.objects.filter(name='Spin Week').order_by('session_date')
+        )
+        self.assertEqual(len(sessions), 3)
+        self.assertEqual(sessions[0].session_date, start)
+        self.assertEqual(sessions[2].session_date, end)
+
+        # Interval preset fills end time
+        day = (date.today() + timedelta(days=5)).isoformat()
+        resp = self.client.post(
+            reverse('classes:class_add'),
+            {
+                'name': 'Interval Yoga',
+                'description': '',
+                'instructor': '',
+                'interval': '90',
+                'start_date': day,
+                'end_date': day,
+                'start_time': '07:00',
+                'end_time': '',
+                'capacity': '8',
+                'is_active': 'on',
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        yoga = GroupClass.objects.get(name='Interval Yoga')
+        self.assertEqual(yoga.end_time, time(8, 30))
+
     def test_invalid_end_before_start(self):
+        day = (date.today() + timedelta(days=3)).isoformat()
         form_resp = self.client.post(
             reverse('classes:class_add'),
             {
                 'name': 'Bad Times',
                 'description': '',
                 'instructor': '',
-                'session_date': (date.today() + timedelta(days=3)).isoformat(),
+                'interval': '',
+                'start_date': day,
+                'end_date': day,
                 'start_time': '10:00',
                 'end_time': '09:00',
                 'capacity': '10',

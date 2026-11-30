@@ -1,0 +1,377 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ID Card — {{ member_name }} | {{ gym.name }}</title>
+    <style>
+        /*
+          Fixed physical card size (screen = print = PDF preview).
+          Do not use fluid % widths — they stretch when chrome is removed.
+          CR80-ish: 85.6 × 54 mm; we use 95 × 60 mm for readable staff preview/print.
+        */
+        :root {
+            --id-accent: {{ gym.accent_color|default:'#E53935' }};
+            --id-ink: #1a1a1a;
+            --id-muted: #555;
+            --id-line: #d0d0d0;
+            --id-bg: #f4f5f7;
+            --id-card-w: 95mm;
+            --id-card-h: 60mm;
+            --id-gap: 8mm;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 1.25rem;
+            background: var(--id-bg);
+            color: var(--id-ink);
+            font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+            font-size: 11px;
+            line-height: 1.3;
+        }
+        .id-toolbar {
+            width: calc(2 * var(--id-card-w) + var(--id-gap));
+            max-width: 100%;
+            margin: 0 auto 1rem;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .id-toolbar h1 {
+            margin: 0;
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: var(--id-ink);
+        }
+        .id-toolbar .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+        .id-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.45rem 0.85rem;
+            border-radius: 6px;
+            border: 1px solid transparent;
+            font-size: 0.875rem;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+            transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+        }
+        .id-btn:focus-visible {
+            outline: 2px solid var(--id-accent);
+            outline-offset: 2px;
+        }
+        .id-btn-primary {
+            background: var(--id-accent);
+            color: #fff;
+        }
+        .id-btn-primary:hover { filter: brightness(0.95); color: #fff; }
+        .id-btn-ghost {
+            background: #fff;
+            color: var(--id-ink);
+            border-color: #c5cad3;
+        }
+        .id-btn-ghost:hover { background: #eef0f3; }
+        .id-sheet {
+            width: calc(2 * var(--id-card-w) + var(--id-gap));
+            max-width: 100%;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: var(--id-card-w) var(--id-card-w);
+            gap: var(--id-gap);
+            justify-content: start;
+        }
+        .id-card {
+            width: var(--id-card-w);
+            height: var(--id-card-h);
+            min-width: var(--id-card-w);
+            min-height: var(--id-card-h);
+            max-width: var(--id-card-w);
+            max-height: var(--id-card-h);
+            background: #fff;
+            border: 1px solid var(--id-line);
+            border-radius: 4px;
+            overflow: hidden;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+            display: flex;
+            flex-direction: column;
+        }
+        .id-card-header {
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+            padding: 0.35rem 0.55rem;
+            border-bottom: 2.5px solid var(--id-accent);
+            background: #fff;
+            flex-shrink: 0;
+        }
+        .id-card-header img.logo {
+            height: 28px;
+            width: auto;
+            max-width: 72px;
+            object-fit: contain;
+        }
+        .id-card-header .gym-name {
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.01em;
+            line-height: 1.15;
+        }
+        .id-card-body {
+            padding: 0.4rem 0.55rem;
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            gap: 0.5rem;
+            overflow: hidden;
+        }
+        .id-photo {
+            width: 18mm;
+            height: 22mm;
+            flex-shrink: 0;
+            border: 1px solid var(--id-line);
+            border-radius: 2px;
+            background: #eef0f3;
+            object-fit: cover;
+            display: block;
+        }
+        .id-photo-placeholder {
+            width: 18mm;
+            height: 22mm;
+            flex-shrink: 0;
+            border: 1px dashed #b8bec8;
+            border-radius: 2px;
+            background: #f0f2f5;
+            color: #8a93a0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.62rem;
+            text-align: center;
+            padding: 0.2rem;
+        }
+        .id-fields {
+            flex: 1;
+            min-width: 0;
+            min-height: 0;
+        }
+        .id-row {
+            display: grid;
+            grid-template-columns: 22mm 1fr;
+            gap: 0.1rem 0.35rem;
+            margin-bottom: 0.12rem;
+            align-items: baseline;
+        }
+        .id-row .label {
+            color: var(--id-muted);
+            font-weight: 600;
+            font-size: 0.58rem;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+        }
+        .id-row .value {
+            font-weight: 600;
+            font-size: 0.72rem;
+            word-break: break-word;
+        }
+        .id-card-footer {
+            padding: 0.25rem 0.55rem 0.35rem;
+            border-top: 1px solid var(--id-line);
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 0.5rem;
+            font-size: 0.58rem;
+            color: var(--id-muted);
+            flex-shrink: 0;
+        }
+        .id-sig {
+            text-align: right;
+        }
+        .id-sig img {
+            height: 18px;
+            max-width: 70px;
+            object-fit: contain;
+            display: block;
+            margin: 0 0 0.05rem auto;
+        }
+        .id-sig .sig-label {
+            font-weight: 600;
+            color: var(--id-ink);
+            font-size: 0.58rem;
+        }
+        .id-reverse .id-card-body {
+            flex-direction: column;
+        }
+        .id-address {
+            font-size: 0.62rem;
+            color: var(--id-muted);
+            margin-bottom: 0.25rem;
+            line-height: 1.3;
+        }
+        .id-hint {
+            width: calc(2 * var(--id-card-w) + var(--id-gap));
+            max-width: 100%;
+            margin: 0.85rem auto 0;
+            color: var(--id-muted);
+            font-size: 0.8rem;
+        }
+        /* Narrow viewports: stack but keep fixed card size (no stretch) */
+        @media (max-width: 720px) {
+            .id-sheet {
+                width: var(--id-card-w);
+                grid-template-columns: var(--id-card-w);
+            }
+            .id-toolbar, .id-hint { width: var(--id-card-w); }
+        }
+        /* @page margin:0 — no room for Chrome Headers & Footers; pad body instead */
+        @page {
+            size: A4 landscape;
+            margin: 0;
+        }
+        @media print {
+            body {
+                background: #fff !important;
+                padding: 12mm !important;
+                margin: 0 !important;
+            }
+            .id-toolbar, .id-hint, .no-print { display: none !important; }
+            .id-sheet {
+                width: calc(2 * var(--id-card-w) + var(--id-gap));
+                max-width: none;
+                gap: var(--id-gap);
+                grid-template-columns: var(--id-card-w) var(--id-card-w);
+                page-break-inside: avoid;
+            }
+            .id-card {
+                width: var(--id-card-w) !important;
+                height: var(--id-card-h) !important;
+                min-width: var(--id-card-w) !important;
+                min-height: var(--id-card-h) !important;
+                max-width: var(--id-card-w) !important;
+                max-height: var(--id-card-h) !important;
+                box-shadow: none;
+                border-radius: 0;
+                page-break-inside: avoid;
+            }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .id-btn { transition: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="id-toolbar no-print">
+        <h1>ID Card</h1>
+        <div class="actions">
+            <a class="id-btn id-btn-ghost" href="{% url 'members:member_detail' member.pk %}">Back to member</a>
+            {% if not auto_print %}
+            <a class="id-btn id-btn-primary" href="{% url 'members:member_id_card_print' member.pk membership.pk %}">
+                Generate &amp; Print ID Card
+            </a>
+            {% else %}
+            <button type="button" class="id-btn id-btn-primary" onclick="window.print()">Print</button>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="id-sheet">
+        {# Front #}
+        <article class="id-card id-front" aria-label="ID card front">
+            <header class="id-card-header">
+                {% if logo_data_uri %}
+                <img class="logo" src="{{ logo_data_uri }}" alt="">
+                {% elif gym.logo %}
+                <img class="logo" src="{{ gym.logo_src }}" alt="">
+                {% endif %}
+                <div class="gym-name">{{ gym.name }}</div>
+            </header>
+            <div class="id-card-body">
+                {% if photo_url %}
+                <img class="id-photo" src="{{ photo_url }}" alt="Member photo">
+                {% else %}
+                <div class="id-photo-placeholder" aria-hidden="true">No photo</div>
+                {% endif %}
+                <div class="id-fields">
+                    <div class="id-row"><span class="label">Membership No</span><span class="value">{{ membership_no }}</span></div>
+                    <div class="id-row"><span class="label">Name</span><span class="value">{{ member_name }}</span></div>
+                    <div class="id-row"><span class="label">Contact No</span><span class="value">{{ contact_no }}</span></div>
+                    <div class="id-row"><span class="label">Blood Group</span><span class="value">{{ blood_group }}</span></div>
+                    <div class="id-row"><span class="label">Enrolled For</span><span class="value">{{ enrolled_for }}</span></div>
+                    <div class="id-row"><span class="label">Batch</span><span class="value">{{ batch_label }}</span></div>
+                    <div class="id-row"><span class="label">Valid Till</span><span class="value">{{ valid_till }}</span></div>
+                </div>
+            </div>
+            <footer class="id-card-footer">
+                <div>{{ jurisdiction }}</div>
+                <div class="id-sig">
+                    {% if signature_data_uri %}
+                    <img src="{{ signature_data_uri }}" alt="">
+                    {% elif gym.signature %}
+                    <img src="{% static gym.signature %}" alt="">
+                    {% endif %}
+                    <div class="sig-label">Authorised Signature</div>
+                </div>
+            </footer>
+        </article>
+
+        {# Reverse #}
+        <article class="id-card id-reverse" aria-label="ID card reverse">
+            <header class="id-card-header">
+                {% if logo_data_uri %}
+                <img class="logo" src="{{ logo_data_uri }}" alt="">
+                {% elif gym.logo %}
+                <img class="logo" src="{{ gym.logo_src }}" alt="">
+                {% endif %}
+                <div class="gym-name">{{ gym.name }}</div>
+            </header>
+            <div class="id-card-body">
+                {% if gym.address %}
+                <div class="id-address">{{ gym.address }}</div>
+                {% endif %}
+                <div class="id-fields">
+                    <div class="id-row"><span class="label">Receipt No</span><span class="value">{{ receipt_no }}</span></div>
+                    <div class="id-row"><span class="label">Duration</span><span class="value">{{ duration_label }}</span></div>
+                    <div class="id-row"><span class="label">Fees</span><span class="value">{{ fees }}</span></div>
+                    <div class="id-row"><span class="label">Payment Type</span><span class="value">{{ payment_type }}</span></div>
+                    <div class="id-row"><span class="label">Transaction</span><span class="value">{{ transaction }}</span></div>
+                    <div class="id-row"><span class="label">GSTIN</span><span class="value">{% if gym.gstin %}{{ gym.gstin }}{% else %}—{% endif %}</span></div>
+                </div>
+            </div>
+            <footer class="id-card-footer">
+                <div>
+                    {% if gym.contact %}
+                    For queries, contact {{ gym.contact }}
+                    {% elif gym.contact_line %}
+                    {{ gym.contact_line }}
+                    {% else %}
+                    Keep this card for entry.
+                    {% endif %}
+                </div>
+            </footer>
+        </article>
+    </div>
+
+    {% if not auto_print %}
+    <p class="id-hint no-print">Preview only. Card size is fixed at 95×60&nbsp;mm for screen and print.</p>
+    {% endif %}
+
+    {% if auto_print %}
+    <script>
+        window.addEventListener('load', function () {
+            setTimeout(function () { window.print(); }, 250);
+        });
+    </script>
+    {% endif %}
+</body>
+</html>

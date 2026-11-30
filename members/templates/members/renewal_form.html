@@ -2,7 +2,7 @@
 {% load membership_tags %}
 {% load members_extras %}
 
-{% block title %}Renew Membership - {{ member.name }}{% endblock %}
+{% block title %}{% if is_resale %}Resale Plan{% else %}Renew Membership{% endif %} - {{ member.name }}{% endblock %}
 
 {% block content %}
 <style>
@@ -61,7 +61,8 @@
     }
 
     .main-card {
-        background: white;
+        background: var(--bg-lighter, white);
+        color: var(--text-dark, #2c3e50);
         border-radius: 15px;
         box-shadow: 0 8px 30px rgba(0,0,0,0.12);
         overflow: hidden;
@@ -107,7 +108,7 @@
     .section-title {
         font-size: 1.3rem;
         font-weight: 600;
-        color: var(--primary-dark);
+        color: var(--text-dark, #2c3e50);
         margin-bottom: 20px;
         display: flex;
         align-items: center;
@@ -132,9 +133,10 @@
     }
 
     .status-card {
-        background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);
+        background: linear-gradient(135deg, var(--bg-light, #f8f9fa) 0%, var(--bg-lighter, #ffffff) 100%);
         border-radius: 12px;
-        border: 1px solid #dee2e6;
+        border: 1px solid var(--border-color, #dee2e6);
+        color: var(--text-dark, #2c3e50);
         overflow: hidden;
         transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         animation: fadeInUp 0.6s ease-out both;
@@ -196,13 +198,13 @@
 
     .status-item .label {
         font-weight: 600;
-        color: #495057;
+        color: var(--muted-text, #495057);
         margin-right: 8px;
         min-width: 90px;
     }
 
     .status-item .value {
-        color: var(--primary-dark);
+        color: var(--text-dark, #2c3e50);
         font-weight: 500;
     }
 
@@ -227,9 +229,9 @@
     }
 
     .badge.upcoming {
-        background: linear-gradient(135deg, #ffc107 0%, #ff9800 100%);
-        color: white;
-        box-shadow: 0 4px 15px rgba(255, 193, 7, 0.3);
+        background: var(--accent-orange, #f39c12);
+        color: #1a1a1a;
+        box-shadow: none;
     }
 
     .badge.expired {
@@ -241,7 +243,7 @@
     .no-membership {
         text-align: center;
         padding: 30px 20px;
-        color: #6c757d;
+        color: var(--muted-text, #6c757d);
         animation: fadeIn 0.8s ease-out;
     }
 
@@ -265,12 +267,13 @@
     }
 
     .program-card {
-        border: 2px solid #dee2e6;
+        border: 2px solid var(--border-color, #dee2e6);
         border-radius: 12px;
         overflow: hidden;
         transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
         cursor: pointer;
-        background: white;
+        background: var(--bg-lighter, white);
+        color: var(--text-dark, #2c3e50);
         animation: fadeInUp 0.6s ease-out both;
     }
 
@@ -301,7 +304,7 @@
         border-color: var(--accent-blue);
         box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.2);
         transform: translateY(-5px);
-        background: linear-gradient(135deg, #ffffff 0%, #f0f8ff 100%);
+        background: linear-gradient(135deg, var(--bg-lighter, #ffffff) 0%, var(--bg-hover, #f0f8ff) 100%);
     }
 
     .card-icon {
@@ -326,11 +329,11 @@
         font-size: 1.2rem;
         font-weight: 700;
         margin-bottom: 10px;
-        color: var(--primary-dark);
+        color: var(--text-dark, #2c3e50);
     }
 
     .card-info .card-description {
-        color: #6c757d;
+        color: var(--muted-text, #6c757d);
         font-size: 0.95rem;
         margin-bottom: 15px;
         line-height: 1.5;
@@ -357,9 +360,9 @@
     }
 
     .status-badge.upcoming {
-        background: linear-gradient(135deg, #ffc107 0%, #ff9800 100%);
-        color: white;
-        box-shadow: 0 4px 15px rgba(255, 193, 7, 0.3);
+        background: var(--accent-orange, #f39c12);
+        color: #1a1a1a;
+        box-shadow: none;
     }
 
     .status-badge.expired {
@@ -376,7 +379,7 @@
     .status-detail {
         display: block;
         font-size: 0.85rem;
-        color: #6c757d;
+        color: var(--muted-text, #6c757d);
         font-weight: 500;
     }
 
@@ -385,7 +388,7 @@
         border-left: 5px solid var(--accent-blue);
         padding: 15px 18px;
         border-radius: 8px;
-        color: #495057;
+        color: var(--muted-text, #495057);
         font-size: 0.9rem;
         animation: slideIn 0.6s ease-out 0.3s both;
         transition: all 0.3s ease;
@@ -403,10 +406,11 @@
 
     .form-section {
         margin-bottom: 30px;
-        border: 1px solid #dee2e6;
+        border: 1px solid var(--border-color, #dee2e6);
         border-radius: 12px;
         padding: 25px;
-        background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);
+        background: linear-gradient(135deg, var(--bg-light, #f8f9fa) 0%, var(--bg-lighter, #ffffff) 100%);
+        color: var(--text-dark, #2c3e50);
         animation: fadeInUp 0.8s ease-out both;
         transition: all 0.3s ease;
     }
@@ -418,7 +422,7 @@
     .section-header {
         font-size: 1.2rem;
         font-weight: 700;
-        color: var(--primary-dark);
+        color: var(--text-dark, #2c3e50);
         margin-bottom: 25px;
         padding-bottom: 12px;
         border-bottom: 3px solid var(--accent-blue);
@@ -456,7 +460,7 @@
     .field-label {
         font-weight: 600;
         margin-bottom: 8px;
-        color: #495057;
+        color: var(--muted-text, #495057);
         font-size: 0.95rem;
         transition: color 0.3s ease;
     }
@@ -482,7 +486,7 @@
 
     .form-control:hover,
     .form-select:hover {
-        border-color: #adb5bd;
+        border-color: var(--muted-text, #adb5bd);
     }
 
     .form-control:focus,
@@ -495,7 +499,7 @@
 
     .field-help {
         font-size: 0.85rem;
-        color: #6c757d;
+        color: var(--muted-text, #6c757d);
         margin-top: 6px;
         font-style: italic;
     }
@@ -625,7 +629,12 @@
     <div class="renewal-container">
         <div class="main-card">
             <div class="card-header">
-                <h2 class="card-title">Renew Membership for {{ member.name }}</h2>
+                <h2 class="card-title">
+                    {% if is_resale %}Resale Plan for {{ member.name }}{% else %}Renew Membership for {{ member.name }}{% endif %}
+                </h2>
+                {% if is_resale %}
+                <p class="mb-0 mt-2 small opacity-75">New sale on this member file (tagged as resale). Overlap rules match renew.</p>
+                {% endif %}
             </div>
             <div class="card-body">
                 <!-- Current Membership Status Overview -->
@@ -775,16 +784,18 @@
                     </div>
                 </div>
             
-                <form method="post" novalidate class="renewal-form js-busy-on-submit">
+                <form method="post" novalidate class="renewal-form js-busy-on-submit" enctype="multipart/form-data">
                     {% csrf_token %}
                     <div id="has-pp-flag" data-has-pp="{{ has_pp|yesno:'1,0' }}" style="display:none;"></div>
+
+                    {% include "members/_sale_member_profile.html" with form=form %}
                     
                     <!-- Program Selection Section -->
                     <div class="program-selection">
                         <div class="selection-header">
                             <h5 class="section-title">
                                 <i class="fas fa-sync-alt"></i>
-                                Select Program to Renew
+                                {% if is_resale %}Select Program for Resale{% else %}Select Program to Renew{% endif %}
                             </h5>
                         </div>
                         <div class="program-cards">
@@ -918,12 +929,9 @@
                                             {% endif %}
                                         </div>
                                     {% elif field.name == 'package' %}
-                                        <div class="field-group">
-                                            <label class="field-label required" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                                            {{ field }}
-                                            {% if field.errors %}
-                                                <div class="field-error">{{ field.errors }}</div>
-                                            {% endif %}
+                                        <div class="field-group field-group--full">
+                                            <span class="field-label required">{{ field.label }}</span>
+                                            {% include "members/_package_category_picker.html" with field=field packages_by_category=gp_packages_by_category selected_package_id=field.value input_name="package" picker_id="renewPkgPicker" %}
                                             {% if field.help_text %}
                                                 <div class="field-help">{{ field.help_text }}</div>
                                             {% endif %}
@@ -939,7 +947,7 @@
                                                 <div class="field-error">{{ field.errors }}</div>
                                             {% endif %}
                                         </div>
-                                    {% elif field.name == 'amount' or field.name == 'rem_amount' or field.name == 'notes' %}
+                                    {% elif field.name == 'discount_amount' or field.name == 'amount' or field.name == 'rem_amount' or field.name == 'coupon_code' or field.name == 'notes' %}
                                         <div class="field-group">
                                             <label class="field-label{% if field.name == 'amount' %} required{% endif %}" for="{{ field.id_for_label }}">{{ field.label }}</label>
                                             {{ field }}
@@ -1066,7 +1074,7 @@
                     
                     <!-- Other Fields -->
                     {% for field in form %}
-                        {% if field.name not in 'months_duration,renewal_start_date,renewal_end_date,plan,package,add_on_days,amount,rem_amount,notes,pp_plan,pp_package,pp_start_date,pp_end_date,pp_amount,pp_rem_amount,pp_notes,program_selection,renew_gp,renew_pp,add_pp,payment_method,transaction_id,pp_payment_method,pp_transaction_id' %}
+                        {% if field.name not in 'months_duration,renewal_start_date,renewal_end_date,plan,package,add_on_days,amount,rem_amount,coupon_code,notes,pp_plan,pp_package,pp_start_date,pp_end_date,pp_amount,pp_rem_amount,pp_notes,program_selection,renew_gp,renew_pp,add_pp,payment_method,transaction_id,pp_payment_method,pp_transaction_id,phone,email,client_id,emergency_contact_name,emergency_contact_number,aadhaar_number,blood_group,gstin,firm_name,firm_employee_name,firm_address,is_vaccinated,vaccination_document,has_aadhaar_card,aadhaar_document' %}
                             <div class="field-group">
                                 <label class="field-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
                                 {{ field }}
@@ -1081,9 +1089,9 @@
                     {% endfor %}
                     
                     <div class="form-actions">
-                        <button type="submit" class="btn btn-success" data-loading-text="Renewing…">
-                            <i class="fas fa-sync-alt"></i>
-                            Renew Membership
+                        <button type="submit" class="btn btn-success" data-loading-text="{% if is_resale %}Saving resale…{% else %}Renewing…{% endif %}">
+                            <i class="fas {% if is_resale %}fa-retweet{% else %}fa-sync-alt{% endif %}" aria-hidden="true"></i>
+                            {% if is_resale %}Submit Resale{% else %}Renew Membership{% endif %}
                         </button>
                         <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-secondary">
                             <i class="fas fa-times"></i>
@@ -1098,6 +1106,11 @@
 document.addEventListener('DOMContentLoaded', function() {
     // Get all elements
     var packageSelect = document.getElementById('id_renewal_package');
+    function selectedGpPackageId() {
+        var checked = document.querySelector('#renewPkgPicker input[name="package"]:checked');
+        if (checked && checked.value) return checked.value;
+        return packageSelect && packageSelect.value ? packageSelect.value : '';
+    }
     var planSelect = document.getElementById('id_renewal_plan');
     var monthsGroup = document.getElementById('months-duration-group');
     var monthsInput = document.getElementById('id_renewal_months_duration');
@@ -1121,6 +1134,7 @@ document.addEventListener('DOMContentLoaded', function() {
     var hiddenRenewPP = document.getElementById('auto_renew_pp');
     var hiddenAddPP = document.getElementById('auto_add_pp');
     var PACKAGE_META = {{ package_meta_json|default:"{}"|safe }};
+    window.PACKAGE_META = PACKAGE_META;
 
     // Helper Functions
     function pad(n) { return n < 10 ? '0' + n : n; }
@@ -1195,21 +1209,46 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!amountEl || !selectEl || !selectEl.value) return;
         var meta = PACKAGE_META[String(selectEl.value)];
         if (meta && meta.base_rate) {
-            amountEl.value = meta.base_rate;
+            amountEl.dataset.listPrice = meta.base_rate;
+            delete amountEl.dataset.touched;
+            refreshRenewSale();
+        }
+    }
+
+    function refreshRenewSale() {
+        if (!amountInput) return;
+        var list = parseFloat(amountInput.dataset.listPrice || '0') || 0;
+        if (!list) return;
+        var discountEl = document.getElementById('id_renewal_discount');
+        var discount = discountEl ? parseFloat(discountEl.value || '0') : 0;
+        if (isNaN(discount) || discount < 0) discount = 0;
+        if (discount > list) discount = list;
+        var payable = Math.round((list - discount) * 100) / 100;
+        if (!amountInput.dataset.touched) {
+            amountInput.value = payable.toFixed(2);
+        }
+        var remInput = document.getElementById('id_rem_amount');
+        if (remInput && !remInput.dataset.touched) {
+            remInput.value = '0.00';
         }
     }
 
     function updateEndDate() {
         try {
+            var pkgId = selectedGpPackageId();
             calcEndFromPackage(
-                packageSelect && packageSelect.value,
+                pkgId,
                 startDateInput,
                 addOnInput,
                 endDateInput,
                 planSelect
             );
-            if (amountInput && packageSelect && packageSelect.value && !amountInput.value) {
-                suggestAmount(packageSelect, amountInput);
+            if (amountInput && pkgId) {
+                var meta = PACKAGE_META[String(pkgId)];
+                if (meta && meta.base_rate && !amountInput.dataset.listPrice) {
+                    amountInput.dataset.listPrice = meta.base_rate;
+                    refreshRenewSale();
+                }
             }
         } catch (e) {
             console.error("Error in updateEndDate:", e);
@@ -1250,7 +1289,8 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
         var show = false;
-        var gpMeta = packageSelect && packageSelect.value ? PACKAGE_META[String(packageSelect.value)] : null;
+        var gpPkgId = selectedGpPackageId();
+        var gpMeta = gpPkgId ? PACKAGE_META[String(gpPkgId)] : null;
         var ppMeta = ppPackageSelect && ppPackageSelect.value ? PACKAGE_META[String(ppPackageSelect.value)] : null;
         if (selectedProgram === 'GP' && gpMeta && gpMeta.legacy_plan === 'Custom') {
             show = true;
@@ -1333,13 +1373,28 @@ document.addEventListener('DOMContentLoaded', function() {
         ppEndDate.tabIndex = -1;
     }
 
-    // Event Listeners
+    // Event Listeners — category-tab radios (shared picker) + legacy select if present
+    function onGpPackageChosen() {
+        if (amountInput) {
+            amountInput.value = '';
+            delete amountInput.dataset.touched;
+            delete amountInput.dataset.listPrice;
+        }
+        syncAutoCalculations();
+        var pkgId = selectedGpPackageId();
+        if (amountInput && pkgId) {
+            var meta = PACKAGE_META[String(pkgId)];
+            if (meta && meta.base_rate) {
+                amountInput.dataset.listPrice = meta.base_rate;
+                refreshRenewSale();
+            }
+        }
+    }
+    document.querySelectorAll('#renewPkgPicker input[name="package"]').forEach(function (radio) {
+        radio.addEventListener('change', onGpPackageChosen);
+    });
     if (packageSelect) {
-        packageSelect.addEventListener('change', function() {
-            if (amountInput) amountInput.value = '';
-            syncAutoCalculations();
-            suggestAmount(packageSelect, amountInput);
-        });
+        packageSelect.addEventListener('change', onGpPackageChosen);
     }
     if (ppPackageSelect) {
         ppPackageSelect.addEventListener('change', function() {
@@ -1526,6 +1581,15 @@ document.addEventListener('DOMContentLoaded', function() {
                 programRadios[i].checked = false;
             }
         }
+    }
+    var renewalDiscount = document.getElementById('id_renewal_discount');
+    if (renewalDiscount) renewalDiscount.addEventListener('input', refreshRenewSale);
+    if (amountInput) {
+        amountInput.addEventListener('input', function () { amountInput.dataset.touched = '1'; });
+    }
+    var remInputInit = document.getElementById('id_rem_amount');
+    if (remInputInit) {
+        remInputInit.addEventListener('input', function () { remInputInit.dataset.touched = '1'; });
     }
     toggleFields();
     syncAutoCalculations();

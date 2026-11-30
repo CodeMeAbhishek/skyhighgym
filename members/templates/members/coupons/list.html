@@ -1,0 +1,144 @@
+{% extends 'base.html' %}
+
+{% block title %}Coupon Management | {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 1100px;">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+            <h2 class="mb-1"><i class="fas fa-ticket-alt me-2"></i>Coupon Management</h2>
+            <p class="text-muted mb-0">Create promo codes and track how many uses remain. Apply codes on renew or add payment.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'members:coupon_export_request_otp' %}" class="btn btn-outline-secondary btn-sm">
+                <i class="fas fa-file-csv me-1" aria-hidden="true"></i>Export Catalog CSV
+            </a>
+            {% if can_add %}
+            <a href="{% url 'members:coupon_add' %}" class="btn btn-primary btn-sm">
+                <i class="fas fa-plus me-1" aria-hidden="true"></i>Add coupon
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="border rounded p-3 mb-3">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-12 col-md-3">
+                <label class="form-label" for="q">Search</label>
+                <input type="search" class="form-control" id="q" name="q" value="{{ search }}"
+                       placeholder="Code or description">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label" for="type">Discount type</label>
+                <select class="form-select" id="type" name="type">
+                    <option value="">All</option>
+                    {% for value, label in type_choices %}
+                    <option value="{{ value }}" {% if discount_type == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label" for="status">Status</label>
+                <select class="form-select" id="status" name="status">
+                    <option value="">All</option>
+                    {% for value, label in status_choices %}
+                    <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label" for="valid_until">Valid until</label>
+                <input type="date" class="form-control" id="valid_until" name="valid_until" value="{{ valid_until }}">
+            </div>
+            <div class="col-6 col-md-2">
+                <button type="submit" class="btn btn-primary w-100"><i class="fas fa-search" aria-hidden="true"></i> Search</button>
+            </div>
+        </form>
+    </div>
+
+    <p class="text-muted small mb-2">{{ total_count }} coupon{{ total_count|pluralize }}</p>
+
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    <th>Coupon code</th>
+                    <th>Description</th>
+                    <th>Type</th>
+                    <th class="text-end">Value</th>
+                    <th>Valid until</th>
+                    <th>Status</th>
+                    <th class="text-end">Uses</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for coupon in page_obj %}
+                <tr>
+                    <td class="fw-semibold">{{ coupon.code }}</td>
+                    <td>{{ coupon.description|default:"—" }}</td>
+                    <td>{{ coupon.get_discount_type_display }}</td>
+                    <td class="text-end">
+                        {% if coupon.discount_type == 'percentage' %}{{ coupon.value }}%{% else %}₹{{ coupon.value }}{% endif %}
+                    </td>
+                    <td class="text-nowrap">{{ coupon.valid_until|date:"d M Y" }}</td>
+                    <td>
+                        {% if coupon.status == 'active' %}
+                        <span class="badge text-bg-success">Active</span>
+                        {% elif coupon.status == 'deactivated' %}
+                        <span class="badge text-bg-secondary">Deactivated</span>
+                        {% else %}
+                        <span class="badge text-bg-warning text-dark">Expired</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">{{ coupon.used_count }} / {{ coupon.max_redemptions }}</td>
+                    <td class="text-end text-nowrap">
+                        {% if can_change %}
+                        <a class="btn btn-sm btn-outline-secondary" href="{% url 'members:coupon_edit' coupon.pk %}"><i class="fas fa-edit" aria-hidden="true"></i> Edit</a>
+                        <form method="post" action="{% url 'members:coupon_toggle_status' coupon.pk %}" class="d-inline">
+                            {% csrf_token %}
+                            {% if coupon.status == 'active' %}
+                            <button type="submit" class="btn btn-sm btn-outline-warning"><i class="fas fa-ban" aria-hidden="true"></i> Deactivate</button>
+                            {% elif coupon.status == 'deactivated' %}
+                            <button type="submit" class="btn btn-sm btn-outline-success"><i class="fas fa-check-circle" aria-hidden="true"></i> Activate</button>
+                            {% endif %}
+                        </form>
+                        {% endif %}
+                        {% if can_delete %}
+                        <a class="btn btn-sm btn-outline-danger" href="{% url 'members:coupon_delete' coupon.pk %}"><i class="fas fa-trash-alt" aria-hidden="true"></i> Delete</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="text-center text-muted py-4">
+                        No coupons yet.
+                        {% if can_add %}
+                        <a href="{% url 'members:coupon_add' %}">Add your first coupon</a>.
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+    <nav class="mt-2" aria-label="Coupon pages">
+        <ul class="pagination pagination-sm mb-0">
+            {% if page_obj.has_previous %}
+            <li class="page-item">
+                <a class="page-link" href="?page={{ page_obj.previous_page_number }}&amp;q={{ search|urlencode }}&amp;type={{ discount_type }}&amp;status={{ status }}&amp;valid_until={{ valid_until }}">Previous</a>
+            </li>
+            {% endif %}
+            <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
+            {% if page_obj.has_next %}
+            <li class="page-item">
+                <a class="page-link" href="?page={{ page_obj.next_page_number }}&amp;q={{ search|urlencode }}&amp;type={{ discount_type }}&amp;status={{ status }}&amp;valid_until={{ valid_until }}">Next</a>
+            </li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+</div>
+{% endblock %}

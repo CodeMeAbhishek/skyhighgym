@@ -17,97 +17,17 @@ from members.utils.phone import terminal_pin
 
 
 def next_invoice_number() -> str:
-    """Allocate a simple sequential invoice number: INV-000001."""
-    from django.db.models import Max
-    import re
+    """Allocate the next GymOWl-style ``PREFIX/YYYY-YY/N`` bill number."""
+    from members.utils.invoice_series import allocate_invoice_number
 
-    latest = (
-        PaymentHistory.objects.exclude(invoice_number='')
-        .exclude(invoice_number__isnull=True)
-        .aggregate(m=Max('invoice_number'))
-        .get('m')
-    )
-    n = 1
-    if latest:
-        match = re.search(r'(\d+)$', str(latest))
-        if match:
-            n = int(match.group(1)) + 1
-    return f'INV-{n:06d}'
+    return allocate_invoice_number()
 
 
 def allocate_reg_no(selected_series: str) -> str:
-    """Generate the next registration number for the chosen series."""
-    from django.db.models import IntegerField
-    from django.db.models.functions import Cast, Length, Substr
+    """Generate the next registration number for the chosen series (never reuse)."""
+    from members.utils.reg_no_series import allocate_reg_no as _allocate
 
-    selected_series = selected_series or 'A'
-    try:
-        if selected_series == 'NUM':
-            numeric_members = Member.objects.filter(reg_no__regex=r'^[0-9]+$')
-            if numeric_members.exists():
-                highest_member = numeric_members.annotate(
-                    num_value=Cast('reg_no', IntegerField())
-                ).order_by('-num_value').first()
-                next_reg_no = str(int(highest_member.reg_no) + 1)
-            else:
-                next_reg_no = '1'
-        elif selected_series == 'UQ':
-            uq_members = Member.objects.filter(reg_no__iregex=r'^UQ-?[0-9]+$')
-            if uq_members.exists():
-                max_num = 0
-                for member in uq_members:
-                    num_str = member.reg_no.replace('UQ-', '').replace('UQ', '')
-                    try:
-                        num = int(num_str)
-                        if num > max_num:
-                            max_num = num
-                    except ValueError:
-                        continue
-                next_reg_no = f'UQ-{max_num + 1}' if max_num else 'UQ-1'
-            else:
-                next_reg_no = 'UQ-1'
-        else:
-            prefix = selected_series
-            series_members = Member.objects.filter(reg_no__regex=rf'^{prefix}[0-9]+$')
-            if series_members.exists():
-                highest_member = series_members.annotate(
-                    num_value=Cast(Substr('reg_no', 2, Length('reg_no')), IntegerField())
-                ).order_by('-num_value').first()
-                numeric_part = int(highest_member.reg_no[1:]) + 1
-                next_reg_no = f'{prefix}{numeric_part}'
-            else:
-                next_reg_no = f'{prefix}1'
-
-        while Member.objects.filter(reg_no__iexact=next_reg_no).exists():
-            if selected_series == 'NUM':
-                next_reg_no = str(int(next_reg_no) + 1)
-            elif selected_series == 'UQ':
-                current_num = int(next_reg_no.replace('UQ-', '').replace('UQ', ''))
-                next_reg_no = f'UQ-{current_num + 1}'
-            else:
-                current_num = int(next_reg_no[1:])
-                next_reg_no = f'{selected_series}{current_num + 1}'
-        return next_reg_no
-    except Exception:
-        from datetime import datetime
-        import random
-
-        timestamp = datetime.now().strftime('%m%d%H%M')
-        if selected_series == 'NUM':
-            next_reg_no = f'{timestamp}'
-        elif selected_series == 'UQ':
-            next_reg_no = f'UQ-{timestamp}'
-        else:
-            next_reg_no = f'{selected_series}{timestamp}'
-        while Member.objects.filter(reg_no__iexact=next_reg_no).exists():
-            random_suffix = random.randint(1, 99)
-            if selected_series == 'NUM':
-                next_reg_no = f'{timestamp}{random_suffix}'
-            elif selected_series == 'UQ':
-                next_reg_no = f'UQ-{timestamp}{random_suffix}'
-            else:
-                next_reg_no = f'{selected_series}{timestamp}{random_suffix}'
-        return next_reg_no
+    return _allocate(selected_series)
 
 
 def _end_date_for_plan(plan: str, start_date, months_duration: Optional[int]):
@@ -147,16 +67,46 @@ def create_member_from_cleaned_data(
     selected_series = cleaned.get('reg_no_series', 'A')
     next_reg_no = allocate_reg_no(selected_series)
 
+    first = (cleaned.get('first_name') or '').strip()
+    last = (cleaned.get('last_name') or '').strip()
+    name = (cleaned.get('name') or '').strip() or f'{first} {last}'.strip()
     member = Member(
         reg_no=next_reg_no,
-        name=cleaned.get('name') or '',
+        name=name,
+        first_name=first,
+        last_name=last,
         phone=cleaned.get('phone'),
         email=cleaned.get('email') or None,
         gender=cleaned.get('gender') or None,
         dob=cleaned.get('dob'),
         aadhaar_number=cleaned.get('aadhaar_number') or None,
         referred_by=cleaned.get('referred_by'),
+        client_id=(cleaned.get('client_id') or '').strip(),
+        address=(cleaned.get('address') or '').strip(),
+        emergency_contact_name=(cleaned.get('emergency_contact_name') or '').strip(),
+        emergency_contact_number=(cleaned.get('emergency_contact_number') or '').strip(),
+        marital_status=(cleaned.get('marital_status') or '').strip(),
+        anniversary_date=cleaned.get('anniversary_date'),
+        is_vaccinated=cleaned.get('is_vaccinated'),
+        has_aadhaar_card=cleaned.get('has_aadhaar_card'),
+        gstin=(cleaned.get('gstin') or '').strip(),
+        firm_name=(cleaned.get('firm_name') or '').strip(),
+        firm_employee_name=(cleaned.get('firm_employee_name') or '').strip(),
+        firm_address=(cleaned.get('firm_address') or '').strip(),
     )
+    def _attach_stored_file(field_name, value):
+        if not value:
+            return
+        if hasattr(value, 'read'):
+            setattr(member, field_name, value)
+            return
+        if isinstance(value, str) and value:
+            from django.core.files.storage import default_storage
+            if default_storage.exists(value):
+                setattr(member, field_name, value)
+
+    _attach_stored_file('vaccination_document', cleaned.get('vaccination_document'))
+    _attach_stored_file('aadhaar_document', cleaned.get('aadhaar_document'))
     _apply_member_email_verification(request, member)
     member.save()
 
@@ -182,38 +132,22 @@ def create_member_from_cleaned_data(
     elif start_date and not end_date:
         end_date = _end_date_for_plan(plan, start_date, months_duration)
 
-    def _create_payment(
-        *,
-        period,
-        amount,
-        rem_amount,
-        payment_type,
-        payment_method,
-        transaction_id,
-        payment_date,
-        notes,
-        package_for_tax=None,
-    ):
-        if amount in [None, '']:
-            return
-        cgst = sgst = None
-        tax_pkg = package_for_tax or (period.package if period and getattr(period, 'package_id', None) else None)
-        if tax_pkg:
-            cgst, sgst = tax_pkg.tax_split(amount)
-        PaymentHistory.objects.create(
-            member=member,
-            period=period,
-            payment_date=payment_date,
-            amount=amount,
-            rem_amount=rem_amount if rem_amount not in [None, ''] else 0,
-            payment_type=payment_type,
-            payment_method=payment_method or 'CASH',
-            transaction_id=transaction_id or '',
-            invoice_number=next_invoice_number(),
-            cgst_amount=cgst,
-            sgst_amount=sgst,
-            notes=notes,
-        )
+    from decimal import Decimal
+
+    from members.utils.invoice_lines import (
+        create_invoice_lines,
+        line_spec_from_period,
+        sum_tax_for_specs,
+    )
+
+    sale_line_specs: list[dict] = []
+    primary_period = None
+    primary_payment_type = 'GYM'
+    gp_amount = cleaned.get('amount')
+    gp_rem = cleaned.get('rem_amount') if cleaned.get('rem_amount') not in [None, ''] else 0
+    pp_amount = None
+    pp_rem = 0
+    staff_comments = (cleaned.get('comments') or cleaned.get('notes') or '').strip()
 
     # Primary membership from the single plan/date block (GP or PP).
     if start_date and end_date:
@@ -227,6 +161,7 @@ def create_member_from_cleaned_data(
         if not is_valid:
             raise ValueError(error_message)
 
+        trainer = cleaned.get('trainer')
         if selected_program == 'GP':
             MemberMembership.objects.create(
                 member=member,
@@ -237,24 +172,24 @@ def create_member_from_cleaned_data(
                 start_date=start_date,
                 end_date=end_date,
                 add_on_days=add_on_days,
+                trainer=trainer,
                 status=MemberMembership.STATUS_ACTIVE,
             )
             gp_period = member.memberships.filter(
                 membership_type='Gym', start_date=start_date, end_date=end_date
             ).first()
-            _create_payment(
-                period=gp_period,
-                amount=cleaned.get('amount'),
-                rem_amount=cleaned.get('rem_amount'),
-                payment_type='GYM',
-                payment_method=cleaned.get('payment_method'),
-                transaction_id=cleaned.get('transaction_id'),
-                payment_date=timezone.now().date(),
-                notes='Initial payment on member creation',
-                package_for_tax=package,
-            )
+            primary_period = gp_period
+            primary_payment_type = 'GYM'
+            if gp_amount not in [None, ''] and gp_period:
+                sale_line_specs.append(
+                    line_spec_from_period(
+                        period=gp_period,
+                        amount=gp_amount,
+                        package=package,
+                        line_no=1,
+                    )
+                )
         else:
-            # Personal Programme as the primary program — reuse the same plan fields.
             pp_membership = MemberMembership.objects.create(
                 member=member,
                 package=package,
@@ -264,21 +199,22 @@ def create_member_from_cleaned_data(
                 start_date=start_date,
                 end_date=end_date,
                 add_on_days=add_on_days,
+                trainer=trainer,
                 status=MemberMembership.STATUS_ACTIVE,
             )
-            _create_payment(
-                period=pp_membership,
-                amount=cleaned.get('amount'),
-                rem_amount=cleaned.get('rem_amount'),
-                payment_type='PP',
-                payment_method=cleaned.get('payment_method'),
-                transaction_id=cleaned.get('transaction_id'),
-                payment_date=start_date,
-                notes='Initial PP payment on member creation',
-                package_for_tax=package,
-            )
+            primary_period = pp_membership
+            primary_payment_type = 'PP'
+            if gp_amount not in [None, '']:
+                sale_line_specs.append(
+                    line_spec_from_period(
+                        period=pp_membership,
+                        amount=gp_amount,
+                        package=package,
+                        line_no=1,
+                    )
+                )
 
-    # Optional add-on PP when primary program is GP.
+    # Optional add-on PP when primary program is GP (same Bill No).
     if selected_program == 'GP' and cleaned.get('add_pp'):
         pp_package = cleaned.get('pp_package')
         if pp_package is None and cleaned.get('pp_package_id'):
@@ -312,17 +248,69 @@ def create_member_from_cleaned_data(
                 end_date=pp_end_date,
                 status=MemberMembership.STATUS_ACTIVE,
             )
-            _create_payment(
-                period=pp_membership,
-                amount=cleaned.get('pp_amount'),
-                rem_amount=cleaned.get('pp_rem_amount'),
-                payment_type='PP',
-                payment_method=cleaned.get('pp_payment_method'),
-                transaction_id=cleaned.get('pp_transaction_id'),
-                payment_date=pp_start_date,
-                notes='Initial PP payment on member creation',
-                package_for_tax=pp_package,
-            )
+            pp_amount = cleaned.get('pp_amount')
+            pp_rem = cleaned.get('pp_rem_amount') if cleaned.get('pp_rem_amount') not in [None, ''] else 0
+            if pp_amount not in [None, '']:
+                sale_line_specs.append(
+                    line_spec_from_period(
+                        period=pp_membership,
+                        amount=pp_amount,
+                        package=pp_package,
+                        line_no=len(sale_line_specs) + 1,
+                    )
+                )
+
+    # One PaymentHistory + N invoice lines (shared Bill No).
+    if sale_line_specs:
+        apply_taxes = cleaned.get('apply_taxes', True)
+        if apply_taxes is None:
+            apply_taxes = True
+        generate_invoice = cleaned.get('generate_invoice', True)
+        if generate_invoice is None:
+            generate_invoice = True
+        charged = sum((Decimal(str(s['amount'])) for s in sale_line_specs), Decimal('0'))
+        rem_total = Decimal(str(gp_rem or 0)) + Decimal(str(pp_rem or 0))
+        cgst, sgst = sum_tax_for_specs(sale_line_specs, apply_taxes=bool(apply_taxes))
+        pay_date = cleaned.get('payment_date') or timezone.now().date()
+        invoice_date = cleaned.get('invoice_date') or pay_date
+        notes = staff_comments
+        payment = PaymentHistory(
+            member=member,
+            period=primary_period,
+            payment_date=pay_date,
+            invoice_date=invoice_date,
+            amount=charged,
+            rem_amount=rem_total,
+            rem_amount_due_date=cleaned.get('rem_amount_due_date'),
+            payment_type=primary_payment_type,
+            payment_method=cleaned.get('payment_method') or 'CASH',
+            transaction_id=cleaned.get('transaction_id') or '',
+            bank_name=(cleaned.get('bank_name') or '').strip(),
+            cheque_number=(cleaned.get('cheque_number') or '').strip(),
+            approve_code=(cleaned.get('approve_code') or '').strip(),
+            card_type=(cleaned.get('card_type') or '').strip(),
+            upi_or_ref=(cleaned.get('upi_or_ref') or '').strip(),
+            apply_taxes=bool(apply_taxes),
+            generate_invoice=bool(generate_invoice),
+            invoice_number=next_invoice_number() if generate_invoice else '',
+            cgst_amount=cgst,
+            sgst_amount=sgst,
+            notes=notes,
+        )
+        manual_discount = cleaned.get('discount_amount')
+        if manual_discount not in (None, ''):
+            payment.discount_amount = Decimal(str(manual_discount))
+        code = (cleaned.get('coupon_code') or '').strip()
+        discount_raw = cleaned.get('discount_amount')
+        if code and discount_raw not in (None, ''):
+            from members.models import Coupon
+            from members.utils.coupons import stamp_payment_coupon
+
+            coupon = Coupon.objects.filter(code__iexact=code).first()
+            if coupon:
+                stamp_payment_coupon(payment, coupon, Decimal(str(discount_raw)))
+        payment.save()
+        create_invoice_lines(payment, sale_line_specs)
 
     if lead_id:
         try:

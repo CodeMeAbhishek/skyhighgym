@@ -115,7 +115,7 @@
                     <h6 class="m-0 font-weight-bold text-primary">
                         <i class="fas fa-history me-2"></i>Recent Audit Logs
                     </h6>
-                    <a href="{% url 'members:audit_log' %}" class="btn btn-sm btn-primary">View All</a>
+                    <a href="{% url 'members:audit_log' %}" class="btn btn-sm btn-primary"><i class="fas fa-list" aria-hidden="true"></i> View All</a>
                 </div>
                 <div class="card-body">
                     {% if recent_audits %}
@@ -164,7 +164,7 @@
                     <h6 class="m-0 font-weight-bold text-primary">
                         <i class="fas fa-user-clock me-2"></i>Recent Activities
                     </h6>
-                    <a href="{% url 'members:activity_log' %}" class="btn btn-sm btn-primary">View All</a>
+                    <a href="{% url 'members:activity_log' %}" class="btn btn-sm btn-primary"><i class="fas fa-list" aria-hidden="true"></i> View All</a>
                 </div>
                 <div class="card-body">
                     {% if recent_activities %}
@@ -305,6 +305,6 @@
 .badge-success { background-color: #28a745 !important; color: #fff !important; }
 .badge-info { background-color: #17a2b8 !important; color: #fff !important; }
 .badge-danger { background-color: #dc3545 !important; color: #fff !important; }
-.badge-secondary { background-color: #6c757d !important; color: #fff !important; }
+.badge-secondary { background-color: var(--muted-text, #6c757d) !important; color: #fff !important; }
 </style>
 {% endblock %}

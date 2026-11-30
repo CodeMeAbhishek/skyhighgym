@@ -1,0 +1,239 @@
+{% extends 'base.html' %}
+
+{% block title %}Live punch feed | {{ gym.short_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+.att-live-pulse {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--accent-green);
+}
+.att-live-pulse__dot {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    background: var(--accent-green);
+    box-shadow: 0 0 0 0 rgba(39, 174, 96, 0.55);
+    animation: att-live-ping 1.6s ease-out infinite;
+}
+@keyframes att-live-ping {
+    0% { box-shadow: 0 0 0 0 rgba(39, 174, 96, 0.5); }
+    70% { box-shadow: 0 0 0 8px rgba(39, 174, 96, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(39, 174, 96, 0); }
+}
+.att-live-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+.att-live-kpi {
+    background: var(--bg-lighter);
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 0.5rem;
+    padding: 0.85rem 1rem;
+    border-left: 4px solid var(--accent-blue);
+}
+.att-live-kpi--ok { border-left-color: var(--accent-green); }
+.att-live-kpi--warn { border-left-color: var(--accent-orange); }
+.att-live-kpi__label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--muted-text, #6c757d);
+    margin-bottom: 0.2rem;
+}
+.att-live-kpi__value {
+    font-size: 1.45rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--text-dark);
+}
+.att-feed-row-time {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--text-dark);
+}
+.att-feed-chip {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.15rem 0.45rem;
+    border-radius: 0.25rem;
+    background: rgba(52, 152, 219, 0.12);
+    color: var(--accent-blue);
+}
+.att-feed-chip--unmapped {
+    background: rgba(243, 156, 18, 0.18);
+    color: #8a5a00;
+}
+@media (prefers-reduced-motion: reduce) {
+    .att-live-pulse__dot { animation: none; }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 1100px;">
+    <div class="shg-page-header">
+        <div class="min-w-0">
+            <h1 class="shg-page-header__title">
+                <i class="fas fa-broadcast-tower me-2" aria-hidden="true"></i>Live punch feed
+            </h1>
+            <p class="shg-page-header__sub">
+                Newest biometric punches first — no manual marking.
+                {% if is_today %}
+                <span class="att-live-pulse ms-2" aria-label="Live for today">
+                    <span class="att-live-pulse__dot" aria-hidden="true"></span>Live today
+                </span>
+                {% endif %}
+            </p>
+        </div>
+        <div class="shg-page-header__actions">
+            {% if is_today %}
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="attendanceLiveRefresh" title="Reload latest punches">
+                <i class="fas fa-sync-alt me-1" aria-hidden="true"></i>Refresh
+            </button>
+            {% endif %}
+            <a href="{% url 'members:unmapped_punches' %}"
+               class="btn btn-sm {% if unmapped_punch_count %}btn-warning{% else %}btn-outline-warning{% endif %}">
+                <i class="fas fa-fingerprint me-1" aria-hidden="true"></i>
+                {% if unmapped_punch_count %}
+                Unmapped PINs ({{ unmapped_punch_count }})
+                {% else %}
+                Unmapped PINs
+                {% endif %}
+            </a>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-3 shg-filter-toolbar">
+        <div class="card-body">
+            <form method="get" class="row g-3 align-items-end" role="search" aria-label="Filter punch feed by date">
+                <div class="col-12 col-sm-6 col-md-4">
+                    <label class="form-label" for="attendance_date">Date</label>
+                    <input type="date" class="form-control" id="attendance_date" name="date"
+                           value="{{ attendance_date|date:'Y-m-d' }}">
+                </div>
+                <div class="col-12 col-sm-6 col-md-3">
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="fas fa-calendar-day me-1" aria-hidden="true"></i>Show day
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="att-live-kpis" aria-label="Feed summary">
+        <div class="att-live-kpi">
+            <div class="att-live-kpi__label">Punches shown</div>
+            <div class="att-live-kpi__value">{{ day_punches|length }}</div>
+        </div>
+        <div class="att-live-kpi att-live-kpi--ok">
+            <div class="att-live-kpi__label">Mapped</div>
+            <div class="att-live-kpi__value">{{ mapped_count }}</div>
+        </div>
+        <div class="att-live-kpi att-live-kpi--warn">
+            <div class="att-live-kpi__label">Unmapped in feed</div>
+            <div class="att-live-kpi__value">{{ feed_unmapped_count }}</div>
+        </div>
+        {% if day_unmapped_ingest_count %}
+        <div class="att-live-kpi att-live-kpi--warn">
+            <div class="att-live-kpi__label">Unmapped punches today</div>
+            <div class="att-live-kpi__value">{{ day_unmapped_ingest_count }}</div>
+        </div>
+        {% endif %}
+    </div>
+
+    {% if day_punches %}
+    <div class="card shadow-sm">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span>
+                <i class="fas fa-stream me-1" aria-hidden="true"></i>
+                {% if is_today %}Today’s punches{% else %}Punches for {{ attendance_date|date:"d M Y" }}{% endif %}
+            </span>
+            <span class="small opacity-75">Newest first</span>
+        </div>
+        <div class="table-responsive shg-table-wrap" style="max-height: min(70vh, 560px); overflow-y: auto;">
+            <table class="table table-hover align-middle mb-0" aria-label="Punch feed newest first">
+                <thead>
+                    <tr>
+                        <th scope="col">Time</th>
+                        <th scope="col">Member</th>
+                        <th scope="col">Verify</th>
+                        <th scope="col">Device PIN</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for punch in day_punches %}
+                    <tr {% if not punch.member_id %}class="table-warning"{% endif %}>
+                        <td class="att-feed-row-time text-nowrap">{{ punch.punched_at|date:"H:i:s" }}</td>
+                        <td>
+                            {% if punch.member %}
+                            <a href="{% url 'members:member_detail' punch.member.pk %}" class="fw-semibold text-decoration-none">
+                                {{ punch.member.name }}
+                            </a>
+                            {% else %}
+                            <span class="att-feed-chip att-feed-chip--unmapped">Unmapped</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="att-feed-chip">{{ punch.verify_label }}</span>
+                        </td>
+                        <td><code>{{ punch.pin }}</code></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% else %}
+    <div class="shg-empty" role="status">
+        <div class="shg-empty__icon" aria-hidden="true"><i class="fas fa-fingerprint"></i></div>
+        <h2 class="shg-empty__title">No punches for this date</h2>
+        <p class="shg-empty__body">
+            {% if is_today %}
+            Waiting for the next biometric punch. Refresh after someone checks in.
+            {% else %}
+            Nothing was recorded on {{ attendance_date|date:"d M Y" }}. Try another date or open Streaks to see roster status.
+            {% endif %}
+        </p>
+        <div class="shg-empty__actions">
+            {% if is_today %}
+            <button type="button" class="btn btn-primary btn-sm" id="attendanceLiveRefreshEmpty">
+                <i class="fas fa-sync-alt me-1" aria-hidden="true"></i>Refresh feed
+            </button>
+            {% endif %}
+            <a href="{% url 'members:attendance_leaders' %}" class="btn btn-outline-secondary btn-sm">
+                <i class="fas fa-trophy" aria-hidden="true"></i> Open leaders
+            </a>
+            <a href="{% url 'members:attendance' %}" class="btn btn-outline-secondary btn-sm">
+                <i class="fas fa-clipboard-check" aria-hidden="true"></i> Attendance hub
+            </a>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extrajs %}
+{% if is_today %}
+<script>
+(function () {
+  function reloadFeed() {
+    if (typeof window.shgStartProgress === 'function') window.shgStartProgress();
+    window.location.reload();
+  }
+  var btn = document.getElementById('attendanceLiveRefresh');
+  var emptyBtn = document.getElementById('attendanceLiveRefreshEmpty');
+  if (btn) btn.addEventListener('click', reloadFeed);
+  if (emptyBtn) emptyBtn.addEventListener('click', reloadFeed);
+})();
+</script>
+{% endif %}
+{% endblock %}

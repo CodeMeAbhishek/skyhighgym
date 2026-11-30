@@ -1,10 +1,11 @@
-"""Group class schedule and member bookings (GRP-001)."""
+"""Group class schedule and member bookings (GRP-001…006)."""
 
 from __future__ import annotations
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 
 
@@ -46,7 +47,14 @@ class GroupClass(models.Model):
 
     @property
     def booked_count(self) -> int:
-        return self.bookings.filter(status=ClassBooking.STATUS_BOOKED).count()
+        """Seats taken (booked + attended). Waitlist / cancelled / no-show do not count."""
+        return self.bookings.filter(
+            status__in=[ClassBooking.STATUS_BOOKED, ClassBooking.STATUS_ATTENDED]
+        ).count()
+
+    @property
+    def waitlist_count(self) -> int:
+        return self.bookings.filter(status=ClassBooking.STATUS_WAITLIST).count()
 
     @property
     def spots_left(self) -> int:
@@ -68,11 +76,24 @@ class GroupClass(models.Model):
 
 class ClassBooking(models.Model):
     STATUS_BOOKED = 'booked'
+    STATUS_WAITLIST = 'waitlist'
+    STATUS_ATTENDED = 'attended'
+    STATUS_NO_SHOW = 'no_show'
     STATUS_CANCELLED = 'cancelled'
     STATUS_CHOICES = [
         (STATUS_BOOKED, 'Booked'),
+        (STATUS_WAITLIST, 'Waitlist'),
+        (STATUS_ATTENDED, 'Attended'),
+        (STATUS_NO_SHOW, 'No-show'),
         (STATUS_CANCELLED, 'Cancelled'),
     ]
+    # Statuses that block a second non-cancelled booking for the same member/class
+    ACTIVE_STATUSES = (
+        STATUS_BOOKED,
+        STATUS_WAITLIST,
+        STATUS_ATTENDED,
+        STATUS_NO_SHOW,
+    )
 
     group_class = models.ForeignKey(
         GroupClass,
@@ -104,6 +125,13 @@ class ClassBooking(models.Model):
         ordering = ['-booked_at']
         indexes = [
             models.Index(fields=['group_class', 'status']),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['group_class', 'member'],
+                condition=~Q(status='cancelled'),
+                name='uniq_noncancelled_class_booking',
+            ),
         ]
 
     def __str__(self):

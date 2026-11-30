@@ -14,7 +14,7 @@
     }
     
     .payment-row:hover {
-        background-color: #f8f9fa !important;
+        background-color: var(--bg-hover, #f8f9fa) !important;
     }
     
     .payment-notes {
@@ -55,7 +55,7 @@
     
     .payment-date .day-name {
         font-size: 0.75rem;
-        color: #6c757d;
+        color: var(--muted-text, #6c757d);
     }
     
     /* Compact amount display */
@@ -100,7 +100,7 @@
     }
     
     .membership-programs-table th {
-        background-color: #f8f9fa;
+        background-color: var(--bg-hover, #f8f9fa);
         font-weight: 600;
         font-size: 0.8rem;
         text-transform: uppercase;
@@ -133,7 +133,7 @@
     }
     
     .membership-programs-table .badge.bg-secondary {
-        background-color: #6c757d !important;
+        background-color: var(--muted-text, #6c757d) !important;
     }
     
     .bg-gradient-success {
@@ -175,13 +175,16 @@
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     {% endif %}
+    <a href="{% url 'members:member_list' %}" class="shg-back-link" title="Back to all members">
+        <i class="fas fa-chevron-left" aria-hidden="true"></i> Members
+    </a>
     <div class="card mb-3">
         <div class="row g-0">
             <div class="col-md-12">
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-start">
                         <div class="d-flex gap-3 align-items-start">
-                            {% if member_photos_enabled %}
+                            {% if member.has_photo or member_photos_enabled %}
                             <div class="flex-shrink-0">
                                 {% with photo_src=member|member_photo_url:200 %}
                                 {% if photo_src %}
@@ -211,6 +214,9 @@
                     </div>
                     <div class="text-muted" style="margin-top:-0.25rem;">
                         <small><strong>Reg No:</strong> {{ member.reg_no }}</small>
+                        {% if member.client_id %}
+                        <small class="ms-2"><strong>Client ID:</strong> {{ member.client_id }}</small>
+                        {% endif %}
                     </div>
                     <p class="card-text"><strong>Contact:</strong>
                         {% if member.phone %}
@@ -218,18 +224,22 @@
                             <button type="button"
                                     class="btn btn-sm btn-outline-secondary ms-2 js-allow-copy"
                                     data-copy-text="{{ member.phone }}"
-                                    data-copy-label="Copy">Copy</button>
-                            <span class="badge bg-light text-dark border ms-2" title="Enroll this number as User ID on the eSSL X2008">
-                                Device PIN: {{ member.phone }}
+                                    data-copy-label="Copy"><i class="fas fa-copy" aria-hidden="true"></i> Copy</button>
+                            <span class="badge bg-light text-dark border ms-2" title="Door face reader User ID (same as Client ID / 10-digit mobile)">
+                                Door PIN: {% firstof device_pin member.client_id member.phone %}
                             </span>
                         {% else %}
                             <span class="text-muted">Not provided</span>
-                            <span class="badge bg-warning text-dark ms-1">Add phone to link biometric punches</span>
+                            <span class="badge bg-warning text-dark ms-1">Add phone to link door check-ins</span>
                         {% endif %}
                     </p>
-                    {% if can_view_attendance and not membership_active_today %}
+                    {% if can_view_attendance and membership_frozen_today %}
+                    <p class="mb-2"><span class="badge bg-info text-dark">Frozen — no gym entry</span>
+                        <span class="small text-muted">Membership dates are paused; check-ins still record until you unfreeze.</span>
+                    </p>
+                    {% elif can_view_attendance and not membership_active_today %}
                     <p class="mb-2"><span class="badge bg-danger">No active membership today</span>
-                        <span class="small text-muted">Punches still log; door block requires Phase-8 device commands.</span>
+                        <span class="small text-muted">Check-ins still record. Use Biometric → Block if you need to stop door entry.</span>
                     </p>
                     {% endif %}
                     {% if member.email %}
@@ -246,6 +256,12 @@
                         <p class="card-text"><strong>Date of Birth:</strong> {{ member.dob|date:"d-m-Y" }}
                             <span class="text-muted">(Age: {{ member.dob|calculate_age }})</span>
                         </p>
+                    {% endif %}
+                    {% if member.address %}
+                        <p class="card-text"><strong>Address:</strong> {{ member.address }}</p>
+                    {% endif %}
+                    {% if member.emergency_contact_name or member.emergency_contact_number %}
+                        <p class="card-text"><strong>Emergency:</strong> {{ member.emergency_contact_name|default:"—" }}{% if member.emergency_contact_number %} · {{ member.emergency_contact_number }}{% endif %}</p>
                     {% endif %}
                     {% if member.aadhaar_number %}
                         <p class="card-text"><strong>Aadhaar Number:</strong> {{ member.aadhaar_number }}</p>
@@ -382,7 +398,7 @@
                                                 {% with gp_membership=membership_status.active_gp.0|default:membership_status.latest_expired_gp %}
                                                     {% with gp_payment=member.payments.all|get_payment_for_membership:gp_membership %}
                                                         {% if gp_payment %}
-                                                            <a href="{% url 'members:generate_invoice' member.pk gp_payment.pk %}" class="btn btn-outline-primary btn-sm" target="_blank" title="Print Invoice for GP">
+                                                            <a href="{% url 'members:generate_invoice' member.pk gp_payment.pk %}" class="btn btn-outline-primary btn-sm" target="_blank" title="Print tax invoice (includes all plans on this bill)">
                                                                 <i class="fas fa-file-invoice"></i>
                                                             </a>
                                                         {% else %}
@@ -468,7 +484,7 @@
                                                 {% with pp_membership=membership_status.active_pp.0|default:membership_status.latest_expired_pp %}
                                                     {% with pp_payment=member.payments.all|get_payment_for_membership:pp_membership %}
                                                         {% if pp_payment %}
-                                                            <a href="{% url 'members:generate_invoice' member.pk pp_payment.pk %}" class="btn btn-outline-primary btn-sm" target="_blank" title="Print Invoice for PP">
+                                                            <a href="{% url 'members:generate_invoice' member.pk pp_payment.pk %}" class="btn btn-outline-primary btn-sm" target="_blank" title="Print tax invoice (includes all plans on this bill)">
                                                                 <i class="fas fa-file-invoice"></i>
                                                             </a>
                                                         {% else %}
@@ -494,31 +510,60 @@
                         <strong>Total Memberships:</strong>
                         <span class="badge bg-info">{{ member.memberships.count }}</span>
                     </p>
+                    <div class="member-detail-actions d-flex flex-wrap gap-2 align-items-center">
                     {% has_permission request.user 'Member' 'change' as can_edit_member %}
                     {% has_permission request.user 'Member' 'edit_profile' as can_edit_profile %}
                     {% if can_edit_member or can_edit_profile %}
-                    <a href="{% url 'members:member_edit' member.pk %}" class="btn btn-primary me-2" title="Edit Profile">Edit Profile</a>
+                    <a href="{% url 'members:member_edit' member.pk %}" class="btn btn-primary" title="Edit Profile">
+                        <i class="fas fa-user-edit" aria-hidden="true"></i> Edit Profile
+                    </a>
+                    <a href="{% url 'members:member_biometric' member.pk %}" class="btn btn-outline-secondary" title="Biometric / door access">
+                        <i class="fas fa-fingerprint" aria-hidden="true"></i> Biometric
+                    </a>
                     {% endif %}
-                    
+
                     {% has_permission request.user 'Member' 'delete' as can_delete_member %}
                     {% if can_delete_member %}
-                    <a href="{% url 'members:member_delete' member.pk %}" class="btn btn-danger me-2" title="Delete Member">Delete Member</a>
+                    <a href="{% url 'members:member_delete' member.pk %}" class="btn btn-danger" title="Delete Member">
+                        <i class="fas fa-trash-alt" aria-hidden="true"></i> Delete Member
+                    </a>
                     {% endif %}
-                    
-                    <a href="{% url 'members:member_list' %}" class="btn btn-secondary me-2">Back to List</a>
-                    
+
                     {% has_permission request.user 'Member' 'renew' as can_renew_member %}
                     {% if can_renew_member %}
-                    <a href="{% url 'members:renew_member' member.pk %}" class="btn btn-success me-2">Renew Membership</a>
+                    <a href="{% url 'members:renew_member' member.pk %}" class="btn btn-success">
+                        <i class="fas fa-sync-alt" aria-hidden="true"></i> Renew Membership
+                    </a>
+                    <a href="{% url 'members:resale_member' member.pk %}" class="btn btn-outline-success"
+                       title="New sale on this member tagged as resale">
+                        <i class="fas fa-retweet" aria-hidden="true"></i> Resale
+                    </a>
                     {% endif %}
 
                     {% has_permission request.user 'MemberPlan' 'view' as can_view_plan %}
                     {% has_permission request.user 'MemberPlan' 'generate' as can_generate_plan %}
                     {% if can_generate_plan %}
-                    <a href="{% url 'members:member_plan_generate' member.pk %}" class="btn btn-warning me-2">Workout/Diet Plan</a>
+                    <a href="{% url 'members:member_plan_generate' member.pk %}" class="btn btn-warning">
+                        <i class="fas fa-dumbbell" aria-hidden="true"></i> Workout Plan
+                    </a>
+                    <a href="{% url 'members:member_diet_generate' member.pk %}" class="btn btn-outline-warning">
+                        <i class="fas fa-utensils" aria-hidden="true"></i> Diet Plan
+                    </a>
                     {% elif can_view_plan %}
-                    <a href="{% url 'members:member_plan_generate' member.pk %}" class="btn btn-outline-warning me-2">View Plans</a>
+                    <a href="{% url 'members:member_plan_generate' member.pk %}" class="btn btn-outline-warning">
+                        <i class="fas fa-dumbbell" aria-hidden="true"></i> View Workout Plans
+                    </a>
+                    <a href="{% url 'members:member_diet_generate' member.pk %}" class="btn btn-outline-warning">
+                        <i class="fas fa-utensils" aria-hidden="true"></i> View Diet Plans
+                    </a>
                     {% endif %}
+                    {% has_permission request.user 'MemberReportCard' 'view' as can_view_report_card %}
+                    {% if can_view_report_card or can_view_plan or user.is_superuser %}
+                    <a href="{% url 'members:member_report_card_list' member.pk %}" class="btn btn-outline-info">
+                        <i class="fas fa-clipboard-list" aria-hidden="true"></i> Report cards
+                    </a>
+                    {% endif %}
+                    </div>
                 </div>
             </div>
         </div>
@@ -601,7 +646,7 @@
                         <h5 class="card-title mb-0 text-white">Attendance (last 30 days)</h5>
                     </div>
                     <a href="{% url 'members:attendance' %}?search={{ member.phone|default:member.reg_no|urlencode }}" class="btn btn-light btn-sm">
-                        Desk view
+                        <i class="fas fa-desktop" aria-hidden="true"></i> Desk view
                     </a>
                 </div>
                 <div class="card-body">
@@ -615,7 +660,7 @@
                             Current streak: {{ attendance_calendar.current_streak }}
                         </span>
                         {% if device_pin %}
-                        <span class="badge bg-light text-dark border">Device PIN: {{ device_pin }}</span>
+                        <span class="badge bg-light text-dark border">Door PIN: {{ device_pin }}</span>
                         {% endif %}
                     </div>
 
@@ -632,18 +677,18 @@
                         {% endfor %}
                     </div>
                     <p class="small text-muted mb-3">
-                        Green = present (face punch that day). Red = absent (no punch). From eSSL device via Fly.
+                        Green = present (checked in that day). Red = absent (no check-in). From the gym door reader.
                     </p>
 
-                    <h6 class="mb-2"><i class="fas fa-fingerprint me-1"></i>Recent biometric punches</h6>
+                    <h6 class="mb-2"><i class="fas fa-fingerprint me-1"></i>Recent door check-ins</h6>
                     {% if recent_punches %}
                     <div class="table-responsive">
                         <table class="table table-sm table-hover mb-0">
                             <thead>
                                 <tr>
                                     <th>Time</th>
-                                    <th>Verify</th>
-                                    <th>Device</th>
+                                    <th>Method</th>
+                                    <th>Reader</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -658,7 +703,7 @@
                         </table>
                     </div>
                     {% else %}
-                    <p class="text-muted mb-0 small">No punches in the log yet.</p>
+                    <p class="text-muted mb-0 small">No door check-ins recorded yet.</p>
                     {% endif %}
                 </div>
             </div>
@@ -716,8 +761,8 @@
                             </div>
                         </div>
 
-                        <div class="table-responsive">
-                            <table class="table table-hover mb-0 payment-table">
+                        <div class="table-responsive shg-table-wrap">
+                            <table class="table table-hover mb-0 payment-table align-middle">
                                 <thead class="table-light">
                                     <tr>
                                         <th class="border-0">
@@ -908,16 +953,39 @@
         <div class="col-md-12 mb-3">
             <div class="card">
                 <div class="card-header bg-info text-white">
-                    <h5 class="card-title mb-0">Membership History (GP & PP)</h5>
+                    <h5 class="card-title mb-0">Membership History (General &amp; Personal Programme)</h5>
                 </div>
                 <div class="card-body">
-                    <div class="table-responsive">
-                        <table class="table table-striped table-hover">
+                    <ul class="nav nav-tabs mb-3" id="membershipHistoryTabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active" id="membership-all-tab" data-bs-toggle="tab"
+                                    data-bs-target="#membership-all-pane" type="button" role="tab"
+                                    aria-controls="membership-all-pane" aria-selected="true">
+                                All
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="membership-transferred-tab" data-bs-toggle="tab"
+                                    data-bs-target="#membership-transferred-pane" type="button" role="tab"
+                                    aria-controls="membership-transferred-pane" aria-selected="false">
+                                Transferred
+                                {% if transferred_memberships_count %}
+                                <span class="badge text-bg-secondary ms-1">{{ transferred_memberships_count }}</span>
+                                {% endif %}
+                            </button>
+                        </li>
+                    </ul>
+                    <div class="tab-content" id="membershipHistoryTabContent">
+                    <div class="tab-pane fade show active" id="membership-all-pane" role="tabpanel"
+                         aria-labelledby="membership-all-tab" tabindex="0">
+                    <div class="table-responsive shg-table-wrap">
+                        <table class="table table-striped table-hover align-middle">
                             <thead>
                                 <tr>
                                     <th>Start Date</th>
                                     <th>End Date</th>
                                     <th>Duration</th>
+                                    <th>Add-on</th>
                                     <th>Type</th>
                                     <th>Trainer</th>
                                     <th>Status</th>
@@ -930,76 +998,83 @@
                                         <td>{{ m.start_date|date:"d-m-Y" }}</td>
                                         <td>{{ m.end_date|date:"d-m-Y" }}</td>
                                         <td>{{ m|duration_label }}</td>
+                                        <td>{% if m.add_on_days %}{{ m.add_on_days }}d{% else %}—{% endif %}</td>
                                         <td>
-                                            {% if m.program_type == 'PP' or m.membership_type == 'Personal Programme' %}Personal Programme{% else %}Gym (GP){% endif %}
+                                            {% if m.program_type == 'PP' or m.membership_type == 'Personal Programme' %}Personal Programme{% else %}General Programme{% endif %}
                                         </td>
-                                        <td>{{ m.assigned_trainer.name|default:"—" }}</td>
-                                        <td>
+                                        <td>{% firstof m.assigned_trainer.name m.trainer.name "—" %}</td>
+                                        <td class="shg-status-cell">
                                             <span class="badge 
                                                 {% if m.get_status == 'Active' %}bg-success
-                                                {% elif m.get_status == 'Expiring Soon' %}bg-warning
+                                                {% elif m.get_status == 'Frozen' %}bg-info text-dark
+                                                {% elif m.get_status == 'Expiring Soon' %}bg-warning text-dark
                                                 {% elif m.get_status == 'Expired' %}bg-danger
                                                 {% elif m.get_status == 'Expired - Transferred' %}bg-danger
                                                 {% else %}bg-secondary{% endif %}">
                                                 {{ m.get_status }}
                                             </span>
+                                            {% if m.is_suspended and m.suspension_end_date %}
+                                            <div class="small text-muted mt-1">Until {{ m.suspension_end_date|date:"d-m-Y" }}</div>
+                                            {% endif %}
                                             {% if m.transferred_to %}
-                                                <br><small class="text-muted">
-                                                    <a href="{% url 'members:member_detail' m.transferred_to.pk %}" class="text-decoration-none">
-                                                        <i class="fas fa-arrow-right"></i> Transferred to {{ m.transferred_to.name }}
-                                                    </a>
-                                                </small>
+                                            <div class="shg-xfer-meta">
+                                                <a href="{% url 'members:member_detail' m.transferred_to.pk %}"
+                                                   class="shg-xfer-link"
+                                                   title="Transferred to {{ m.transferred_to.name }}">
+                                                    <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                                                    <span class="shg-xfer-name">{{ m.transferred_to.name }}</span>
+                                                </a>
+                                            </div>
                                             {% elif m.transferred_from %}
-                                                <br><small class="text-muted">
-                                                    <a href="{% url 'members:member_detail' m.transferred_from.pk %}" class="text-decoration-none">
-                                                        <i class="fas fa-arrow-left"></i> Transferred from {{ m.transferred_from.name }}
-                                                    </a>
-                                                </small>
+                                            <div class="shg-xfer-meta">
+                                                <a href="{% url 'members:member_detail' m.transferred_from.pk %}"
+                                                   class="shg-xfer-link"
+                                                   title="Transferred from {{ m.transferred_from.name }}">
+                                                    <i class="fas fa-arrow-left" aria-hidden="true"></i>
+                                                    <span class="shg-xfer-name">{{ m.transferred_from.name }}</span>
+                                                </a>
+                                            </div>
                                             {% endif %}
                                         </td>
-                                        <td>
+                                        <td class="shg-actions-cell">
                                             {% has_permission request.user 'MemberMembership' 'change' as can_edit_membership %}
                                             {% has_permission request.user 'MemberMembership' 'delete' as can_delete_membership %}
                                             {% has_permission request.user 'MemberMembership' 'convert' as can_convert_membership %}
-                                            {% if can_edit_membership or can_delete_membership or can_convert_membership %}
-                                                <div class="d-flex gap-1">
+                                            {% with whatsapp_link=membership_whatsapp_links|get_item:m.pk %}
+                                            {% if can_edit_membership or can_delete_membership or can_convert_membership or can_renew_member or whatsapp_link or can_view_membership_sections %}
+                                                {% with m_active=m.get_status %}
+                                                {# Primary: frequent / status-critical. Secondary: Options menu (progressive disclosure). #}
+                                                <div class="shg-row-actions shg-row-actions--primary">
                                                     {% if can_edit_membership %}
-                                                    <a href="{% url 'members:edit_membership' member.pk m.pk %}" class="btn btn-sm btn-primary" title="Edit Membership">
-                                                        <i class="fas fa-edit"></i> Edit
+                                                    <a href="{% url 'members:edit_membership' member.pk m.pk %}" class="btn btn-sm btn-primary" title="Edit membership">
+                                                        <i class="fas fa-edit" aria-hidden="true"></i> Edit
                                                     </a>
                                                     {% endif %}
-                                                    {% if can_delete_membership %}
-                                                    <a href="{% url 'members:delete_membership' member.pk m.pk %}" class="btn btn-sm btn-danger" title="Delete Membership">
-                                                        <i class="fas fa-trash"></i> Delete
-                                                    </a>
+
+                                                    {% if can_edit_membership and not m.transferred_to and m_active != 'Expired' and m_active != 'Expired - Transferred' and m_active != 'Unknown' %}
+                                                        {% if m.is_suspended or m.freeze_pending %}
+                                                        <a href="{% url 'members:unfreeze_membership' member.pk m.pk %}"
+                                                           class="btn btn-sm btn-success"
+                                                           title="{% if m.freeze_pending and not m.is_suspended %}Cancel scheduled freeze{% else %}Unfreeze this membership{% endif %}">
+                                                            <i class="fas fa-play" aria-hidden="true"></i>
+                                                            {% if m.freeze_pending and not m.is_suspended %}Cancel freeze{% else %}Unfreeze{% endif %}
+                                                        </a>
+                                                        {% endif %}
                                                     {% endif %}
-                                                    {% if can_convert_membership %}
-                                                    <a href="{% url 'members:convert_membership' member.pk m.pk %}" 
-                                                       class="btn btn-sm {% if m.program_type == 'GP' or m.membership_type == 'Gym' %}btn-info{% else %}btn-warning{% endif %}" 
-                                                       title="{% if m.program_type == 'GP' or m.membership_type == 'Gym' %}Convert to PP{% else %}Convert to GP{% endif %}">
-                                                        <i class="fas fa-exchange-alt"></i> {% if m.program_type == 'GP' or m.membership_type == 'Gym' %}To PP{% else %}To GP{% endif %}
-                                                    </a>
-                                                    {% endif %}
-                                                    {% if can_edit_membership and not m.transferred_to %}
-                                                    <a href="{% url 'members:transfer_membership' member.pk m.pk %}" 
-                                                       class="btn btn-sm btn-warning" 
-                                                       title="Transfer this membership to another member">
-                                                        <i class="fas fa-arrow-right"></i> Transfer
-                                                    </a>
-                                                    {% endif %}
-                                                    {% with whatsapp_link=membership_whatsapp_links|get_item:m.pk %}
+
                                                     {% if whatsapp_api_ready and member.phone %}
                                                     <form method="post" action="{% url 'members:send_whatsapp_reminder' member.pk %}" class="d-inline"
                                                           onsubmit="return confirm('Send WhatsApp reminder for this membership to {{ member.name|escapejs }}?');">
                                                         {% csrf_token %}
                                                         <input type="hidden" name="membership_pk" value="{{ m.pk }}">
                                                         <button type="submit" class="btn btn-sm btn-success"
-                                                                title="Send WhatsApp reminder via API for this membership">
-                                                            <i class="fab fa-whatsapp"></i>
+                                                                title="Send WhatsApp reminder for this membership"
+                                                                aria-label="Send WhatsApp reminder for this membership">
+                                                            <i class="fab fa-whatsapp" aria-hidden="true"></i> WhatsApp
                                                         </button>
                                                     </form>
-                                                    {% else %}
-                                                    <a href="javascript:void(0)" 
+                                                    {% elif whatsapp_link %}
+                                                    <a href="javascript:void(0)"
                                                        {% if 'javascript:alert' in whatsapp_link %}
                                                            class="btn btn-sm btn-secondary"
                                                            title="Contact information issue"
@@ -1012,7 +1087,7 @@
                                                                const left = Math.round((window.innerWidth - popupWidth) / 2);
                                                                const top = Math.round((window.innerHeight - popupHeight) / 2);
                                                                try {
-                                                                   const popup = window.open(url, 'WhatsAppReminder', 
+                                                                   const popup = window.open(url, 'WhatsAppReminder',
                                                                      `width=${popupWidth},height=${popupHeight},left=${left},top=${top},resizable=yes,scrollbars=yes,status=yes`);
                                                                    if (!popup) window.location.href = url;
                                                                } catch (e) { window.location.href = url; }
@@ -1020,21 +1095,214 @@
                                                            })('{{ whatsapp_link|escapejs }}');"
                                                            title="Send WhatsApp reminder for this membership"
                                                        {% endif %}>
-                                                        <i class="fab fa-whatsapp"></i>
+                                                        <i class="fab fa-whatsapp" aria-hidden="true"></i> WhatsApp
                                                     </a>
                                                     {% endif %}
-                                                    {% endwith %}
+
+                                                    {% if can_edit_membership or can_delete_membership or can_convert_membership or can_renew_member or can_view_membership_sections %}
+                                                    <div class="dropdown">
+                                                        <button type="button"
+                                                                class="btn btn-sm btn-outline-secondary dropdown-toggle"
+                                                                id="membershipActions{{ m.pk }}"
+                                                                data-bs-toggle="dropdown"
+                                                                data-bs-auto-close="true"
+                                                                data-bs-popper-config='{"strategy":"fixed"}'
+                                                                aria-expanded="false"
+                                                                aria-haspopup="true"
+                                                                aria-label="More actions for this membership">
+                                                            <i class="fas fa-ellipsis-v" aria-hidden="true"></i> Options
+                                                        </button>
+                                                        <ul class="dropdown-menu dropdown-menu-end shg-actions-menu" aria-labelledby="membershipActions{{ m.pk }}">
+                                                            {% if can_view_membership_sections and not m.transferred_to %}
+                                                            <li>
+                                                                <a class="dropdown-item" href="{% url 'members:member_id_card' member.pk m.pk %}" target="_blank" rel="noopener">
+                                                                    <i class="fas fa-id-card fa-fw me-2" aria-hidden="true"></i> Print ID Card
+                                                                </a>
+                                                            </li>
+                                                            {% endif %}
+                                                            {% if can_edit_membership and not m.transferred_to and m_active != 'Expired - Transferred' and m_active != 'Unknown' %}
+                                                            {% if m_active != 'Expired' %}
+                                                            <li>
+                                                                <a class="dropdown-item" href="{% url 'members:upgrade_membership' member.pk m.pk %}">
+                                                                    <i class="fas fa-level-up-alt fa-fw me-2" aria-hidden="true"></i> Upgrade
+                                                                </a>
+                                                            </li>
+                                                            {% if membership_settings.allow_freeze_membership and not m.is_suspended and not m.freeze_pending %}
+                                                            <li>
+                                                                <a class="dropdown-item" href="{% url 'members:freeze_membership' member.pk m.pk %}">
+                                                                    <i class="fas fa-snowflake fa-fw me-2" aria-hidden="true"></i> Freeze
+                                                                </a>
+                                                            </li>
+                                                            {% endif %}
+                                                            {% endif %}
+                                                            <li>
+                                                                <a class="dropdown-item" href="{% url 'members:addon_membership_days' member.pk m.pk %}">
+                                                                    <i class="fas fa-calendar-plus fa-fw me-2" aria-hidden="true"></i> Add-On Days
+                                                                </a>
+                                                            </li>
+                                                            {% endif %}
+                                                            {% if can_renew_member %}
+                                                            <li>
+                                                                <a class="dropdown-item" href="{% url 'members:resale_member' member.pk %}">
+                                                                    <i class="fas fa-retweet fa-fw me-2" aria-hidden="true"></i> Resale
+                                                                </a>
+                                                            </li>
+                                                            {% endif %}
+                                                            {% if can_edit_membership and not m.transferred_to %}
+                                                            <li>
+                                                                <a class="dropdown-item" href="{% url 'members:transfer_membership' member.pk m.pk %}">
+                                                                    <i class="fas fa-arrow-right fa-fw me-2" aria-hidden="true"></i> Transfer
+                                                                </a>
+                                                            </li>
+                                                            {% endif %}
+                                                            {% if can_convert_membership %}
+                                                            <li>
+                                                                <a class="dropdown-item" href="{% url 'members:convert_membership' member.pk m.pk %}">
+                                                                    <i class="fas fa-exchange-alt fa-fw me-2" aria-hidden="true"></i>
+                                                                    {% if m.program_type == 'GP' or m.membership_type == 'Gym' %}Convert to Personal Programme{% else %}Convert to General Programme{% endif %}
+                                                                </a>
+                                                            </li>
+                                                            {% endif %}
+                                                            {% if can_delete_membership %}
+                                                            <li><hr class="dropdown-divider"></li>
+                                                            <li>
+                                                                <a class="dropdown-item text-danger" href="{% url 'members:delete_membership' member.pk m.pk %}">
+                                                                    <i class="fas fa-trash fa-fw me-2" aria-hidden="true"></i> Delete
+                                                                </a>
+                                                            </li>
+                                                            {% endif %}
+                                                        </ul>
+                                                    </div>
+                                                    {% endif %}
                                                 </div>
+                                                {% endwith %}
                                             {% endif %}
+                                            {% endwith %}
                                         </td>
                                     </tr>
                                 {% empty %}
-                                    <tr><td colspan="6" class="text-center text-muted">No membership history.</td></tr>
+                                    <tr><td colspan="8" class="text-center text-muted">No membership history.</td></tr>
                                 {% endfor %}
                             </tbody>
                         </table>
                     </div>
+                    </div>{# /membership-all-pane #}
+
+                    <div class="tab-pane fade" id="membership-transferred-pane" role="tabpanel"
+                         aria-labelledby="membership-transferred-tab" tabindex="0">
+                        {% if not has_transferred_memberships %}
+                        <div class="text-center text-muted py-4">
+                            <i class="fas fa-exchange-alt fa-2x mb-2 d-block" aria-hidden="true"></i>
+                            <p class="mb-0">No transferred memberships for this member yet.</p>
+                            <p class="small mb-0">Plans moved away or received will show here.</p>
+                        </div>
+                        {% else %}
+                        {% if transferred_away_memberships %}
+                        <h3 class="h6 text-muted mb-2">Transferred away</h3>
+                        <div class="table-responsive shg-table-wrap mb-4">
+                            <table class="table table-sm table-striped align-middle">
+                                <thead>
+                                    <tr>
+                                        <th>Period</th>
+                                        <th>Plan</th>
+                                        <th>Trainer</th>
+                                        <th>Transferred to</th>
+                                        <th>When</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for m in transferred_away_memberships %}
+                                    <tr>
+                                        <td>{{ m.start_date|date:"d-m-Y" }} → {{ m.end_date|date:"d-m-Y" }}</td>
+                                        <td>{% if m.package %}{{ m.package.name }}{% else %}{{ m.plan }}{% endif %}</td>
+                                        <td>{% firstof m.assigned_trainer.name m.trainer.name "—" %}</td>
+                                        <td>
+                                            {% if m.transferred_to %}
+                                            <a href="{% url 'members:member_detail' m.transferred_to.pk %}">{{ m.transferred_to.name }}</a>
+                                            <span class="text-muted small">({{ m.transferred_to.reg_no }})</span>
+                                            {% else %}—{% endif %}
+                                        </td>
+                                        <td>{% if m.transferred_at %}{{ m.transferred_at|date:"d-m-Y H:i" }}{% else %}—{% endif %}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% endif %}
+                        {% if transferred_in_memberships %}
+                        <h3 class="h6 text-muted mb-2">Transferred in</h3>
+                        <div class="table-responsive shg-table-wrap">
+                            <table class="table table-sm table-striped align-middle">
+                                <thead>
+                                    <tr>
+                                        <th>Period</th>
+                                        <th>Plan</th>
+                                        <th>Trainer</th>
+                                        <th>Transferred from</th>
+                                        <th>When</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for m in transferred_in_memberships %}
+                                    <tr>
+                                        <td>{{ m.start_date|date:"d-m-Y" }} → {{ m.end_date|date:"d-m-Y" }}</td>
+                                        <td>{% if m.package %}{{ m.package.name }}{% else %}{{ m.plan }}{% endif %}</td>
+                                        <td>{% firstof m.assigned_trainer.name m.trainer.name "—" %}</td>
+                                        <td>
+                                            {% if m.transferred_from %}
+                                            <a href="{% url 'members:member_detail' m.transferred_from.pk %}">{{ m.transferred_from.name }}</a>
+                                            <span class="text-muted small">({{ m.transferred_from.reg_no }})</span>
+                                            {% else %}—{% endif %}
+                                        </td>
+                                        <td>{% if m.transferred_at %}{{ m.transferred_at|date:"d-m-Y H:i" }}{% else %}—{% endif %}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% endif %}
+                        {% endif %}
+                    </div>{# /membership-transferred-pane #}
+                    </div>{# /tab-content #}
                 </div>
+
+                {% if freeze_events %}
+                <div class="card mt-3">
+                    <div class="card-header">
+                        <h5 class="mb-0 text-light"><i class="fas fa-snowflake me-1" aria-hidden="true"></i>Freeze history</h5>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive shg-table-wrap">
+                            <table class="table table-sm mb-0 align-middle">
+                                <thead>
+                                    <tr>
+                                        <th>Start</th>
+                                        <th>End</th>
+                                        <th>Status</th>
+                                        <th>Fee</th>
+                                        <th>Days applied</th>
+                                        <th>Device block</th>
+                                        <th>Reason</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for fe in freeze_events %}
+                                    <tr>
+                                        <td>{{ fe.start_date|date:"d-m-Y" }}</td>
+                                        <td>{{ fe.end_date|date:"d-m-Y"|default:"—" }}</td>
+                                        <td>{{ fe.get_status_display }}</td>
+                                        <td>{% if fe.fee_amount %}₹{{ fe.fee_amount }}{% else %}—{% endif %}</td>
+                                        <td>{{ fe.days_applied }}</td>
+                                        <td>{% if fe.also_blocked_device %}Yes{% else %}No{% endif %}</td>
+                                        <td>{{ fe.reason|default:"—"|truncatechars:40 }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
             </div>
         </div>
         {% endif %}
@@ -1073,6 +1341,9 @@
                                 <p><strong>Date of Birth:</strong> Not provided</p>
                                 {% endif %}
                                 <p><strong>Aadhaar Number:</strong> {{ member.aadhaar_number|default:"Not provided" }}</p>
+                                {% if member.address %}
+                                <p><strong>Address:</strong> {{ member.address }}</p>
+                                {% endif %}
                                 {% if referred_by %}
                                 <p><strong>Referred by:</strong>
                                     {{ referred_by.name }} ({{ referred_by.reg_no }})
@@ -1121,7 +1392,7 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><i class="fas fa-times" aria-hidden="true"></i> Close</button>
             </div>
         </div>
     </div>

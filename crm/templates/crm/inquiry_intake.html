@@ -1,12 +1,12 @@
 {% extends 'crm/base_crm.html' %}
 
-{% block title %}Quick Inquiry - CRM - {{ gym.short_name }}{% endblock %}
+{% block crm_title %}Quick Inquiry{% endblock %}
 
 {% block crm_content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h1><i class="fas fa-bolt me-2"></i> Quick Inquiry</h1>
-    <a href="{% url 'crm:lead_list' %}" class="btn btn-outline-secondary">
-        <i class="fas fa-arrow-left me-1"></i> All leads
+    <h1 class="mb-0"><i class="fas fa-bolt me-2"></i> Quick Inquiry</h1>
+    <a href="{% url 'crm:lead_list' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="fas fa-arrow-left me-1"></i> Back to Enquiry
     </a>
 </div>
 
@@ -57,7 +57,7 @@
                 <button type="submit" class="btn btn-primary">
                     <i class="fas fa-save me-1"></i> Save inquiry
                 </button>
-                <a href="{% url 'crm:dashboard' %}" class="btn btn-outline-secondary">Cancel</a>
+                <a href="{% url 'crm:dashboard' %}" class="btn btn-outline-secondary"><i class="fas fa-times" aria-hidden="true"></i> Cancel</a>
             </div>
         </form>
     </div>

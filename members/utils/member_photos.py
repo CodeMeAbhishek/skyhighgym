@@ -88,11 +88,17 @@ def build_photo_public_id(member) -> str:
 
 
 def member_photo_display_url(member, width: int = 400, *, square: bool = False) -> Optional[str]:
-    """Signed Cloudinary URL for authenticated member photo (for UI display)."""
-    if not member or not member_photos_enabled():
+    """Signed Cloudinary URL, or the stored file URL when Cloudinary is off."""
+    if not member:
         return None
     public_id = (getattr(member, 'photo_cloudinary_id', None) or '').strip()
-    if not public_id or not cloudinary_configured():
+    if not public_id or not member_photos_enabled() or not cloudinary_configured():
+        photo = getattr(member, 'photo', None)
+        if photo:
+            try:
+                return photo.url
+            except Exception:
+                return None
         return None
     try:
         _configure_cloudinary()

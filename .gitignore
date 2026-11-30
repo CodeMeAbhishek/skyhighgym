@@ -59,3 +59,7 @@ build/
 # Collected static noise
 staticfiles/**/*.gz
 
+
+# GymOWl migration extracts (PII)
+artifacts/
+reports/

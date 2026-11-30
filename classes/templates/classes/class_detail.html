@@ -6,17 +6,28 @@
 <div class="container-fluid py-4">
     <div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-2">
         <div>
-            <h1 class="h3 mb-1">{{ group_class.name }}</h1>
+            <h1 class="h3 mb-1">{{ group_class.name }}
+                {% if not group_class.is_active %}<span class="badge bg-secondary">Inactive</span>{% endif %}
+            </h1>
             <p class="text-muted mb-0">
                 {{ group_class.session_date|date:"D, M d, Y" }}
                 · {{ group_class.start_time|time:"H:i" }}–{{ group_class.end_time|time:"H:i" }}
                 · {{ group_class.instructor.name|default:"No instructor" }}
             </p>
         </div>
-        <div class="d-flex gap-2">
-            <a href="{% url 'classes:class_list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{% url 'classes:class_list' %}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back</a>
             {% if can_manage %}
-            <a href="{% url 'classes:class_edit' group_class.pk %}" class="btn btn-outline-primary btn-sm">Edit</a>
+            <a href="{% url 'classes:class_edit' group_class.pk %}" class="btn btn-outline-primary btn-sm"><i class="fas fa-edit" aria-hidden="true"></i> Edit</a>
+            <form method="post" action="{% url 'classes:class_toggle_status' group_class.pk %}" class="d-inline js-busy-no-button">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'classes:class_detail' group_class.pk %}">
+                {% if group_class.is_active %}
+                <button type="submit" class="btn btn-sm btn-outline-warning"><i class="fas fa-ban" aria-hidden="true"></i> Deactivate</button>
+                {% else %}
+                <button type="submit" class="btn btn-sm btn-outline-success"><i class="fas fa-check-circle" aria-hidden="true"></i> Activate</button>
+                {% endif %}
+            </form>
             {% endif %}
         </div>
     </div>
@@ -26,31 +37,81 @@
     {% endif %}
 
     <p>
-        <strong>{{ bookings|length }}</strong> / {{ group_class.capacity }} booked
+        <strong>{{ group_class.booked_count }}</strong> / {{ group_class.capacity }} seats
         {% if group_class.is_full %}<span class="badge bg-danger ms-1">Full</span>{% endif %}
+        {% if group_class.waitlist_count %}
+        <span class="badge text-bg-warning text-dark ms-1">{{ group_class.waitlist_count }} waitlist</span>
+        {% endif %}
     </p>
+
+    {% if group_class.is_past %}
+    <div class="alert alert-info py-2" role="status">
+        Past class — booking and cancel are closed. You can still mark attended / no-show.
+    </div>
+    {% elif not group_class.is_active %}
+    <div class="alert alert-warning py-2" role="status">
+        This class is deactivated — new bookings are blocked.
+    </div>
+    {% endif %}
 
     <div class="row g-4">
         <div class="col-lg-7">
-            <h2 class="h5">Booked members</h2>
+            <h2 class="h5">Roster</h2>
             {% if bookings %}
             <div class="table-responsive">
-                <table class="table table-sm">
+                <table class="table table-sm align-middle">
                     <thead>
-                        <tr><th>Member</th><th>Phone</th><th>Booked</th><th></th></tr>
+                        <tr>
+                            <th>Member</th>
+                            <th>Status</th>
+                            <th>Booked</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
                     </thead>
                     <tbody>
                         {% for b in bookings %}
                         <tr>
-                            <td>{{ b.member.name }} <small class="text-muted">({{ b.member.reg_no }})</small></td>
-                            <td>{{ b.member.phone }}</td>
+                            <td>
+                                {{ b.member.name }}
+                                <small class="text-muted">({{ b.member.reg_no }})</small>
+                                {% if b.member.phone %}<div class="small text-muted">{{ b.member.phone }}</div>{% endif %}
+                            </td>
+                            <td>
+                                {% if b.status == 'booked' %}<span class="badge text-bg-success">Booked</span>
+                                {% elif b.status == 'waitlist' %}<span class="badge text-bg-warning text-dark">Waitlist</span>
+                                {% elif b.status == 'attended' %}<span class="badge text-bg-primary">Attended</span>
+                                {% elif b.status == 'no_show' %}<span class="badge text-bg-secondary">No-show</span>
+                                {% else %}<span class="badge text-bg-light text-dark">{{ b.get_status_display }}</span>
+                                {% endif %}
+                            </td>
                             <td>{{ b.booked_at|date:"M d, H:i" }}</td>
-                            <td class="text-end">
+                            <td class="text-end text-nowrap">
                                 {% if can_manage %}
-                                <form method="post" action="{% url 'classes:booking_cancel' b.pk %}" class="d-inline">
+                                {% if not group_class.is_past and b.status == 'waitlist' %}
+                                <form method="post" action="{% url 'classes:booking_set_status' b.pk %}" class="d-inline js-busy-no-button">
                                     {% csrf_token %}
-                                    <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
+                                    <input type="hidden" name="action" value="promote">
+                                    <button type="submit" class="btn btn-sm btn-outline-success" {% if group_class.is_full %}disabled{% endif %}><i class="fas fa-bullhorn" aria-hidden="true"></i> Promote</button>
                                 </form>
+                                {% endif %}
+                                {% if b.status == 'booked' or b.status == 'attended' or b.status == 'no_show' %}
+                                <form method="post" action="{% url 'classes:booking_set_status' b.pk %}" class="d-inline js-busy-no-button">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="attended">
+                                    <button type="submit" class="btn btn-sm btn-outline-primary"><i class="fas fa-check" aria-hidden="true"></i> Attended</button>
+                                </form>
+                                <form method="post" action="{% url 'classes:booking_set_status' b.pk %}" class="d-inline js-busy-no-button">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="no_show">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="fas fa-user-slash" aria-hidden="true"></i> No-show</button>
+                                </form>
+                                {% endif %}
+                                {% if not group_class.is_past %}
+                                <form method="post" action="{% url 'classes:booking_cancel' b.pk %}" class="d-inline js-busy-no-button">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
+                                </form>
+                                {% endif %}
                                 {% endif %}
                             </td>
                         </tr>
@@ -62,22 +123,28 @@
             <p class="text-muted">No bookings yet.</p>
             {% endif %}
         </div>
-        {% if can_manage and form and not group_class.is_past %}
+        {% if can_manage and form and not group_class.is_past and group_class.is_active %}
         <div class="col-lg-5">
             <h2 class="h5">Book a member</h2>
+            {% if group_class.is_full %}
+            <p class="small text-muted">Class is full — new bookings go to the waitlist.</p>
+            {% endif %}
             <form method="post">
                 {% csrf_token %}
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                {% endif %}
                 <div class="mb-3">
                     <label class="form-label" for="{{ form.member.id_for_label }}">Member</label>
                     {{ form.member }}
-                    {{ form.member.errors }}
+                    {% if form.member.errors %}<div class="invalid-feedback d-block">{{ form.member.errors }}</div>{% endif %}
                 </div>
                 <div class="mb-3">
                     <label class="form-label" for="{{ form.notes.id_for_label }}">Notes</label>
                     {{ form.notes }}
                 </div>
-                <button type="submit" class="btn btn-primary" {% if group_class.is_full %}disabled{% endif %}>
-                    Book
+                <button type="submit" class="btn btn-primary" data-loading-text="{% if group_class.is_full %}Adding…{% else %}Booking…{% endif %}">
+                    <i class="fas fa-calendar-plus" aria-hidden="true"></i> {% if group_class.is_full %}Add to waitlist{% else %}Book{% endif %}
                 </button>
             </form>
         </div>

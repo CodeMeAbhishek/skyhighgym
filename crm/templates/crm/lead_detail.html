@@ -1,39 +1,45 @@
 {% extends 'crm/base_crm.html' %}
 {% load static %}
 
-{% block title %}{{ lead.full_name }} - Lead Details - CRM - {{ gym.short_name }}{% endblock %}
+{% block title %}{{ lead.full_name }} - Enquiry - {{ gym.short_name }}{% endblock %}
 
 {% block crm_content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
         <h1><i class="fas fa-user me-2"></i> {{ lead.full_name }}</h1>
         {% if lead.converted_to_member %}
-            <p class="text-muted mb-0">Registration ID: {{ lead.converted_to_member.reg_no }}</p>
+            <p class="text-muted mb-0">Registration no.: {{ lead.converted_to_member.reg_no }}</p>
         {% else %}
-            <p class="text-muted mb-0">Lead ID: {{ lead.lead_id }}</p>
+            <p class="text-muted mb-0">Enquiry no.: {{ lead.lead_id }}</p>
         {% endif %}
     </div>
     <div>
         {% if not lead.converted_to_member %}
             <a href="{% url 'crm:lead_edit' lead.pk %}" class="btn btn-warning">
-                <i class="fas fa-edit me-2"></i> Edit Lead
+                <i class="fas fa-edit me-2"></i> Edit enquiry
             </a>
             <a href="{% url 'crm:convert_lead' lead.pk %}" class="btn btn-success">
-                <i class="fas fa-user-plus me-2"></i> Convert to Member
+                <i class="fas fa-user-plus me-2"></i> Register as member
+            </a>
+            <a href="{% url 'crm:lead_resale' lead.pk %}" class="btn btn-outline-success" title="Resale if phone matches an existing member">
+                <i class="fas fa-retweet me-2"></i> Resale
             </a>
         {% else %}
             <a href="{% url 'members:member_detail' lead.converted_to_member.pk %}" class="btn btn-primary">
-                <i class="fas fa-eye me-2"></i> View Member Profile
+                <i class="fas fa-eye me-2"></i> View member profile
+            </a>
+            <a href="{% url 'crm:lead_resale' lead.pk %}" class="btn btn-outline-success" title="Open Resale Plan for this member">
+                <i class="fas fa-retweet me-2"></i> Resale
             </a>
             <div class="text-center mt-2">
                 <span class="badge bg-success fs-6 mb-2">
-                    <i class="fas fa-check me-1"></i> Converted to Member
+                    <i class="fas fa-check me-1"></i> Joined as member
                 </span>
                 <br>
                 <small class="text-muted">
                     <strong>Member:</strong> {{ lead.converted_to_member.name }}<br>
-                    <strong>Registration ID:</strong> {{ lead.converted_to_member.reg_no }}<br>
-                    <strong>Converted:</strong> {{ lead.converted_at|date:"M d, Y H:i" }}
+                    <strong>Registration no.:</strong> {{ lead.converted_to_member.reg_no }}<br>
+                    <strong>Joined:</strong> {{ lead.converted_at|date:"M d, Y H:i" }}
                 </small>
             </div>
         {% endif %}
@@ -41,11 +47,11 @@
 </div>
 
 <div class="row">
-    <!-- Lead Information -->
+    <!-- Enquiry Information -->
     <div class="col-md-4">
         <div class="card lead-card mb-4">
             <div class="card-header">
-                <h5 class="mb-0"><i class="fas fa-info-circle me-2"></i> Lead Information</h5>
+                <h5 class="mb-0"><i class="fas fa-info-circle me-2"></i> Enquiry details</h5>
             </div>
             <div class="card-body">
                 <div class="mb-3">
@@ -101,7 +107,7 @@
                 </div>
 
                 <div class="mb-3">
-                    <strong>Score:</strong><br>
+                    <strong>Interest:</strong><br>
                     <span class="badge {% if lead.score_tier == 'HOT' %}bg-danger{% elif lead.score_tier == 'WARM' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
                         {{ lead.get_score_tier_display }}
                     </span>
@@ -109,11 +115,34 @@
                 
                 {% if lead.assigned_to %}
                 <div class="mb-3">
-                    <strong>Assigned To:</strong><br>
+                    <strong>Handled by:</strong><br>
                     {{ lead.assigned_to.username }}
                 </div>
                 {% endif %}
                 
+                <div class="mb-3">
+                    <strong>Free trial:</strong><br>
+                    {% if lead.converted_to_member %}
+                    <span class="text-muted">Already a member — free trials are for people who have not joined yet.</span>
+                    {% elif lead.trial_booked %}
+                        {% if lead.trial_confirmed %}
+                        <span class="badge text-bg-success">Confirmed</span>
+                        {% else %}
+                        <span class="badge text-bg-warning text-dark">Booked · awaiting confirm</span>
+                        {% endif %}
+                        {% if lead.trial_start_date %}
+                        <div class="small text-muted mt-1">{{ lead.trial_start_date|date:"d M Y" }}{% if lead.trial_end_date and lead.trial_end_date != lead.trial_start_date %} – {{ lead.trial_end_date|date:"d M Y" }}{% endif %}</div>
+                        {% endif %}
+                        <div class="mt-1">
+                            <a class="small" href="{% url 'crm:trial_management' %}">Trial list</a>
+                            · <a class="small" href="{% url 'crm:trial_slot_calendar' %}">Trial calendar</a>
+                        </div>
+                    {% else %}
+                        <span class="text-muted">Not booked</span>
+                        <div class="mt-1"><a class="small" href="{% url 'crm:trial_slot_calendar' %}">Book a free trial</a></div>
+                    {% endif %}
+                </div>
+
                 <div class="mb-3">
                     <strong>Created:</strong><br>
                     {{ lead.created_at|date:"M d, Y H:i" }}
@@ -132,11 +161,11 @@
             </div>
         </div>
         
-        <!-- Lead Details -->
+        <!-- Interest details -->
         {% if lead.interested_in or lead.budget_range or lead.preferred_time or lead.notes %}
         <div class="card lead-card">
             <div class="card-header">
-                <h5 class="mb-0"><i class="fas fa-clipboard-list me-2"></i> Lead Details</h5>
+                <h5 class="mb-0"><i class="fas fa-clipboard-list me-2"></i> Interest &amp; notes</h5>
             </div>
             <div class="card-body">
                 {% if lead.interested_in %}
@@ -198,12 +227,12 @@
             </div>
         </div>
         {% else %}
-        <!-- Conversion Information for converted leads -->
+        <!-- Joined as member -->
         <div class="alert alert-success mb-4">
-            <h5><i class="fas fa-check-circle me-2"></i> Lead Successfully Converted</h5>
-            <p class="mb-0">This lead has been converted to a member. You can view the member details by clicking the link below.</p>
+            <h5><i class="fas fa-check-circle me-2"></i> Enquiry joined as member</h5>
+            <p class="mb-0">This enquiry is now a member. Open their profile below for membership and payments.</p>
             <a href="{% url 'members:member_detail' lead.converted_to_member.pk %}" class="btn btn-outline-success btn-sm mt-2">
-                <i class="fas fa-user me-1"></i> View Member Details
+                <i class="fas fa-user me-1"></i> View member profile
             </a>
         </div>
         {% endif %}
@@ -238,7 +267,7 @@
                         {% endfor %}
                     </div>
                 {% else %}
-                    <p class="text-muted">No interactions recorded yet.</p>
+                    <p class="text-muted mb-0">No calls or visits recorded yet. Use <strong>Add Interaction</strong> above to log the first contact.</p>
                 {% endif %}
             </div>
         </div>
@@ -282,7 +311,7 @@
                     </div>
                     {% endfor %}
                 {% else %}
-                    <p class="text-muted">No tasks assigned yet.</p>
+                    <p class="text-muted mb-0">No tasks yet. Use <strong>Add Task</strong> above to assign the next action.</p>
                 {% endif %}
             </div>
         </div>
@@ -322,7 +351,7 @@
                     </div>
                     {% endfor %}
                 {% else %}
-                    <p class="text-muted">No follow-ups scheduled.</p>
+                    <p class="text-muted mb-0">No follow-ups scheduled. Use <strong>Schedule Follow-up</strong> above to set the next call or visit.</p>
                 {% endif %}
             </div>
         </div>
@@ -344,8 +373,8 @@
                     {{ interaction_form.as_p }}
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Add Interaction</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-comments" aria-hidden="true"></i> Add Interaction</button>
                 </div>
             </form>
         </div>
@@ -366,8 +395,8 @@
                     {{ task_form.as_p }}
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Add Task</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-tasks" aria-hidden="true"></i> Add Task</button>
                 </div>
             </form>
         </div>
@@ -388,8 +417,8 @@
                     {{ follow_up_form.as_p }}
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Schedule Follow-up</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-calendar-plus" aria-hidden="true"></i> Schedule Follow-up</button>
                 </div>
             </form>
         </div>
@@ -410,8 +439,8 @@
                     {{ note_form.as_p }}
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Add Note</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-sticky-note" aria-hidden="true"></i> Add Note</button>
                 </div>
             </form>
         </div>

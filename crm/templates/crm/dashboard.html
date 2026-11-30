@@ -1,37 +1,31 @@
 {% extends 'crm/base_crm.html' %}
 {% load static %}
 
-{% block title %}CRM Dashboard - {{ gym.short_name }}{% endblock %}
+{% block title %}Enquiry dashboard - {{ gym.short_name }}{% endblock %}
 
 {% block extracss %}
 <style>
 .stats-card {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    border-radius: 15px;
-    padding: 25px;
-    color: white;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.1);
-    transition: transform 0.3s ease, box-shadow 0.3s ease;
+    background: var(--primary-dark, #2c3e50);
+    border-radius: 10px;
+    padding: 1.25rem;
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
     text-align: center;
-    margin-bottom: 20px;
-}
-
-.stats-card:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 15px 40px rgba(0,0,0,0.2);
+    margin-bottom: 1rem;
 }
 
 .stats-card h3 {
-    font-size: 2.5rem;
+    font-size: 2rem;
     font-weight: bold;
     margin: 0;
     line-height: 1;
 }
 
 .stats-card p {
-    font-size: 1.1rem;
-    margin: 5px 0;
-    opacity: 0.9;
+    font-size: 1rem;
+    margin: 0.35rem 0 0;
+    opacity: 0.95;
 }
 
 .lead-card {
@@ -47,10 +41,15 @@
 }
 
 .lead-card .card-header {
-    background: linear-gradient(135deg, #f8f9fa, #e9ecef);
-    border-bottom: none;
+    background: var(--bg-light, #f8f9fa);
+    color: var(--text-dark, #212529);
+    border-bottom: 1px solid var(--border-color, #dee2e6);
     border-radius: 15px 15px 0 0;
-    padding: 20px;
+    padding: 1rem 1.25rem;
+}
+.lead-card .card-header h5,
+.lead-card .card-header .mb-0 {
+    color: var(--text-dark, #212529);
 }
 
 .lead-card .card-body {
@@ -64,21 +63,21 @@
 }
 
 .table thead th {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: white;
+    background: var(--primary-dark, #2c3e50);
+    color: var(--text-light, #ecf0f1);
     border: none;
-    padding: 20px 15px;
+    padding: 0.85rem 0.75rem;
     font-weight: 600;
 }
 
 .table tbody td {
     padding: 15px;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--border-color, #f0f0f0);
     vertical-align: middle;
 }
 
 .table tbody tr:hover {
-    background-color: #f8f9fa;
+    background-color: var(--bg-hover, #f8f9fa);
 }
 
 .status-badge {
@@ -112,13 +111,13 @@
 
 {% block crm_content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h1><i class="fas fa-tachometer-alt me-2"></i> CRM Dashboard</h1>
+    <h1><i class="fas fa-tachometer-alt me-2"></i> Enquiry dashboard</h1>
     <div>
         <a href="{% url 'crm:lead_add' %}" class="btn btn-primary">
-            <i class="fas fa-plus me-2"></i> Add New Lead
+            <i class="fas fa-plus me-2"></i> Add enquiry
         </a>
         <a href="{% url 'crm:analytics' %}" class="btn btn-outline-primary">
-            <i class="fas fa-chart-bar me-2"></i> View Analytics
+            <i class="fas fa-chart-bar me-2"></i> View analytics
         </a>
     </div>
 </div>
@@ -128,35 +127,35 @@
     <div class="col-md-3">
         <div class="stats-card">
             <h3>{{ total_leads }}</h3>
-            <p>Total Leads</p>
+            <p>Total enquiries</p>
         </div>
     </div>
     <div class="col-md-3">
         <div class="stats-card" style="background: linear-gradient(135deg, #28a745, #20c997);">
             <h3>{{ new_leads_this_week }}</h3>
-            <p>New This Week</p>
+            <p>New this week</p>
         </div>
     </div>
     <div class="col-md-3">
-        <div class="stats-card" style="background: linear-gradient(135deg, #ffc107, #fd7e14);">
+        <div class="stats-card" style="background:var(--accent-orange,#f39c12);color:#1a1a1a">
             <h3>{{ converted_leads }}</h3>
-            <p>Converted</p>
+            <p>Joined as members</p>
         </div>
     </div>
     <div class="col-md-3">
-        <div class="stats-card" style="background: linear-gradient(135deg, #dc3545, #e83e8c);">
+        <div class="stats-card" style="background:var(--accent-red,#e74c3c)">
             <h3>{{ conversion_rate }}%</h3>
-            <p>Conversion Rate</p>
+            <p>Join rate</p>
         </div>
     </div>
 </div>
 
 <div class="row">
-    <!-- Recent Leads -->
+    <!-- Recent enquiries -->
     <div class="col-md-8">
         <div class="card lead-card">
             <div class="card-header">
-                <h5 class="mb-0"><i class="fas fa-users me-2"></i> Recent Leads</h5>
+                <h5 class="mb-0"><i class="fas fa-users me-2"></i> Recent enquiries</h5>
             </div>
             <div class="card-body">
                 {% if recent_leads %}
@@ -164,7 +163,7 @@
                         <table class="table table-hover">
                             <thead>
                                 <tr>
-                                    <th>Lead</th>
+                                    <th>Enquiry</th>
                                     <th>Source</th>
                                     <th>Status</th>
                                     <th>Priority</th>
@@ -205,7 +204,8 @@
                         </table>
                     </div>
                 {% else %}
-                    <p class="text-muted">No leads found.</p>
+                    <p class="text-muted mb-2">No enquiries yet.</p>
+                    <a href="{% url 'crm:lead_add' %}" class="btn btn-sm btn-primary"><i class="fas fa-plus me-1"></i> Add enquiry</a>
                 {% endif %}
             </div>
         </div>
@@ -213,10 +213,10 @@
     
     <!-- Quick Stats -->
     <div class="col-md-4">
-        <!-- Stale Leads -->
+        <!-- Quiet enquiries -->
         <div class="card lead-card mb-3">
             <div class="card-header">
-                <h6 class="mb-0"><i class="fas fa-exclamation-triangle me-2"></i> Stale Leads</h6>
+                <h6 class="mb-0"><i class="fas fa-exclamation-triangle me-2"></i> Quiet enquiries</h6>
             </div>
             <div class="card-body">
                 {% if stale_leads %}
@@ -225,7 +225,7 @@
                         <div>
                             <strong>{{ lead.full_name }}</strong>
                             <br>
-                            <small class="text-muted">{{ lead.days_since_created }} days old</small>
+                            <small class="text-muted">{{ lead.days_since_created }} days with little activity</small>
                         </div>
                         <a href="{% url 'crm:lead_detail' lead.pk %}" class="btn btn-sm btn-outline-warning">
                             <i class="fas fa-eye"></i>
@@ -233,7 +233,7 @@
                     </div>
                     {% endfor %}
                 {% else %}
-                    <p class="text-muted">No stale leads.</p>
+                    <p class="text-muted mb-0">No quiet enquiries right now.</p>
                 {% endif %}
             </div>
         </div>
@@ -241,7 +241,7 @@
         <!-- Overdue Tasks -->
         <div class="card lead-card mb-3">
             <div class="card-header">
-                <h6 class="mb-0"><i class="fas fa-tasks me-2"></i> Overdue Tasks</h6>
+                <h6 class="mb-0"><i class="fas fa-tasks me-2"></i> Overdue tasks</h6>
             </div>
             <div class="card-body">
                 {% if overdue_tasks %}
@@ -258,7 +258,7 @@
                     </div>
                     {% endfor %}
                 {% else %}
-                    <p class="text-muted">No overdue tasks.</p>
+                    <p class="text-muted mb-0">No overdue tasks.</p>
                 {% endif %}
             </div>
         </div>
@@ -266,7 +266,7 @@
         <!-- Upcoming Follow-ups -->
         <div class="card lead-card">
             <div class="card-header">
-                <h6 class="mb-0"><i class="fas fa-calendar-alt me-2"></i> Upcoming Follow-ups</h6>
+                <h6 class="mb-0"><i class="fas fa-calendar-alt me-2"></i> Upcoming follow-ups</h6>
             </div>
             <div class="card-body">
                 {% if upcoming_follow_ups %}
@@ -283,7 +283,7 @@
                     </div>
                     {% endfor %}
                 {% else %}
-                    <p class="text-muted">No upcoming follow-ups.</p>
+                    <p class="text-muted mb-0">No upcoming follow-ups. Schedule one from an enquiry.</p>
                 {% endif %}
             </div>
         </div>
@@ -295,13 +295,13 @@
     <div class="col-md-6">
         <div class="card lead-card">
             <div class="card-header">
-                <h5 class="mb-0"><i class="fas fa-chart-pie me-2"></i> Leads by Status</h5>
+                <h5 class="mb-0"><i class="fas fa-chart-pie me-2"></i> Enquiries by status</h5>
             </div>
             <div class="card-body">
                 {% if status_distribution %}
                     <canvas id="statusChart" width="400" height="200"></canvas>
                 {% else %}
-                    <p class="text-muted">No data available.</p>
+                    <p class="text-muted mb-0">No status data yet. Add enquiries to see the chart.</p>
                 {% endif %}
             </div>
         </div>
@@ -310,13 +310,13 @@
     <div class="col-md-6">
         <div class="card lead-card">
             <div class="card-header">
-                <h5 class="mb-0"><i class="fas fa-chart-bar me-2"></i> Leads by Source</h5>
+                <h5 class="mb-0"><i class="fas fa-chart-bar me-2"></i> Enquiries by source</h5>
             </div>
             <div class="card-body">
                 {% if source_distribution %}
                     <canvas id="sourceChart" width="400" height="200"></canvas>
                 {% else %}
-                    <p class="text-muted">No data available.</p>
+                    <p class="text-muted mb-0">No source data yet. Add enquiries to see the chart.</p>
                 {% endif %}
             </div>
         </div>
@@ -356,7 +356,7 @@ new Chart(sourceCtx, {
     data: {
         labels: [{% for item in source_distribution %}'{{ item.source__name }}'{% if not forloop.last %},{% endif %}{% endfor %}],
         datasets: [{
-            label: 'Leads',
+            label: 'Enquiries',
             data: [{% for item in source_distribution %}{{ item.count }}{% if not forloop.last %},{% endif %}{% endfor %}],
             backgroundColor: '#007bff'
         }]

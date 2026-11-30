@@ -1,0 +1,257 @@
+{# Shared tax-invoice face (screen + email). Expects invoice context from _build_invoice_context. #}
+{% load static %}
+<div class="shg-inv">
+    <header class="shg-inv__masthead">
+        <div class="shg-inv__brand">
+            {% if logo_data_uri %}
+            <img src="{{ logo_data_uri }}" alt="{{ gym.name }}" class="shg-inv__logo">
+            {% elif gym.logo %}
+            <img src="{{ gym.logo_src }}" alt="{{ gym.name }}" class="shg-inv__logo">
+            {% endif %}
+            <div>
+                <div class="shg-inv__gym-name">{{ gym.name }}</div>
+                {% if gym.address %}<div class="shg-inv__muted">{{ gym.address }}</div>{% endif %}
+                <div class="shg-inv__muted">
+                    {% if gym.contact_line %}{{ gym.contact_line }}{% else %}
+                        {% if gym.gstin %}GSTIN: {{ gym.gstin }}{% endif %}
+                        {% if gym.gstin and gym.contact %} · {% endif %}
+                        {% if gym.contact %}{{ gym.contact }}{% endif %}
+                    {% endif %}
+                </div>
+                <dl class="shg-inv__meta-grid">
+                    <div>
+                        <dt>Invoice ID</dt>
+                        <dd>{{ bill_no }}</dd>
+                    </div>
+                    <div>
+                        <dt>Invoice Date</dt>
+                        <dd>{{ invoice_date }}</dd>
+                    </div>
+                    {% if gym.gstin %}
+                    <div>
+                        <dt>GST NO</dt>
+                        <dd>{{ gym.gstin }}</dd>
+                    </div>
+                    {% endif %}
+                    {% if gym.sac_code %}
+                    <div>
+                        <dt>SAC CODE</dt>
+                        <dd>{{ gym.sac_code }}</dd>
+                    </div>
+                    {% endif %}
+                    {% if gym.place_of_supply %}
+                    <div>
+                        <dt>Place of Supply</dt>
+                        <dd>{{ gym.place_of_supply }}</dd>
+                    </div>
+                    {% endif %}
+                </dl>
+            </div>
+        </div>
+        <div class="shg-inv__doc-meta">
+            <div class="shg-inv__doc-title">{{ document_title|default:"Invoice" }}</div>
+            {% if payment_type_label %}<div class="shg-inv__chip">{{ payment_type_label }}</div>{% endif %}
+            <div class="shg-inv__bill-no">Bill No. <strong>{{ bill_no }}</strong></div>
+            <div class="shg-inv__muted">Invoice date {{ invoice_date }}</div>
+        </div>
+    </header>
+
+    <section class="shg-inv__parties" aria-label="Billing parties">
+        <div class="shg-inv__party">
+            <h2 class="shg-inv__party-label">Bill From</h2>
+            <div class="shg-inv__party-name">{{ gym.name }}</div>
+            {% if gym.address %}<div class="shg-inv__party-line">{{ gym.address }}</div>{% endif %}
+            {% if gym.contact %}<div class="shg-inv__party-line">{{ gym.contact }}</div>{% endif %}
+        </div>
+        <div class="shg-inv__party">
+            <h2 class="shg-inv__party-label">Bill To</h2>
+            <div class="shg-inv__party-name">{{ client_name }}</div>
+            {% if client_firm %}<div class="shg-inv__party-line"><span class="shg-inv__k">Firm</span> {{ client_firm }}</div>{% endif %}
+            <div class="shg-inv__party-line">Client ID: {% if client_id %}{{ client_id }}{% else %}--{% endif %}</div>
+            {% if client_phone %}<div class="shg-inv__party-line">{{ client_phone }}</div>{% endif %}
+            {% if client_gstin %}<div class="shg-inv__party-line"><span class="shg-inv__k">GSTIN</span> {{ client_gstin }}</div>{% endif %}
+        </div>
+    </section>
+
+    <table class="shg-inv__items">
+        <caption class="visually-hidden">Invoice line items</caption>
+        <thead>
+            <tr>
+                <th scope="col" class="shg-inv__num">#</th>
+                <th scope="col" class="shg-inv__plan-id">ID</th>
+                <th scope="col" class="shg-inv__plan-name">Plan Name</th>
+                <th scope="col">Particulars</th>
+                <th scope="col">Duration</th>
+                {% if show_sessions_col %}<th scope="col">Sessions</th>{% endif %}
+                <th scope="col">Start Date</th>
+                <th scope="col">End Date</th>
+                <th scope="col">SAC / HSN</th>
+                <th scope="col" class="shg-inv__amt">Rate</th>
+                <th scope="col" class="shg-inv__amt">Amount</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% if invoice_lines %}
+            {% for line in invoice_lines %}
+            <tr>
+                <td class="shg-inv__num">{{ line.num|default:forloop.counter }}</td>
+                <td class="shg-inv__plan-id">{{ line.plan_id|default:"—" }}</td>
+                <td class="shg-inv__plan-name">{{ line.plan_name|default:"—" }}</td>
+                <td>{{ line.particulars }}</td>
+                <td>{{ line.duration|default:"—" }}</td>
+                {% if show_sessions_col %}<td>{{ line.sessions|default:"—" }}</td>{% endif %}
+                <td>{{ line.start_date|default:"—" }}</td>
+                <td>{{ line.end_date|default:"—" }}</td>
+                <td>{% if line.sac %}{{ line.sac }}{% elif gym.sac_code %}{{ gym.sac_code }}{% else %}—{% endif %}</td>
+                <td class="shg-inv__amt">₹{{ line.rate }}</td>
+                <td class="shg-inv__amt">₹{{ line.amount }}</td>
+            </tr>
+            {% endfor %}
+            {% else %}
+            <tr>
+                <td class="shg-inv__num">1</td>
+                <td class="shg-inv__plan-id">—</td>
+                <td class="shg-inv__plan-name">{{ program_label|default:"—" }}</td>
+                <td>{{ particulars }}</td>
+                <td>{{ duration_label|default:"—" }}</td>
+                {% if show_sessions_col %}<td>—</td>{% endif %}
+                <td>{{ start_date|default:"—" }}</td>
+                <td>{{ end_date|default:"—" }}</td>
+                <td>{% if gym.sac_code %}{{ gym.sac_code }}{% else %}—{% endif %}</td>
+                <td class="shg-inv__amt">₹{{ rate }}</td>
+                <td class="shg-inv__amt">₹{{ amount }}</td>
+            </tr>
+            {% endif %}
+        </tbody>
+    </table>
+
+    {% if show_payment_log and payment_log %}
+    <section class="shg-inv__paylog" aria-label="Payment log">
+        <h2 class="shg-inv__paylog-title">Payment log</h2>
+        <div class="shg-inv__paylog-scroll">
+            <table class="shg-inv__paylog-table">
+                <thead>
+                    <tr>
+                        <th scope="col">#</th>
+                        <th scope="col">Invoice/ Receipt No</th>
+                        <th scope="col" class="shg-inv__amt">Amount</th>
+                        <th scope="col" class="shg-inv__amt">CGST</th>
+                        <th scope="col" class="shg-inv__amt">SGST</th>
+                        <th scope="col" class="shg-inv__amt">Amount Paid (Inclusive GST)</th>
+                        <th scope="col">Payment Mode</th>
+                        <th scope="col">Payment Date</th>
+                        <th scope="col">Received by</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in payment_log %}
+                    <tr>
+                        <td>{{ row.id }}</td>
+                        <td>{{ row.receipt_no }}</td>
+                        <td class="shg-inv__amt">₹{{ row.amount }}</td>
+                        <td class="shg-inv__amt">{% if row.cgst != '—' %}₹{% endif %}{{ row.cgst }}</td>
+                        <td class="shg-inv__amt">{% if row.sgst != '—' %}₹{% endif %}{{ row.sgst }}</td>
+                        <td class="shg-inv__amt">₹{{ row.amount_paid }}</td>
+                        <td>{{ row.mode }}</td>
+                        <td>{{ row.date }}</td>
+                        <td>{{ row.received_by }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+
+    <div class="shg-inv__totals-wrap">
+        <table class="shg-inv__totals">
+            {% if is_refund and refund_info %}
+            <tr>
+                <th scope="row">Original amount</th>
+                <td>₹{{ refund_info.original_amount|floatformat:0 }}</td>
+            </tr>
+            {% for refund in refund_info.refund_details %}
+            <tr>
+                <th scope="row">Refunded ({{ refund.date }})</th>
+                <td>−₹{{ refund.amount|floatformat:0 }}</td>
+            </tr>
+            {% endfor %}
+            {% endif %}
+            {% if show_taxes and not show_payment_log %}
+            <tr>
+                <th scope="row">Taxable amount</th>
+                <td>₹{{ taxable_amount }}</td>
+            </tr>
+            <tr>
+                <th scope="row">CGST</th>
+                <td>₹{{ cgst_amount }}</td>
+            </tr>
+            <tr>
+                <th scope="row">SGST</th>
+                <td>₹{{ sgst_amount }}</td>
+            </tr>
+            {% endif %}
+            {% if show_discount_block %}
+            <tr>
+                <th scope="row">Selected plans total</th>
+                <td>₹{{ plans_total }}</td>
+            </tr>
+            <tr>
+                <th scope="row">Grand total</th>
+                <td>₹{{ grand_total }}</td>
+            </tr>
+            <tr>
+                <th scope="row">Discount</th>
+                <td>₹{{ discount_display }}</td>
+            </tr>
+            <tr>
+                <th scope="row">Surcharge</th>
+                <td>₹{{ surcharge_display }}</td>
+            </tr>
+            {% endif %}
+            <tr class="shg-inv__grand">
+                <th scope="row">{% if show_taxes %}Paid amount (incl. GST){% else %}Paid amount{% endif %}</th>
+                <td>₹{{ invoice_amount }}</td>
+            </tr>
+        </table>
+    </div>
+
+    {% if comments %}
+    <section class="shg-inv__comments" aria-label="Comments">
+        <h2 class="shg-inv__comments-title">Comments</h2>
+        <div class="shg-inv__comments-body">{{ comments|linebreaksbr }}</div>
+    </section>
+    {% endif %}
+
+    {% if is_refund and refund_info %}
+    <div class="shg-inv__refund-note">
+        <strong>Refund information.</strong>
+        Original payment ₹{{ refund_info.original_amount|floatformat:0 }}.
+        Total refunded ₹{{ refund_info.total_refunded|floatformat:0 }}.
+        Net after refunds ₹{{ refund_info.net_amount|floatformat:0 }}.
+    </div>
+    {% endif %}
+
+    {% if terms_text %}
+    <section class="shg-inv__terms" aria-label="Terms and conditions">
+        <h2 class="shg-inv__terms-title">Terms &amp; conditions</h2>
+        <div class="shg-inv__terms-body">{{ terms_text|linebreaksbr }}</div>
+    </section>
+    {% endif %}
+
+    <footer class="shg-inv__footer shg-inv__footer--auth">
+        <div class="shg-inv__auth-by">
+            <span class="shg-inv__k">Authorized by:</span>
+            <span>{{ authorized_by|default:gym.name }}</span>
+            {% if signature_data_uri %}
+            <img src="{{ signature_data_uri }}" alt="" class="shg-inv__sign-img shg-inv__sign-img--inline">
+            {% elif gym.signature %}
+            <img src="{% static gym.signature %}" alt="" class="shg-inv__sign-img shg-inv__sign-img--inline">
+            {% endif %}
+        </div>
+        <div class="shg-inv__member-sign">
+            <span class="shg-inv__k">Member signature:</span>
+            <span class="shg-inv__member-sign-line" aria-hidden="true"></span>
+        </div>
+    </footer>
+</div>

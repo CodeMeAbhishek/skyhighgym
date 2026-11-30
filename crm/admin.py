@@ -3,8 +3,9 @@ from django.utils.html import format_html
 from django.urls import reverse
 from django.utils.safestring import mark_safe
 from .models import (
-    LeadSource, LeadStatus, Lead, LeadInteraction, LeadTask, 
-    LeadFollowUp, LeadConversion, CRMNote, CRMSettings
+    LeadSource, LeadStatus, Lead, LeadInteraction, LeadTask,
+    LeadFollowUp, LeadConversion, CRMNote, CRMSettings,
+    TrialSlot, TrialBooking,
 )
 
 
@@ -166,3 +167,22 @@ class CRMSettingsAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         # Don't allow deletion of settings
         return False
+
+
+@admin.register(TrialSlot)
+class TrialSlotAdmin(admin.ModelAdmin):
+    list_display = [
+        'slot_date', 'start_time', 'end_time', 'activity_type',
+        'capacity', 'trainer', 'is_active',
+    ]
+    list_filter = ['is_active', 'activity_type', 'slot_date']
+    search_fields = ['notes']
+    raw_id_fields = ['trainer']
+
+
+@admin.register(TrialBooking)
+class TrialBookingAdmin(admin.ModelAdmin):
+    list_display = ['lead', 'slot', 'status', 'booked_at', 'booked_by']
+    list_filter = ['status', 'booked_at']
+    search_fields = ['lead__first_name', 'lead__last_name', 'lead__phone']
+    raw_id_fields = ['lead', 'slot', 'booked_by']

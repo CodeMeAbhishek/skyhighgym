@@ -1,22 +1,52 @@
 """
 Central brand and notification configuration.
-All client-specific values come from Django settings / environment variables.
+All client-specific values come from Django settings / environment variables,
+with DB-backed GymProfileSettings / GymTaxSettings preferred when present.
 """
 
 from django.conf import settings
 
 
+def _gym_profile_settings():
+    """Return GymProfileSettings singleton, or None if DB is not ready."""
+    try:
+        from members.models import GymProfileSettings
+        return GymProfileSettings.load()
+    except Exception:
+        return None
+
+
+def _profile_str(attr, env_default=''):
+    """Prefer DB singleton once it exists (blank means intentionally cleared)."""
+    obj = _gym_profile_settings()
+    if obj is not None and obj.pk:
+        return (getattr(obj, attr, None) or '').strip()
+    return (env_default or '').strip()
+
+
 def gym_name():
-    return getattr(settings, 'GYM_NAME', 'Skyhigh Gym & Fitness')
+    return (
+        _profile_str('name', getattr(settings, 'GYM_NAME', 'Skyhigh Gym & Fitness'))
+        or (getattr(settings, 'GYM_NAME', '') or '').strip()
+        or 'Skyhigh Gym & Fitness'
+    )
 
 
 def gym_short_name():
-    return getattr(settings, 'GYM_SHORT_NAME', 'SHG')
+    return (
+        _profile_str('short_name', getattr(settings, 'GYM_SHORT_NAME', 'SHG'))
+        or (getattr(settings, 'GYM_SHORT_NAME', '') or '').strip()
+        or 'SHG'
+    )
 
 
 def gym_branch():
     """Branch / location label (e.g. Sama) for OTP and login alerts."""
-    return (getattr(settings, 'GYM_BRANCH', '') or '').strip() or 'Sama'
+    return (
+        _profile_str('branch', getattr(settings, 'GYM_BRANCH', '') or '')
+        or (getattr(settings, 'GYM_BRANCH', '') or '').strip()
+        or 'Sama'
+    )
 
 
 def gym_hostname():
@@ -27,28 +57,98 @@ def gym_logo_static():
     return getattr(settings, 'GYM_LOGO_STATIC', 'img/skyhigh_logo.png')
 
 
+def gym_logo_src():
+    """Resolved URL for <img src> — uploaded media preferred, else static path URL."""
+    obj = _gym_profile_settings()
+    if obj is not None and obj.logo:
+        try:
+            return obj.logo.url
+        except Exception:
+            pass
+    path = gym_logo_static()
+    try:
+        from django.templatetags.static import static
+        return static(path)
+    except Exception:
+        return f'/static/{path.lstrip("/")}'
+
+
+def gym_logo_is_uploaded():
+    obj = _gym_profile_settings()
+    return bool(obj is not None and obj.logo)
+
+
 def gym_signature_static():
     return getattr(settings, 'GYM_SIGNATURE_STATIC', '') or ''
 
 
 def gym_address():
-    return getattr(settings, 'GYM_ADDRESS', '')
-
-
-def gym_gstin():
-    return getattr(settings, 'GYM_GSTIN', '')
+    return _profile_str('address', getattr(settings, 'GYM_ADDRESS', '') or '')
 
 
 def gym_contact():
-    return getattr(settings, 'GYM_CONTACT', '')
+    return _profile_str('contact', getattr(settings, 'GYM_CONTACT', '') or '')
 
 
 def gym_tagline():
-    return getattr(settings, 'GYM_TAGLINE', 'Elevate Together')
+    return (
+        _profile_str('tagline', getattr(settings, 'GYM_TAGLINE', 'Elevate Together'))
+        or (getattr(settings, 'GYM_TAGLINE', '') or '').strip()
+        or 'Elevate Together'
+    )
 
 
 def gym_accent_color():
-    return getattr(settings, 'GYM_ACCENT_COLOR', '#E53935')
+    return (
+        _profile_str('accent_color', getattr(settings, 'GYM_ACCENT_COLOR', '#E53935'))
+        or (getattr(settings, 'GYM_ACCENT_COLOR', '') or '').strip()
+        or '#E53935'
+    )
+
+
+def _gym_tax_settings():
+    """Return GymTaxSettings singleton, or None if DB is not ready."""
+    try:
+        from members.models import GymTaxSettings
+        return GymTaxSettings.load()
+    except Exception:
+        return None
+
+
+def gym_gstin():
+    obj = _gym_tax_settings()
+    if obj is not None:
+        value = (obj.gstin or '').strip()
+        # Explicit blank in DB means hide GST; only fall back when row never seeded
+        # and field is empty *and* we still want env — treat stored blank as intentional
+        # after first load (load seeds from env). Empty string after save = hide.
+        if value:
+            return value
+        # If the singleton exists and gstin was cleared/saved empty, do not re-read env
+        # so UI can turn GST off without editing .env.
+        if obj.pk:
+            return ''
+    return (getattr(settings, 'GYM_GSTIN', '') or '').strip()
+
+
+def gym_sac_code():
+    obj = _gym_tax_settings()
+    if obj is not None:
+        value = (obj.sac_code or '').strip()
+        if value:
+            return value
+    return (getattr(settings, 'GYM_SAC_CODE', '999723') or '999723').strip() or '999723'
+
+
+def gym_place_of_supply():
+    obj = _gym_tax_settings()
+    if obj is not None:
+        value = (obj.place_of_supply or '').strip()
+        if value:
+            return value
+    return (
+        getattr(settings, 'GYM_PLACE_OF_SUPPLY', 'Gujarat') or 'Gujarat'
+    ).strip() or 'Gujarat'
 
 
 def brand_context():
@@ -66,9 +166,13 @@ def brand_context():
         'branch': gym_branch(),
         'hostname': gym_hostname(),
         'logo': gym_logo_static(),
+        'logo_src': gym_logo_src(),
+        'logo_is_uploaded': gym_logo_is_uploaded(),
         'signature': gym_signature_static(),
         'address': gym_address(),
         'gstin': gstin,
+        'sac_code': gym_sac_code(),
+        'place_of_supply': gym_place_of_supply(),
         'contact': contact,
         'contact_line': ' | '.join(contact_line_parts),
         'tagline': gym_tagline(),

@@ -1,0 +1,29 @@
+{# Shared list pagination (ui-ux-pro-max: paginate / virtualize large tables). #}
+{# Expects page_obj (Django Page). Optional: aria_label, extra_query (string without leading &). #}
+{% if page_obj and page_obj.paginator.num_pages > 1 %}
+<nav class="mt-3 d-flex flex-wrap justify-content-between align-items-center gap-2" aria-label="{{ aria_label|default:'Pagination' }}">
+    <p class="small text-muted mb-0">
+        Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+        · {{ page_obj.paginator.count }} total
+    </p>
+    <ul class="pagination pagination-sm mb-0">
+        {% if page_obj.has_previous %}
+        <li class="page-item">
+            <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if extra_query %}&amp;{{ extra_query }}{% else %}{% for key, value in request.GET.items %}{% if key != 'page' %}&amp;{{ key }}={{ value|urlencode }}{% endif %}{% endfor %}{% endif %}"><i class="fas fa-chevron-left" aria-hidden="true"></i> Previous</a>
+        </li>
+        {% else %}
+        <li class="page-item disabled"><span class="page-link"><i class="fas fa-chevron-left" aria-hidden="true"></i> Previous</span></li>
+        {% endif %}
+        <li class="page-item active" aria-current="page">
+            <span class="page-link">{{ page_obj.number }}</span>
+        </li>
+        {% if page_obj.has_next %}
+        <li class="page-item">
+            <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if extra_query %}&amp;{{ extra_query }}{% else %}{% for key, value in request.GET.items %}{% if key != 'page' %}&amp;{{ key }}={{ value|urlencode }}{% endif %}{% endfor %}{% endif %}">Next <i class="fas fa-chevron-right" aria-hidden="true"></i></a>
+        </li>
+        {% else %}
+        <li class="page-item disabled"><span class="page-link">Next <i class="fas fa-chevron-right" aria-hidden="true"></i></span></li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}

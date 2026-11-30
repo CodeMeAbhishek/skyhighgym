@@ -1,0 +1,125 @@
+{% extends 'base.html' %}
+
+{% block title %}Coupon Report | {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 1100px;">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+            <h2 class="mb-1"><i class="fas fa-file-invoice me-2"></i>Coupon Report</h2>
+            <p class="text-muted mb-0">Payments where a coupon was applied — member, discount, and invoice.</p>
+        </div>
+        <a class="btn btn-outline-primary btn-sm"
+           href="?from={{ date_from|date:'Y-m-d' }}&amp;to={{ date_to|date:'Y-m-d' }}&amp;q={{ search|urlencode }}&amp;type={{ discount_type }}&amp;export=csv">
+            <i class="fas fa-file-csv me-1"></i>Download CSV
+        </a>
+    </div>
+
+    <div class="border rounded p-3 mb-3">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-6 col-md-2">
+                <label class="form-label" for="from">From</label>
+                <input type="date" class="form-control" id="from" name="from" value="{{ date_from|date:'Y-m-d' }}">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label" for="to">To</label>
+                <input type="date" class="form-control" id="to" name="to" value="{{ date_to|date:'Y-m-d' }}">
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label" for="q">Search</label>
+                <input type="search" class="form-control" id="q" name="q" value="{{ search }}"
+                       placeholder="Member, code, invoice">
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label" for="type">Discount type</label>
+                <select class="form-select" id="type" name="type">
+                    <option value="">All</option>
+                    {% for value, label in type_choices %}
+                    <option value="{{ value }}" {% if discount_type == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <button type="submit" class="btn btn-primary w-100"><i class="fas fa-search" aria-hidden="true"></i> Search</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="row g-2 mb-3">
+        <div class="col-4">
+            <div class="border rounded p-3 text-center h-100">
+                <div class="fs-4 fw-semibold">{{ row_count }}</div>
+                <div class="text-muted small">Redemptions</div>
+            </div>
+        </div>
+        <div class="col-4">
+            <div class="border rounded p-3 text-center h-100">
+                <div class="fs-4 fw-semibold">₹{{ total_discount }}</div>
+                <div class="text-muted small">Total discount</div>
+            </div>
+        </div>
+        <div class="col-4">
+            <div class="border rounded p-3 text-center h-100">
+                <div class="fs-4 fw-semibold">₹{{ total_paid }}</div>
+                <div class="text-muted small">Amount collected</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    <th>Member</th>
+                    <th>Coupon code</th>
+                    <th>Type</th>
+                    <th>Apply date</th>
+                    <th class="text-end">Amount</th>
+                    <th class="text-end">Discount</th>
+                    <th>Invoice No.</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in page_obj %}
+                <tr>
+                    <td>
+                        <a href="{% url 'members:member_detail' row.member_id %}">{{ row.member.name }}</a>
+                        <div class="text-muted small">{{ row.member.reg_no }}</div>
+                    </td>
+                    <td class="fw-semibold">{{ row.coupon_code }}</td>
+                    <td>{% if row.coupon %}{{ row.coupon.get_discount_type_display }}{% else %}—{% endif %}</td>
+                    <td class="text-nowrap">{{ row.payment_date|date:"d M Y" }}</td>
+                    <td class="text-end">₹{{ row.amount }}</td>
+                    <td class="text-end">{% if row.discount_amount %}₹{{ row.discount_amount }}{% else %}—{% endif %}</td>
+                    <td>{{ row.invoice_number|default:"—" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-4">
+                        No coupon redemptions in this date range.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+    <nav class="mt-2" aria-label="Coupon report pages">
+        <ul class="pagination pagination-sm mb-0">
+            {% if page_obj.has_previous %}
+            <li class="page-item">
+                <a class="page-link" href="?page={{ page_obj.previous_page_number }}&amp;from={{ date_from|date:'Y-m-d' }}&amp;to={{ date_to|date:'Y-m-d' }}&amp;q={{ search|urlencode }}&amp;type={{ discount_type }}">Previous</a>
+            </li>
+            {% endif %}
+            <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
+            {% if page_obj.has_next %}
+            <li class="page-item">
+                <a class="page-link" href="?page={{ page_obj.next_page_number }}&amp;from={{ date_from|date:'Y-m-d' }}&amp;to={{ date_to|date:'Y-m-d' }}&amp;q={{ search|urlencode }}&amp;type={{ discount_type }}">Next</a>
+            </li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+</div>
+{% endblock %}

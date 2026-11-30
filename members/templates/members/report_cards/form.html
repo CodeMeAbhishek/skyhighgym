@@ -1,0 +1,109 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if is_edit %}Edit{% else %}Add{% endif %} Report Card | {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 920px;">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+            <h2 class="mb-1">{% if is_edit %}Edit report card{% else %}Add report card{% endif %}</h2>
+            {% if member %}
+            <p class="text-muted mb-0">For {{ member.name }} ({{ member.reg_no }})</p>
+            {% else %}
+            <p class="text-muted mb-0">Record weight, BMI and body measurements for a member.</p>
+            {% endif %}
+        </div>
+        <a href="{% if card %}{% url 'members:report_card_detail' card.pk %}{% elif member %}{% url 'members:member_report_card_list' member.pk %}{% else %}{% url 'members:report_card_list' %}{% endif %}"
+           class="btn btn-outline-secondary btn-sm"><i class="fas fa-times" aria-hidden="true"></i> Cancel</a>
+    </div>
+
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <div class="border rounded p-3 mb-3">
+            <h3 class="h5 mb-3">Member &amp; basics</h3>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.member.id_for_label }}">{{ form.member.label }}</label>
+                    {{ form.member }}
+                    {% if form.member.errors %}<div class="invalid-feedback d-block">{{ form.member.errors }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="{{ form.recorded_on.id_for_label }}">{{ form.recorded_on.label }}</label>
+                    {{ form.recorded_on }}
+                    {% if form.recorded_on.errors %}<div class="invalid-feedback d-block">{{ form.recorded_on.errors }}</div>{% endif %}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="{{ form.age.id_for_label }}">{{ form.age.label }}</label>
+                    {{ form.age }}
+                    {% if form.age.errors %}<div class="invalid-feedback d-block">{{ form.age.errors }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="{{ form.height_cm.id_for_label }}">{{ form.height_cm.label }}</label>
+                    {{ form.height_cm }}
+                    {% if form.height_cm.errors %}<div class="invalid-feedback d-block">{{ form.height_cm.errors }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="{{ form.weight_kg.id_for_label }}">{{ form.weight_kg.label }}</label>
+                    {{ form.weight_kg }}
+                    {% if form.weight_kg.errors %}<div class="invalid-feedback d-block">{{ form.weight_kg.errors }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="{{ form.bmi.id_for_label }}">BMI</label>
+                    {{ form.bmi }}
+                    <div class="form-text">{{ form.bmi.help_text }}</div>
+                    {% if form.bmi.errors %}<div class="invalid-feedback d-block">{{ form.bmi.errors }}</div>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="border rounded p-3 mb-3">
+            <h3 class="h5 mb-3">Body composition</h3>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label" for="{{ form.skeletal_muscles.id_for_label }}">{{ form.skeletal_muscles.label }}</label>
+                    {{ form.skeletal_muscles }}
+                    {% if form.skeletal_muscles.errors %}<div class="invalid-feedback d-block">{{ form.skeletal_muscles.errors }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="{{ form.body_fat_percent.id_for_label }}">{{ form.body_fat_percent.label }}</label>
+                    {{ form.body_fat_percent }}
+                    {% if form.body_fat_percent.errors %}<div class="invalid-feedback d-block">{{ form.body_fat_percent.errors }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="{{ form.visceral_fat.id_for_label }}">{{ form.visceral_fat.label }}</label>
+                    {{ form.visceral_fat }}
+                    {% if form.visceral_fat.errors %}<div class="invalid-feedback d-block">{{ form.visceral_fat.errors }}</div>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="border rounded p-3 mb-3">
+            <h3 class="h5 mb-3">Body measurements</h3>
+            <p class="text-muted small">Pick inches or centimetres for each group. We save everything in centimetres.</p>
+
+            {% include 'members/report_cards/_circ_group.html' with title='Thigh' unit_field=form.thigh_unit left=form.left_thigh_cm right=form.right_thigh_cm %}
+            {% include 'members/report_cards/_circ_single.html' with title='Shoulder' unit_field=form.shoulder_unit field=form.shoulder_cm %}
+            {% include 'members/report_cards/_circ_group.html' with title='Biceps' unit_field=form.bicep_unit left=form.left_bicep_cm right=form.right_bicep_cm %}
+            {% include 'members/report_cards/_circ_group.html' with title='Calf' unit_field=form.calf_unit left=form.left_calf_cm right=form.right_calf_cm %}
+            {% include 'members/report_cards/_circ_group.html' with title='Forearm' unit_field=form.forearm_unit left=form.left_forearm_cm right=form.right_forearm_cm %}
+            {% include 'members/report_cards/_circ_single.html' with title='Chest' unit_field=form.chest_unit field=form.chest_cm %}
+            {% include 'members/report_cards/_circ_single.html' with title='Glutes' unit_field=form.hip_unit field=form.hips_cm %}
+            {% include 'members/report_cards/_circ_single.html' with title='Waist' unit_field=form.waist_unit field=form.waist_cm %}
+            {% include 'members/report_cards/_circ_single.html' with title='Neck' unit_field=form.neck_unit field=form.neck_cm %}
+            {% include 'members/report_cards/_circ_single.html' with title='Back' unit_field=form.back_unit field=form.back_cm %}
+        </div>
+
+        <div class="border rounded p-3 mb-3">
+            <label class="form-label" for="{{ form.notes.id_for_label }}">{{ form.notes.label }}</label>
+            {{ form.notes }}
+            <div class="form-text">Optional coach notes for this visit.</div>
+        </div>
+
+        <button type="submit" class="btn btn-primary">{% if is_edit %}<i class="fas fa-save" aria-hidden="true"></i> Save changes{% else %}<i class="fas fa-save" aria-hidden="true"></i> Save report card{% endif %}</button>
+    </form>
+</div>
+{% endblock %}

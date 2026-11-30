@@ -1,17 +1,17 @@
 {% extends 'crm/base_crm.html' %}
 
-{% block title %}Delete Lead - CRM - {{ gym.short_name }}{% endblock %}
+{% block title %}Delete enquiry - {{ gym.short_name }}{% endblock %}
 
 {% block crm_content %}
 <div class="card lead-card" style="max-width: 560px;">
     <div class="card-body">
-        <h1 class="h4 mb-3"><i class="fas fa-trash me-2 text-danger"></i> Delete lead?</h1>
+        <h1 class="h4 mb-3"><i class="fas fa-trash me-2 text-danger"></i> Delete this enquiry?</h1>
         <p>You are about to permanently delete <strong>{{ object.full_name }}</strong> ({{ object.lead_id }}).</p>
-        <p class="text-muted small">Follow-ups, tasks, and notes linked to this lead will also be removed.</p>
+        <p class="text-muted small">Follow-ups, tasks, and notes linked to this enquiry will also be removed.</p>
         <form method="post">
             {% csrf_token %}
-            <button type="submit" class="btn btn-danger">Delete lead</button>
-            <a href="{% url 'crm:lead_detail' object.pk %}" class="btn btn-outline-secondary">Cancel</a>
+            <button type="submit" class="btn btn-danger"><i class="fas fa-trash-alt" aria-hidden="true"></i> Delete enquiry</button>
+            <a href="{% url 'crm:lead_detail' object.pk %}" class="btn btn-outline-secondary"><i class="fas fa-times" aria-hidden="true"></i> Cancel</a>
         </form>
     </div>
 </div>

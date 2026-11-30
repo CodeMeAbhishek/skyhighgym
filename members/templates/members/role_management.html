@@ -359,8 +359,8 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Create Access Level</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-plus" aria-hidden="true"></i> Create Access Level</button>
                 </div>
             </form>
         </div>
@@ -445,7 +445,7 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><i class="fas fa-times" aria-hidden="true"></i> Close</button>
             </div>
         </div>
     </div>
@@ -711,8 +711,8 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save Changes</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save" aria-hidden="true"></i> Save Changes</button>
                 </div>
             </form>
         </div>
@@ -729,7 +729,7 @@
 }
 
 .permission-section {
-    background: #f8f9fa;
+    background: var(--bg-light, #f8f9fa);
     border: 1px solid #e3e6f0;
     border-radius: 8px;
     padding: 1.5rem;
@@ -759,12 +759,12 @@
 
 .permission-checkboxes .form-check-label {
     font-size: 0.9rem;
-    color: #5a5c69;
+    color: var(--muted-text, #5a5c69);
     cursor: pointer;
 }
 
 .permission-checkboxes .form-check-input:checked + .form-check-label {
-    color: #2c3e50;
+    color: var(--text-dark, #2c3e50);
     font-weight: 500;
 }
 

@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+
+{% block title %}Unfreeze Membership — {{ member.name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 720px;">
+    <div class="shg-page-header">
+        <div class="min-w-0">
+            <h1 class="shg-page-header__title">
+                <i class="fas fa-play me-2" aria-hidden="true"></i>
+                {% if membership.freeze_pending and not membership.is_suspended %}Cancel scheduled freeze{% else %}Unfreeze membership{% endif %}
+            </h1>
+            <p class="shg-page-header__sub mb-0">
+                {% if membership.freeze_pending and not membership.is_suspended %}
+                Cancel before it starts — end date stays unchanged.
+                {% else %}
+                Resume entry and extend the end date only by days already frozen.
+                {% endif %}
+            </p>
+        </div>
+        <div class="shg-page-header__actions">
+            <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-sm btn-outline-secondary">
+                <i class="fas fa-arrow-left" aria-hidden="true"></i> Back to {{ member.name|truncatechars:24 }}
+            </a>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mt-3">
+        <div class="card-body">
+            <dl class="row mb-3">
+                <dt class="col-sm-4">Member</dt>
+                <dd class="col-sm-8">{{ member.name }} ({{ member.reg_no }})</dd>
+                <dt class="col-sm-4">Freeze start</dt>
+                <dd class="col-sm-8">{{ membership.suspension_start_date|date:"d-m-Y"|default:"—" }}</dd>
+                <dt class="col-sm-4">Planned until</dt>
+                <dd class="col-sm-8">{{ membership.suspension_end_date|date:"d-m-Y"|default:"—" }}</dd>
+                <dt class="col-sm-4">Reason</dt>
+                <dd class="col-sm-8">{{ membership.suspension_reason|default:"—" }}</dd>
+                <dt class="col-sm-4">Current end date</dt>
+                <dd class="col-sm-8">{{ membership.end_date|date:"d-m-Y"|default:"—" }}</dd>
+                {% if membership.is_suspended %}
+                <dt class="col-sm-4">Days if unfrozen today</dt>
+                <dd class="col-sm-8">
+                    +{{ preview.days }} day(s) →
+                    <strong>{{ preview.new_end|date:"d-m-Y"|default:"—" }}</strong>
+                    {% if preview.planned_remaining %}
+                    <div class="small text-muted">{{ preview.planned_remaining }} planned day(s) left unused (not added).</div>
+                    {% endif %}
+                </dd>
+                {% endif %}
+            </dl>
+            <p class="small text-muted mb-3">
+                Early unfreeze only credits days already used. Remaining planned freeze days return unused.
+            </p>
+            <form method="post" class="d-flex flex-wrap gap-2 js-busy-on-submit">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-success">
+                    <i class="fas fa-play me-1" aria-hidden="true"></i>
+                    {% if membership.freeze_pending and not membership.is_suspended %}Cancel schedule{% else %}Unfreeze now{% endif %}
+                </button>
+                <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-outline-secondary"><i class="fas fa-times" aria-hidden="true"></i> Cancel</a>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

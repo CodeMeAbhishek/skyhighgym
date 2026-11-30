@@ -1,0 +1,98 @@
+{% extends 'base.html' %}
+
+{% block title %}Freeze Membership — {{ member.name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 720px;">
+    <div class="shg-page-header">
+        <div class="min-w-0">
+            <h1 class="shg-page-header__title">
+                <i class="fas fa-snowflake me-2" aria-hidden="true"></i>Freeze membership
+            </h1>
+            <p class="shg-page-header__sub mb-0">Pause entry and the membership clock; end date extends on unfreeze.</p>
+        </div>
+        <div class="shg-page-header__actions">
+            <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-sm btn-outline-secondary">
+                <i class="fas fa-arrow-left" aria-hidden="true"></i> Back to {{ member.name|truncatechars:24 }}
+            </a>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mt-3">
+        <div class="card-body">
+            <div class="mb-3 p-3 rounded" style="background: var(--bg-light);">
+                <p class="mb-1"><strong>Member:</strong> {{ member.name }} ({{ member.reg_no }})</p>
+                <p class="mb-1"><strong>Plan:</strong> {{ membership.plan }}{% if membership.package %} — {{ membership.package.name }}{% endif %}</p>
+                <p class="mb-1"><strong>Period:</strong> {{ membership.start_date|date:"d-m-Y" }} → {{ membership.end_date|date:"d-m-Y" }}</p>
+                {% if membership_settings.freeze_frequency %}
+                <p class="mb-0 small text-muted">
+                    Frozen {{ membership.freeze_count }} / {{ membership_settings.freeze_frequency }} time(s) on this period.
+                </p>
+                {% endif %}
+            </div>
+
+            <form method="post" class="js-busy-on-submit" autocomplete="off">
+                {% csrf_token %}
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger" role="alert">{{ form.non_field_errors }}</div>
+                {% endif %}
+                <div class="mb-3">
+                    <label class="form-label required-asterisk" for="{{ form.reason.id_for_label }}">{{ form.reason.label }}</label>
+                    {{ form.reason }}
+                    <div class="form-text" id="freezeReasonHelp">Visible on the member profile while frozen.</div>
+                    {% if form.reason.errors %}<div class="text-danger small">{{ form.reason.errors }}</div>{% endif %}
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label required-asterisk" for="{{ form.suspension_start_date.id_for_label }}">{{ form.suspension_start_date.label }}</label>
+                        {{ form.suspension_start_date }}
+                        {% if form.suspension_start_date.help_text %}<div class="form-text">{{ form.suspension_start_date.help_text }}</div>{% endif %}
+                        {% if form.suspension_start_date.errors %}<div class="text-danger small">{{ form.suspension_start_date.errors }}</div>{% endif %}
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label required-asterisk" for="{{ form.suspension_end_date.id_for_label }}">{{ form.suspension_end_date.label }}</label>
+                        {{ form.suspension_end_date }}
+                        {% if form.suspension_end_date.help_text %}<div class="form-text">{{ form.suspension_end_date.help_text }}</div>{% endif %}
+                        {% if form.suspension_end_date.errors %}<div class="text-danger small">{{ form.suspension_end_date.errors }}</div>{% endif %}
+                    </div>
+                </div>
+
+                <div class="border rounded p-3 mb-3" style="background: var(--bg-lighter);">
+                    <h2 class="h6 mb-3">Freeze charge</h2>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label{% if membership_settings.require_freeze_fee %} required-asterisk{% endif %}" for="{{ form.fee_amount.id_for_label }}">{{ form.fee_amount.label }}</label>
+                            {{ form.fee_amount }}
+                            {% if form.fee_amount.help_text %}<div class="form-text">{{ form.fee_amount.help_text }}</div>{% endif %}
+                            {% if form.fee_amount.errors %}<div class="text-danger small">{{ form.fee_amount.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="{{ form.payment_method.id_for_label }}">{{ form.payment_method.label }}</label>
+                            {{ form.payment_method }}
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check">
+                                {{ form.generate_invoice }}
+                                <label class="form-check-label" for="{{ form.generate_invoice.id_for_label }}">{{ form.generate_invoice.label }}</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-check mb-4">
+                    {{ form.also_block_device }}
+                    <label class="form-check-label" for="{{ form.also_block_device.id_for_label }}">{{ form.also_block_device.label }}</label>
+                    {% if form.also_block_device.help_text %}<div class="form-text">{{ form.also_block_device.help_text }}</div>{% endif %}
+                </div>
+
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-snowflake me-1" aria-hidden="true"></i>Freeze membership
+                    </button>
+                    <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-outline-secondary"><i class="fas fa-times" aria-hidden="true"></i> Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

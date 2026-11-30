@@ -1,128 +1,56 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}CRM - {{ gym.short_name }}{% endblock %}
+{% block title %}{% block crm_title %}Enquiry{% endblock %} - {{ gym.short_name }}{% endblock %}
 
 {% block extra_css %}
 <style>
-    .crm-sidebar {
-        background: linear-gradient(180deg, #2c3e50 0%, #34495e 100%);
-        min-height: calc(100vh - 80px);
-        padding: 1rem 0;
-        box-shadow: 2px 0 10px rgba(0,0,0,0.1);
-    }
-    
-    .crm-sidebar .nav-link {
-        color: #ecf0f1;
-        padding: 1rem 1.5rem;
-        border-radius: 8px;
-        margin: 0.25rem 1rem;
-        transition: all 0.3s ease;
-        font-weight: 500;
-        display: flex;
-        align-items: center;
-        text-decoration: none;
-    }
-    
-    .crm-sidebar .nav-link:hover {
-        background: linear-gradient(135deg, #3498db, #2980b9);
-        color: white;
-        transform: translateX(5px);
-        box-shadow: 0 4px 15px rgba(52, 152, 219, 0.3);
-    }
-    
-    .crm-sidebar .nav-link.active {
-        background: linear-gradient(135deg, #e74c3c, #c0392b);
-        color: white;
-        transform: translateX(5px);
-        box-shadow: 0 4px 15px rgba(231, 76, 60, 0.3);
-    }
-    
-    .crm-sidebar .nav-link i {
-        margin-right: 0.75rem;
-        font-size: 1.1rem;
-        width: 20px;
-        text-align: center;
-    }
-    
-    .crm-sidebar .nav-link:hover i,
-    .crm-sidebar .nav-link.active i {
-        transform: scale(1.1);
-    }
-    
+    /* Page styles only — navigation lives in app sidebar (GymOWl single-nav pattern) */
     .crm-content {
-        padding: 2rem;
-        background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
-        min-height: calc(100vh - 80px);
+        padding: 0.25rem 0 1.5rem;
     }
-    
+
     .crm-content h1 {
-        color: #2c3e50;
+        color: var(--text-dark, #2c3e50);
         font-weight: 700;
         margin-bottom: 1.5rem;
     }
-    
+
     .crm-content .btn {
         border-radius: 8px;
         font-weight: 500;
-        transition: all 0.3s ease;
     }
-    
-    .crm-content .btn:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 5px 15px rgba(0,0,0,0.2);
-    }
-    
+
     .lead-card {
         border: none;
         border-radius: 10px;
         box-shadow: 0 2px 4px rgba(0,0,0,.1);
-        transition: transform 0.3s ease;
     }
-    
-    .lead-card:hover {
-        transform: translateY(-2px);
-    }
-    
+
     .lead-priority {
         font-size: 0.8rem;
         padding: 0.25rem 0.5rem;
         border-radius: 3px;
         font-weight: 500;
     }
-    
-    .priority-urgent {
-        background-color: #dc3545;
-        color: white;
-    }
-    
-    .priority-high {
-        background-color: #fd7e14;
-        color: white;
-    }
-    
-    .priority-medium {
-        background-color: #ffc107;
-        color: #000;
-    }
-    
-    .priority-low {
-        background-color: #6c757d;
-        color: white;
-    }
-    
+
+    .priority-urgent { background-color: #dc3545; color: white; }
+    .priority-high { background-color: #fd7e14; color: white; }
+    .priority-medium { background-color: #ffc107; color: #000; }
+    .priority-low { background-color: #6c757d; color: white; }
+
     .status-badge {
         padding: 0.5rem 1rem;
         border-radius: 20px;
         font-size: 0.8rem;
         font-weight: 500;
     }
-    
+
     .interaction-timeline {
         position: relative;
         padding-left: 2rem;
     }
-    
+
     .interaction-timeline::before {
         content: '';
         position: absolute;
@@ -130,14 +58,14 @@
         top: 0;
         bottom: 0;
         width: 2px;
-        background: var(--border-color);
+        background: var(--border-color, #dee2e6);
     }
-    
+
     .interaction-item {
         position: relative;
         margin-bottom: 1.5rem;
     }
-    
+
     .interaction-item::before {
         content: '';
         position: absolute;
@@ -146,95 +74,43 @@
         width: 12px;
         height: 12px;
         border-radius: 50%;
-        background: var(--accent-blue);
+        background: var(--accent-blue, #0d6efd);
     }
-    
+
     .task-item {
-        border-left: 4px solid var(--accent-blue);
+        border-left: 4px solid var(--accent-blue, #0d6efd);
         padding-left: 1rem;
         margin-bottom: 1rem;
     }
-    
-    .task-overdue {
-        border-left-color: var(--accent-red);
-    }
-    
-    .task-completed {
-        border-left-color: var(--accent-green);
-        opacity: 0.7;
-    }
-    
+
+    .task-overdue { border-left-color: var(--accent-red, #dc3545); }
+    .task-completed { border-left-color: var(--accent-green, #198754); opacity: 0.7; }
+
     .stats-card {
-        background: linear-gradient(135deg, var(--accent-blue), var(--primary-light));
+        background: linear-gradient(135deg, #0d6efd, #6ea8fe);
         color: white;
         border-radius: 10px;
         padding: 1.5rem;
         margin-bottom: 1rem;
     }
-    
+
     .stats-card h3 {
         font-size: 2rem;
         font-weight: 700;
         margin: 0;
     }
-    
+
     .stats-card p {
         margin: 0;
         opacity: 0.9;
     }
 </style>
+{% block crm_extra_css %}{% endblock %}
 {% endblock %}
 
 {% block content %}
-<div class="container-fluid">
-    <div class="row">
-        <!-- CRM Sidebar -->
-        <div class="col-md-3 col-lg-2 crm-sidebar">
-            <!-- Sidebar Header -->
-            <div class="text-center py-4 mb-3">
-                <div class="sidebar-header">
-                    <i class="fas fa-users-cog fa-2x mb-2" style="color: #3498db;"></i>
-                    <h5 class="text-white mb-0" style="font-weight: 600;">CRM System</h5>
-                    <small class="text-light" style="opacity: 0.8;">Lead Management</small>
-                </div>
-            </div>
-            
-            <div class="nav flex-column">
-                <a class="nav-link {% if request.resolver_match.view_name == 'crm:dashboard' %}active{% endif %}" href="{% url 'crm:dashboard' %}">
-                    <i class="fas fa-tachometer-alt"></i> Dashboard
-                </a>
-                <a class="nav-link {% if request.resolver_match.view_name == 'crm:lead_list' %}active{% endif %}" href="{% url 'crm:lead_list' %}">
-                    <i class="fas fa-users"></i> All Leads
-                </a>
-                <a class="nav-link {% if 'lead_add' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'crm:lead_add' %}">
-                    <i class="fas fa-plus"></i> Add Lead
-                </a>
-                <a class="nav-link {% if request.resolver_match.view_name == 'crm:inquiry_intake' %}active{% endif %}" href="{% url 'crm:inquiry_intake' %}">
-                    <i class="fas fa-bolt"></i> Quick Inquiry
-                </a>
-                <a class="nav-link {% if request.resolver_match.view_name == 'crm:follow_up_queue' %}active{% endif %}" href="{% url 'crm:follow_up_queue' %}">
-                    <i class="fas fa-phone-volume"></i> Follow-up Queue
-                </a>
-                <a class="nav-link {% if request.resolver_match.view_name == 'crm:analytics' %}active{% endif %}" href="{% url 'crm:analytics' %}">
-                    <i class="fas fa-chart-bar"></i> Analytics
-                </a>
-                <a class="nav-link {% if request.resolver_match.view_name == 'crm:settings' %}active{% endif %}" href="{% url 'crm:settings' %}">
-                    <i class="fas fa-cog"></i> Settings
-                </a>
-                
-                <hr class="my-4" style="border-color: #34495e;">
-                
-                <a class="nav-link" href="{% url 'members:member_list' %}" style="color: #bdc3c7;">
-                    <i class="fas fa-arrow-left"></i> Back to Members
-                </a>
-            </div>
-        </div>
-        
-        <!-- CRM Content -->
-        <div class="col-md-9 col-lg-10 crm-content">
-            {% block crm_content %}
-            {% endblock %}
-        </div>
-    </div>
+<div class="crm-content">
+    {% block crm_content %}
+    {% endblock %}
 </div>
 {% endblock %}

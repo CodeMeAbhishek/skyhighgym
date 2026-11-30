@@ -19,9 +19,20 @@ DEFAULT_STATUSES = [
     {'name': 'Qualified', 'color': '#ffc107', 'is_final': False, 'order': 3},
     {'name': 'Proposal Sent', 'color': '#fd7e14', 'is_final': False, 'order': 4},
     {'name': 'Negotiation', 'color': '#6f42c1', 'is_final': False, 'order': 5},
-    {'name': 'Converted', 'color': '#28a745', 'is_final': True, 'order': 6},
-    {'name': 'Lost', 'color': '#dc3545', 'is_final': True, 'order': 7},
+    {'name': 'Call Done', 'color': '#20c997', 'is_final': False, 'order': 6},
+    {'name': 'Call Not Connected', 'color': '#6c757d', 'is_final': False, 'order': 7},
+    {'name': 'Not Interested', 'color': '#adb5bd', 'is_final': True, 'order': 8},
+    {'name': 'Closed', 'color': '#343a40', 'is_final': True, 'order': 9},
+    {'name': 'Converted', 'color': '#28a745', 'is_final': True, 'order': 10},
+    {'name': 'Lost', 'color': '#dc3545', 'is_final': True, 'order': 11},
 ]
+
+# GymOWl enquiry pipeline card statuses (exact names)
+PIPELINE_STATUS_NAMES = (
+    'Not Interested',
+    'Call Done',
+    'Call Not Connected',
+)
 
 
 def ensure_crm_defaults(*, force_check: bool = False) -> dict:
@@ -35,25 +46,6 @@ def ensure_crm_defaults(*, force_check: bool = False) -> dict:
 
     created = {'sources': 0, 'statuses': 0, 'settings_updated': False}
 
-    if not force_check and LeadSource.objects.exists() and LeadStatus.objects.exists():
-        # Still ensure settings defaults if missing
-        settings = CRMSettings.get_settings()
-        changed = False
-        if not settings.default_lead_source_id:
-            walk_in = LeadSource.objects.filter(name='Walk-in').first()
-            if walk_in:
-                settings.default_lead_source = walk_in
-                changed = True
-        if not settings.default_lead_status_id:
-            new_status = LeadStatus.objects.filter(name='New').first()
-            if new_status:
-                settings.default_lead_status = new_status
-                changed = True
-        if changed:
-            settings.save(update_fields=['default_lead_source', 'default_lead_status', 'updated_at'])
-            created['settings_updated'] = True
-        return created
-
     for source_data in DEFAULT_SOURCES:
         _, was_created = LeadSource.objects.get_or_create(
             name=source_data['name'],
@@ -62,6 +54,7 @@ def ensure_crm_defaults(*, force_check: bool = False) -> dict:
         if was_created:
             created['sources'] += 1
 
+    # Always upsert missing statuses (including GymOWl pipeline statuses)
     for status_data in DEFAULT_STATUSES:
         _, was_created = LeadStatus.objects.get_or_create(
             name=status_data['name'],

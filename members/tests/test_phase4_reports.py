@@ -87,6 +87,8 @@ class Phase4ReportsTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         body = resp.content.decode('utf-8')
         self.assertIn('Invoice', body)
+        self.assertIn('Discount', body)
+        self.assertIn('Package', body)
         self.assertIn('Active Member', body)
 
     def test_balance_due_report(self):
@@ -106,3 +108,48 @@ class Phase4ReportsTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'Active Member')
         self.assertContains(resp, 'Present')
+
+    def test_due_membership_report(self):
+        today = date.today()
+        resp = self.client.get(
+            reverse('members:report_due_membership'),
+            {'from': today.isoformat(), 'to': (today + timedelta(days=30)).isoformat()},
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Due membership')
+        self.assertContains(resp, 'Active Member')
+        self.assertContains(resp, 'R1')
+        self.assertNotContains(resp, 'R2')
+
+    def test_due_membership_without_resale(self):
+        today = date.today()
+        PaymentHistory.objects.create(
+            member=self.active,
+            payment_date=today,
+            amount=Decimal('500.00'),
+            rem_amount=Decimal('0'),
+            payment_type='RESALE',
+            payment_method='CASH',
+        )
+        url = reverse('members:report_due_membership')
+        params = {'from': today.isoformat(), 'to': (today + timedelta(days=30)).isoformat()}
+        resp = self.client.get(url, params)
+        self.assertContains(resp, 'Active Member')
+        params['without_resale'] = 'on'
+        resp2 = self.client.get(url, params)
+        self.assertNotContains(resp2, 'Active Member')
+
+    def test_due_membership_export_csv(self):
+        today = date.today()
+        resp = self.client.get(
+            reverse('members:report_due_membership'),
+            {
+                'from': today.isoformat(),
+                'to': (today + timedelta(days=30)).isoformat(),
+                'format': 'csv',
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        body = resp.content.decode('utf-8')
+        self.assertIn('Member', body)
+        self.assertIn('Active Member', body)

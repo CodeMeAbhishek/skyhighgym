@@ -1,4 +1,4 @@
-# Generated manually for VFG rebrand account setup
+# Generated manually for SHG rebrand account setup
 
 from django.conf import settings
 from django.db import migrations, models

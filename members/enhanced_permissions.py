@@ -53,6 +53,13 @@ EXTENDED_FALLBACK = {
     'email': 'view',
     'bulk_email': 'export',
     'mark': 'change',
+    # CRM / GymOWl desk verbs (fall back to Lead change/add until matrix UI ships)
+    'sale': 'change',
+    'schedule_followup': 'change',
+    'followup_done': 'change',
+    'followup_response': 'change',
+    'bulk_assign': 'change',
+    'send_sms': 'change',
 }
 
 
@@ -339,6 +346,15 @@ def create_default_roles():
                 'StaffShift': {
                     'view': True, 'add': True, 'change': True,
                 },
+                'Expense': {
+                    'view': True, 'add': True, 'change': True, 'delete': True,
+                },
+                'Coupon': {
+                    'view': True, 'add': True, 'change': True, 'delete': True,
+                },
+                'MemberReportCard': {
+                    'view': True, 'add': True, 'change': True, 'delete': True,
+                },
                 'AuditLog': {'view': True, 'export': True},
                 'ActivityLog': {'view': True, 'export': True},
                 'Role': {'manage': True},
@@ -375,6 +391,15 @@ def create_default_roles():
                 'StaffShift': {
                     'view': True, 'add': True, 'change': True,
                 },
+                'Expense': {
+                    'view': True, 'add': True, 'change': True, 'delete': False,
+                },
+                'Coupon': {
+                    'view': True, 'add': True, 'change': True, 'delete': False,
+                },
+                'MemberReportCard': {
+                    'view': True, 'add': True, 'change': True, 'delete': False,
+                },
                 'ActivityLog': {'view': False},
                 'AuditLog': {'view': False},
                 'Role': {'manage': False},
@@ -410,6 +435,15 @@ def create_default_roles():
                 },
                 'StaffShift': {
                     'view': True, 'add': False, 'change': False,
+                },
+                'Expense': {
+                    'view': True, 'add': False, 'change': False, 'delete': False,
+                },
+                'Coupon': {
+                    'view': True, 'add': False, 'change': False, 'delete': False,
+                },
+                'MemberReportCard': {
+                    'view': True, 'add': False, 'change': False, 'delete': False,
                 },
             }
         }
@@ -485,6 +519,24 @@ def ensure_permission_matrices():
             'can_export': True, 'can_audit': False
         },
         {
+            'role': admin_role,
+            'model_name': 'Expense',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': True,
+            'can_export': False, 'can_audit': False
+        },
+        {
+            'role': admin_role,
+            'model_name': 'Coupon',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': True,
+            'can_export': False, 'can_audit': False
+        },
+        {
+            'role': admin_role,
+            'model_name': 'MemberReportCard',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': True,
+            'can_export': False, 'can_audit': False
+        },
+        {
             'role': staff_role,
             'model_name': 'Member',
             'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': False,
@@ -533,6 +585,24 @@ def ensure_permission_matrices():
             'can_export': False, 'can_audit': False
         },
         {
+            'role': staff_role,
+            'model_name': 'Expense',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': False,
+            'can_export': False, 'can_audit': False
+        },
+        {
+            'role': staff_role,
+            'model_name': 'Coupon',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': False,
+            'can_export': False, 'can_audit': False
+        },
+        {
+            'role': staff_role,
+            'model_name': 'MemberReportCard',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': False,
+            'can_export': False, 'can_audit': False
+        },
+        {
             'role': viewer_role,
             'model_name': 'Member',
             'can_view': True, 'can_add': False, 'can_change': False, 'can_delete': False,
@@ -576,6 +646,24 @@ def ensure_permission_matrices():
         },
         {
             'role': viewer_role,
+            'model_name': 'Expense',
+            'can_view': True, 'can_add': False, 'can_change': False, 'can_delete': False,
+            'can_export': False, 'can_audit': False
+        },
+        {
+            'role': viewer_role,
+            'model_name': 'Coupon',
+            'can_view': True, 'can_add': False, 'can_change': False, 'can_delete': False,
+            'can_export': False, 'can_audit': False
+        },
+        {
+            'role': viewer_role,
+            'model_name': 'MemberReportCard',
+            'can_view': True, 'can_add': False, 'can_change': False, 'can_delete': False,
+            'can_export': False, 'can_audit': False
+        },
+        {
+            'role': viewer_role,
             'model_name': 'AttendanceRecord',
             'can_view': True, 'can_add': False, 'can_change': False, 'can_delete': False,
             'can_export': False, 'can_audit': False
@@ -592,6 +680,64 @@ def ensure_permission_matrices():
         if was_created:
             created += 1
     return created
+
+
+def ensure_member_report_card_role_permissions() -> int:
+    """Patch existing Admin/Staff/Viewer roles with MemberReportCard permissions if missing."""
+    desired = {
+        'Admin': {'view': True, 'add': True, 'change': True, 'delete': True},
+        'Staff': {'view': True, 'add': True, 'change': True, 'delete': False},
+        'Viewer': {'view': True, 'add': False, 'change': False, 'delete': False},
+    }
+    updated = 0
+    for role_name, card_perms in desired.items():
+        role = Role.objects.filter(name=role_name).first()
+        if not role:
+            continue
+        perms = dict(role.permissions or {})
+        existing = perms.get('MemberReportCard') or {}
+        if existing.get('view') is not None:
+            continue
+        perms['MemberReportCard'] = dict(card_perms)
+        role.permissions = perms
+        role.save(update_fields=['permissions'])
+        updated += 1
+        matrix, _ = PermissionMatrix.objects.get_or_create(role=role, model_name='MemberReportCard')
+        matrix.can_view = bool(card_perms.get('view'))
+        matrix.can_add = bool(card_perms.get('add'))
+        matrix.can_change = bool(card_perms.get('change'))
+        matrix.can_delete = bool(card_perms.get('delete'))
+        matrix.save()
+    return updated
+
+
+def ensure_coupon_role_permissions() -> int:
+    """Patch existing Admin/Staff/Viewer roles with Coupon permissions if missing."""
+    desired = {
+        'Admin': {'view': True, 'add': True, 'change': True, 'delete': True},
+        'Staff': {'view': True, 'add': True, 'change': True, 'delete': False},
+        'Viewer': {'view': True, 'add': False, 'change': False, 'delete': False},
+    }
+    updated = 0
+    for role_name, coupon_perms in desired.items():
+        role = Role.objects.filter(name=role_name).first()
+        if not role:
+            continue
+        perms = dict(role.permissions or {})
+        existing = perms.get('Coupon') or {}
+        if existing.get('view') is not None:
+            continue
+        perms['Coupon'] = dict(coupon_perms)
+        role.permissions = perms
+        role.save(update_fields=['permissions'])
+        updated += 1
+        matrix, _ = PermissionMatrix.objects.get_or_create(role=role, model_name='Coupon')
+        matrix.can_view = bool(coupon_perms.get('view'))
+        matrix.can_add = bool(coupon_perms.get('add'))
+        matrix.can_change = bool(coupon_perms.get('change'))
+        matrix.can_delete = bool(coupon_perms.get('delete'))
+        matrix.save()
+    return updated
 
 
 def ensure_member_plan_role_permissions() -> int:
@@ -715,6 +861,8 @@ def ensure_default_roles(*, assign_users: bool = True) -> dict:
         result['matrices_created'] = ensure_permission_matrices()
 
     ensure_member_plan_role_permissions()
+    ensure_member_report_card_role_permissions()
+    ensure_coupon_role_permissions()
     ensure_member_bulk_email_role_permissions()
     ensure_lead_role_permissions()
 

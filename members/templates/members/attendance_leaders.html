@@ -1,0 +1,258 @@
+{% extends 'base.html' %}
+
+{% block title %}Attendance leaders | {{ gym.short_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+.att-sort-toggle .btn { min-width: 9.5rem; }
+.att-podium {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1.15rem;
+}
+.att-podium-card {
+    background: var(--bg-lighter);
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 0.55rem;
+    padding: 1rem;
+    text-align: center;
+    border-top: 4px solid var(--accent-orange);
+}
+.att-podium-card--1 { border-top-color: var(--accent-orange); }
+.att-podium-card--2 { border-top-color: var(--accent-blue); }
+.att-podium-card--3 { border-top-color: var(--accent-green); }
+.att-podium-card__rank {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted-text, #6c757d);
+    margin-bottom: 0.35rem;
+}
+.att-podium-card__name {
+    font-weight: 700;
+    font-size: 1.05rem;
+    color: var(--text-dark);
+    text-decoration: none;
+    display: block;
+}
+.att-podium-card__metric {
+    margin-top: 0.45rem;
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: #8a5a00;
+}
+.att-podium-card__sub {
+    font-size: 0.8rem;
+    color: var(--muted-text, #6c757d);
+}
+.att-rank {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.35rem;
+    font-weight: 700;
+    font-size: 0.9rem;
+    background: #f1f3f5;
+    color: var(--text-dark);
+}
+.att-rank--top { background: rgba(243, 156, 18, 0.18); color: #8a5a00; }
+.att-metric-strong {
+    font-weight: 700;
+    font-size: 1.05rem;
+    color: var(--text-dark);
+}
+.att-streak-bar {
+    height: 0.35rem;
+    background: #e9ecef;
+    border-radius: 999px;
+    overflow: hidden;
+    min-width: 72px;
+}
+.att-streak-bar__fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent-orange), var(--accent-green));
+    border-radius: 999px;
+}
+.att-status-dot {
+    display: inline-block;
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    margin-right: 0.35rem;
+    vertical-align: middle;
+}
+.att-status-dot--present { background: var(--accent-green); }
+.att-status-dot--absent { background: var(--accent-red, #e74c3c); }
+.att-status-dot--none { background: #adb5bd; }
+@media (prefers-reduced-motion: reduce) {
+    .att-sort-toggle .btn { transition: none; }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 1100px;">
+    <div class="shg-page-header">
+        <div class="min-w-0">
+            <h1 class="shg-page-header__title">
+                <i class="fas fa-trophy me-2" aria-hidden="true"></i>Leaders
+            </h1>
+            <p class="shg-page-header__sub">
+                {{ metric_label }} · {{ total_ranked }} active member{{ total_ranked|pluralize }}
+            </p>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-3">
+        <div class="btn-group att-sort-toggle" role="group" aria-label="Rank by">
+            <a href="?sort=streak{% if search %}&search={{ search|urlencode }}{% endif %}"
+               class="btn btn-sm {% if sort == 'streak' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+                <i class="fas fa-fire me-1" aria-hidden="true"></i>Most streak
+            </a>
+            <a href="?sort=present{% if search %}&search={{ search|urlencode }}{% endif %}"
+               class="btn btn-sm {% if sort == 'present' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+                <i class="fas fa-calendar-check me-1" aria-hidden="true"></i>Most present
+            </a>
+        </div>
+        <form method="get" class="d-flex gap-2" role="search" aria-label="Search leaders">
+            <input type="hidden" name="sort" value="{{ sort }}">
+            <label class="visually-hidden" for="leaders_search">Search members</label>
+            <input type="search" class="form-control form-control-sm" id="leaders_search" name="search"
+                   value="{{ search }}" placeholder="Name, reg no, phone" style="min-width:12rem;">
+            <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-search" aria-hidden="true"></i> Search</button>
+        </form>
+    </div>
+
+    {% if podium %}
+    <div class="att-podium" aria-label="Top three">
+        {% for row in podium %}
+        <div class="att-podium-card att-podium-card--{{ forloop.counter }}">
+            <div class="att-podium-card__rank">#{{ row.rank }}</div>
+            <a class="att-podium-card__name" href="{% url 'members:member_detail' row.member.pk %}">{{ row.member.name }}</a>
+            <div class="att-podium-card__metric">
+                {% if sort == 'present' %}
+                {{ row.present_in_window }}
+                {% else %}
+                {{ row.current_streak }}
+                {% endif %}
+            </div>
+            <div class="att-podium-card__sub">
+                {% if sort == 'present' %}
+                days present · streak {{ row.current_streak }}
+                {% else %}
+                day streak · {{ row.present_in_window }}/{{ streak_days }} present
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="card shadow-sm">
+        <div class="table-responsive shg-table-wrap">
+            <table class="table table-hover align-middle mb-0" aria-label="Attendance leaders ranked">
+                <thead>
+                    <tr>
+                        <th scope="col" class="text-center" style="width:4rem;">Rank</th>
+                        <th scope="col" class="text-start">Member</th>
+                        <th scope="col" class="text-center">Today</th>
+                        <th scope="col" class="text-center">
+                            {% if sort == 'present' %}Days present{% else %}Current streak{% endif %}
+                        </th>
+                        <th scope="col" class="text-start">{{ streak_days }}-day consistency</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in page_obj %}
+                    <tr>
+                        <td class="text-center">
+                            <span class="att-rank {% if row.rank <= 3 %}att-rank--top{% endif %}">{{ row.rank }}</span>
+                        </td>
+                        <td class="text-start">
+                            <a href="{% url 'members:member_detail' row.member.pk %}" class="fw-semibold text-decoration-none">
+                                {{ row.member.name }}
+                            </a>
+                            <div class="small text-muted">{{ row.member.reg_no }}</div>
+                        </td>
+                        <td class="text-center text-nowrap small">
+                            {% if row.status == 'present' %}
+                            <span class="att-status-dot att-status-dot--present" aria-hidden="true"></span>Present
+                            {% elif row.status == 'absent' %}
+                            <span class="att-status-dot att-status-dot--absent" aria-hidden="true"></span>Absent
+                            {% else %}
+                            <span class="att-status-dot att-status-dot--none" aria-hidden="true"></span>Not marked
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            <span class="att-metric-strong">
+                                {% if sort == 'present' %}
+                                {{ row.present_in_window }}
+                                {% else %}
+                                {{ row.current_streak }}
+                                {% endif %}
+                            </span>
+                            <div class="small text-muted">
+                                {% if sort == 'present' %}
+                                streak {{ row.current_streak }} · best {{ row.max_streak }}
+                                {% else %}
+                                best {{ row.max_streak }} · {{ row.present_in_window }} days
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="att-streak-bar flex-grow-1" role="progressbar"
+                                     aria-valuenow="{{ row.streak_pct }}" aria-valuemin="0" aria-valuemax="100"
+                                     aria-label="{{ row.present_in_window }} of {{ streak_days }} days present">
+                                    <div class="att-streak-bar__fill" style="width: {{ row.streak_pct }}%;"></div>
+                                </div>
+                                <span class="small text-nowrap text-muted">{{ row.present_in_window }}/{{ streak_days }}</span>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" class="p-0">
+                            <div class="shg-empty shg-empty--filtered border-0 rounded-0" role="status">
+                                <div class="shg-empty__icon" aria-hidden="true"><i class="fas fa-trophy"></i></div>
+                                <h2 class="shg-empty__title">No members to rank</h2>
+                                <p class="shg-empty__body mb-0">
+                                    {% if search %}
+                                    No active members match “{{ search }}”. Clear search to see the full board.
+                                    {% else %}
+                                    No active memberships covering today.
+                                    {% endif %}
+                                </p>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if page_obj.has_other_pages %}
+        <div class="card-footer">
+            <nav aria-label="Leaders pages">
+                <ul class="pagination pagination-sm mb-0 justify-content-center">
+                    {% if page_obj.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link" href="?sort={{ sort }}&search={{ search|urlencode }}&page={{ page_obj.previous_page_number }}">Previous</a>
+                    </li>
+                    {% endif %}
+                    <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+                    {% if page_obj.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="?sort={{ sort }}&search={{ search|urlencode }}&page={{ page_obj.next_page_number }}">Next</a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

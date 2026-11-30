@@ -1,15 +1,22 @@
 {% extends 'base.html' %}
 {% load members_extras %}
 
-{% block title %}Workout/Diet Plan — {{ member.name }}{% endblock %}
+{% block title %}{{ kind_label|default:"Workout" }} Plan — {{ member.name }}{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
     <div>
-        <h2 class="mb-1">Member Plan Generator</h2>
+        <h2 class="mb-1">{{ kind_label|default:"Workout" }} Plan Generator</h2>
         <p class="text-muted mb-0">{{ member.reg_no }} — {{ member.name }}</p>
     </div>
-    <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-outline-secondary">Back to member</a>
+    <div class="d-flex flex-wrap gap-2">
+        {% if plan_kind == 'diet' %}
+        <a href="{% url 'members:diet_plan_list' %}" class="btn btn-outline-secondary"><i class="fas fa-utensils" aria-hidden="true"></i> DietPlan hub</a>
+        {% else %}
+        <a href="{% url 'members:workout_card_list' %}" class="btn btn-outline-secondary"><i class="fas fa-dumbbell" aria-hidden="true"></i> Workout hub</a>
+        {% endif %}
+        <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to member</a>
+    </div>
 </div>
 
 {% if plan_error %}
@@ -56,7 +63,7 @@
                 <div class="mt-3 d-flex flex-wrap gap-2 align-items-center">
                     <button type="submit" class="btn btn-primary" id="btn-generate-plan"
                             {% if not online or not plan_api_configured %}disabled{% endif %}>
-                        <span class="btn-label">Generate plan</span>
+                        <i class="fas fa-magic" aria-hidden="true"></i> <span class="btn-label">Generate {{ kind_label|default:"workout"|lower }}</span>
                         <span class="spinner-border spinner-border-sm d-none ms-1" role="status" aria-hidden="true"></span>
                     </button>
                     <span class="text-muted small">Internet required. Local calories/macros are calculated first.</span>
@@ -69,21 +76,21 @@
 
         {% if recent_plans %}
         <div class="mt-4">
-            <h4 class="h5">Saved plans</h4>
+            <h4 class="h5">Saved {{ kind_label|default:"workout"|lower }} plans</h4>
             <ul class="list-group">
                 {% for p in recent_plans %}
                 <li class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <span>{{ p.created_at|date:"d M Y H:i" }} — {{ p.calories }} kcal{% if p.emailed_at %} · emailed{% endif %}</span>
+                    <span>{{ p.created_at|date:"d M Y H:i" }} — {{ p.get_kind_display }}{% if p.calories %} · {{ p.calories }} kcal{% endif %}{% if p.emailed_at %} · emailed{% endif %}</span>
                     <span class="d-flex gap-1">
-                        <a href="{% url 'members:member_plan_detail' member.pk p.pk %}" class="btn btn-sm btn-outline-primary">Open</a>
+                        <a href="{% url 'members:member_plan_detail' member.pk p.pk %}" class="btn btn-sm btn-outline-primary"><i class="fas fa-folder-open" aria-hidden="true"></i> Open</a>
                         {% has_permission request.user 'MemberPlan' 'export' as can_export_plan_list %}
                         {% if can_export_plan_list %}
                         <a href="{% url 'members:member_plan_pdf' member.pk p.pk %}"
                            class="btn btn-sm btn-outline-dark js-busy-on-download"
-                           data-loading-text="Preparing PDF…">PDF</a>
+                           data-loading-text="Preparing PDF…"><i class="fas fa-file-pdf" aria-hidden="true"></i> PDF</a>
                         <a href="{% url 'members:member_plan_docx' member.pk p.pk %}"
                            class="btn btn-sm btn-outline-dark js-busy-on-download"
-                           data-loading-text="Preparing Word…">Word</a>
+                           data-loading-text="Preparing Word…"><i class="fas fa-file-word" aria-hidden="true"></i> Word</a>
                         {% endif %}
                     </span>
                 </li>

@@ -59,12 +59,14 @@ def employee_list(request):
     if not _can_view_employees(request.user):
         raise PermissionDenied('You do not have permission to view staff.')
 
-    show_inactive = request.GET.get('all') == '1'
+    # Default: show active + inactive so Deactivate flips the row to Activate.
+    # ?active=1 = active staff only. Legacy ?all=1 still means include inactive (all).
+    active_only = request.GET.get('active') == '1' and request.GET.get('all') != '1'
     job_role = (request.GET.get('role') or '').strip()
     search = (request.GET.get('search') or '').strip()
 
     qs = Employee.objects.all().order_by('name')
-    if not show_inactive:
+    if active_only:
         qs = qs.filter(is_active=True)
     if job_role:
         qs = qs.filter(job_role=job_role)
@@ -84,7 +86,7 @@ def employee_list(request):
         'members/staff/employee_list.html',
         {
             'page_obj': page_obj,
-            'show_inactive': show_inactive,
+            'active_only': active_only,
             'job_role': job_role,
             'search': search,
             'job_role_choices': Employee.JOB_ROLE_CHOICES,
@@ -152,6 +154,7 @@ def employee_toggle_active(request, pk):
     employee.save(update_fields=['is_active', 'updated_at'])
     state = 'active' if employee.is_active else 'inactive'
     messages.success(request, f'“{employee.name}” is now {state}.')
+    # Full list so the row stays visible with Activate / Deactivate.
     return redirect('members:employee_list')
 
 

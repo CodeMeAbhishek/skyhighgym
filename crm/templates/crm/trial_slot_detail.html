@@ -1,0 +1,169 @@
+{% extends 'base.html' %}
+
+{% block title %}Free trial — {{ slot.get_activity_type_display }} | {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 900px;">
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+        <div>
+            <p class="mb-1"><a href="{% url 'crm:trial_slot_calendar' %}">&larr; Free-trial calendar</a></p>
+            <h2 class="mb-1">{{ slot.get_activity_type_display }}</h2>
+            <p class="text-muted mb-0">
+                {{ slot.slot_date|date:"D, d M Y" }}
+                · {{ slot.start_time|time:"H:i" }} – {{ slot.end_time|time:"H:i" }}
+                {% if slot.trainer %} · Trainer: {{ slot.trainer.name }}{% endif %}
+            </p>
+            <p class="small text-muted mb-0 mt-1">
+                Free trial only — book enquiries and walk-ins who have <em>not</em> joined as members yet.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% if can_change %}
+            <form method="post" action="{% url 'crm:trial_slot_toggle' slot.pk %}" class="d-inline">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                {% if slot.is_active %}
+                <button type="submit" class="btn btn-sm btn-outline-warning">
+                    <i class="fas fa-ban" aria-hidden="true"></i> Close for bookings
+                </button>
+                {% else %}
+                <button type="submit" class="btn btn-sm btn-outline-success">
+                    <i class="fas fa-check-circle" aria-hidden="true"></i> Open for bookings
+                </button>
+                {% endif %}
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row g-2 mb-3">
+        <div class="col-4">
+            <div class="border rounded p-3 text-center h-100">
+                <div class="fs-4 fw-semibold">{{ slot.booked_count }}/{{ slot.capacity }}</div>
+                <div class="text-muted small">People booked</div>
+            </div>
+        </div>
+        <div class="col-4">
+            <div class="border rounded p-3 text-center h-100">
+                <div class="fs-4 fw-semibold">{{ slot.spots_left }}</div>
+                <div class="text-muted small">Spots left</div>
+            </div>
+        </div>
+        <div class="col-4">
+            <div class="border rounded p-3 text-center h-100">
+                <div class="fs-5 fw-semibold">
+                    {% if not slot.is_active %}Closed
+                    {% elif slot.is_past %}Past
+                    {% elif slot.is_full %}Full
+                    {% else %}Open{% endif %}
+                </div>
+                <div class="text-muted small">Status</div>
+            </div>
+        </div>
+    </div>
+
+    {% if can_change and form %}
+    <div class="border rounded p-3 mb-3">
+        <h3 class="h6 mb-2">Book trial for enquiry</h3>
+        {% if not slot.is_active %}
+        <p class="text-muted mb-0">This time slot is closed. Open it before booking people in.</p>
+        {% elif slot.is_full %}
+        <p class="text-warning mb-0" role="status">
+            This trial slot is full ({{ slot.capacity }}/{{ slot.capacity }}). Free a seat or choose another time — extra bookings are not allowed.
+        </p>
+        {% else %}
+        <form method="post" novalidate>
+            {% csrf_token %}
+            <div class="row g-3 align-items-end">
+                <div class="col-12 col-md-7">
+                    <label class="form-label" for="{{ form.lead.id_for_label }}">{{ form.lead.label }} *</label>
+                    {{ form.lead }}
+                    <div class="form-text">{{ form.lead.help_text }}</div>
+                    {% if form.lead.errors %}<div class="text-danger small">{{ form.lead.errors }}</div>{% endif %}
+                </div>
+                <div class="col-12 col-md-3">
+                    <label class="form-label" for="{{ form.notes.id_for_label }}">Notes</label>
+                    {{ form.notes }}
+                </div>
+                <div class="col-12 col-md-2">
+                    <button type="submit" class="btn btn-primary w-100">Book</button>
+                </div>
+            </div>
+            {% if form.non_field_errors %}
+            <div class="alert alert-danger mt-2 mb-0">{{ form.non_field_errors }}</div>
+            {% endif %}
+        </form>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <h3 class="h6 mb-2">Prospect bookings</h3>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    <th>Enquiry</th>
+                    <th>Phone</th>
+                    <th>Pipeline</th>
+                    <th>Trial confirm</th>
+                    <th>Booked</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for b in bookings %}
+                <tr>
+                    <td>
+                        <a href="{% url 'crm:lead_detail' b.lead.pk %}">{{ b.lead.full_name }}</a>
+                        <div class="text-muted small">{{ b.lead.lead_id }}</div>
+                    </td>
+                    <td>{{ b.lead.phone|default:"—" }}</td>
+                    <td>{{ b.lead.status.name }}</td>
+                    <td>
+                        {% if b.lead.trial_confirmed %}
+                        <span class="badge text-bg-success">Confirmed</span>
+                        {% else %}
+                        <span class="badge text-bg-warning text-dark">Awaiting</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-nowrap">{{ b.booked_at|date:"d M Y H:i" }}</td>
+                    <td class="text-end text-nowrap">
+                        <a class="btn btn-sm btn-outline-primary" href="{% url 'crm:lead_detail' b.lead.pk %}">Enquiry</a>
+                        {% if can_change and b.lead.trial_booked %}
+                        <form method="post" action="{% url 'crm:trial_confirm' b.lead.pk %}" class="d-inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            {% if b.lead.trial_confirmed %}
+                            <input type="hidden" name="action" value="unconfirm">
+                            <button type="submit" class="btn btn-sm btn-outline-secondary">Unconfirm</button>
+                            {% else %}
+                            <input type="hidden" name="action" value="confirm">
+                            <button type="submit" class="btn btn-sm btn-outline-success">Confirm</button>
+                            {% endif %}
+                        </form>
+                        <form method="post" action="{% url 'crm:trial_booking_cancel' b.pk %}" class="d-inline"
+                              onsubmit="return confirm('Cancel this free-trial booking?');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Cancel booking</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-4">
+                        No bookings yet.
+                        {% if can_change and slot.is_active and not slot.is_full %}
+                        Use <strong>Book trial for enquiry</strong> above, or
+                        <a href="{% url 'crm:lead_add' %}">add an enquiry</a> first.
+                        {% elif can_change %}
+                        <a href="{% url 'crm:lead_add' %}">Add an enquiry</a>, then book them when this time slot is open.
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

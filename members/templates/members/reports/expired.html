@@ -11,8 +11,8 @@
         </div>
         {% if can_export %}
         <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-outline-success btn-sm" href="?search={{ search|urlencode }}&format=xlsx">Excel</a>
-            <a class="btn btn-outline-secondary btn-sm" href="?search={{ search|urlencode }}&format=csv">CSV</a>
+            <a class="btn btn-outline-success btn-sm" href="?search={{ search|urlencode }}&format=xlsx"><i class="fas fa-file-excel" aria-hidden="true"></i> Excel</a>
+            <a class="btn btn-outline-secondary btn-sm" href="?search={{ search|urlencode }}&format=csv"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
         </div>
         {% endif %}
     </div>
@@ -25,7 +25,7 @@
                     <input type="text" class="form-control" id="search" name="search" value="{{ search }}" placeholder="Name, reg, or phone">
                 </div>
                 <div class="col-12 col-md-4">
-                    <button type="submit" class="btn btn-primary">Go</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-arrow-right" aria-hidden="true"></i> Go</button>
                     <span class="text-muted small ms-2">{{ total_count }} member{{ total_count|pluralize }}</span>
                 </div>
             </form>
@@ -63,7 +63,10 @@
                     <td class="text-end">{% if row.renewal_value %}₹{{ row.renewal_value }}{% else %}—{% endif %}</td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="5" class="text-muted text-center py-4">No expired members found.</td></tr>
+                <tr><td colspan="5" class="text-muted text-center py-4">
+                    <p class="mb-1">No expired members in this view.</p>
+                    <p class="small mb-0">Widen the dates or search, or check Members → Expired.</p>
+                </td></tr>
                 {% endfor %}
             </tbody>
         </table>

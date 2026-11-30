@@ -1,0 +1,19 @@
+{
+  "evidence_id": "ev_433801b30504ece0403083b43facf634bc20d657fc6b5cca860a818ccc306121",
+  "classification": "RUNTIME EVIDENCE",
+  "action": "REA inspect_web_page SHG /crm/leads/ post-implement",
+  "final_url": "http://127.0.0.1:8000/crm/leads/",
+  "feature_presence": {
+    "Open Enquiry": true,
+    "Closed Enquiries": true,
+    "Not Interested": true,
+    "Call Done": true,
+    "Call Not Connected": true,
+    "Enquiry Ratio": true,
+    "Trial Booked": true,
+    "Remark/Summary": true,
+    "Handle by": true,
+    "Apply": true
+  },
+  "a11y_total": 849
+}

@@ -1,0 +1,65 @@
+{
+  "evidence_id": "ev_c9cefd74116e29c0bbefa4618fd03bb0580126902c8b376c1ad1e97da52f1d07",
+  "url": "https://admin.gymowl.in/enquiry/list?enq_type=0",
+  "title": "Enquiry - GymOWl",
+  "a11y_total": 760,
+  "headings": [
+    "Enquiry add Add Enquiry",
+    "Enquiry"
+  ],
+  "buttons": [
+    "Apply",
+    "Clear",
+    "file_download Generate XLS Report",
+    "menu",
+    "more_vert"
+  ],
+  "links": [
+    "record_voice_over 3 Open Enquiry",
+    "person_add_disabled 624 Closed Enquiries",
+    "group_remove 0 Not Interested",
+    "group_remove 0 Call Done",
+    "group_remove 0 Call Not Connected",
+    "record_voice_over Enquiry Ratio",
+    "record_voice_over Enquiry",
+    "replay Follow Up",
+    "trip_origin Sales Reports"
+  ],
+  "textboxes": [
+    "Search",
+    "dd/mm/yyyy"
+  ],
+  "comboboxes": [],
+  "tabs": [],
+  "columnheaders": [
+    "Enquiry No.",
+    "Enquiry Date",
+    "Name & Mob. No.",
+    "Trial Booked",
+    "Trial Confirmation",
+    "Handle by",
+    "Lead Type",
+    "Remark/Summary",
+    "Created By",
+    "Action"
+  ],
+  "assets": [
+    "CustomCalendarDropDown-C5w_sY0I.js",
+    "CustomCalendarDropDownWithTime-B7emJtR6.js",
+    "CustomCalendarWithRange-CPZ9hefl.js",
+    "CustomDropdownSearch_2-BnFXnKfw.js",
+    "EnquiryAddUpdate-CpwQCMFH.js",
+    "EnquiryCallNotConnected-DpvB-dzh.js",
+    "EnquiryDelete-Dy3tFbvX.js",
+    "EnquiryFilters-DvdVwruQ.js",
+    "EnquiryList-C1jxhEac.js",
+    "EnquirySale-CZT6d3yy.js",
+    "EnquiryScheduleFolloup-BYeMrifF.js",
+    "EnquirySms-K9T9Mv2P.js",
+    "OtpModal-BTDabP3I.js",
+    "Pagination-DENegeLl.js",
+    "modal--h2r498I.css"
+  ],
+  "classification": "RUNTIME EVIDENCE",
+  "action": "REA inspect_web_page GymOWl /enquiry/list (passive)"
+}

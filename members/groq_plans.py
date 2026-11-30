@@ -1,5 +1,5 @@
 """
-AI plan client for member workout + diet plans (Chat Completions + structured outputs).
+AI plan client for member workout OR diet plans (Chat Completions + structured outputs).
 """
 from __future__ import annotations
 
@@ -7,102 +7,126 @@ import json
 import logging
 import re
 import socket
-from typing import Any
+from typing import Any, Callable
 
 from django.conf import settings
 from groq import APIConnectionError, APIStatusError, APITimeoutError, Groq, RateLimitError
 
 logger = logging.getLogger(__name__)
 
-# Schema for Structured Outputs (strict mode requires every property in `required`
-# and additionalProperties: false on all objects).
+_WORKOUT_OBJECT: dict[str, Any] = {
+    'type': 'object',
+    'additionalProperties': False,
+    'properties': {
+        'split_name': {'type': 'string'},
+        'days_per_week': {'type': 'integer'},
+        'sessions': {
+            'type': 'array',
+            'items': {
+                'type': 'object',
+                'additionalProperties': False,
+                'properties': {
+                    'day_label': {'type': 'string'},
+                    'focus': {'type': 'string'},
+                    'warmup': {'type': 'string'},
+                    'cooldown': {'type': 'string'},
+                    'exercises': {
+                        'type': 'array',
+                        'items': {
+                            'type': 'object',
+                            'additionalProperties': False,
+                            'properties': {
+                                'name': {'type': 'string'},
+                                'sets': {'type': 'integer'},
+                                'reps': {'type': 'string'},
+                                'notes': {'type': 'string'},
+                            },
+                            'required': ['name', 'sets', 'reps', 'notes'],
+                        },
+                    },
+                },
+                'required': ['day_label', 'focus', 'warmup', 'cooldown', 'exercises'],
+            },
+        },
+        'progression_notes': {'type': 'string'},
+    },
+    'required': ['split_name', 'days_per_week', 'sessions', 'progression_notes'],
+}
+
+_DIET_OBJECT: dict[str, Any] = {
+    'type': 'object',
+    'additionalProperties': False,
+    'properties': {
+        'daily_calories': {'type': 'integer'},
+        'macros': {
+            'type': 'object',
+            'additionalProperties': False,
+            'properties': {
+                'protein_g': {'type': 'integer'},
+                'carbs_g': {'type': 'integer'},
+                'fat_g': {'type': 'integer'},
+            },
+            'required': ['protein_g', 'carbs_g', 'fat_g'],
+        },
+        'meal_plan': {
+            'type': 'array',
+            'items': {
+                'type': 'object',
+                'additionalProperties': False,
+                'properties': {
+                    'meal': {'type': 'string'},
+                    'items': {
+                        'type': 'array',
+                        'items': {'type': 'string'},
+                    },
+                    'notes': {'type': 'string'},
+                },
+                'required': ['meal', 'items', 'notes'],
+            },
+        },
+        'hydration': {'type': 'string'},
+        'tips': {
+            'type': 'array',
+            'items': {'type': 'string'},
+        },
+    },
+    'required': ['daily_calories', 'macros', 'meal_plan', 'hydration', 'tips'],
+}
+
+WORKOUT_SCHEMA: dict[str, Any] = {
+    'type': 'object',
+    'additionalProperties': False,
+    'properties': {
+        'summary': {'type': 'string'},
+        'workout': _WORKOUT_OBJECT,
+        'coach_notes': {'type': 'string'},
+        'cautions': {'type': 'array', 'items': {'type': 'string'}},
+    },
+    'required': ['summary', 'workout', 'coach_notes', 'cautions'],
+}
+
+DIET_SCHEMA: dict[str, Any] = {
+    'type': 'object',
+    'additionalProperties': False,
+    'properties': {
+        'summary': {'type': 'string'},
+        'diet': _DIET_OBJECT,
+        'coach_notes': {'type': 'string'},
+        'cautions': {'type': 'array', 'items': {'type': 'string'}},
+    },
+    'required': ['summary', 'diet', 'coach_notes', 'cautions'],
+}
+
+# Legacy combined schema (not used for new generates)
 PLAN_SCHEMA: dict[str, Any] = {
     'type': 'object',
     'additionalProperties': False,
     'properties': {
         'summary': {'type': 'string'},
-        'workout': {
-            'type': 'object',
-            'additionalProperties': False,
-            'properties': {
-                'split_name': {'type': 'string'},
-                'days_per_week': {'type': 'integer'},
-                'sessions': {
-                    'type': 'array',
-                    'items': {
-                        'type': 'object',
-                        'additionalProperties': False,
-                        'properties': {
-                            'day_label': {'type': 'string'},
-                            'focus': {'type': 'string'},
-                            'warmup': {'type': 'string'},
-                            'cooldown': {'type': 'string'},
-                            'exercises': {
-                                'type': 'array',
-                                'items': {
-                                    'type': 'object',
-                                    'additionalProperties': False,
-                                    'properties': {
-                                        'name': {'type': 'string'},
-                                        'sets': {'type': 'integer'},
-                                        'reps': {'type': 'string'},
-                                        'notes': {'type': 'string'},
-                                    },
-                                    'required': ['name', 'sets', 'reps', 'notes'],
-                                },
-                            },
-                        },
-                        'required': ['day_label', 'focus', 'warmup', 'cooldown', 'exercises'],
-                    },
-                },
-                'progression_notes': {'type': 'string'},
-            },
-            'required': ['split_name', 'days_per_week', 'sessions', 'progression_notes'],
-        },
-        'diet': {
-            'type': 'object',
-            'additionalProperties': False,
-            'properties': {
-                'daily_calories': {'type': 'integer'},
-                'macros': {
-                    'type': 'object',
-                    'additionalProperties': False,
-                    'properties': {
-                        'protein_g': {'type': 'integer'},
-                        'carbs_g': {'type': 'integer'},
-                        'fat_g': {'type': 'integer'},
-                    },
-                    'required': ['protein_g', 'carbs_g', 'fat_g'],
-                },
-                'meal_plan': {
-                    'type': 'array',
-                    'items': {
-                        'type': 'object',
-                        'additionalProperties': False,
-                        'properties': {
-                            'meal': {'type': 'string'},
-                            'items': {
-                                'type': 'array',
-                                'items': {'type': 'string'},
-                            },
-                            'notes': {'type': 'string'},
-                        },
-                        'required': ['meal', 'items', 'notes'],
-                    },
-                },
-                'hydration': {'type': 'string'},
-                'tips': {
-                    'type': 'array',
-                    'items': {'type': 'string'},
-                },
-            },
-            'required': ['daily_calories', 'macros', 'meal_plan', 'hydration', 'tips'],
-        },
+        'workout': _WORKOUT_OBJECT,
+        'diet': _DIET_OBJECT,
         'coach_notes': {'type': 'string'},
-        'cautions': {
-            'type': 'array',
-            'items': {'type': 'string'},
-        },
+        'cautions': {'type': 'array', 'items': {'type': 'string'}},
     },
     'required': ['summary', 'workout', 'diet', 'coach_notes', 'cautions'],
 }
@@ -131,7 +155,6 @@ def check_internet(timeout: float = 3.0) -> bool:
 
 def _get_groq_config() -> tuple[str, str, float]:
     api_key = (getattr(settings, 'GROQ_API_KEY', None) or '').strip()
-    # Docs default / free-tier friendly production model
     model = (getattr(settings, 'GROQ_MODEL', None) or 'openai/gpt-oss-120b').strip()
     timeout = float(getattr(settings, 'GROQ_TIMEOUT_SECONDS', 90) or 90)
     return api_key, model, timeout
@@ -159,8 +182,17 @@ def _extract_json_object(text: str) -> dict[str, Any]:
     raise ValueError('no JSON object found')
 
 
+def _is_valid_workout_plan(plan: Any) -> bool:
+    return isinstance(plan, dict) and isinstance(plan.get('workout'), dict)
+
+
+def _is_valid_diet_plan(plan: Any) -> bool:
+    return isinstance(plan, dict) and isinstance(plan.get('diet'), dict)
+
+
 def _is_valid_plan(plan: Any) -> bool:
-    return isinstance(plan, dict) and 'workout' in plan and 'diet' in plan
+    """Legacy combined validator."""
+    return _is_valid_workout_plan(plan) and _is_valid_diet_plan(plan)
 
 
 def _map_api_error(exc: APIStatusError, model: str) -> PlanError:
@@ -215,15 +247,13 @@ def _diet_rules(diet_preference: str) -> str:
     )
 
 
-def generate_plan_content(
+def _run_structured_generation(
     *,
-    member_name: str,
-    body: dict[str, Any],
-    health_targets: dict[str, Any],
+    messages: list[dict[str, str]],
+    schema: dict[str, Any],
+    schema_name: str,
+    is_valid: Callable[[Any], bool],
 ) -> tuple[dict[str, Any], str]:
-    """
-    Call Chat Completions with Structured Outputs and return (plan_json, model_used).
-    """
     if not check_internet():
         raise PlanError(
             'offline',
@@ -237,39 +267,7 @@ def generate_plan_content(
             'Plan generation is not configured. Contact the developer.',
         )
 
-    days = int(body.get('workouts_per_week') or 4)
-    diet_rule = _diet_rules(str(body.get('diet_preference') or ''))
-    messages = [
-        {
-            'role': 'system',
-            'content': (
-                'You are a certified fitness coach writing practical gym plans for Indian adults. '
-                'Respect diet preference and injuries. Do not invent medical claims. '
-                'Use common Indian foods when possible. Keep exercise and meal lists concise. '
-                f'{diet_rule}'
-            ),
-        },
-        {
-            'role': 'user',
-            'content': (
-                f'Create a {days}-day/week workout + diet plan for {member_name}.\n'
-                f'Inputs: {json.dumps(body, ensure_ascii=False)}\n'
-                f'{diet_rule}\n'
-                'Every meal item must obey the DIET RULE above. If diet is vegetarian, never include eggs.\n'
-                'Use these health targets exactly in diet.daily_calories and diet.macros: '
-                f'{json.dumps({k: health_targets.get(k) for k in ("calories", "protein_g", "carbs_g", "fat_g", "goal")}, ensure_ascii=False)}\n'
-                f'workout.sessions must have exactly {days} sessions.\n'
-                'diet.meal_plan should include Breakfast, Lunch, Snack, Dinner.\n'
-                'For vegetarian protein, prefer paneer, dal, curd, soya, sprouts, milk, whey/plant protein — not eggs.\n'
-                'cautions must address any injuries_notes.'
-            ),
-        },
-    ]
-
     client = Groq(api_key=api_key, timeout=timeout)
-
-    # 1) Structured Outputs — strict mode (docs recommended for gpt-oss)
-    # https://console.groq.com/docs/structured-outputs
     create_kwargs: dict[str, Any] = {
         'model': model,
         'messages': messages,
@@ -277,9 +275,9 @@ def generate_plan_content(
         'response_format': {
             'type': 'json_schema',
             'json_schema': {
-                'name': 'member_fitness_plan',
+                'name': schema_name,
                 'strict': True,
-                'schema': PLAN_SCHEMA,
+                'schema': schema,
             },
         },
     }
@@ -290,7 +288,7 @@ def generate_plan_content(
         response = client.chat.completions.create(**create_kwargs)
         content = (response.choices[0].message.content or '').strip()
         plan = json.loads(content)
-        if _is_valid_plan(plan):
+        if is_valid(plan):
             return plan, str(response.model or model)
         raise ValueError('incomplete plan')
     except PlanError:
@@ -305,7 +303,6 @@ def generate_plan_content(
             'Could not reach the plan service (network/DNS). Check internet and try again.',
         ) from None
     except APIStatusError as exc:
-        # Fall through to JSON Object Mode on structured-output failures
         logger.warning('Structured Outputs failed; falling back to JSON Object Mode: %s', exc)
         if getattr(exc, 'status_code', None) in (401, 403, 404, 429) or (
             getattr(exc, 'status_code', None) or 0
@@ -314,7 +311,6 @@ def generate_plan_content(
     except (json.JSONDecodeError, ValueError, KeyError, IndexError, TypeError) as exc:
         logger.warning('Strict structured parse failed: %s', exc)
 
-    # 2) JSON Object Mode fallback (docs: Text Generation → Structured Outputs and JSON)
     try:
         response = client.chat.completions.create(
             model=model,
@@ -331,7 +327,7 @@ def generate_plan_content(
         )
         content = response.choices[0].message.content or ''
         plan = _extract_json_object(content)
-        if _is_valid_plan(plan):
+        if is_valid(plan):
             return plan, str(response.model or model)
     except RateLimitError as exc:
         raise _map_api_error(exc, model) from None
@@ -350,4 +346,93 @@ def generate_plan_content(
     raise PlanError(
         'invalid_json',
         'AI returned an invalid plan. Nothing was saved. Please generate again.',
+    )
+
+
+def generate_workout_plan_content(
+    *,
+    member_name: str,
+    body: dict[str, Any],
+    health_targets: dict[str, Any],
+) -> tuple[dict[str, Any], str]:
+    days = int(body.get('workouts_per_week') or 4)
+    messages = [
+        {
+            'role': 'system',
+            'content': (
+                'You are a certified fitness coach writing practical gym workout plans for Indian adults. '
+                'Respect injuries and available equipment. Do not invent medical claims. '
+                'Do not include diet or meal plans — workout sessions only. Keep exercise lists concise.'
+            ),
+        },
+        {
+            'role': 'user',
+            'content': (
+                f'Create a {days}-day/week workout plan for {member_name}.\n'
+                f'Inputs: {json.dumps(body, ensure_ascii=False)}\n'
+                f'Goal context: {json.dumps({k: health_targets.get(k) for k in ("calories", "goal")}, ensure_ascii=False)}\n'
+                f'workout.sessions must have exactly {days} sessions.\n'
+                'cautions must address any injuries_notes.'
+            ),
+        },
+    ]
+    return _run_structured_generation(
+        messages=messages,
+        schema=WORKOUT_SCHEMA,
+        schema_name='member_workout_plan',
+        is_valid=_is_valid_workout_plan,
+    )
+
+
+def generate_diet_plan_content(
+    *,
+    member_name: str,
+    body: dict[str, Any],
+    health_targets: dict[str, Any],
+) -> tuple[dict[str, Any], str]:
+    diet_rule = _diet_rules(str(body.get('diet_preference') or ''))
+    messages = [
+        {
+            'role': 'system',
+            'content': (
+                'You are a certified nutrition coach writing practical meal plans for Indian adults. '
+                'Respect diet preference and injuries. Do not invent medical claims. '
+                'Use common Indian foods when possible. Do not include workout sessions — diet only. '
+                f'{diet_rule}'
+            ),
+        },
+        {
+            'role': 'user',
+            'content': (
+                f'Create a daily diet plan for {member_name}.\n'
+                f'Inputs: {json.dumps(body, ensure_ascii=False)}\n'
+                f'{diet_rule}\n'
+                'Every meal item must obey the DIET RULE above. If diet is vegetarian, never include eggs.\n'
+                'Use these health targets exactly in diet.daily_calories and diet.macros: '
+                f'{json.dumps({k: health_targets.get(k) for k in ("calories", "protein_g", "carbs_g", "fat_g", "goal")}, ensure_ascii=False)}\n'
+                'diet.meal_plan should include Breakfast, Lunch, Snack, Dinner.\n'
+                'For vegetarian protein, prefer paneer, dal, curd, soya, sprouts, milk, whey/plant protein — not eggs.\n'
+                'cautions must address any injuries_notes.'
+            ),
+        },
+    ]
+    return _run_structured_generation(
+        messages=messages,
+        schema=DIET_SCHEMA,
+        schema_name='member_diet_plan',
+        is_valid=_is_valid_diet_plan,
+    )
+
+
+def generate_plan_content(
+    *,
+    member_name: str,
+    body: dict[str, Any],
+    health_targets: dict[str, Any],
+) -> tuple[dict[str, Any], str]:
+    """Deprecated: use generate_workout_plan_content or generate_diet_plan_content."""
+    return generate_workout_plan_content(
+        member_name=member_name,
+        body=body,
+        health_targets=health_targets,
     )
