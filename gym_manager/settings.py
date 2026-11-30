@@ -138,10 +138,11 @@ ALLOWED_HOSTS = [GYM_HOSTNAME, '127.0.0.1', 'localhost', 'gymlocalserver']
 
 # RENDER_EXTERNAL_HOSTNAME is already handled for ALLOWED_HOSTS
 # by the existing logic below, which is fine.
-if IS_ON_RENDER: # Check IS_ON_RENDER instead of getenv again
+if IS_ON_RENDER:
     render_hostname = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
     if render_hostname:
         ALLOWED_HOSTS.append(render_hostname)
+    ALLOWED_HOSTS.append('.onrender.com')  # Render health checks use service subdomain as Host
 
 # Comma-separated extra hosts (custom domains, e.g. skyhighgym.fitness)
 _extra_hosts = os.environ.get('EXTRA_ALLOWED_HOSTS', '').strip()
