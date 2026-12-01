@@ -1298,7 +1298,7 @@
             <nav class="nav flex-column gap-1">
                 {# —— Top: Dashboard → Enquiry → Follow Up (GymOWl) —— #}
                 <a class="nav-link nav-dashboard {% if request.resolver_match.view_name == 'dashboard' %}active{% endif %}"
-                   href="{% if backup_overdue %}{% url 'dashboard' %}#email-backup{% else %}{% url 'dashboard' %}{% endif %}">
+                   href="{% url 'dashboard' %}">
                     <i class="fas fa-chart-line"></i> <span>Dashboard</span>
                     {% if backup_overdue %}
                     <span class="nav-backup-dot"
