@@ -199,6 +199,9 @@ def employee_toggle_active(request, pk):
         raise PermissionDenied('You do not have permission to update staff.')
 
     employee = get_object_or_404(Employee, pk=pk)
+    from gym_manager.brand import is_developer_account
+    if employee.user and (employee.user.is_superuser or is_developer_account(employee.user)):
+        raise PermissionDenied('Owner and developer accounts cannot be deactivated.')
     employee.is_active = not employee.is_active
     employee.save(update_fields=['is_active', 'updated_at'])
     state = 'active' if employee.is_active else 'inactive'

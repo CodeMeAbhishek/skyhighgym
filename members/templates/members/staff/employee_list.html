@@ -111,6 +111,7 @@
                     {% if can_manage %}
                     <td class="text-end text-nowrap">
                         <a href="{% url 'members:employee_edit' emp.pk %}" class="btn btn-sm btn-outline-primary"><i class="fas fa-edit" aria-hidden="true"></i> Edit</a>
+                        {% if not emp.is_protected %}
                         <form method="post" action="{% url 'members:employee_toggle' emp.pk %}" class="d-inline js-emp-toggle">
                             {% csrf_token %}
                             {% if emp.is_active %}
@@ -123,6 +124,7 @@
                             </button>
                             {% endif %}
                         </form>
+                        {% endif %}
                         {% if can_delete and not emp.is_protected %}
                         <button type="button" class="btn btn-sm btn-outline-danger"
                                 data-bs-toggle="modal"
