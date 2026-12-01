@@ -47,11 +47,11 @@ def _enroll_cmd_body(pin: str, name: str) -> str:
 
 
 def _disable_cmd_body(pin: str, name: str) -> str:
-    """Block/freeze — GroupID=0 removes user from all access groups → denied.
-    TimeZone=0 alone is insufficient when GroupID=1 because the device falls
-    back to the group's schedule and grants access anyway."""
+    """Block/freeze — TimeZone=800 is the eSSL/ZKTeco ADMS sentinel for 'blocked'.
+    TimeZone=0 means 'unrestricted' (open access) in this protocol, not 'denied'.
+    GroupID=0 removes the user from all access groups as a belt-and-suspenders."""
     name_safe = (name or '').replace('\t', ' ')[:50]
-    return f'DATA UPDATE USERINFO PIN={pin}\tName={name_safe}\tPrivilege=0\tPassword=\tCard=\tGroupID=0\tTimeZone=0\tVerifyStyle=0'
+    return f'DATA UPDATE USERINFO PIN={pin}\tName={name_safe}\tPrivilege=0\tPassword=\tCard=\tGroupID=0\tTimeZone=800\tVerifyStyle=0'
 
 
 def _enable_cmd_body(pin: str, name: str) -> str:
