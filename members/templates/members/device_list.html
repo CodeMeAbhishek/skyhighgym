@@ -24,9 +24,12 @@
         <a href="{% url 'members:device_create' %}" class="btn btn-sm btn-primary">
             <i class="fas fa-plus" aria-hidden="true"></i> Add door device
         </a>
-        <a href="{% url 'admin:members_device_changelist' %}" class="btn btn-sm btn-outline-secondary">
+        {% url 'admin:members_device_changelist' as admin_device_url %}
+        {% if admin_device_url %}
+        <a href="{{ admin_device_url }}" class="btn btn-sm btn-outline-secondary">
             <i class="fas fa-user-cog" aria-hidden="true"></i> Admin
         </a>
+        {% endif %}
     </div>
 </div>
 
