@@ -222,11 +222,16 @@ def attendance_desk(request):
     day_start = timezone.make_aware(datetime.combine(attendance_date, datetime.min.time()))
     day_end = timezone.make_aware(datetime.combine(attendance_date, datetime.max.time()))
 
-    day_punches = list(
-        PunchLog.objects.filter(punched_at__gte=day_start, punched_at__lte=day_end)
-        .select_related('member')
-        .order_by('-punched_at', '-pk')[:80]
-    )
+    member_search_q = (request.GET.get('search') or '').strip()
+    punch_qs = PunchLog.objects.filter(punched_at__gte=day_start, punched_at__lte=day_end).select_related('member')
+    if member_search_q:
+        from django.db.models import Q
+        punch_qs = punch_qs.filter(
+            Q(member__name__icontains=member_search_q)
+            | Q(member__phone__icontains=member_search_q)
+            | Q(member__reg_no__icontains=member_search_q)
+        )
+    day_punches = list(punch_qs.order_by('-punched_at', '-pk')[:80])
 
     # Build sn → device label map (e.g. "Main Entrance · P")
     from members.models import Device as _Device
@@ -261,6 +266,7 @@ def attendance_desk(request):
             'day_unmapped_ingest_count': stats['day_unmapped_ingest_count'],
             'unmapped_punch_count': _unmapped_punch_count(),
             'attendance_tab': 'live',
+            'member_search_q': member_search_q,
         },
     )
 

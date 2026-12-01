@@ -49,6 +49,10 @@ CARD_TYPE_CHOICES = [
 
 def payment_extra_fields():
     """Shared sale/renew payment extras (GymOWl Fresh/Renew sale parity)."""
+    from django.utils import timezone
+    from .models import GymProfileSettings
+    _today = str(timezone.localdate())
+    _min_date = {} if GymProfileSettings.load().allow_back_date_invoice else {'min': _today}
     return {
         'bank_name': forms.CharField(
             label='Bank Name',
@@ -82,12 +86,12 @@ def payment_extra_fields():
         'invoice_date': forms.DateField(
             label='Invoice Date',
             required=False,
-            widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date', **_min_date}),
         ),
         'payment_date': forms.DateField(
             label='Payment Date',
             required=False,
-            widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date', **_min_date}),
         ),
         'rem_amount_due_date': forms.DateField(
             label='Remaining Amount Due Date',
@@ -573,11 +577,15 @@ class PaymentHistoryForm(forms.ModelForm):
     )
     
     def __init__(self, *args, member=None, is_adding=False, **kwargs):
+        from django.utils import timezone
+        from .models import GymProfileSettings
         super().__init__(*args, **kwargs)
         self.member = member
         self.is_adding = is_adding
         self._resolved_coupon = None
         self._coupon_discount = None
+        if not GymProfileSettings.load().allow_back_date_invoice:
+            self.fields['payment_date'].widget.attrs['min'] = str(timezone.localdate())
 
         # Only show period / coupon when adding a new payment (not editing)
         if not is_adding:
@@ -851,10 +859,20 @@ class RenewalForm(forms.Form):
             for key, value in member_sale_profile_initial(member).items():
                 if key in self.fields:
                     self.fields[key].initial = value
+        from django.utils import timezone as _tz
+        from .models import GymProfileSettings
+        if not GymProfileSettings.load().allow_change_package_start_date:
+            _today_str = str(_tz.localdate())
+            for _fname in ('renewal_start_date', 'pp_start_date'):
+                if _fname in self.fields:
+                    _attrs = self.fields[_fname].widget.attrs
+                    _attrs['readonly'] = 'readonly'
+                    _attrs['min'] = _today_str
+                    _attrs['max'] = _today_str
 
     def clean(self):
         cleaned_data = super().clean()
-        
+
         # Use centralized date validation from the model
         from .models import MemberMembership
         
@@ -1424,6 +1442,11 @@ class UpgradeMembershipForm(forms.Form):
                         self.fields[key].initial = value
             self.fields['payment_date'].initial = today
             self.fields['invoice_date'].initial = today
+        from .models import GymProfileSettings
+        if not GymProfileSettings.load().allow_back_date_invoice:
+            today_str = str(today)
+            self.fields['payment_date'].widget.attrs['min'] = today_str
+            self.fields['invoice_date'].widget.attrs['min'] = today_str
             if qs.exists():
                 first = qs.first()
                 self.fields['grace_days'].initial = int(getattr(first, 'upgrade_grace_days', 0) or 0)
@@ -2234,6 +2257,13 @@ class MemberRegistrationPlanForm(forms.Form):
         self.fields['pp_package'].label_from_instance = (
             lambda obj: f'{obj.name} — ₹{obj.base_rate} / {obj.get_duration_display_label()}'
         )
+        from .models import GymProfileSettings
+        if not GymProfileSettings.load().allow_change_package_start_date:
+            today_str = str(date.today())
+            attrs = self.fields['membership_start_date'].widget.attrs
+            attrs['readonly'] = 'readonly'
+            attrs['min'] = today_str
+            attrs['max'] = today_str
 
     def clean(self):
         cleaned = super().clean()

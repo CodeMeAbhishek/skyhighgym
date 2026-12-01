@@ -121,16 +121,26 @@
 
     <div class="card shadow-sm mb-3 shg-filter-toolbar">
         <div class="card-body">
-            <form method="get" class="row g-3 align-items-end" role="search" aria-label="Filter punch feed by date">
-                <div class="col-12 col-sm-6 col-md-4">
+            <form method="get" class="row g-3 align-items-end" role="search" aria-label="Filter punch feed">
+                <div class="col-12 col-sm-6 col-md-3">
                     <label class="form-label" for="attendance_date">Date</label>
                     <input type="date" class="form-control" id="attendance_date" name="date"
                            value="{{ attendance_date|date:'Y-m-d' }}">
                 </div>
+                {% if gym.allow_member_search_in_attendance %}
+                <div class="col-12 col-sm-6 col-md-4">
+                    <label class="form-label" for="att_member_search">Search member</label>
+                    <input type="search" class="form-control" id="att_member_search" name="search"
+                           placeholder="Name, phone or reg no." value="{{ member_search_q }}">
+                </div>
+                {% endif %}
                 <div class="col-12 col-sm-6 col-md-3">
                     <button type="submit" class="btn btn-primary w-100">
-                        <i class="fas fa-calendar-day me-1" aria-hidden="true"></i>Show day
+                        <i class="fas fa-filter me-1" aria-hidden="true"></i>Filter
                     </button>
+                    {% if member_search_q %}
+                    <a href="?date={{ attendance_date|date:'Y-m-d' }}" class="btn btn-link btn-sm mt-1 p-0">Clear search</a>
+                    {% endif %}
                 </div>
             </form>
         </div>
