@@ -19,24 +19,23 @@ def _member_pin(member: Member) -> str:
         return terminal_pin(member.phone) if member.phone else ''
 
 
-def _next_cmd_id(device) -> int:
-    from members.models import DeviceCommandQueue
-    last = DeviceCommandQueue.objects.filter(device=device).order_by('-cmd_id').values_list('cmd_id', flat=True).first()
-    return (last + 1) if last else 1
-
-
 def _push_to_all_devices(cmd_body: str, linked_log: DeviceCommandLog) -> int:
     """Queue cmd_body to all active devices. Returns number of devices queued."""
+    from django.db import transaction
     from members.models import Device, DeviceCommandQueue
     queued = 0
     for device in Device.objects.filter(is_active=True):
-        DeviceCommandQueue.objects.create(
-            device=device,
-            cmd_id=_next_cmd_id(device),
-            cmd_body=cmd_body,
-            linked_log=linked_log,
-        )
-        queued += 1
+        with transaction.atomic():
+            # Lock device row so concurrent callers can't race on the same cmd_id.
+            Device.objects.select_for_update().get(pk=device.pk)
+            last = DeviceCommandQueue.objects.filter(device=device).order_by('-cmd_id').values_list('cmd_id', flat=True).first()
+            DeviceCommandQueue.objects.create(
+                device=device,
+                cmd_id=(last + 1) if last else 1,
+                cmd_body=cmd_body,
+                linked_log=linked_log,
+            )
+            queued += 1
     return queued
 
 
@@ -55,7 +54,8 @@ def _disable_cmd_body(pin: str, name: str) -> str:
 
 
 def _enable_cmd_body(pin: str, name: str) -> str:
-    """Unblock/unfreeze — TimeZone=1 restores access, biometric template already on device."""
+    """Restore user record after DELETE-based block. WARNING: biometric template was wiped
+    by the DELETE command and must be re-enrolled physically at the device before scanning works."""
     name_safe = (name or '').replace('\t', ' ')[:50]
     return f'DATA UPDATE USERINFO PIN={pin}\tName={name_safe}\tPrivilege=0\tPassword=\tCard=\tGroupID=1\tTimeZone=1\tVerifyStyle=0'
 
@@ -91,13 +91,18 @@ def queue_device_command(
         # UPDATE with TimeZone=0 does NOT block on ZAM180 firmware (TZ=0 = unrestricted).
         cmd_body = _delete_cmd_body(pin) if pin else ''
         default_detail = f'Queued live BLOCK/DELETE ({cmd_body[:60]})' if live else 'Software block only (DEVICE_COMMANDS_LIVE off)'
+        # Proactively remove stale DevicePinUser rows — the DELETE will wipe them from device.
+        if pin:
+            from members.models import DevicePinUser
+            DevicePinUser.objects.filter(pin=pin).delete()
 
     elif action == DeviceCommandLog.ACTION_UNBLOCK:
         member.is_device_blocked = False
         member.save(update_fields=['is_device_blocked'])
-        # TimeZone=1 restores access; biometric template already on device — no re-enroll needed
+        # Restores user record on device. NOTE: BLOCK sent DATA DELETE which wiped the biometric
+        # template — member must re-enroll face/fingerprint at the physical reader after unblocking.
         cmd_body = _enable_cmd_body(pin, member.name) if pin else ''
-        default_detail = f'Queued live UNBLOCK ({cmd_body[:60]})' if live else 'Software unblock only (DEVICE_COMMANDS_LIVE off)'
+        default_detail = f'Queued live UNBLOCK ({cmd_body[:60]}) — member must re-enroll biometrics at reader' if live else 'Software unblock only (DEVICE_COMMANDS_LIVE off)'
 
     elif action == DeviceCommandLog.ACTION_ENROLL:
         mapping = ensure_member_device_mapping(

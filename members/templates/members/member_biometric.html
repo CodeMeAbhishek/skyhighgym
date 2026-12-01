@@ -107,6 +107,15 @@
         </button>
       </form>
       {% endif %}
+      {% if member.is_device_blocked %}
+      <div class="w-100 mt-1">
+        <div class="alert alert-warning small mb-0 py-2">
+          <i class="fas fa-exclamation-triangle me-1"></i>
+          <strong>Re-enrollment required after unblocking.</strong>
+          Blocking removes the member's biometric template from the reader. After unblocking they must re-enroll their face/fingerprint at the physical device before scanning will work.
+        </div>
+      </div>
+      {% endif %}
 
       <button class="btn btn-outline-secondary" disabled title="Fingerprint/face capture must be done at the physical device">
         <i class="fas fa-id-card me-1"></i>Capture biometric
@@ -146,7 +155,7 @@
             <th>Reader</th>
             <th>PIN</th>
             <th>Name on device</th>
-            <th>Face / finger count</th>
+            <th>Access level</th>
             <th>Last synced</th>
           </tr>
         </thead>
@@ -157,11 +166,9 @@
             <td class="font-monospace">{{ du.pin }}</td>
             <td>{{ du.name|default:"—" }}</td>
             <td>
-              {% if du.privilege > 0 %}
-              <span class="badge bg-success">{{ du.privilege }} template{{ du.privilege|pluralize }}</span>
-              {% else %}
-              <span class="text-muted small">None enrolled yet</span>
-              {% endif %}
+              {% if du.privilege == 2 %}<span class="badge bg-warning text-dark">Admin</span>
+              {% elif du.privilege == 1 %}<span class="badge bg-info text-dark">Enroller</span>
+              {% else %}<span class="badge bg-secondary">Normal</span>{% endif %}
             </td>
             <td class="text-muted small">{{ du.synced_at|date:"d M Y, H:i" }}</td>
           </tr>

@@ -109,10 +109,21 @@ def adms_devicecmd(request):
             acked_at=timezone.now(),
         )
         if entry.linked_log_id:
-            log_status = DeviceCommandLog.STATUS_SENT if success else DeviceCommandLog.STATUS_FAILED
-            DeviceCommandLog.objects.filter(pk=entry.linked_log_id).update(
-                status=log_status,
-            )
+            if not success:
+                # Failed ACK always wins — mark log as FAILED immediately.
+                DeviceCommandLog.objects.filter(pk=entry.linked_log_id).update(
+                    status=DeviceCommandLog.STATUS_FAILED,
+                )
+            else:
+                # Only mark SENT if no sibling queue entries are still FAILED.
+                still_failed = DeviceCommandQueue.objects.filter(
+                    linked_log_id=entry.linked_log_id,
+                    status=DeviceCommandQueue.STATUS_FAILED,
+                ).exists()
+                if not still_failed:
+                    DeviceCommandLog.objects.filter(pk=entry.linked_log_id).update(
+                        status=DeviceCommandLog.STATUS_SENT,
+                    )
         level = logger.info if success else logger.warning
         level('ADMS devicecmd SN=%s CmdID=%s Return=%s → %s', sn, cmd_id, ret_val, new_status)
     except (Device.DoesNotExist, DeviceCommandQueue.DoesNotExist, ValueError, TypeError):
