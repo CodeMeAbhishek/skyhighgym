@@ -94,7 +94,7 @@ from .coupon_views import (
     coupon_export_verify,
     coupon_report,
 )
-from .ops_list_views import membership_list, device_list, device_create, device_edit
+from .ops_list_views import membership_list, device_list, device_create, device_edit, device_roster, device_push_all
 from .staff_views import (
     access_control,
     employee_accept_invite,
@@ -150,6 +150,8 @@ urlpatterns = [
     path('devices/', device_list, name='device_list'),
     path('devices/add/', device_create, name='device_create'),
     path('devices/<int:pk>/edit/', device_edit, name='device_edit'),
+    path('devices/<int:pk>/roster/', device_roster, name='device_roster'),
+    path('devices/<int:pk>/push-all/', device_push_all, name='device_push_all'),
     path('expenses/', expense_list, name='expense_list'),
     path('expenses/add/', expense_add, name='expense_add'),
     path('expenses/<int:pk>/edit/', expense_edit, name='expense_edit'),

@@ -465,7 +465,7 @@ class Device(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     # Command queued to send on the device's next getrequest poll (cleared after sent).
     # Examples: "C:DATA:USERINFO", "C:DATA:ATTLOG"
-    pending_command = models.CharField(max_length=100, blank=True, default='')
+    pending_command = models.CharField(max_length=500, blank=True, default='')
 
     class Meta:
         ordering = ['name', 'serial_number']
@@ -1585,6 +1585,39 @@ class GymProfileSettings(models.Model):
     allow_member_search_in_attendance = models.BooleanField(default=True)
     # ── Biometric flags ─────────────────────────────────────────────────────────
     allow_push_fingerprint = models.BooleanField(default=False)
+    # Biometric automation — all require allow_push_fingerprint=True to have effect
+    auto_enroll_new_members = models.BooleanField(
+        default=True,
+        help_text='Push new member to biometric device automatically when added.',
+    )
+    auto_enroll_on_renewal = models.BooleanField(
+        default=True,
+        help_text='Re-enroll blocked member on device when their membership is renewed.',
+    )
+    auto_block_on_expiry = models.BooleanField(
+        default=True,
+        help_text='Automatically block device access when membership expires (runs daily).',
+    )
+    device_block_grace_days = models.PositiveSmallIntegerField(
+        default=0,
+        help_text='Days after membership expiry before biometric access is blocked.',
+    )
+    auto_block_on_freeze = models.BooleanField(
+        default=False,
+        help_text='Pre-check "also block device" on the freeze form by default.',
+    )
+    auto_unblock_on_unfreeze = models.BooleanField(
+        default=True,
+        help_text='Automatically restore device access when a freeze ends.',
+    )
+    auto_enroll_on_transfer = models.BooleanField(
+        default=True,
+        help_text='Enroll destination member and remove source member from device on transfer.',
+    )
+    auto_remove_on_member_delete = models.BooleanField(
+        default=True,
+        help_text='Remove member PIN from device when the member is deleted from software.',
+    )
     # ── Referral ────────────────────────────────────────────────────────────────
     allow_referral = models.BooleanField(default=False, help_text='Allow refer-by-member flow.')
     updated_at = models.DateTimeField(auto_now=True)
@@ -1687,10 +1720,12 @@ class DeviceCommandLog(models.Model):
     ACTION_BLOCK = 'BLOCK'
     ACTION_UNBLOCK = 'UNBLOCK'
     ACTION_ENROLL = 'ENROLL'
+    ACTION_DELETE = 'DELETE'
     ACTION_CHOICES = [
         (ACTION_BLOCK, 'Block door access'),
         (ACTION_UNBLOCK, 'Allow door access'),
         (ACTION_ENROLL, 'Set up door PIN'),
+        (ACTION_DELETE, 'Remove from device'),
     ]
     STATUS_QUEUED = 'QUEUED'
     STATUS_DRY_RUN = 'DRY_RUN'
@@ -1722,6 +1757,54 @@ class DeviceCommandLog(models.Model):
 
     def __str__(self):
         return f'{self.action} member={self.member_id} ({self.status})'
+
+
+class DeviceCommandQueue(models.Model):
+    """
+    Per-device ADMS command queue for live push operations.
+
+    Each row represents one command to deliver to a specific device on its next
+    getrequest poll. adms_getrequest dequeues the oldest PENDING row, marks it
+    SENT, and returns "C:<cmd_id>:<cmd_body>" to the device. The device then
+    POSTs to /iclock/devicecmd.aspx with Return= result, which marks ACK/FAILED.
+    """
+
+    STATUS_PENDING = 'PENDING'
+    STATUS_SENT = 'SENT'
+    STATUS_ACK = 'ACK'
+    STATUS_FAILED = 'FAILED'
+    STATUS_CHOICES = [
+        (STATUS_PENDING, 'Pending delivery'),
+        (STATUS_SENT, 'Sent to device'),
+        (STATUS_ACK, 'Acknowledged'),
+        (STATUS_FAILED, 'Failed'),
+    ]
+
+    device = models.ForeignKey(
+        Device,
+        on_delete=models.CASCADE,
+        related_name='command_queue',
+    )
+    cmd_id = models.PositiveIntegerField()
+    cmd_body = models.TextField()
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_PENDING)
+    linked_log = models.ForeignKey(
+        DeviceCommandLog,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='queue_entries',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    acked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = [('device', 'cmd_id')]
+        ordering = ['created_at', 'pk']
+
+    def __str__(self):
+        return f'DeviceCmd {self.device.serial_number} #{self.cmd_id} [{self.status}]'
 
 
 class BackupEvent(models.Model):

@@ -212,6 +212,105 @@
             </div>
         </div>
 
+        {# ── Biometric Automation ────────────────────────────────────────── #}
+        {% if profile.allow_push_fingerprint %}
+        <div class="card shadow-sm border-0 mt-3">
+            <div class="card-header">
+                <h2 class="h6 mb-0 text-light"><i class="fas fa-fingerprint me-1"></i>Biometric Automation</h2>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small mb-3">Controls which lifecycle events automatically push commands to the biometric reader. Requires <strong>Allow push fingerprint</strong> to be enabled above.</p>
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="auto_enroll_new_members"
+                                   name="auto_enroll_new_members" value="1"
+                                   {% if profile.auto_enroll_new_members %}checked{% endif %}>
+                            <label class="form-check-label" for="auto_enroll_new_members">
+                                <strong>Enroll new member</strong>
+                                <span class="d-block text-muted small">Push member to reader when added to software</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="auto_enroll_on_renewal"
+                                   name="auto_enroll_on_renewal" value="1"
+                                   {% if profile.auto_enroll_on_renewal %}checked{% endif %}>
+                            <label class="form-check-label" for="auto_enroll_on_renewal">
+                                <strong>Re-enroll on renewal</strong>
+                                <span class="d-block text-muted small">Unblock reader access when a blocked member renews</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="auto_block_on_expiry"
+                                   name="auto_block_on_expiry" value="1"
+                                   {% if profile.auto_block_on_expiry %}checked{% endif %}>
+                            <label class="form-check-label" for="auto_block_on_expiry">
+                                <strong>Auto-block on expiry</strong>
+                                <span class="d-block text-muted small">Daily job removes expired members from reader</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold mb-1" for="device_block_grace_days">Grace period after expiry (days)</label>
+                        <input type="number" class="form-control form-control-sm" id="device_block_grace_days"
+                               name="device_block_grace_days" min="0" max="30"
+                               value="{{ profile.device_block_grace_days|default:0 }}"
+                               style="max-width:120px;">
+                        <div class="form-text">Days after membership ends before reader access is removed</div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="auto_block_on_freeze"
+                                   name="auto_block_on_freeze" value="1"
+                                   {% if profile.auto_block_on_freeze %}checked{% endif %}>
+                            <label class="form-check-label" for="auto_block_on_freeze">
+                                <strong>Block on freeze</strong>
+                                <span class="d-block text-muted small">Pre-check "Block device" on the freeze form by default</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="auto_unblock_on_unfreeze"
+                                   name="auto_unblock_on_unfreeze" value="1"
+                                   {% if profile.auto_unblock_on_unfreeze %}checked{% endif %}>
+                            <label class="form-check-label" for="auto_unblock_on_unfreeze">
+                                <strong>Unblock on unfreeze</strong>
+                                <span class="d-block text-muted small">Restore reader access automatically when freeze ends</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="auto_enroll_on_transfer"
+                                   name="auto_enroll_on_transfer" value="1"
+                                   {% if profile.auto_enroll_on_transfer %}checked{% endif %}>
+                            <label class="form-check-label" for="auto_enroll_on_transfer">
+                                <strong>Enroll on transfer</strong>
+                                <span class="d-block text-muted small">Enroll recipient and remove source on membership transfer</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="auto_remove_on_member_delete"
+                                   name="auto_remove_on_member_delete" value="1"
+                                   {% if profile.auto_remove_on_member_delete %}checked{% endif %}>
+                            <label class="form-check-label" for="auto_remove_on_member_delete">
+                                <strong>Remove on member delete</strong>
+                                <span class="d-block text-muted small">Delete PIN from reader when member is removed from software</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
         <div class="mt-3 mb-5 d-flex flex-wrap gap-2">
             <button type="submit" class="btn btn-primary">
                 <i class="fas fa-save me-1" aria-hidden="true"></i>Save configuration

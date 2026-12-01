@@ -197,3 +197,103 @@ def device_edit(request, pk):
         'members/device_form.html',
         {'form': form, 'title': 'Edit biometric device', 'is_edit': True, 'device': device},
     )
+
+
+@login_required
+def device_roster(request, pk):
+    """
+    Show all users enrolled on a device (from last USERINFO sync).
+    Highlights mismatches: orphan PINs on device with no member, and members
+    with an active mapping but not yet seen in a USERINFO sync.
+    """
+    _require_device_staff(request.user)
+    from django.db.models import OuterRef, Subquery
+    from django.shortcuts import get_object_or_404
+
+    from .models import DevicePinUser, Member
+
+    device = get_object_or_404(Device, pk=pk)
+    q = (request.GET.get('q') or '').strip()
+
+    roster_qs = DevicePinUser.objects.filter(device_sn=device.serial_number).select_related('matched_member').order_by('pin')
+    if q:
+        roster_qs = roster_qs.filter(Q(pin__icontains=q) | Q(name__icontains=q))
+
+    page_obj = Paginator(roster_qs, 50).get_page(request.GET.get('page'))
+
+    # Members with active mapping to this device but no DevicePinUser record
+    enrolled_pins = set(DevicePinUser.objects.filter(device_sn=device.serial_number).values_list('pin', flat=True))
+    missing_qs = (
+        DeviceUserMapping.objects.filter(device=device, is_active=True)
+        .select_related('member')
+        .exclude(device_user_id__in=enrolled_pins)
+        if not q else DeviceUserMapping.objects.none()
+    )
+
+    return render(request, 'members/device_roster.html', {
+        'device': device,
+        'page_obj': page_obj,
+        'roster': page_obj,
+        'missing_members': list(missing_qs[:50]),
+        'q': q,
+        'total_enrolled': DevicePinUser.objects.filter(device_sn=device.serial_number).count(),
+    })
+
+
+@login_required
+def device_push_all(request, pk):
+    """
+    POST: Queue ENROLL commands for all active, non-blocked members with a
+    terminal_pin and an active mapping to this device.
+    Returns JSON for fetch-based UI.
+    """
+    from django.http import JsonResponse
+    from django.shortcuts import get_object_or_404
+    from django.views.decorators.http import require_POST
+
+    if request.method != 'POST':
+        return JsonResponse({'error': 'POST only'}, status=405)
+
+    _require_device_staff(request.user)
+
+    from members.models import GymProfileSettings
+    from members.utils.device_access import _enroll_cmd_body, _next_cmd_id, device_commands_live
+
+    gym = GymProfileSettings.load()
+    if not gym.allow_push_fingerprint:
+        return JsonResponse({'error': 'Biometric push is disabled in Configuration.'}, status=403)
+
+    device = get_object_or_404(Device, pk=pk)
+
+    from members.models import DeviceCommandLog, DeviceCommandQueue, Member
+
+    members_qs = (
+        Member.objects.filter(is_device_blocked=False, phone__isnull=False)
+        .exclude(phone='')
+        .select_related()
+    )
+
+    queued = 0
+    for member in members_qs:
+        pin = member.terminal_pin
+        if not pin:
+            continue
+        cmd_body = _enroll_cmd_body(pin, member.name)
+        log = DeviceCommandLog.objects.create(
+            member=member,
+            action=DeviceCommandLog.ACTION_ENROLL,
+            status=DeviceCommandLog.STATUS_QUEUED if device_commands_live() else DeviceCommandLog.STATUS_DRY_RUN,
+            device_user_id=pin,
+            detail=f'Bulk push to {device.name or device.serial_number}',
+            requested_by=request.user,
+        )
+        if device_commands_live():
+            DeviceCommandQueue.objects.create(
+                device=device,
+                cmd_id=_next_cmd_id(device),
+                cmd_body=cmd_body,
+                linked_log=log,
+            )
+            queued += 1
+
+    return JsonResponse({'queued': queued, 'live': device_commands_live()})

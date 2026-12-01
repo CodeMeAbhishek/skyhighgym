@@ -1,188 +1,241 @@
 {% extends 'base.html' %}
-{% block title %}Biometric — {{ member.name }}{% endblock %}
+
+{% block title %}Biometric — {{ member.name }} | {{ gym.short_name }}{% endblock %}
+
 {% block content %}
-<div class="container-fluid px-2 px-sm-3" style="max-width: 900px;">
-    <div class="shg-page-header">
-        <div class="min-w-0">
-            <h1 class="shg-page-header__title">
-                <i class="fas fa-fingerprint me-2" aria-hidden="true"></i>Biometric
-            </h1>
-            <p class="shg-page-header__sub mb-0">{{ member.name }} ({{ member.reg_no }}) — door access &amp; face reader</p>
-        </div>
-        <div class="shg-page-header__actions">
-            <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-sm btn-outline-secondary"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to member</a>
-        </div>
+<div class="container-fluid px-2 px-sm-3" style="max-width: 960px;">
+
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div>
+      <a href="{% url 'members:member_detail' member.pk %}" class="text-muted small text-decoration-none">
+        <i class="fas fa-arrow-left me-1"></i>{{ member.name }}
+      </a>
+      <h2 class="mb-0 mt-1"><i class="fas fa-fingerprint me-2"></i>Biometric Access</h2>
     </div>
+  </div>
 
-    <div class="card shadow-sm border-0 mt-3">
-        <div class="card-header">
-            <h2 class="h6 mb-0 text-light">Biometric Details</h2>
-        </div>
-        <div class="card-body">
-            <dl class="row mb-3">
-                <dt class="col-sm-4">Door PIN</dt>
-                <dd class="col-sm-8"><code>{{ device_pin|default:"—" }}</code></dd>
-                <dt class="col-sm-4">Enrollment</dt>
-                <dd class="col-sm-8">
-                    {% if is_enrolled %}
-                    <span class="badge bg-success">Set up</span>
-                    <span class="small text-muted ms-1">PIN linked{% if active_mapping.device %} on {{ active_mapping.device }}{% endif %}</span>
-                    {% else %}
-                    <span class="badge bg-secondary">Not set up</span>
-                    <span class="small text-muted ms-1">No door PIN linked yet</span>
-                    {% endif %}
-                </dd>
-                <dt class="col-sm-4">Door access</dt>
-                <dd class="col-sm-8">
-                    {% if member.is_device_blocked %}
-                    <span class="badge bg-danger">Blocked</span>
-                    {% else %}
-                    <span class="badge bg-success">Allowed</span>
-                    {% endif %}
-                </dd>
-                <dt class="col-sm-4">Registered readers</dt>
-                <dd class="col-sm-8">
-                    {% if device_count %}
-                    {{ device_count }} active
-                    <a href="{% url 'members:device_list' %}" class="small ms-1">Manage readers</a>
-                    {% else %}
-                    <span class="badge bg-warning text-dark">None yet</span>
-                    <span class="small text-muted ms-1">Add a face reader before sending live updates.</span>
-                    <a href="{% url 'members:device_list' %}" class="small ms-1">Add reader</a>
-                    {% endif %}
-                </dd>
-                <dt class="col-sm-4">Send to reader</dt>
-                <dd class="col-sm-8">
-                    {% if device_commands_live %}
-                    <span class="badge bg-warning text-dark">Live send on</span>
-                    {% else %}
-                    <span class="badge bg-secondary">Recorded in software only</span>
-                    <span class="small text-muted ms-1">Changes are saved here; the reader is not updated yet.</span>
-                    {% endif %}
-                </dd>
-            </dl>
+  {% include 'members/_messages.html' ignore missing %}
 
-            {% if can_change_device %}
-            <div class="d-flex flex-wrap gap-2" role="group" aria-label="Door access actions">
-                <form method="post" class="d-inline js-busy-on-submit"
-                      onsubmit="return confirm('Block this member from door access?');">
-                    {% csrf_token %}
-                    <button type="submit" name="action" value="BLOCK" class="btn btn-outline-danger"
-                            {% if member.is_device_blocked %}disabled aria-disabled="true"{% endif %}>
-                        <i class="fas fa-ban me-1" aria-hidden="true"></i>Block door access
-                    </button>
-                </form>
-                <form method="post" class="d-inline js-busy-on-submit"
-                      onsubmit="return confirm('Allow this member through the door again?');">
-                    {% csrf_token %}
-                    <button type="submit" name="action" value="UNBLOCK" class="btn btn-outline-success"
-                            {% if not member.is_device_blocked %}disabled aria-disabled="true"{% endif %}>
-                        <i class="fas fa-unlock me-1" aria-hidden="true"></i>Allow door access
-                    </button>
-                </form>
-                <form method="post" class="d-inline js-busy-on-submit"
-                      onsubmit="return confirm('Link this member’s door PIN for face attendance?');">
-                    {% csrf_token %}
-                    <button type="submit" name="action" value="ENROLL" class="btn btn-primary"
-                            {% if not device_pin %}disabled aria-disabled="true" title="Add a phone on the member profile first"{% endif %}>
-                        <i class="fas fa-plus me-1" aria-hidden="true"></i>Set up door PIN
-                    </button>
-                </form>
-                <button type="button" class="btn btn-outline-secondary" disabled aria-disabled="true"
-                        title="Fingerprint capture on the reader is not enabled yet">
-                    <i class="fas fa-check me-1" aria-hidden="true"></i>Capture fingerprint
-                </button>
-            </div>
-            {% if not device_pin %}
-            <p class="small text-muted mt-2 mb-0">Add a phone on the member profile first — that number becomes the door PIN.</p>
-            {% endif %}
-            <p class="small text-muted mt-2 mb-0">
-                <strong>Capture fingerprint</strong> is not available yet. Use <strong>Set up door PIN</strong> to link attendance in software.
-            </p>
-            {% else %}
-            <p class="small text-muted mb-0">You can view door access status. Ask an admin if you need to block, allow, or set up a PIN.</p>
-            {% endif %}
+  {# ── Status card ──────────────────────────────────────────────────────────── #}
+  <div class="card shadow-sm mb-3">
+    <div class="card-body">
+      <div class="row g-3 align-items-center">
+        <div class="col-6 col-md-3">
+          <div class="text-muted small mb-1">Door PIN</div>
+          {% if device_pin %}
+          <span class="fw-semibold font-monospace">{{ device_pin }}</span>
+          {% else %}
+          <span class="text-danger small">No phone — PIN unavailable</span>
+          {% endif %}
         </div>
+        <div class="col-6 col-md-3">
+          <div class="text-muted small mb-1">Enrollment</div>
+          {% if is_enrolled %}
+          <span class="badge bg-success">Enrolled</span>
+          {% else %}
+          <span class="badge bg-secondary">Not enrolled</span>
+          {% endif %}
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="text-muted small mb-1">Door access</div>
+          {% if member.is_device_blocked %}
+          <span class="badge bg-danger">Blocked</span>
+          {% else %}
+          <span class="badge bg-success">Allowed</span>
+          {% endif %}
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="text-muted small mb-1">Reader mode</div>
+          {% if device_commands_live %}
+          <span class="badge bg-primary"><i class="fas fa-broadcast-tower me-1"></i>Live push enabled</span>
+          {% else %}
+          <span class="badge bg-secondary">Software only</span>
+          {% endif %}
+        </div>
+      </div>
+
+      {# In-flight commands badge #}
+      {% if pending_commands %}
+      <div class="mt-3">
+        <span class="badge bg-warning text-dark">
+          <span class="spinner-border spinner-border-sm me-1" role="status"></span>
+          {{ pending_commands|length }} command{{ pending_commands|length|pluralize }} in progress
+        </span>
+        {% for pc in pending_commands %}
+        <span class="badge bg-light text-dark border ms-1 small">{{ pc.device.name|default:pc.device.serial_number }} — {{ pc.cmd_body|truncatechars:30 }}</span>
+        {% endfor %}
+      </div>
+      {% endif %}
     </div>
+  </div>
 
-    {% if not device_count %}
-    <div class="shg-empty border rounded mt-3 p-4" role="status">
-        <p class="mb-1 fw-semibold">No face readers registered</p>
-        <p class="mb-2 text-muted small">You can still block or set up a PIN here. Add a reader when you are ready to sync the door.</p>
-        <a href="{% url 'members:device_list' %}" class="btn btn-sm btn-outline-primary">Open door readers</a>
+  {# ── Action buttons ───────────────────────────────────────────────────────── #}
+  {% if can_change_device %}
+  {% if gym.allow_push_fingerprint %}
+  <div class="card shadow-sm mb-3">
+    <div class="card-header fw-semibold"><i class="fas fa-bolt me-2"></i>Actions</div>
+    <div class="card-body d-flex flex-wrap gap-2">
+
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="ENROLL">
+        <button type="submit" class="btn btn-success" {% if not device_pin %}disabled title="Add phone number first"{% endif %}>
+          <i class="fas fa-plus-circle me-1"></i>Push to reader
+        </button>
+      </form>
+
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="DELETE">
+        <button type="submit" class="btn btn-outline-danger" {% if not device_pin %}disabled{% endif %}>
+          <i class="fas fa-trash-alt me-1"></i>Remove from reader
+        </button>
+      </form>
+
+      {% if member.is_device_blocked %}
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="UNBLOCK">
+        <button type="submit" class="btn btn-outline-success" {% if not device_pin %}disabled{% endif %}>
+          <i class="fas fa-unlock me-1"></i>Unblock access
+        </button>
+      </form>
+      {% else %}
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="BLOCK">
+        <button type="submit" class="btn btn-outline-warning" {% if not device_pin %}disabled{% endif %}>
+          <i class="fas fa-ban me-1"></i>Block access
+        </button>
+      </form>
+      {% endif %}
+
+      <button class="btn btn-outline-secondary" disabled title="Fingerprint/face capture must be done at the physical device">
+        <i class="fas fa-id-card me-1"></i>Capture biometric
+      </button>
+    </div>
+    {% if not device_commands_live %}
+    <div class="card-footer text-muted small">
+      <i class="fas fa-info-circle me-1"></i>Live reader push is off for this gym — commands are recorded in software only. Enable <code>DEVICE_COMMANDS_LIVE</code> to send to the reader.
     </div>
     {% endif %}
+  </div>
+  {% else %}
+  <div class="alert alert-info">
+    <i class="fas fa-info-circle me-2"></i>Biometric push is disabled. Enable <strong>Allow push fingerprint</strong> in <a href="{% url 'members:gym_configuration_settings' %}">Configuration</a> to manage device access.
+  </div>
+  {% endif %}
+  {% endif %}
 
-    <div class="card shadow-sm border-0 mt-3">
-        <div class="card-header">
-            <h2 class="h6 mb-0 text-light">Door PIN links</h2>
-        </div>
-        <div class="card-body p-0">
-            {% if mappings %}
-            <div class="table-responsive shg-table-wrap">
-                <table class="table table-sm mb-0 align-middle">
-                    <thead>
-                        <tr>
-                            <th>Door PIN</th>
-                            <th>Reader</th>
-                            <th>How linked</th>
-                            <th>Active</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for m in mappings %}
-                        <tr>
-                            <td>{{ m.device_user_id }}</td>
-                            <td>{{ m.device|default:"—" }}</td>
-                            <td>{{ m.get_mapping_source_display }}</td>
-                            <td>{% if m.is_active %}Yes{% else %}No{% endif %}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            {% else %}
-            <div class="shg-empty p-4">
-                <p class="mb-0">No door PIN linked yet. Use <strong>Set up door PIN</strong> (with a phone on file) or add a phone on the member profile.</p>
-            </div>
-            {% endif %}
-        </div>
+  {# ── Device-side enrollment status (from last USERINFO sync) ─────────────── #}
+  {% if device_users %}
+  <div class="card shadow-sm mb-3">
+    <div class="card-header fw-semibold"><i class="fas fa-broadcast-tower me-2"></i>Enrolled on readers</div>
+    <div class="table-responsive">
+      <table class="table table-sm mb-0 align-middle">
+        <thead>
+          <tr>
+            <th>Reader</th>
+            <th>PIN</th>
+            <th>Name on device</th>
+            <th>Face / finger count</th>
+            <th>Last synced</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for du in device_users %}
+          <tr>
+            <td>{{ du.device.name|default:du.device.serial_number }}</td>
+            <td class="font-monospace">{{ du.pin }}</td>
+            <td>{{ du.name|default:"—" }}</td>
+            <td>
+              {% if du.privilege > 0 %}
+              <span class="badge bg-success">{{ du.privilege }} template{{ du.privilege|pluralize }}</span>
+              {% else %}
+              <span class="text-muted small">None enrolled yet</span>
+              {% endif %}
+            </td>
+            <td class="text-muted small">{{ du.synced_at|date:"d M Y, H:i" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
+    <div class="card-footer text-muted small">
+      <i class="fas fa-info-circle me-1"></i>Face/fingerprint templates are enrolled physically at the reader. This table updates after a USERINFO sync.
+    </div>
+  </div>
+  {% elif device_pin %}
+  <div class="card shadow-sm mb-3">
+    <div class="card-body text-muted small">
+      <i class="fas fa-broadcast-tower me-2"></i>No USERINFO sync data for PIN {{ device_pin }} yet. After pushing to reader, trigger a USERINFO pull from the <a href="{% url 'members:device_list' %}">Devices</a> page.
+    </div>
+  </div>
+  {% endif %}
 
-    <div class="card shadow-sm border-0 mt-3 mb-4">
-        <div class="card-header">
-            <h2 class="h6 mb-0 text-light">Access activity</h2>
-        </div>
-        <div class="card-body p-0">
-            {% if commands %}
-            <div class="table-responsive shg-table-wrap">
-                <table class="table table-sm mb-0 align-middle">
-                    <thead>
-                        <tr>
-                            <th>When</th>
-                            <th>Action</th>
-                            <th>Status</th>
-                            <th>By</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for c in commands %}
-                        <tr>
-                            <td>{{ c.created_at|date:"d-m-Y H:i" }}</td>
-                            <td>{{ c.get_action_display }}</td>
-                            <td>{{ c.get_status_display }}</td>
-                            <td>{{ c.requested_by|default:"—" }}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            {% else %}
-            <div class="shg-empty p-4">
-                <p class="mb-0">No set-up, block, or allow actions yet.</p>
-            </div>
-            {% endif %}
-        </div>
+  {# ── Door PIN links ───────────────────────────────────────────────────────── #}
+  {% if mappings %}
+  <div class="card shadow-sm mb-3">
+    <div class="card-header fw-semibold"><i class="fas fa-link me-2"></i>Door PIN links</div>
+    <div class="table-responsive">
+      <table class="table table-sm mb-0 align-middle">
+        <thead>
+          <tr><th>PIN</th><th>Device</th><th>Source</th><th>Active</th></tr>
+        </thead>
+        <tbody>
+          {% for m in mappings %}
+          <tr{% if not m.is_active %} class="table-secondary"{% endif %}>
+            <td class="font-monospace">{{ m.device_user_id }}</td>
+            <td>{{ m.device.name|default:m.device.serial_number|default:"(any)" }}</td>
+            <td><span class="badge bg-light text-dark border">{{ m.mapping_source }}</span></td>
+            <td>
+              {% if m.is_active %}<span class="badge bg-success">Yes</span>
+              {% else %}<span class="badge bg-secondary">No</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
+  </div>
+  {% endif %}
+
+  {# ── Access activity ──────────────────────────────────────────────────────── #}
+  {% if commands %}
+  <div class="card shadow-sm mb-3">
+    <div class="card-header fw-semibold"><i class="fas fa-history me-2"></i>Access activity</div>
+    <div class="table-responsive">
+      <table class="table table-sm mb-0 align-middle">
+        <thead>
+          <tr><th>Time</th><th>Action</th><th>Status</th><th>By</th><th>Detail</th></tr>
+        </thead>
+        <tbody>
+          {% for cmd in commands %}
+          <tr>
+            <td class="text-muted small text-nowrap">{{ cmd.created_at|date:"d M, H:i" }}</td>
+            <td>
+              {% if cmd.action == 'ENROLL' %}<span class="badge bg-success">Enroll</span>
+              {% elif cmd.action == 'BLOCK' %}<span class="badge bg-danger">Block</span>
+              {% elif cmd.action == 'UNBLOCK' %}<span class="badge bg-primary">Unblock</span>
+              {% elif cmd.action == 'DELETE' %}<span class="badge bg-warning text-dark">Remove</span>
+              {% else %}<span class="badge bg-secondary">{{ cmd.action }}</span>{% endif %}
+            </td>
+            <td>
+              {% if cmd.status == 'SENT' %}<span class="badge bg-success">Sent</span>
+              {% elif cmd.status == 'DRY_RUN' %}<span class="badge bg-secondary">Software only</span>
+              {% elif cmd.status == 'QUEUED' %}<span class="badge bg-warning text-dark">Queued</span>
+              {% elif cmd.status == 'FAILED' %}<span class="badge bg-danger">Failed</span>
+              {% else %}<span class="badge bg-light text-dark border">{{ cmd.status }}</span>{% endif %}
+            </td>
+            <td class="small">{{ cmd.requested_by.get_full_name|default:cmd.requested_by.username|default:"system" }}</td>
+            <td class="text-muted small">{{ cmd.detail|truncatechars:60 }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
 </div>
 {% endblock %}

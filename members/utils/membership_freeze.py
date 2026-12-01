@@ -88,6 +88,9 @@ def apply_freeze(
             requested_by=user,
             detail='Blocked with membership freeze',
         )
+        # Bug fix: ensure the software flag is set so unfreeze knows to reverse it
+        membership.member.is_device_blocked = True
+        membership.member.save(update_fields=['is_device_blocked'])
         blocked = True
 
     event = MembershipFreezeEvent.objects.create(
@@ -145,12 +148,27 @@ def end_freeze(
             update_fields=['status', 'days_applied', 'ended_at']
         )
 
+    # Auto-unblock device if it was blocked during this freeze
+    unblocked_device = False
+    if open_event and open_event.also_blocked_device and membership.member.is_device_blocked:
+        from members.models import GymProfileSettings
+        gym = GymProfileSettings.load()
+        if gym.auto_unblock_on_unfreeze:
+            queue_device_command(
+                membership.member,
+                action=DeviceCommandLog.ACTION_UNBLOCK,
+                requested_by=user,
+                detail='auto: freeze ended',
+            )
+            unblocked_device = True
+
     return {
         'frozen_days': frozen_days,
         'old_end': old_end,
         'new_end': membership.end_date,
         'cancelled_scheduled': was_pending,
         'event': open_event,
+        'unblocked_device': unblocked_device,
     }
 
 

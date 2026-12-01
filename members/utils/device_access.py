@@ -1,12 +1,10 @@
-"""Essl/device block + enroll helpers — software flag + command log; no live hardware by default."""
+"""Essl/device block + enroll helpers — software flag + command log + live ADMS push."""
 
 from __future__ import annotations
 
 from django.conf import settings
 
 from members.models import DeviceCommandLog, DeviceUserMapping, Member
-from members.utils.device_mapping import ensure_member_device_mapping
-from members.utils.phone import terminal_pin
 
 
 def device_commands_live() -> bool:
@@ -17,7 +15,38 @@ def _member_pin(member: Member) -> str:
     try:
         return (member.terminal_pin or '') if member.phone else ''
     except Exception:
+        from members.utils.phone import terminal_pin
         return terminal_pin(member.phone) if member.phone else ''
+
+
+def _next_cmd_id(device) -> int:
+    from members.models import DeviceCommandQueue
+    last = DeviceCommandQueue.objects.filter(device=device).order_by('-cmd_id').values_list('cmd_id', flat=True).first()
+    return (last + 1) if last else 1
+
+
+def _push_to_all_devices(cmd_body: str, linked_log: DeviceCommandLog) -> int:
+    """Queue cmd_body to all active devices. Returns number of devices queued."""
+    from members.models import Device, DeviceCommandQueue
+    queued = 0
+    for device in Device.objects.filter(is_active=True):
+        DeviceCommandQueue.objects.create(
+            device=device,
+            cmd_id=_next_cmd_id(device),
+            cmd_body=cmd_body,
+            linked_log=linked_log,
+        )
+        queued += 1
+    return queued
+
+
+def _enroll_cmd_body(pin: str, name: str) -> str:
+    name_safe = (name or '').replace('\t', ' ')[:50]
+    return f'DATA UPDATE USERINFO PIN={pin}\tName={name_safe}\tPrivilege=0\tPassword=\tCard=\tGroupID=1\tTimeZone=1\tVerifyStyle=0'
+
+
+def _delete_cmd_body(pin: str) -> str:
+    return f'DATA DELETE USERINFO PIN={pin}'
 
 
 def queue_device_command(
@@ -27,32 +56,30 @@ def queue_device_command(
     requested_by=None,
     detail: str = '',
 ) -> DeviceCommandLog:
-    """Apply software-layer device state and record a dry-run/queued command.
-
-    Supported actions:
-    - BLOCK / UNBLOCK — toggle Member.is_device_blocked
-    - ENROLL — ensure active DeviceUserMapping (Add Biometric); no template push
-
-    Live Essl push only when DEVICE_COMMANDS_LIVE=True (off by default).
     """
+    Apply software-layer device state, write a DeviceCommandLog, and (when
+    DEVICE_COMMANDS_LIVE=True) queue the ADMS wire command to DeviceCommandQueue
+    so the device picks it up on its next getrequest poll.
+
+    Supported actions: BLOCK, UNBLOCK, ENROLL, DELETE
+    """
+    from members.utils.device_mapping import ensure_member_device_mapping
+
     pin = _member_pin(member)
+    live = device_commands_live()
 
     if action == DeviceCommandLog.ACTION_BLOCK:
         member.is_device_blocked = True
         member.save(update_fields=['is_device_blocked'])
-        default_detail = (
-            'Queued for live Essl adapter'
-            if device_commands_live()
-            else 'Dry run only — DEVICE_COMMANDS_LIVE is off; software flag updated.'
-        )
+        cmd_body = _delete_cmd_body(pin) if pin else ''
+        default_detail = 'Queued live DELETE to device' if live else 'Software block only (DEVICE_COMMANDS_LIVE off)'
+
     elif action == DeviceCommandLog.ACTION_UNBLOCK:
         member.is_device_blocked = False
         member.save(update_fields=['is_device_blocked'])
-        default_detail = (
-            'Queued for live Essl adapter'
-            if device_commands_live()
-            else 'Dry run only — DEVICE_COMMANDS_LIVE is off; software flag updated.'
-        )
+        cmd_body = _enroll_cmd_body(pin, member.name) if pin else ''
+        default_detail = 'Queued live ENROLL to device' if live else 'Software unblock only (DEVICE_COMMANDS_LIVE off)'
+
     elif action == DeviceCommandLog.ACTION_ENROLL:
         mapping = ensure_member_device_mapping(
             member,
@@ -61,25 +88,32 @@ def queue_device_command(
             activate=True,
         )
         if mapping is None:
-            raise ValueError('Cannot set up door PIN: add a phone on the member profile first.')
+            raise ValueError('Cannot enroll: add a phone number on the member profile first.')
         pin = mapping.device_user_id or pin
-        default_detail = (
-            'Queued for live Essl add-user'
-            if device_commands_live()
-            else 'Software enroll only — PIN mapping ensured; live Add Biometric / fingerprint not sent '
-            '(DEVICE_COMMANDS_LIVE is off).'
-        )
-    else:
-        raise ValueError('That door-access action is not supported.')
+        cmd_body = _enroll_cmd_body(pin, member.name) if pin else ''
+        default_detail = 'Queued live ENROLL to device' if live else 'Software mapping only (DEVICE_COMMANDS_LIVE off)'
 
-    live = device_commands_live()
+    elif action == DeviceCommandLog.ACTION_DELETE:
+        # Soft-deactivate any active mapping for this member
+        DeviceUserMapping.objects.filter(member=member, is_active=True).update(is_active=False)
+        cmd_body = _delete_cmd_body(pin) if pin else ''
+        default_detail = 'Queued live DELETE to device' if live else 'Software mapping deactivated (DEVICE_COMMANDS_LIVE off)'
+
+    else:
+        raise ValueError(f'Unsupported device action: {action}')
+
     status = DeviceCommandLog.STATUS_QUEUED if live else DeviceCommandLog.STATUS_DRY_RUN
-    note = detail or default_detail
-    return DeviceCommandLog.objects.create(
+    log = DeviceCommandLog.objects.create(
         member=member,
         action=action,
         status=status,
         device_user_id=pin or '',
-        detail=note,
+        detail=detail or default_detail,
         requested_by=requested_by,
     )
+
+    # Push wire command to all active devices when live and we have a PIN + command
+    if live and pin and cmd_body:
+        _push_to_all_devices(cmd_body, log)
+
+    return log

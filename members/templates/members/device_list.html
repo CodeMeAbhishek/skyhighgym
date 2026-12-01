@@ -52,7 +52,10 @@
                 <td>{{ d.model|default:"—" }}</td>
                 <td>{% if d.is_active %}<span class="badge bg-success">Yes</span>{% else %}<span class="badge bg-secondary">No</span>{% endif %}</td>
                 <td>{% if d.last_seen_at %}{{ d.last_seen_at|date:"d-m-Y H:i" }}{% else %}<span class="text-muted">Never</span>{% endif %}</td>
-                <td class="text-end">
+                <td class="text-end text-nowrap">
+                    <a href="{% url 'members:device_roster' d.pk %}" class="btn btn-sm btn-outline-secondary" title="View enrolled users">
+                        <i class="fas fa-id-card" aria-hidden="true"></i> Roster
+                    </a>
                     <a href="{% url 'members:device_edit' d.pk %}" class="btn btn-sm btn-outline-primary" title="Edit {{ d.serial_number }}">
                         <i class="fas fa-pen" aria-hidden="true"></i><span class="visually-hidden">Edit</span>
                     </a>

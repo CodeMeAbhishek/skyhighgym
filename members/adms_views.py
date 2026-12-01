@@ -43,29 +43,80 @@ def adms_getrequest(request):
     """
     Device polls this endpoint every ~30s.
 
-    If a pending_command is queued for this device in the DB, serve it and
-    clear it so it's only sent once.  Otherwise respond OK.
+    Priority:
+    1. Oldest PENDING row in DeviceCommandQueue (live push commands — user enroll/delete/block)
+    2. pending_command field on Device (legacy pull commands — C:DATA:ATTLOG, C:DATA:USERINFO)
+    3. Return OK if nothing pending.
     """
     from django.utils import timezone
-    from members.models import Device
+    from members.models import Device, DeviceCommandQueue
 
     sn = request.GET.get('SN', '')
-    if sn:
-        # Update last_seen and check for a queued command atomically
-        rows = Device.objects.filter(serial_number=sn, pending_command__gt='')
-        if rows.exists():
-            device = rows.first()
-            command = device.pending_command
-            # Clear it now — device will execute and POST the result
-            Device.objects.filter(pk=device.pk).update(
-                pending_command='',
-                last_seen_at=timezone.now(),
-            )
-            logger.info('ADMS getrequest SN=%s → sending command: %s', sn, command)
-            return HttpResponse(command, content_type='text/plain')
+    if not sn:
+        return HttpResponse('OK', content_type='text/plain')
 
-        # No command — just touch last_seen
-        Device.objects.filter(serial_number=sn).update(last_seen_at=timezone.now())
+    device = Device.objects.filter(serial_number=sn).first()
+    if not device:
+        return HttpResponse('OK', content_type='text/plain')
+
+    Device.objects.filter(pk=device.pk).update(last_seen_at=timezone.now())
+
+    # 1. Check DeviceCommandQueue first (push commands with per-command tracking)
+    queued = DeviceCommandQueue.objects.filter(device=device, status=DeviceCommandQueue.STATUS_PENDING).first()
+    if queued:
+        DeviceCommandQueue.objects.filter(pk=queued.pk).update(
+            status=DeviceCommandQueue.STATUS_SENT,
+            sent_at=timezone.now(),
+        )
+        response_text = f'C:{queued.cmd_id}:{queued.cmd_body}'
+        logger.info('ADMS getrequest SN=%s → queue cmd_id=%s: %s', sn, queued.cmd_id, queued.cmd_body[:60])
+        return HttpResponse(response_text, content_type='text/plain')
+
+    # 2. Fall back to legacy single-slot pending_command (pull commands)
+    if device.pending_command:
+        command = device.pending_command
+        Device.objects.filter(pk=device.pk).update(pending_command='')
+        logger.info('ADMS getrequest SN=%s → pending_command: %s', sn, command)
+        return HttpResponse(command, content_type='text/plain')
+
+    return HttpResponse('OK', content_type='text/plain')
+
+
+@csrf_exempt
+def adms_devicecmd(request):
+    """
+    Device reports command execution result here.
+
+    GET /iclock/devicecmd.aspx?SN=<sn>&CmdID=<id>&Return=<val>&CMD=<type>
+    Return >= 0 = success; negative = error.
+    """
+    from django.utils import timezone
+    from members.models import Device, DeviceCommandLog, DeviceCommandQueue
+
+    sn = request.GET.get('SN', '')
+    cmd_id_str = request.GET.get('CmdID', '')
+    ret_val_str = request.GET.get('Return', '')
+
+    try:
+        device = Device.objects.get(serial_number=sn)
+        cmd_id = int(cmd_id_str)
+        ret_val = int(ret_val_str)
+        entry = DeviceCommandQueue.objects.get(device=device, cmd_id=cmd_id)
+        success = ret_val >= 0
+        new_status = DeviceCommandQueue.STATUS_ACK if success else DeviceCommandQueue.STATUS_FAILED
+        DeviceCommandQueue.objects.filter(pk=entry.pk).update(
+            status=new_status,
+            acked_at=timezone.now(),
+        )
+        if entry.linked_log_id:
+            log_status = DeviceCommandLog.STATUS_SENT if success else DeviceCommandLog.STATUS_FAILED
+            DeviceCommandLog.objects.filter(pk=entry.linked_log_id).update(
+                status=log_status,
+            )
+        level = logger.info if success else logger.warning
+        level('ADMS devicecmd SN=%s CmdID=%s Return=%s → %s', sn, cmd_id, ret_val, new_status)
+    except (Device.DoesNotExist, DeviceCommandQueue.DoesNotExist, ValueError, TypeError):
+        pass
 
     return HttpResponse('OK', content_type='text/plain')
 

@@ -822,6 +822,22 @@ class MemberCreateView(LoginRequiredMixin, CreateView):
                         transaction_id=pp_transaction_id,
                         notes=(form.cleaned_data.get('comments') or '').strip(),
                     )
+        # Auto-enroll new member on biometric device
+        try:
+            from members.models import GymProfileSettings
+            from members.utils.device_access import queue_device_command
+            from members.models import DeviceCommandLog
+            _gym_settings = GymProfileSettings.load()
+            if _gym_settings.allow_push_fingerprint and _gym_settings.auto_enroll_new_members and member.terminal_pin:
+                queue_device_command(
+                    member,
+                    action=DeviceCommandLog.ACTION_ENROLL,
+                    requested_by=self.request.user,
+                    detail='auto: new member registered',
+                )
+        except Exception:
+            pass  # Never block member creation on device errors
+
         # Handle lead conversion if this member was created from a lead
         lead_id = self.request.GET.get('lead_id')
         if lead_id:
@@ -1010,7 +1026,43 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
                 changes.append('Photo update failed (Cloudinary)')
             
             change_summary = ", ".join(changes) if changes else "Profile information updated"
-            
+
+            # Phone changed → update device PIN
+            if old_phone != member.phone:
+                try:
+                    from members.models import DeviceCommandLog, DeviceUserMapping, GymProfileSettings
+                    from members.utils.device_access import queue_device_command
+                    from members.utils.phone import terminal_pin as _terminal_pin
+                    _gym = GymProfileSettings.load()
+                    if _gym.allow_push_fingerprint:
+                        old_pin = None
+                        try:
+                            old_pin = _terminal_pin(old_phone) if old_phone else None
+                        except (ValueError, Exception):
+                            pass
+                        if old_pin:
+                            DeviceUserMapping.objects.filter(
+                                member=member, device_user_id=old_pin
+                            ).update(is_active=False)
+                            queue_device_command(
+                                member,
+                                action=DeviceCommandLog.ACTION_DELETE,
+                                requested_by=self.request.user,
+                                detail=f'auto: phone changed from {old_phone}',
+                            )
+                        new_pin = member.terminal_pin
+                        if new_pin:
+                            from members.utils.device_mapping import ensure_member_device_mapping
+                            ensure_member_device_mapping(member)
+                            queue_device_command(
+                                member,
+                                action=DeviceCommandLog.ACTION_ENROLL,
+                                requested_by=self.request.user,
+                                detail=f'auto: phone changed to {member.phone}',
+                            )
+                except Exception:
+                    pass  # Never block profile save on device errors
+
             # Log activity
             log_activity(
                 user=self.request.user,
@@ -1018,7 +1070,7 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
                 description=f'Updated profile for {member.name} (Reg: {member.reg_no}): {change_summary}',
                 request=self.request
             )
-            
+
             messages.success(self.request, f"Member {member.name}'s profile updated successfully!")
             self.object = member
             return HttpResponseRedirect(self.get_success_url())
@@ -1187,6 +1239,23 @@ class MemberDeleteView(LoginRequiredMixin, DeleteView):
         if not has_model_permission(request.user, 'Member', 'delete'):
             raise PermissionDenied("You do not have permission to delete members.")
         return super().dispatch(request, *args, **kwargs)
+
+    def delete(self, request, *args, **kwargs):
+        member = self.get_object()
+        try:
+            from members.models import DeviceCommandLog, GymProfileSettings
+            from members.utils.device_access import queue_device_command
+            _gym = GymProfileSettings.load()
+            if _gym.allow_push_fingerprint and _gym.auto_remove_on_member_delete and member.terminal_pin:
+                queue_device_command(
+                    member,
+                    action=DeviceCommandLog.ACTION_DELETE,
+                    requested_by=request.user,
+                    detail='auto: member deleted from software',
+                )
+        except Exception:
+            pass  # Never block member deletion on device errors
+        return super().delete(request, *args, **kwargs)
 
 def _build_dashboard_metrics(today):
     """Heavy dashboard aggregates — cached briefly to cut Mumbai SQL RTTs on repeat views."""
@@ -2768,6 +2837,27 @@ def renew_member(request, pk, sale_mode='renew'):
                                     notes=stamped_pp_notes,
                                 )
                 
+                # Auto-unblock device if member was previously blocked and renewal activates them
+                try:
+                    from members.models import DeviceCommandLog, GymProfileSettings
+                    from members.utils.device_access import queue_device_command
+                    _gym = GymProfileSettings.load()
+                    member.refresh_from_db(fields=['is_device_blocked'])
+                    if (
+                        _gym.allow_push_fingerprint
+                        and _gym.auto_enroll_on_renewal
+                        and member.is_device_blocked
+                        and member.terminal_pin
+                    ):
+                        queue_device_command(
+                            member,
+                            action=DeviceCommandLog.ACTION_UNBLOCK,
+                            requested_by=request.user,
+                            detail='auto: membership renewed',
+                        )
+                except Exception:
+                    pass  # Never block renewal on device errors
+
                 messages.success(
                     request,
                     (
@@ -3669,6 +3759,29 @@ def transfer_membership(request, pk, membership_pk):
                 },
             )
             
+            # Device hooks: enroll target, delete source
+            try:
+                from members.models import DeviceCommandLog, GymProfileSettings
+                from members.utils.device_access import queue_device_command
+                _gym = GymProfileSettings.load()
+                if _gym.allow_push_fingerprint and _gym.auto_enroll_on_transfer:
+                    if target_member.terminal_pin:
+                        queue_device_command(
+                            target_member,
+                            action=DeviceCommandLog.ACTION_ENROLL,
+                            requested_by=request.user,
+                            detail=f'auto: membership transferred from {member.name}',
+                        )
+                    if member.terminal_pin:
+                        queue_device_command(
+                            member,
+                            action=DeviceCommandLog.ACTION_DELETE,
+                            requested_by=request.user,
+                            detail=f'auto: membership transferred to {target_member.name}',
+                        )
+            except Exception:
+                pass  # Never block transfer on device errors
+
             if fee_amount > 0:
                 messages.success(
                     request,
@@ -4193,7 +4306,13 @@ def freeze_membership(request, pk, membership_pk):
                 )
             return redirect('members:member_detail', pk=pk)
     else:
-        form = FreezeMembershipForm(membership=membership, settings=settings)
+        from members.models import GymProfileSettings
+        gym_settings = GymProfileSettings.load()
+        form = FreezeMembershipForm(
+            membership=membership,
+            settings=settings,
+            initial={'also_block_device': gym_settings.auto_block_on_freeze},
+        )
 
     return render(request, 'members/membership_freeze_form.html', {
         'member': member,
@@ -4616,6 +4735,18 @@ def gym_configuration_settings(request):
         profile.allow_member_search_in_attendance = _flag('allow_member_search_in_attendance')
         profile.allow_push_fingerprint = _flag('allow_push_fingerprint')
         profile.allow_referral = _flag('allow_referral')
+        # Biometric automation flags
+        profile.auto_enroll_new_members = _flag('auto_enroll_new_members')
+        profile.auto_enroll_on_renewal = _flag('auto_enroll_on_renewal')
+        profile.auto_block_on_expiry = _flag('auto_block_on_expiry')
+        try:
+            profile.device_block_grace_days = max(0, int(request.POST.get('device_block_grace_days') or 0))
+        except (ValueError, TypeError):
+            profile.device_block_grace_days = 0
+        profile.auto_block_on_freeze = _flag('auto_block_on_freeze')
+        profile.auto_unblock_on_unfreeze = _flag('auto_unblock_on_unfreeze')
+        profile.auto_enroll_on_transfer = _flag('auto_enroll_on_transfer')
+        profile.auto_remove_on_member_delete = _flag('auto_remove_on_member_delete')
         profile.save()
         messages.success(request, 'Configuration saved.')
         return redirect('members:gym_configuration_settings')
@@ -4628,8 +4759,8 @@ def gym_configuration_settings(request):
 
 @login_required
 def member_biometric(request, pk):
-    """Member biometric / Essl surface (GymOWl Biometric tab parity — software layer)."""
-    from members.models import Device, DeviceCommandLog, DeviceUserMapping
+    """Member biometric / Essl surface (GymOWl Biometric tab parity)."""
+    from members.models import Device, DeviceCommandLog, DeviceCommandQueue, DevicePinUser, DeviceUserMapping
     from members.utils.device_access import device_commands_live, queue_device_command
 
     if not has_model_permission(request.user, 'Member', 'view'):
@@ -4638,63 +4769,42 @@ def member_biometric(request, pk):
     member = get_object_or_404(Member, pk=pk)
     can_change = has_model_permission(request.user, 'Member', 'change') or request.user.is_superuser
 
+    _action_labels = {
+        'BLOCK': ('Device Block', 'blocked', 'Member blocked from reader.'),
+        'UNBLOCK': ('Device Unblock', 'unblocked', 'Member re-enrolled on reader.'),
+        'ENROLL': ('Device Enroll', 'enrolled', 'Member pushed to reader.'),
+        'DELETE': ('Device Remove', 'removed from device', 'Member removed from reader.'),
+    }
+
     if request.method == 'POST':
         if not can_change:
             raise PermissionDenied('You do not have permission to change device access.')
         action = (request.POST.get('action') or '').strip().upper()
-        try:
-            if action == 'BLOCK':
+        action_map = {
+            'BLOCK': DeviceCommandLog.ACTION_BLOCK,
+            'UNBLOCK': DeviceCommandLog.ACTION_UNBLOCK,
+            'ENROLL': DeviceCommandLog.ACTION_ENROLL,
+            'DELETE': DeviceCommandLog.ACTION_DELETE,
+        }
+        if action not in action_map:
+            messages.error(request, 'Unknown biometric action.')
+        else:
+            try:
                 log = queue_device_command(
                     member,
-                    action=DeviceCommandLog.ACTION_BLOCK,
+                    action=action_map[action],
                     requested_by=request.user,
                 )
+                label, verb, msg = _action_labels[action]
                 log_activity(
                     user=request.user,
-                    action='Device Block',
-                    description=f'Block door access for {member.name} ({log.status})',
+                    action=label,
+                    description=f'{member.name} {verb} ({log.status})',
                     request=request,
                 )
-                messages.success(
-                    request,
-                    'Member blocked at the door in the app. Live send to the reader stays off unless it is enabled for this gym.',
-                )
-            elif action == 'UNBLOCK':
-                log = queue_device_command(
-                    member,
-                    action=DeviceCommandLog.ACTION_UNBLOCK,
-                    requested_by=request.user,
-                )
-                log_activity(
-                    user=request.user,
-                    action='Device Unblock',
-                    description=f'Allow door access for {member.name} ({log.status})',
-                    request=request,
-                )
-                messages.success(
-                    request,
-                    'Member allowed at the door in the app. Live send to the reader stays off unless it is enabled for this gym.',
-                )
-            elif action == 'ENROLL':
-                log = queue_device_command(
-                    member,
-                    action=DeviceCommandLog.ACTION_ENROLL,
-                    requested_by=request.user,
-                )
-                log_activity(
-                    user=request.user,
-                    action='Device Enroll',
-                    description=f'Set up door PIN for {member.name} ({log.status})',
-                    request=request,
-                )
-                messages.success(
-                    request,
-                    'Door PIN linked in the app. Live enroll on the reader stays off unless it is enabled for this gym.',
-                )
-            else:
-                messages.error(request, 'Unknown biometric action.')
-        except ValueError as exc:
-            messages.error(request, str(exc))
+                messages.success(request, msg)
+            except ValueError as exc:
+                messages.error(request, str(exc))
         return redirect('members:member_biometric', pk=pk)
 
     mappings = list(
@@ -4709,16 +4819,39 @@ def member_biometric(request, pk):
     )
     active_mapping = next((m for m in mappings if m.is_active), None)
     device_count = Device.objects.filter(is_active=True).count()
+    device_pin = member.terminal_pin
+
+    # Device-side enrollment status from last USERINFO sync
+    device_users = []
+    if device_pin:
+        device_users = list(
+            DevicePinUser.objects.filter(pin=device_pin)
+            .select_related('device')
+            .order_by('device__device_type')
+        )
+
+    # Any commands currently in-flight for this member
+    pending_commands = []
+    if device_pin:
+        pending_commands = list(
+            DeviceCommandQueue.objects.filter(
+                linked_log__member=member,
+                status__in=[DeviceCommandQueue.STATUS_PENDING, DeviceCommandQueue.STATUS_SENT],
+            ).select_related('device').order_by('-created_at')[:10]
+        )
+
     return render(request, 'members/member_biometric.html', {
         'member': member,
         'mappings': mappings,
         'commands': commands,
         'can_change_device': can_change,
         'device_commands_live': device_commands_live(),
-        'device_pin': member.terminal_pin,
+        'device_pin': device_pin,
         'is_enrolled': bool(active_mapping),
         'active_mapping': active_mapping,
         'device_count': device_count,
+        'device_users': device_users,
+        'pending_commands': pending_commands,
     })
 
 

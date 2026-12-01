@@ -386,6 +386,19 @@ def create_member_from_cleaned_data(
                 source=DeviceUserMapping.SOURCE_REGISTRATION,
                 user=getattr(request, 'user', None),
             )
+            try:
+                from members.models import DeviceCommandLog, GymProfileSettings
+                from members.utils.device_access import queue_device_command
+                _gym = GymProfileSettings.load()
+                if _gym.allow_push_fingerprint and _gym.auto_enroll_new_members:
+                    queue_device_command(
+                        member,
+                        action=DeviceCommandLog.ACTION_ENROLL,
+                        requested_by=getattr(request, 'user', None),
+                        detail='auto: new member registered (wizard)',
+                    )
+            except Exception:
+                pass  # Never block member creation on device errors
 
     messages.success(
         request,
