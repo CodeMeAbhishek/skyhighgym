@@ -123,7 +123,7 @@
                             </button>
                             {% endif %}
                         </form>
-                        {% if can_delete and not emp._protected %}
+                        {% if can_delete and not emp.is_protected %}
                         <button type="button" class="btn btn-sm btn-outline-danger"
                                 data-bs-toggle="modal"
                                 data-bs-target="#deleteEmpModal"

@@ -92,7 +92,7 @@ def employee_list(request):
     from gym_manager.brand import is_developer_account
     for emp in page_obj.object_list:
         u = emp.user
-        emp._protected = bool(u and (u.is_superuser or is_developer_account(u)))
+        emp.is_protected = bool(u and (u.is_superuser or is_developer_account(u)))
 
     # Build a {employee_pk: invite} map for employees with a pending invite
     page_pks = [e.pk for e in page_obj.object_list]
