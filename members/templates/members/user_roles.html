@@ -84,11 +84,15 @@
                                         {% endif %}
                                     </td>
                                     <td>
+                                        {% if not user_role.user.is_superuser %}
                                         <div class="btn-group" role="group">
                                             <button class="btn btn-sm btn-outline-danger" onclick="confirmRemoveRole('{{ user_role.user.id }}', '{{ user_role.role.id }}', '{{ user_role.user.username }}', '{{ user_role.role.name }}')">
                                                 <i class="fas fa-user-times"></i> Remove Access
                                             </button>
                                         </div>
+                                        {% else %}
+                                        <span class="text-muted small">Protected</span>
+                                        {% endif %}
                                     </td>
                                 </tr>
                                 {% endfor %}
