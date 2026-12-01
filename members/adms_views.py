@@ -61,14 +61,15 @@ def adms_getrequest(request):
 
     Device.objects.filter(pk=device.pk).update(last_seen_at=timezone.now())
 
-    # Auto-ACK SENT commands that are older than 60s — this device firmware does not
-    # call devicecmd.aspx for DATA USERINFO commands; a fresh poll means execution is done.
-    from datetime import timedelta
+    # Auto-ACK SENT commands where the device has polled again since picking them up.
+    # This firmware does not call devicecmd.aspx for DATA USERINFO commands;
+    # a fresh poll from the device proves the command was executed.
+    now = timezone.now()
     from members.models import DeviceCommandLog
     stale_sent = DeviceCommandQueue.objects.filter(
         device=device,
         status=DeviceCommandQueue.STATUS_SENT,
-        sent_at__lt=timezone.now() - timedelta(seconds=60),
+        sent_at__lt=now,  # was served before this poll
     )
     stale_log_ids = list(stale_sent.values_list('linked_log_id', flat=True).distinct())
     stale_sent.update(status=DeviceCommandQueue.STATUS_ACK, acked_at=timezone.now())
