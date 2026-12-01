@@ -1553,8 +1553,6 @@
                             <i class="fas fa-user-clock"></i> <span>Activity Logs</span>
                         </a>
                         {% endif %}
-                        {# Access Levels and User Access are developer-only tools — hidden from client nav.
-                           Owners manage permissions via Team > Employees > Access Control button. #}
                         {% if user.is_superuser %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:role_management' %}active{% endif %}" href="{% url 'members:role_management' %}">
                             <i class="fas fa-user-shield"></i> <span>Access Levels</span>
