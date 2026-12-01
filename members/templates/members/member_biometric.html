@@ -60,7 +60,7 @@
           {{ pending_commands|length }} command{{ pending_commands|length|pluralize }} in progress
         </span>
         {% for pc in pending_commands %}
-        <span class="badge bg-light text-dark border ms-1 small">{{ pc.device.name|default:pc.device.serial_number }} — {{ pc.cmd_body|truncatechars:30 }}</span>
+        <span class="badge bg-light text-dark border ms-1 small">{% if pc.device %}{{ pc.device.name|default:pc.device.serial_number }}{% else %}Unknown device{% endif %} — {{ pc.cmd_body|truncatechars:30 }}</span>
         {% endfor %}
       </div>
       {% endif %}
@@ -143,7 +143,7 @@
         <tbody>
           {% for du in device_users %}
           <tr>
-            <td>{{ du.device.name|default:du.device.serial_number }}</td>
+            <td>{% if du.device %}{{ du.device.name|default:du.device.serial_number }}{% else %}—{% endif %}</td>
             <td class="font-monospace">{{ du.pin }}</td>
             <td>{{ du.name|default:"—" }}</td>
             <td>
@@ -184,7 +184,7 @@
           {% for m in mappings %}
           <tr{% if not m.is_active %} class="table-secondary"{% endif %}>
             <td class="font-monospace">{{ m.device_user_id }}</td>
-            <td>{{ m.device.name|default:m.device.serial_number|default:"(any)" }}</td>
+            <td>{% if m.device %}{{ m.device.name|default:m.device.serial_number }}{% else %}(any){% endif %}</td>
             <td><span class="badge bg-light text-dark border">{{ m.mapping_source }}</span></td>
             <td>
               {% if m.is_active %}<span class="badge bg-success">Yes</span>
@@ -225,7 +225,7 @@
               {% elif cmd.status == 'FAILED' %}<span class="badge bg-danger">Failed</span>
               {% else %}<span class="badge bg-light text-dark border">{{ cmd.status }}</span>{% endif %}
             </td>
-            <td class="small">{{ cmd.requested_by.get_full_name|default:cmd.requested_by.username|default:"system" }}</td>
+            <td class="small">{% if cmd.requested_by %}{{ cmd.requested_by.get_full_name|default:cmd.requested_by.username }}{% else %}system{% endif %}</td>
             <td class="text-muted small">{{ cmd.detail|truncatechars:60 }}</td>
           </tr>
           {% endfor %}
