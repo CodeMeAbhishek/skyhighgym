@@ -107,6 +107,10 @@ def employee_list(request):
             'search': search,
             'job_role_choices': Employee.JOB_ROLE_CHOICES,
             'can_manage': _can_manage_employees(request.user),
+            'can_delete': (
+                request.user.is_superuser
+                or has_model_permission(request.user, 'Employee', 'delete')
+            ),
             'trainer_count': Employee.objects.filter(
                 is_active=True, job_role=Employee.JOB_TRAINER
             ).count(),
@@ -191,8 +195,20 @@ def employee_toggle_active(request, pk):
     employee.is_active = not employee.is_active
     employee.save(update_fields=['is_active', 'updated_at'])
     state = 'active' if employee.is_active else 'inactive'
-    messages.success(request, f'“{employee.name}” is now {state}.')
-    # Full list so the row stays visible with Activate / Deactivate.
+    messages.success(request, f'”{employee.name}” is now {state}.')
+    return redirect('members:employee_list')
+
+
+@login_required
+@require_http_methods(['POST'])
+def employee_delete(request, pk):
+    if not (request.user.is_superuser or has_model_permission(request.user, 'Employee', 'delete')):
+        raise PermissionDenied('You do not have permission to delete staff.')
+
+    employee = get_object_or_404(Employee, pk=pk)
+    name = employee.name
+    employee.delete()
+    messages.success(request, f'”{name}” has been permanently deleted.')
     return redirect('members:employee_list')
 
 

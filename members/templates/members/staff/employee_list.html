@@ -123,6 +123,15 @@
                             </button>
                             {% endif %}
                         </form>
+                        {% if can_delete %}
+                        <button type="button" class="btn btn-sm btn-outline-danger"
+                                data-bs-toggle="modal"
+                                data-bs-target="#deleteEmpModal"
+                                data-emp-pk="{{ emp.pk }}"
+                                data-emp-name="{{ emp.name|escapejs }}">
+                            <i class="fas fa-trash-alt" aria-hidden="true"></i> Delete
+                        </button>
+                        {% endif %}
                     </td>
                     {% endif %}
                 </tr>
@@ -147,4 +156,36 @@
     </nav>
     {% endif %}
 </div>
+
+{% if can_delete %}
+{# Single shared delete-confirm modal — JS swaps in name + form action per row #}
+<div class="modal fade" id="deleteEmpModal" tabindex="-1" aria-labelledby="deleteEmpModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title" id="deleteEmpModalLabel"><i class="fas fa-exclamation-triangle me-2"></i>Delete Staff Member</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Permanently delete <strong id="deleteEmpName"></strong>?</p>
+                <p class="text-muted small mb-0">This cannot be undone. All attendance records linked to this employee will also be removed.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <form id="deleteEmpForm" method="post" class="d-inline js-busy-on-submit">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger"><i class="fas fa-trash-alt me-1"></i>Delete permanently</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+document.getElementById('deleteEmpModal').addEventListener('show.bs.modal', function (e) {
+    var btn = e.relatedTarget;
+    document.getElementById('deleteEmpName').textContent = btn.dataset.empName;
+    document.getElementById('deleteEmpForm').action = '/members/staff/' + btn.dataset.empPk + '/delete/';
+});
+</script>
+{% endif %}
 {% endblock %}
