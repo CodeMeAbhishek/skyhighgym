@@ -1540,6 +1540,19 @@ class GymProfileSettings(models.Model):
         null=True,
         help_text='Optional uploaded logo. When empty, static GYM_LOGO_STATIC is used.',
     )
+    # Email notification toggles (sent from noreply@skyhighgym.fitness via Resend)
+    notify_new_member = models.BooleanField(
+        default=True,
+        help_text='Send email notification when a new member is registered.',
+    )
+    notify_membership_expiry = models.BooleanField(
+        default=True,
+        help_text='Send reminder email when a membership is about to expire.',
+    )
+    notify_payment_received = models.BooleanField(
+        default=False,
+        help_text='Send confirmation email to member when payment is recorded.',
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     def save(self, *args, **kwargs):
@@ -1986,6 +1999,60 @@ class Employee(models.Model):
     @property
     def is_trainer(self) -> bool:
         return self.job_role == self.JOB_TRAINER and self.is_active
+
+
+class EmployeeInvite(models.Model):
+    """
+    One-time invite token for an employee to set their own password.
+    Created by Owner / Admin → token is shown as a copy-link. Never auto-emailed.
+    Employee clicks the link → sets password → gains access.
+    """
+    PENDING = 'pending'
+    ACCEPTED = 'accepted'
+    EXPIRED = 'expired'
+    STATUS_CHOICES = [
+        (PENDING, 'Pending'),
+        (ACCEPTED, 'Accepted'),
+        (EXPIRED, 'Expired'),
+    ]
+
+    employee = models.ForeignKey(
+        Employee,
+        on_delete=models.CASCADE,
+        related_name='invites',
+    )
+    token = models.CharField(max_length=64, unique=True, db_index=True)
+    login_email = models.EmailField(help_text='Email that will be used as username for login')
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=PENDING, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(
+        'auth.User', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='created_invites',
+    )
+    accepted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'Employee Invite'
+        verbose_name_plural = 'Employee Invites'
+
+    def __str__(self):
+        return f'Invite for {self.employee.name} ({self.status})'
+
+    @property
+    def is_expired(self):
+        from django.utils import timezone
+        # Tokens expire after 7 days
+        return self.status == self.PENDING and (timezone.now() - self.created_at).days >= 7
+
+    def get_invite_url(self, request=None):
+        from django.urls import reverse
+        path = reverse('members:employee_accept_invite', kwargs={'token': self.token})
+        if request:
+            return request.build_absolute_uri(path)
+        from django.conf import settings
+        base = getattr(settings, 'SITE_URL', 'https://app.skyhighgym.fitness')
+        return f'{base}{path}'
 
 
 class StaffShift(models.Model):

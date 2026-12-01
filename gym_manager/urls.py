@@ -17,6 +17,11 @@ Including another URLconf
 from django.contrib import admin
 from django.http import HttpResponse
 from django.urls import path, include
+
+# Custom error handlers
+handler403 = 'members.error_views.permission_denied'
+handler404 = 'members.error_views.page_not_found'
+handler500 = 'members.error_views.server_error'
 from django.conf import settings
 from django.conf.urls.static import static
 from members import views as member_views

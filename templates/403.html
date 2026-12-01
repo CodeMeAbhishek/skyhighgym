@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block title %}Access Denied | {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="container d-flex flex-column align-items-center justify-content-center" style="min-height: 60vh; max-width:520px; margin:auto; text-align:center;">
+    <div class="mb-4">
+        <i class="fas fa-shield-alt fa-4x text-danger mb-3"></i>
+        <h1 class="h3 fw-bold mb-2">Access Denied</h1>
+        <p class="text-muted mb-4">
+            You don't have permission to view this page.<br>
+            {% if exception %}{{ exception }}{% endif %}
+        </p>
+        <div class="d-flex gap-2 justify-content-center flex-wrap">
+            <a href="javascript:history.back()" class="btn btn-outline-secondary btn-sm">
+                <i class="fas fa-arrow-left me-1"></i>Go Back
+            </a>
+            <a href="{% url 'landing_page' %}" class="btn btn-primary btn-sm">
+                <i class="fas fa-home me-1"></i>Dashboard
+            </a>
+        </div>
+        <p class="text-muted small mt-4">
+            Need access? Contact your Gym Owner to update your permissions.
+        </p>
+    </div>
+</div>
+{% endblock %}

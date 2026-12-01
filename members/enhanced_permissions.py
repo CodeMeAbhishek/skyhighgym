@@ -841,6 +841,135 @@ def ensure_lead_role_permissions() -> int:
     return updated
 
 
+# ---------------------------------------------------------------------------
+# Job-role RBAC presets
+# ---------------------------------------------------------------------------
+
+# Mapping from Employee.job_role slug → Role name used in the RBAC system
+JOB_ROLE_TO_RBAC_ROLE = {
+    'gym_owner': 'Gym Owner',
+    'branch_manager': 'Branch Manager',
+    'front_desk': 'Front Desk',
+    'receptionist': 'Receptionist',
+    'diet_consultant': 'Diet Consultant',
+    'personal_trainer': 'Personal Trainer',
+    'general_trainer': 'General Trainer',
+    'housekeeping': 'Housekeeping',
+    'other': 'Staff',         # fallback to generic Staff role
+}
+
+# Full permission preset for each named job role
+_F = True
+_N = False
+
+_JOB_ROLE_PERMISSIONS = {
+    'Gym Owner': {
+        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'audit': _F, 'renew': _F, 'edit_profile': _F, 'bulk_email': _F},
+        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'audit': _F, 'refund': _F, 'invoice': _F},
+        'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'audit': _F, 'convert': _F},
+        'MemberPlan':      {'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'generate': _F, 'email': _F},
+        'Lead':            {'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'manage': _F},
+        'Employee':        {'view': _F, 'add': _F, 'change': _F, 'delete': _F},
+        'StaffShift':      {'view': _F, 'add': _F, 'change': _F},
+        'Expense':         {'view': _F, 'add': _F, 'change': _F, 'delete': _F},
+        'Coupon':          {'view': _F, 'add': _F, 'change': _F, 'delete': _F},
+        'MemberReportCard':{'view': _F, 'add': _F, 'change': _F, 'delete': _F},
+        'AttendanceRecord':{'view': _F, 'add': _F, 'change': _F, 'delete': _F},
+        'AuditLog':        {'view': _F, 'export': _F},
+        'ActivityLog':     {'view': _F, 'export': _F},
+        'Role':            {'manage': _F},
+        'UserRole':        {'manage': _F},
+    },
+    'Branch Manager': {
+        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'renew': _F, 'edit_profile': _F, 'bulk_email': _F},
+        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'refund': _F, 'invoice': _F},
+        'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'convert': _F},
+        'MemberPlan':      {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'generate': _F, 'email': _F},
+        'Lead':            {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'manage': _F},
+        'Employee':        {'view': _F, 'add': _F, 'change': _F, 'delete': _N},
+        'StaffShift':      {'view': _F, 'add': _F, 'change': _F},
+        'Expense':         {'view': _F, 'add': _F, 'change': _F, 'delete': _N},
+        'Coupon':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N},
+        'MemberReportCard':{'view': _F, 'add': _F, 'change': _F, 'delete': _N},
+        'AttendanceRecord':{'view': _F, 'add': _F, 'change': _F, 'delete': _N},
+        'AuditLog':        {'view': _F},
+        'ActivityLog':     {'view': _F},
+    },
+    'Front Desk': {
+        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'renew': _F, 'edit_profile': _F, 'bulk_email': _N},
+        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _F, 'audit': _N, 'refund': _N, 'invoice': _F},
+        'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _N, 'audit': _N, 'convert': _N},
+        'MemberPlan':      {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'generate': _N, 'email': _N},
+        'Lead':            {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _N, 'manage': _N},
+        'Employee':        {'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'StaffShift':      {'view': _F, 'add': _N, 'change': _N},
+        'MemberReportCard':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+    },
+    'Receptionist': {
+        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _F, 'edit_profile': _N, 'bulk_email': _N},
+        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'refund': _N, 'invoice': _F},
+        'MemberMembership':{'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'convert': _N},
+        'MemberPlan':      {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'generate': _N, 'email': _N},
+        'Lead':            {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'manage': _N},
+        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+    },
+    'Diet Consultant': {
+        'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N},
+        'MemberReportCard':{'view': _F, 'add': _F, 'change': _F, 'delete': _N},
+        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+    },
+    'Personal Trainer': {
+        'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N},
+        'MemberReportCard':{'view': _F, 'add': _F, 'change': _F, 'delete': _N},
+        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'StaffShift':      {'view': _F, 'add': _N, 'change': _N},
+    },
+    'General Trainer': {
+        'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N},
+        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'StaffShift':      {'view': _F, 'add': _N, 'change': _N},
+    },
+    'Housekeeping': {
+        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+    },
+}
+
+
+def seed_job_role_roles() -> list:
+    """
+    Idempotently create one Role row per named job role (8 roles + variants).
+    Returns list of newly-created role names.
+    Safe to call repeatedly — skips already-existing rows.
+    """
+    created = []
+    for role_name, permissions in _JOB_ROLE_PERMISSIONS.items():
+        role, was_created = Role.objects.get_or_create(
+            name=role_name,
+            defaults={
+                'description': f'Default permissions for {role_name}',
+                'permissions': permissions,
+            }
+        )
+        if was_created:
+            created.append(role_name)
+    return created
+
+
+def assign_role_for_employee(employee) -> None:
+    """
+    Assign the matching RBAC Role to an employee's linked User account based on their job_role.
+    If the employee has no linked User, does nothing.
+    """
+    if not employee.user:
+        return
+    role_name = JOB_ROLE_TO_RBAC_ROLE.get(employee.job_role, 'Staff')
+    try:
+        assign_role_to_user(employee.user, role_name)
+    except Exception:
+        pass
+
+
 def ensure_default_roles(*, assign_users: bool = True) -> dict:
     """
     Idempotent bootstrap: default Access Levels + matrices + basic assignments.
@@ -859,6 +988,10 @@ def ensure_default_roles(*, assign_users: bool = True) -> dict:
     except Role.DoesNotExist:
         result['roles_created'] = create_default_roles()
         result['matrices_created'] = ensure_permission_matrices()
+
+    # Seed the 8 named job-role Roles (idempotent)
+    job_created = seed_job_role_roles()
+    result['roles_created'] = list(result['roles_created']) + job_created
 
     ensure_member_plan_role_permissions()
     ensure_member_report_card_role_permissions()

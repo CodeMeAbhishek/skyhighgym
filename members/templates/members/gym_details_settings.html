@@ -207,6 +207,46 @@
             </div>
         </div>
 
+        <div class="card shadow-sm border-0 mt-3">
+            <div class="card-header d-flex align-items-center gap-2">
+                <i class="fas fa-bell me-1"></i>
+                <h2 class="h6 mb-0 text-light">Email Notifications</h2>
+                <span class="badge bg-secondary ms-1" style="font-size:0.68rem;">from noreply@skyhighgym.fitness</span>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted mb-3">
+                    Toggle which automated emails are sent. These use your domain email address via Resend.
+                </p>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="notify_new_member"
+                           name="notify_new_member" value="1"
+                           {% if profile.notify_new_member %}checked{% endif %}>
+                    <label class="form-check-label" for="notify_new_member">
+                        <strong>New member registered</strong>
+                        <div class="text-muted small">Send a welcome email to the member when they're added to the system.</div>
+                    </label>
+                </div>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="notify_membership_expiry"
+                           name="notify_membership_expiry" value="1"
+                           {% if profile.notify_membership_expiry %}checked{% endif %}>
+                    <label class="form-check-label" for="notify_membership_expiry">
+                        <strong>Membership expiry reminder</strong>
+                        <div class="text-muted small">Send a reminder email to members a few days before their membership expires.</div>
+                    </label>
+                </div>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="notify_payment_received"
+                           name="notify_payment_received" value="1"
+                           {% if profile.notify_payment_received %}checked{% endif %}>
+                    <label class="form-check-label" for="notify_payment_received">
+                        <strong>Payment received confirmation</strong>
+                        <div class="text-muted small">Send a payment confirmation email to the member when a payment is recorded.</div>
+                    </label>
+                </div>
+            </div>
+        </div>
+
         <div class="mt-3 mb-4 d-flex flex-wrap gap-2">
             <button type="submit" class="btn btn-primary">
                 <i class="fas fa-save me-1" aria-hidden="true"></i>Save gym details

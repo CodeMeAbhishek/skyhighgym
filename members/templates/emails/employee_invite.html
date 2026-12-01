@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ subject_title }}</title>
+</head>
+<body style="margin:0;padding:0;background:#f0f2f5;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f0f2f5;padding:28px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#ffffff;border-radius:14px;overflow:hidden;box-shadow:0 8px 28px rgba(15,23,42,0.08);">
+          <tr>
+            <td style="background:linear-gradient(135deg,#111827 0%,#1f2937 100%);padding:22px 28px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="color:#ffffff;font-size:20px;font-weight:700;letter-spacing:0.3px;">
+                    {{ gym_name }}
+                  </td>
+                  <td align="right">
+                    <span style="display:inline-block;background:{{ accent }};color:#111827;font-size:11px;font-weight:700;letter-spacing:1px;padding:6px 10px;border-radius:999px;text-transform:uppercase;">
+                      {{ branch }}
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td colspan="2" style="padding-top:8px;color:#d1d5db;font-size:13px;">
+                    You've been invited to join the team
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px;">
+              <p style="margin:0 0 8px;color:#111827;font-size:18px;font-weight:700;">Hi {{ employee_name }},</p>
+              <p style="margin:0 0 20px;color:#4b5563;font-size:14px;line-height:1.6;">
+                You've been added to the team at <strong>{{ gym_name }}</strong> as
+                <strong>{{ job_role_display }}</strong>. Click the button below to set your password and activate your account.
+              </p>
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 20px;">
+                <tr>
+                  <td align="center">
+                    <a href="{{ invite_url }}"
+                       style="display:inline-block;background:{{ accent }};color:#111827;font-size:15px;font-weight:700;padding:14px 28px;border-radius:8px;text-decoration:none;letter-spacing:0.3px;">
+                      Activate My Account
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin:0 0 8px;color:#6b7280;font-size:12px;line-height:1.5;">
+                Or copy this link: <a href="{{ invite_url }}" style="color:#2563eb;word-break:break-all;">{{ invite_url }}</a>
+              </p>
+              <p style="margin:0;color:#9ca3af;font-size:12px;">
+                This link expires in 7 days. If you did not expect this, ignore this email.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:14px 28px;color:#9ca3af;font-size:11px;text-align:center;">
+              {{ gym_name }} &middot; {{ branch }}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

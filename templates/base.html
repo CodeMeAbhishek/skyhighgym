@@ -1440,27 +1440,43 @@
                 </a>
                 {% endif %}
 
-                {# —— Business Setting —— #}
-                {% if can_view_staff or can_view_payment_reports or can_view_expenses or can_view_coupons or can_view_members_nav or can_view_crm or user.is_superuser %}
+                {# —— Team —— #}
+                {% if can_view_staff or can_view_members_nav or user.is_superuser %}
                 <button type="button"
-                        class="nav-link nav-group-toggle {% if 'employee' in request.resolver_match.view_name or 'staff_shift' in request.resolver_match.view_name or request.resolver_match.view_name == 'members:payment_list' or 'expense' in request.resolver_match.view_name or 'coupon' in request.resolver_match.view_name or 'classes:' in request.resolver_match.view_name or 'crm:trial_' in request.resolver_match.view_name %}active{% endif %}"
+                        class="nav-link nav-group-toggle {% if 'employee' in request.resolver_match.view_name or 'staff_shift' in request.resolver_match.view_name or 'access_control' in request.resolver_match.view_name %}active{% endif %}"
                         data-bs-toggle="collapse"
-                        data-bs-target="#navBusinessGroup"
-                        aria-expanded="{% if 'employee' in request.resolver_match.view_name or 'staff_shift' in request.resolver_match.view_name or request.resolver_match.view_name == 'members:payment_list' or 'expense' in request.resolver_match.view_name or 'coupon' in request.resolver_match.view_name or 'classes:' in request.resolver_match.view_name or 'crm:trial_' in request.resolver_match.view_name %}true{% else %}false{% endif %}"
-                        aria-controls="navBusinessGroup">
-                    <i class="fas fa-briefcase"></i> <span>Business Setting</span>
+                        data-bs-target="#navTeamGroup"
+                        aria-expanded="{% if 'employee' in request.resolver_match.view_name or 'staff_shift' in request.resolver_match.view_name or 'access_control' in request.resolver_match.view_name %}true{% else %}false{% endif %}"
+                        aria-controls="navTeamGroup">
+                    <i class="fas fa-users"></i> <span>Team</span>
                     <i class="fas fa-chevron-down nav-chevron"></i>
                 </button>
-                <div class="collapse {% if 'employee' in request.resolver_match.view_name or 'staff_shift' in request.resolver_match.view_name or request.resolver_match.view_name == 'members:payment_list' or 'expense' in request.resolver_match.view_name or 'coupon' in request.resolver_match.view_name or 'classes:' in request.resolver_match.view_name or 'crm:trial_' in request.resolver_match.view_name %}show{% endif %}" id="navBusinessGroup" data-nav-group="business" data-nav-default-open="1">
+                <div class="collapse {% if 'employee' in request.resolver_match.view_name or 'staff_shift' in request.resolver_match.view_name or 'access_control' in request.resolver_match.view_name %}show{% endif %}" id="navTeamGroup" data-nav-group="team" data-nav-default-open="1">
                     <nav class="nav flex-column gap-1">
-                        {% if can_view_staff or can_view_members_nav or user.is_superuser %}
-                        <a class="nav-link {% if request.resolver_match.view_name == 'members:employee_list' or request.resolver_match.view_name == 'members:employee_add' or request.resolver_match.view_name == 'members:employee_edit' %}active{% endif %}" href="{% url 'members:employee_list' %}">
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:employee_list' or request.resolver_match.view_name == 'members:employee_add' or request.resolver_match.view_name == 'members:employee_edit' or request.resolver_match.view_name == 'members:employee_invite' or request.resolver_match.view_name == 'members:access_control' %}active{% endif %}" href="{% url 'members:employee_list' %}">
                             <i class="fas fa-id-badge"></i> <span>Employees</span>
                         </a>
                         <a class="nav-link {% if 'staff_shift' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:staff_shift_list' %}">
                             <i class="fas fa-clock"></i> <span>Employee Attendance</span>
                         </a>
-                        {% endif %}
+                    </nav>
+                </div>
+                {% endif %}
+
+                {# —— Business Setting —— #}
+                {% if can_view_payment_reports or can_view_expenses or can_view_coupons or can_view_members_nav or can_view_crm or user.is_superuser %}
+                <button type="button"
+                        class="nav-link nav-group-toggle {% if request.resolver_match.view_name == 'members:payment_list' or 'expense' in request.resolver_match.view_name or 'coupon' in request.resolver_match.view_name or 'classes:' in request.resolver_match.view_name or 'crm:trial_' in request.resolver_match.view_name %}active{% endif %}"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#navBusinessGroup"
+                        aria-expanded="{% if request.resolver_match.view_name == 'members:payment_list' or 'expense' in request.resolver_match.view_name or 'coupon' in request.resolver_match.view_name or 'classes:' in request.resolver_match.view_name or 'crm:trial_' in request.resolver_match.view_name %}true{% else %}false{% endif %}"
+                        aria-controls="navBusinessGroup">
+                    <i class="fas fa-briefcase"></i> <span>Business Setting</span>
+                    <i class="fas fa-chevron-down nav-chevron"></i>
+                </button>
+                <div class="collapse {% if request.resolver_match.view_name == 'members:payment_list' or 'expense' in request.resolver_match.view_name or 'coupon' in request.resolver_match.view_name or 'classes:' in request.resolver_match.view_name or 'crm:trial_' in request.resolver_match.view_name %}show{% endif %}" id="navBusinessGroup" data-nav-group="business" data-nav-default-open="1">
+                    <nav class="nav flex-column gap-1">
+                        {# Employees + Employee Attendance moved to Team section above #}
                         {% if can_view_payment_reports or can_view_members_nav or user.is_superuser %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:payment_list' %}active{% endif %}" href="{% url 'members:payment_list' %}">
                             <i class="fas fa-money-check-alt"></i> <span>Payments</span>
@@ -1537,12 +1553,12 @@
                             <i class="fas fa-user-clock"></i> <span>Activity Logs</span>
                         </a>
                         {% endif %}
-                        {% if can_manage_roles %}
+                        {# Access Levels and User Access are developer-only tools — hidden from client nav.
+                           Owners manage permissions via Team > Employees > Access Control button. #}
+                        {% if user.is_superuser %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:role_management' %}active{% endif %}" href="{% url 'members:role_management' %}">
                             <i class="fas fa-user-shield"></i> <span>Access Levels</span>
                         </a>
-                        {% endif %}
-                        {% if can_manage_user_roles %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:user_roles' %}active{% endif %}" href="{% url 'members:user_roles' %}">
                             <i class="fas fa-users-cog"></i> <span>User Access</span>
                         </a>

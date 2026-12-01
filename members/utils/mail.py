@@ -284,6 +284,18 @@ def send_system_email_message(subject, body, to, attachments=None):
     return email.send(fail_silently=False)
 
 
+def send_client_templated_mail(subject, template_base, context, recipient_list, fail_silently=False):
+    """Render emails/<base>.txt+.html and send via client (Resend) backend."""
+    plain, html = render_system_email(template_base, context)
+    return send_client_mail(
+        subject=subject,
+        message=plain,
+        recipient_list=recipient_list,
+        fail_silently=fail_silently,
+        html_message=html,
+    )
+
+
 def send_client_mail(subject, message, recipient_list, fail_silently=False, html_message=None):
     """Send plain email via client backend (invoices / member-facing gym mail)."""
     from django.core.mail import EmailMultiAlternatives

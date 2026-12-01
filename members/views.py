@@ -4516,6 +4516,10 @@ def gym_details_settings(request):
         profile.contact = contact
         profile.tagline = tagline
         profile.accent_color = accent_color
+        # Notification toggles (checkboxes)
+        profile.notify_new_member = bool(request.POST.get('notify_new_member'))
+        profile.notify_membership_expiry = bool(request.POST.get('notify_membership_expiry'))
+        profile.notify_payment_received = bool(request.POST.get('notify_payment_received'))
         if request.POST.get('clear_logo') in ('1', 'on', 'true', 'yes'):
             if profile.logo:
                 profile.logo.delete(save=False)

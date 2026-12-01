@@ -13,9 +13,15 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
-from members.enhanced_permissions import has_model_permission
+from members.enhanced_permissions import (
+    has_model_permission,
+    JOB_ROLE_TO_RBAC_ROLE,
+    _JOB_ROLE_PERMISSIONS,
+    MATRIX_ACTIONS,
+    EXTENDED_FALLBACK,
+)
 from members.forms import EmployeeForm, StaffShiftForm
-from members.models import Employee, StaffShift
+from members.models import Employee, EmployeeInvite, Role, StaffShift
 from members.utils.client_messages import client_safe_error
 
 
@@ -260,3 +266,284 @@ def staff_shift_edit(request, pk):
         'members/staff/shift_form.html',
         {'form': form, 'title': 'Edit staff shift', 'shift': shift},
     )
+
+
+# ---------------------------------------------------------------------------
+# Access Control page (like GymOWL /employees/access-control)
+# ---------------------------------------------------------------------------
+
+# Ordered list of (model_name, display_label) for the permission matrix rows
+_PERM_MODELS = [
+    ('Member',           'Members'),
+    ('PaymentHistory',   'Payments & Billing'),
+    ('MemberMembership', 'Memberships'),
+    ('MemberPlan',       'Pricing Plans'),
+    ('Lead',             'CRM / Leads'),
+    ('Employee',         'Team / Employees'),
+    ('StaffShift',       'Staff Shifts'),
+    ('Expense',          'Expenses'),
+    ('Coupon',           'Coupons'),
+    ('MemberReportCard', 'Report Cards'),
+    ('AttendanceRecord', 'Attendance'),
+    ('AuditLog',         'Audit Log'),
+    ('ActivityLog',      'Activity Log'),
+]
+
+# Actions shown per module (column headers)
+_PERM_ACTIONS = ['view', 'add', 'change', 'delete', 'export', 'audit',
+                 'renew', 'edit_profile', 'refund', 'invoice', 'convert',
+                 'generate', 'email', 'bulk_email', 'manage']
+
+# Human-readable labels for action columns
+_ACTION_LABELS = {
+    'view': 'View', 'add': 'Add', 'change': 'Edit', 'delete': 'Delete',
+    'export': 'Export', 'audit': 'Audit', 'renew': 'Renew',
+    'edit_profile': 'Edit Profile', 'refund': 'Refund', 'invoice': 'Invoice',
+    'convert': 'Convert', 'generate': 'Generate', 'email': 'Email',
+    'bulk_email': 'Bulk Email', 'manage': 'Manage',
+}
+
+# Job roles shown in the tab switcher (excludes developer/legacy roles)
+_JOB_ROLE_DISPLAY = [
+    ('gym_owner',        'Gym Owner'),
+    ('branch_manager',   'Branch Manager'),
+    ('front_desk',       'Front Desk'),
+    ('receptionist',     'Receptionist'),
+    ('diet_consultant',  'Diet Consultant'),
+    ('personal_trainer', 'Personal Trainer'),
+    ('general_trainer',  'General Trainer'),
+    ('housekeeping',     'Housekeeping'),
+]
+
+
+def _build_matrix_for_role(role):
+    """Return dict: {model_name: {action: bool}} from Role.permissions JSON."""
+    perms = role.permissions or {}
+    matrix = {}
+    for model_name, _ in _PERM_MODELS:
+        model_perms = perms.get(model_name) or {}
+        matrix[model_name] = {action: bool(model_perms.get(action, False)) for action in _PERM_ACTIONS}
+    return matrix
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def access_control(request):
+    """
+    Access Control page — per-job-role permission matrix editor.
+    Only accessible to users with Role.manage or Employee.change permission,
+    or superusers.
+    """
+    can_edit = (
+        request.user.is_superuser
+        or has_model_permission(request.user, 'Role', 'manage')
+        or has_model_permission(request.user, 'Employee', 'change')
+    )
+    if not can_edit:
+        raise PermissionDenied('You do not have permission to manage Access Control.')
+
+    # Which tab is active?
+    selected_slug = request.POST.get('role_slug') or request.GET.get('role', _JOB_ROLE_DISPLAY[0][0])
+    # Find the RBAC role name for the selected slug
+    rbac_role_name = JOB_ROLE_TO_RBAC_ROLE.get(selected_slug)
+
+    role_obj = None
+    if rbac_role_name:
+        role_obj = Role.objects.filter(name=rbac_role_name).first()
+        if role_obj is None:
+            # Auto-create the role if missing (seed_job_role_roles not yet run)
+            from members.enhanced_permissions import seed_job_role_roles
+            seed_job_role_roles()
+            role_obj = Role.objects.filter(name=rbac_role_name).first()
+
+    if request.method == 'POST' and role_obj:
+        # Rebuild permissions JSON from checkboxes
+        new_perms = {}
+        for model_name, _ in _PERM_MODELS:
+            model_perms = {}
+            for action in _PERM_ACTIONS:
+                field_name = f'{model_name}__{action}'
+                model_perms[action] = field_name in request.POST
+            new_perms[model_name] = model_perms
+        role_obj.permissions = new_perms
+        role_obj.save(update_fields=['permissions'])
+        messages.success(request, f'Permissions for "{rbac_role_name}" saved.')
+        return redirect(f'{request.path}?role={selected_slug}')
+
+    # Build matrix for display
+    matrix = _build_matrix_for_role(role_obj) if role_obj else {}
+
+    return render(request, 'members/staff/access_control.html', {
+        'job_roles': _JOB_ROLE_DISPLAY,
+        'selected_slug': selected_slug,
+        'rbac_role_name': rbac_role_name,
+        'role_obj': role_obj,
+        'perm_models': _PERM_MODELS,
+        'perm_actions': _PERM_ACTIONS,
+        'action_labels': _ACTION_LABELS,
+        'matrix': matrix,
+        'can_edit': can_edit,
+    })
+
+
+# ---------------------------------------------------------------------------
+# Employee invite provisioning
+# ---------------------------------------------------------------------------
+
+import secrets
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def employee_create_invite(request, pk):
+    """
+    Generate a one-time invite link for an employee to set their own password.
+    Shows the link to the Owner to copy+share. No auto-email.
+    """
+    if not (request.user.is_superuser or has_model_permission(request.user, 'Employee', 'change')):
+        raise PermissionDenied('You do not have permission to manage employee accounts.')
+
+    employee = get_object_or_404(Employee, pk=pk)
+
+    # If employee already has a linked User account, redirect
+    if employee.user:
+        messages.info(request, f'{employee.name} already has a login account ({employee.user.email or employee.user.username}).')
+        return redirect('members:employee_list')
+
+    if request.method == 'POST':
+        login_email = (request.POST.get('login_email') or '').strip()
+        if not login_email:
+            messages.error(request, 'Please enter a login email address.')
+        else:
+            from django.core.validators import validate_email
+            from django.core.exceptions import ValidationError
+            try:
+                validate_email(login_email)
+            except ValidationError:
+                messages.error(request, 'Please enter a valid email address.')
+                return render(request, 'members/staff/employee_invite.html', {'employee': employee})
+
+            # Check if email already taken
+            from django.contrib.auth.models import User
+            if User.objects.filter(email__iexact=login_email).exists():
+                messages.error(request, f'An account with email {login_email} already exists.')
+                return render(request, 'members/staff/employee_invite.html', {'employee': employee})
+
+            # Invalidate old pending invites for this employee
+            EmployeeInvite.objects.filter(
+                employee=employee, status=EmployeeInvite.PENDING
+            ).update(status=EmployeeInvite.EXPIRED)
+
+            token = secrets.token_urlsafe(40)
+            invite = EmployeeInvite.objects.create(
+                employee=employee,
+                token=token,
+                login_email=login_email,
+                created_by=request.user,
+            )
+            invite_url = invite.get_invite_url(request)
+            return render(request, 'members/staff/employee_invite.html', {
+                'employee': employee,
+                'invite': invite,
+                'invite_url': invite_url,
+                'show_link': True,
+            })
+
+    return render(request, 'members/staff/employee_invite.html', {'employee': employee})
+
+
+def employee_accept_invite(request, token):
+    """
+    Public page — employee clicks invite link, sets their own password, gets logged in.
+    """
+    from django.contrib.auth import login
+    from django.contrib.auth.models import User
+    from django.utils import timezone
+
+    try:
+        invite = EmployeeInvite.objects.select_related('employee').get(
+            token=token, status=EmployeeInvite.PENDING
+        )
+    except EmployeeInvite.DoesNotExist:
+        return render(request, 'members/staff/invite_invalid.html', {
+            'reason': 'This invite link is invalid or has already been used.'
+        })
+
+    if invite.is_expired:
+        invite.status = EmployeeInvite.EXPIRED
+        invite.save(update_fields=['status'])
+        return render(request, 'members/staff/invite_invalid.html', {
+            'reason': 'This invite link has expired. Ask your Gym Owner to generate a new one.'
+        })
+
+    employee = invite.employee
+
+    if request.method == 'POST':
+        password = request.POST.get('password', '')
+        password2 = request.POST.get('password2', '')
+        if len(password) < 8:
+            messages.error(request, 'Password must be at least 8 characters.')
+        elif password != password2:
+            messages.error(request, 'Passwords do not match.')
+        else:
+            # Create or link User account
+            username = invite.login_email.split('@')[0].lower().replace('.', '_')
+            # Ensure unique username
+            base_username = username
+            counter = 1
+            while User.objects.filter(username=username).exists():
+                username = f'{base_username}{counter}'
+                counter += 1
+
+            user = User.objects.create_user(
+                username=username,
+                email=invite.login_email,
+                password=password,
+                is_staff=True,
+                is_superuser=False,
+            )
+
+            # Create UserProfile for new staff account
+            try:
+                from members.models import UserProfile
+                profile, _ = UserProfile.objects.get_or_create(
+                    user=user,
+                    defaults={
+                        'account_type': UserProfile.ACCOUNT_STAFF,
+                        'credentials_configured': True,
+                    }
+                )
+                profile.credentials_configured = True
+                profile.account_type = UserProfile.ACCOUNT_STAFF
+                profile.save(update_fields=['credentials_configured', 'account_type'])
+            except Exception:
+                pass
+
+            # Link employee to this user
+            employee.user = user
+            employee.save(update_fields=['user'])
+
+            # Assign the role matching the employee's job_role
+            try:
+                from members.enhanced_permissions import assign_role_for_employee
+                assign_role_for_employee(employee)
+            except Exception:
+                pass
+
+            # Mark invite as accepted
+            invite.status = EmployeeInvite.ACCEPTED
+            invite.accepted_at = timezone.now()
+            invite.save(update_fields=['status', 'accepted_at'])
+
+            # Log them in
+            from django.contrib.auth import authenticate
+            user = authenticate(request, username=username, password=password)
+            if user:
+                login(request, user)
+                messages.success(request, f'Welcome, {employee.name}! Your account is set up.')
+            return redirect('landing_page')
+
+    return render(request, 'members/staff/invite_accept.html', {
+        'employee': employee,
+        'invite': invite,
+    })

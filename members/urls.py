@@ -95,6 +95,9 @@ from .coupon_views import (
 )
 from .ops_list_views import membership_list, device_list, device_create, device_edit
 from .staff_views import (
+    access_control,
+    employee_accept_invite,
+    employee_create_invite,
     employee_list,
     employee_create,
     employee_edit,
@@ -170,9 +173,12 @@ urlpatterns = [
     path('reports/report-cards/<int:card_pk>/edit/', report_card_edit, name='report_card_edit'),
     path('reports/report-cards/<int:card_pk>/delete/', report_card_delete, name='report_card_delete'),
     path('staff/', employee_list, name='employee_list'),
+    path('staff/access-control/', access_control, name='access_control'),
     path('staff/add/', employee_create, name='employee_add'),
     path('staff/<int:pk>/edit/', employee_edit, name='employee_edit'),
     path('staff/<int:pk>/toggle/', employee_toggle_active, name='employee_toggle'),
+    path('staff/<int:pk>/invite/', employee_create_invite, name='employee_invite'),
+    path('staff/accept-invite/<str:token>/', employee_accept_invite, name='employee_accept_invite'),
     path('staff/shifts/', staff_shift_list, name='staff_shift_list'),
     path('staff/shifts/add/', staff_shift_create, name='staff_shift_add'),
     path('staff/shifts/<int:pk>/edit/', staff_shift_edit, name='staff_shift_edit'),

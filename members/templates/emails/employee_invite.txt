@@ -1,0 +1,12 @@
+Hi {{ employee_name }},
+
+You've been added to the team at {{ gym_name }} as {{ job_role_display }}.
+
+Click the link below to set your password and activate your account:
+{{ invite_url }}
+
+This link expires in 7 days.
+
+If you did not expect this, ignore this email.
+
+— {{ gym_name }} ({{ branch }})

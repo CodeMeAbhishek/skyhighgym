@@ -1,0 +1,110 @@
+{% extends 'base.html' %}
+{% load dict_get %}
+{% block title %}Access Control | {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 1200px;">
+
+  {# Page header #}
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div>
+      <h2 class="mb-1"><i class="fas fa-shield-alt me-2"></i>Access Control</h2>
+      <p class="text-muted mb-0">Configure what each job role can see and do in the system.</p>
+    </div>
+    <a href="{% url 'members:employee_list' %}" class="btn btn-outline-secondary btn-sm">
+      <i class="fas fa-arrow-left me-1"></i>Back to Team
+    </a>
+  </div>
+
+  {# Role tabs #}
+  <ul class="nav nav-tabs mb-0" id="roleTab" role="tablist">
+    {% for slug, label in job_roles %}
+    <li class="nav-item" role="presentation">
+      <a class="nav-link {% if slug == selected_slug %}active{% endif %}"
+         href="?role={{ slug }}"
+         role="tab">{{ label }}</a>
+    </li>
+    {% endfor %}
+  </ul>
+
+  <div class="card border-top-0 rounded-0 rounded-bottom shadow-sm mb-4">
+    <div class="card-body p-0">
+
+      {% if messages %}
+      <div class="px-3 pt-3">
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags|default:'success' }} alert-dismissible fade show py-2 mb-2">
+          {{ message }}
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if not role_obj %}
+      <div class="p-4 text-muted">Role definition not found. Run <code>manage.py ensure_default_roles</code> to seed roles.</div>
+      {% else %}
+      <form method="post" id="perm-form">
+        {% csrf_token %}
+        <input type="hidden" name="role_slug" value="{{ selected_slug }}">
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered align-middle mb-0 access-control-table">
+            <thead class="table-dark">
+              <tr>
+                <th style="min-width:160px;">Module</th>
+                {% for action in perm_actions %}
+                <th class="text-center" style="min-width:70px; font-size:0.72rem; white-space:nowrap;">
+                  {{ action_labels|get_item:action }}
+                </th>
+                {% endfor %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for model_name, model_label in perm_models %}
+              <tr>
+                <td class="fw-semibold text-nowrap" style="font-size:0.85rem;">{{ model_label }}</td>
+                {% for action in perm_actions %}
+                <td class="text-center">
+                  {% with checked=matrix|get_item:model_name %}
+                  {% if checked %}
+                    {% with val=checked|get_item:action %}
+                    <input type="checkbox"
+                           class="form-check-input"
+                           name="{{ model_name }}__{{ action }}"
+                           id="perm_{{ model_name }}_{{ action }}"
+                           {% if val %}checked{% endif %}
+                           {% if not can_edit %}disabled{% endif %}>
+                    {% endwith %}
+                  {% else %}
+                    <input type="checkbox"
+                           class="form-check-input"
+                           name="{{ model_name }}__{{ action }}"
+                           id="perm_{{ model_name }}_{{ action }}"
+                           {% if not can_edit %}disabled{% endif %}>
+                  {% endif %}
+                  {% endwith %}
+                </td>
+                {% endfor %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        {% if can_edit %}
+        <div class="p-3 d-flex gap-2 border-top">
+          <button type="submit" class="btn btn-primary btn-sm">
+            <i class="fas fa-save me-1"></i>Save permissions for {{ rbac_role_name }}
+          </button>
+          <a href="?role={{ selected_slug }}" class="btn btn-outline-secondary btn-sm">Reset</a>
+        </div>
+        {% endif %}
+      </form>
+      {% endif %}
+
+    </div>
+  </div>
+
+</div>
+{% endblock %}

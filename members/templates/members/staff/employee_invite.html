@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+{% block title %}Create Login | {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width:520px; margin-top:40px;">
+    <div class="card shadow-sm">
+        <div class="card-header">
+            <h5 class="mb-0"><i class="fas fa-user-plus me-2"></i>Create Login for {{ employee.name }}</h5>
+        </div>
+        <div class="card-body">
+
+            {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'danger' }} py-2">{{ message }}</div>
+            {% endfor %}
+
+            {% if show_link %}
+            {# Success state — show invite link to copy #}
+            <div class="alert alert-success">
+                <strong><i class="fas fa-check-circle me-1"></i>Invite link generated!</strong>
+                <p class="mb-2 mt-1 small">Copy this link and send it to <strong>{{ employee.name }}</strong>. They will use it to set their own password.</p>
+                <div class="input-group mb-2">
+                    <input type="text" class="form-control form-control-sm font-monospace" id="invite-url"
+                           value="{{ invite_url }}" readonly>
+                    <button class="btn btn-outline-secondary btn-sm" type="button" onclick="copyInviteLink()">
+                        <i class="fas fa-copy"></i> Copy
+                    </button>
+                </div>
+                <div class="small text-muted">
+                    Login email: <code>{{ invite.login_email }}</code> &mdash;
+                    Link expires in <strong>7 days</strong>.
+                </div>
+            </div>
+            <a href="{% url 'members:employee_list' %}" class="btn btn-primary btn-sm">
+                <i class="fas fa-arrow-left me-1"></i>Back to Team
+            </a>
+            {% else %}
+            {# Input form — enter login email #}
+            <p class="text-muted small mb-3">
+                Enter the email address {{ employee.name }} will use to log in.
+                You'll get a link to share — no email is sent automatically.
+            </p>
+            <form method="post" novalidate>
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label" for="login_email">Login email address</label>
+                    <input type="email" class="form-control" id="login_email" name="login_email"
+                           value="{{ employee.email }}" placeholder="employee@example.com" required>
+                    <div class="form-text">This will be their username for logging in.</div>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm">
+                        <i class="fas fa-link me-1"></i>Generate Invite Link
+                    </button>
+                    <a href="{% url 'members:employee_list' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+                </div>
+            </form>
+            {% endif %}
+
+        </div>
+    </div>
+</div>
+
+<script>
+function copyInviteLink() {
+    const input = document.getElementById('invite-url');
+    navigator.clipboard.writeText(input.value).then(function() {
+        const btn = input.nextElementSibling;
+        btn.innerHTML = '<i class="fas fa-check"></i> Copied!';
+        setTimeout(() => { btn.innerHTML = '<i class="fas fa-copy"></i> Copy'; }, 2000);
+    }).catch(() => {
+        input.select();
+        document.execCommand('copy');
+    });
+}
+</script>
+{% endblock %}
