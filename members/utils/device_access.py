@@ -41,11 +41,25 @@ def _push_to_all_devices(cmd_body: str, linked_log: DeviceCommandLog) -> int:
 
 
 def _enroll_cmd_body(pin: str, name: str) -> str:
+    """New member or restore after hard-delete — TimeZone=1 grants access."""
+    name_safe = (name or '').replace('\t', ' ')[:50]
+    return f'DATA UPDATE USERINFO PIN={pin}\tName={name_safe}\tPrivilege=0\tPassword=\tCard=\tGroupID=1\tTimeZone=1\tVerifyStyle=0'
+
+
+def _disable_cmd_body(pin: str, name: str) -> str:
+    """Block/freeze — TimeZone=0 denies access while preserving face/fingerprint template."""
+    name_safe = (name or '').replace('\t', ' ')[:50]
+    return f'DATA UPDATE USERINFO PIN={pin}\tName={name_safe}\tPrivilege=0\tPassword=\tCard=\tGroupID=1\tTimeZone=0\tVerifyStyle=0'
+
+
+def _enable_cmd_body(pin: str, name: str) -> str:
+    """Unblock/unfreeze — TimeZone=1 restores access, biometric template already on device."""
     name_safe = (name or '').replace('\t', ' ')[:50]
     return f'DATA UPDATE USERINFO PIN={pin}\tName={name_safe}\tPrivilege=0\tPassword=\tCard=\tGroupID=1\tTimeZone=1\tVerifyStyle=0'
 
 
 def _delete_cmd_body(pin: str) -> str:
+    """Hard remove — phone change, member deleted. Wipes user record and biometric from device."""
     return f'DATA DELETE USERINFO PIN={pin}'
 
 
@@ -71,14 +85,16 @@ def queue_device_command(
     if action == DeviceCommandLog.ACTION_BLOCK:
         member.is_device_blocked = True
         member.save(update_fields=['is_device_blocked'])
-        cmd_body = _delete_cmd_body(pin) if pin else ''
-        default_detail = 'Queued live DELETE to device' if live else 'Software block only (DEVICE_COMMANDS_LIVE off)'
+        # TimeZone=0 disables access; biometric template stays intact on device
+        cmd_body = _disable_cmd_body(pin, member.name) if pin else ''
+        default_detail = 'Queued live DISABLE (TimeZone=0) to device' if live else 'Software block only (DEVICE_COMMANDS_LIVE off)'
 
     elif action == DeviceCommandLog.ACTION_UNBLOCK:
         member.is_device_blocked = False
         member.save(update_fields=['is_device_blocked'])
-        cmd_body = _enroll_cmd_body(pin, member.name) if pin else ''
-        default_detail = 'Queued live ENROLL to device' if live else 'Software unblock only (DEVICE_COMMANDS_LIVE off)'
+        # TimeZone=1 restores access; biometric template already on device — no re-enroll needed
+        cmd_body = _enable_cmd_body(pin, member.name) if pin else ''
+        default_detail = 'Queued live ENABLE (TimeZone=1) to device' if live else 'Software unblock only (DEVICE_COMMANDS_LIVE off)'
 
     elif action == DeviceCommandLog.ACTION_ENROLL:
         mapping = ensure_member_device_mapping(

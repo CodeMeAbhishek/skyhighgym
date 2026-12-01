@@ -317,6 +317,21 @@ def ingest_punch(
                 member.pk,
                 pin_s,
             )
+            # Real-time block: expired member just punched — disable device access immediately
+            if not member.is_device_blocked and member.terminal_pin:
+                try:
+                    from members.models import DeviceCommandLog, GymProfileSettings
+                    from members.utils.device_access import queue_device_command
+                    _gym = GymProfileSettings.load()
+                    if _gym.allow_push_fingerprint and _gym.auto_block_on_expiry:
+                        queue_device_command(
+                            member,
+                            action=DeviceCommandLog.ACTION_BLOCK,
+                            requested_by=None,
+                            detail='auto: expired member punched — blocked at entry',
+                        )
+                except Exception:
+                    pass  # Never break punch recording on device errors
 
     return {
         'created': True,
