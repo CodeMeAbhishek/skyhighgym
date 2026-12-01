@@ -111,6 +111,16 @@
       <button class="btn btn-outline-secondary" disabled title="Fingerprint/face capture must be done at the physical device">
         <i class="fas fa-id-card me-1"></i>Capture biometric
       </button>
+
+      {% if pending_commands and request.user.is_superuser %}
+      <form method="post" class="ms-auto">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="FLUSH_QUEUE">
+        <button type="submit" class="btn btn-sm btn-outline-secondary" title="Cancel all in-flight commands for this member">
+          <i class="fas fa-times-circle me-1"></i>Flush queue ({{ pending_commands|length }})
+        </button>
+      </form>
+      {% endif %}
     </div>
     {% if not device_commands_live %}
     <div class="card-footer text-muted small">

@@ -4817,6 +4817,14 @@ def member_biometric(request, pk):
         if not can_change:
             raise PermissionDenied('You do not have permission to change device access.')
         action = (request.POST.get('action') or '').strip().upper()
+        if action == 'FLUSH_QUEUE':
+            flushed = DeviceCommandQueue.objects.filter(
+                linked_log__member=member,
+                status__in=[DeviceCommandQueue.STATUS_PENDING, DeviceCommandQueue.STATUS_SENT],
+            ).update(status=DeviceCommandQueue.STATUS_FAILED)
+            messages.success(request, f'Flushed {flushed} in-flight command(s) for this member.')
+            return redirect('members:member_biometric', pk=pk)
+
         action_map = {
             'BLOCK': DeviceCommandLog.ACTION_BLOCK,
             'UNBLOCK': DeviceCommandLog.ACTION_UNBLOCK,
