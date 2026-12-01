@@ -3,6 +3,7 @@
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Q
+from django.http import JsonResponse
 from django.shortcuts import render
 from django.utils import timezone
 
@@ -297,3 +298,74 @@ def device_push_all(request, pk):
             queued += 1
 
     return JsonResponse({'queued': queued, 'live': device_commands_live()})
+
+
+# ── Cron webhook ─────────────────────────────────────────────────────────────
+
+from django.conf import settings
+from django.http import HttpResponseForbidden
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+
+
+@csrf_exempt
+@require_POST
+def cron_block_expired(request, token):
+    """
+    Secure webhook called by Supabase pg_cron hourly.
+    Runs all pending scheduled blocks + the standard expired-member sweep.
+    Token must match CRON_SECRET_TOKEN env var.
+    """
+    expected = getattr(settings, 'CRON_SECRET_TOKEN', '') or ''
+    if not expected or token != expected:
+        return HttpResponseForbidden('Invalid token')
+
+    from members.utils.scheduled_blocks import execute_pending_scheduled_blocks
+    from members.models import DeviceCommandLog, GymProfileSettings, Member, MemberMembership
+    from members.utils.device_access import queue_device_command
+    from datetime import timedelta
+
+    # Layer 3: pre-scheduled blocks
+    sched = execute_pending_scheduled_blocks()
+
+    # Layer 2 (sweep): same logic as block_expired_members management command
+    gym = GymProfileSettings.load()
+    blocked = 0
+    if gym.auto_block_on_expiry and gym.allow_push_fingerprint:
+        grace_days = gym.device_block_grace_days or 0
+        from django.utils import timezone
+        cutoff = timezone.now().date() - timedelta(days=grace_days)
+        candidates = Member.objects.filter(
+            is_device_blocked=False,
+            phone__isnull=False,
+        ).exclude(phone='')
+        for member in candidates.iterator():
+            if not member.terminal_pin:
+                continue
+            latest = (
+                MemberMembership.objects.filter(member=member)
+                .order_by('-start_date', '-pk')
+                .first()
+            )
+            if latest is None:
+                pass
+            elif latest.status in (MemberMembership.STATUS_ACTIVE, MemberMembership.STATUS_FROZEN):
+                continue
+            elif latest.end_date and latest.end_date >= cutoff:
+                continue
+            try:
+                queue_device_command(
+                    member,
+                    action=DeviceCommandLog.ACTION_BLOCK,
+                    requested_by=None,
+                    detail='auto: expired member (webhook sweep)',
+                )
+                blocked += 1
+            except Exception:
+                pass
+
+    return JsonResponse({
+        'ok': True,
+        'scheduled_executed': sched['executed'],
+        'sweep_blocked': blocked,
+    })

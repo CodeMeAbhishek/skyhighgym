@@ -1245,7 +1245,9 @@ class MemberDeleteView(LoginRequiredMixin, DeleteView):
         try:
             from members.models import DeviceCommandLog, GymProfileSettings
             from members.utils.device_access import queue_device_command
+            from members.utils.scheduled_blocks import cancel_scheduled_blocks
             _gym = GymProfileSettings.load()
+            cancel_scheduled_blocks(member, reason='member deleted from software')
             if _gym.allow_push_fingerprint and _gym.auto_remove_on_member_delete and member.terminal_pin:
                 queue_device_command(
                     member,
@@ -2841,6 +2843,7 @@ def renew_member(request, pk, sale_mode='renew'):
                 try:
                     from members.models import DeviceCommandLog, GymProfileSettings
                     from members.utils.device_access import queue_device_command
+                    from members.utils.scheduled_blocks import cancel_scheduled_blocks, schedule_block_for_membership
                     _gym = GymProfileSettings.load()
                     member.refresh_from_db(fields=['is_device_blocked'])
                     if (
@@ -2855,6 +2858,10 @@ def renew_member(request, pk, sale_mode='renew'):
                             requested_by=request.user,
                             detail='auto: membership renewed',
                         )
+                    # Cancel old scheduled block; schedule new one for the new end date
+                    _new_period = new_gp_period if selected_program == 'GP' else None
+                    if _new_period:
+                        schedule_block_for_membership(_new_period)
                 except Exception:
                     pass  # Never block renewal on device errors
 
@@ -3759,10 +3766,11 @@ def transfer_membership(request, pk, membership_pk):
                 },
             )
             
-            # Device hooks: enroll target, delete source
+            # Device hooks: enroll target, delete source; schedule expiry block for new period
             try:
                 from members.models import DeviceCommandLog, GymProfileSettings
                 from members.utils.device_access import queue_device_command
+                from members.utils.scheduled_blocks import cancel_scheduled_blocks, schedule_block_for_membership
                 _gym = GymProfileSettings.load()
                 if _gym.allow_push_fingerprint and _gym.auto_enroll_on_transfer:
                     if target_member.terminal_pin:
@@ -3779,6 +3787,9 @@ def transfer_membership(request, pk, membership_pk):
                             requested_by=request.user,
                             detail=f'auto: membership transferred to {target_member.name}',
                         )
+                # Cancel source member's scheduled block; schedule one for target
+                cancel_scheduled_blocks(member, reason='membership transferred out')
+                schedule_block_for_membership(new_membership)
             except Exception:
                 pass  # Never block transfer on device errors
 

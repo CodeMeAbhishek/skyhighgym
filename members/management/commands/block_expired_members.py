@@ -32,9 +32,9 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        from members.models import GymProfileSettings, Member, MemberMembership
+        from members.models import DeviceCommandLog, GymProfileSettings, Member, MemberMembership
         from members.utils.device_access import device_commands_live, queue_device_command
-        from members.models import DeviceCommandLog
+        from members.utils.scheduled_blocks import execute_pending_scheduled_blocks
 
         dry_run = options['dry_run']
         gym = GymProfileSettings.load()
@@ -42,6 +42,12 @@ class Command(BaseCommand):
         if not gym.auto_block_on_expiry:
             self.stdout.write('auto_block_on_expiry is disabled — skipping.')
             return
+
+        # Layer 3: fire any pre-scheduled blocks that are due
+        sched_result = execute_pending_scheduled_blocks(dry_run=dry_run)
+        self.stdout.write(
+            f'Scheduled blocks: executed={sched_result["executed"]} skipped={sched_result["skipped"]}'
+        )
 
         grace_days = gym.device_block_grace_days or 0
         cutoff = timezone.now().date() - timedelta(days=grace_days)

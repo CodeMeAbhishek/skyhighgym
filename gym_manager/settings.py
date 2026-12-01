@@ -513,6 +513,12 @@ RESEND_WEBHOOK_SECRET = os.environ.get('RESEND_WEBHOOK_SECRET', '').strip()
 #   JSON webhook endpoint (/webhooks/punch/) only.
 PUNCH_WEBHOOK_TOKEN = os.environ.get('PUNCH_WEBHOOK_TOKEN', '').strip()
 
+# Biometric device live push (default off; set True in Render env to enable)
+DEVICE_COMMANDS_LIVE = os.environ.get('DEVICE_COMMANDS_LIVE', '').strip().lower() in ('true', '1', 'yes')
+
+# Secret token for the internal cron webhook called by Supabase pg_cron
+CRON_SECRET_TOKEN = os.environ.get('CRON_SECRET_TOKEN', '').strip()
+
 # Fly pull — DECOMMISSIONED. Both eSSL X2008 terminals now push directly via
 # cloud ADMS: adms.skyhighgym.fitness → /iclock/cdata.aspx (no Fly needed).
 # PUNCH_FLY_PULL_ENABLED defaults to False everywhere; override only if you

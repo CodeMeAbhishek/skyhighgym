@@ -1807,6 +1807,58 @@ class DeviceCommandQueue(models.Model):
         return f'DeviceCmd {self.device.serial_number} #{self.cmd_id} [{self.status}]'
 
 
+class ScheduledDeviceBlock(models.Model):
+    """
+    Pre-scheduled BLOCK command for when a membership expires.
+
+    Created at membership sale time (end_date known). The block_expired_members
+    cron/webhook picks up rows where scheduled_at <= now() and executed_at is null.
+    Three independent layers check this table, so a missed run is always recovered.
+    """
+
+    STATUS_PENDING = 'PENDING'
+    STATUS_DONE = 'DONE'
+    STATUS_CANCELLED = 'CANCELLED'
+    STATUS_CHOICES = [
+        (STATUS_PENDING, 'Pending'),
+        (STATUS_DONE, 'Executed'),
+        (STATUS_CANCELLED, 'Cancelled (membership renewed/transferred)'),
+    ]
+
+    member = models.ForeignKey(
+        Member,
+        on_delete=models.CASCADE,
+        related_name='scheduled_blocks',
+    )
+    membership = models.ForeignKey(
+        'MemberMembership',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='scheduled_blocks',
+    )
+    scheduled_at = models.DateTimeField()
+    executed_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_PENDING)
+    linked_log = models.ForeignKey(
+        DeviceCommandLog,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='scheduled_block',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['scheduled_at']
+        indexes = [
+            models.Index(fields=['status', 'scheduled_at']),
+        ]
+
+    def __str__(self):
+        return f'ScheduledBlock for {self.member} at {self.scheduled_at} [{self.status}]'
+
+
 class BackupEvent(models.Model):
     """Record of manual backup invocations."""
     sent_at = models.DateTimeField(default=timezone.now)

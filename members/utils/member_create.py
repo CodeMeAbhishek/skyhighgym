@@ -389,6 +389,7 @@ def create_member_from_cleaned_data(
             try:
                 from members.models import DeviceCommandLog, GymProfileSettings
                 from members.utils.device_access import queue_device_command
+                from members.utils.scheduled_blocks import schedule_block_for_membership
                 _gym = GymProfileSettings.load()
                 if _gym.allow_push_fingerprint and _gym.auto_enroll_new_members:
                     queue_device_command(
@@ -397,6 +398,10 @@ def create_member_from_cleaned_data(
                         requested_by=getattr(request, 'user', None),
                         detail='auto: new member registered (wizard)',
                     )
+                # Pre-schedule the expiry block so it fires even if cron misses
+                _first_membership = member.memberships.order_by('-start_date').first()
+                if _first_membership:
+                    schedule_block_for_membership(_first_membership)
             except Exception:
                 pass  # Never block member creation on device errors
 
