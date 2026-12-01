@@ -4497,10 +4497,6 @@ def tax_invoice_settings(request):
             'form_sac_code': settings_obj.sac_code,
             'form_place_of_supply': settings_obj.place_of_supply,
             'form_invoice_prefix': prefix,
-            'form_term_type': 'all',
-            'form_terms_all': settings_obj.terms_all,
-            'form_terms_gp': settings_obj.terms_gp,
-            'form_terms_pp': settings_obj.terms_pp,
             'form_template_size': settings_obj.template_size,
             'template_size_choices': GymTaxSettings.TEMPLATE_SIZE_CHOICES,
             'invoice_fy_label': indian_fy_label(),
@@ -4521,12 +4517,6 @@ def tax_invoice_settings(request):
         sac_code = (request.POST.get('sac_code') or '').strip() or '999723'
         place_of_supply = (request.POST.get('place_of_supply') or '').strip() or 'Gujarat'
         invoice_prefix = normalize_invoice_prefix(request.POST.get('invoice_prefix'))
-        term_type = (request.POST.get('term_type') or 'all').strip().lower()
-        if term_type not in ('all', 'gp', 'pp'):
-            term_type = 'all'
-        terms_all = (request.POST.get('terms_all') or '').strip()
-        terms_gp = (request.POST.get('terms_gp') or '').strip()
-        terms_pp = (request.POST.get('terms_pp') or '').strip()
         template_size = (request.POST.get('template_size') or GymTaxSettings.TEMPLATE_A4).strip().upper()
         if template_size not in {c[0] for c in GymTaxSettings.TEMPLATE_SIZE_CHOICES}:
             template_size = GymTaxSettings.TEMPLATE_A4
@@ -4546,10 +4536,6 @@ def tax_invoice_settings(request):
                     form_sac_code=sac_code,
                     form_place_of_supply=place_of_supply,
                     form_invoice_prefix=invoice_prefix,
-                    form_term_type=term_type,
-                    form_terms_all=terms_all,
-                    form_terms_gp=terms_gp,
-                    form_terms_pp=terms_pp,
                     form_template_size=template_size,
                 ),
             )
@@ -4564,9 +4550,6 @@ def tax_invoice_settings(request):
         settings_obj.sac_code = sac_code
         settings_obj.place_of_supply = place_of_supply
         settings_obj.invoice_prefix = invoice_prefix
-        settings_obj.terms_all = terms_all
-        settings_obj.terms_gp = terms_gp
-        settings_obj.terms_pp = terms_pp
         settings_obj.template_size = template_size
         settings_obj.save()
         log_activity(
