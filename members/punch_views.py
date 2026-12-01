@@ -128,8 +128,18 @@ def unmapped_punches(request):
         for dpu in DevicePinUser.objects.filter(pin__in=page_pins)
         .select_related('matched_member')
     }
+    # Build SN → device label map
+    from members.models import Device as _Device
+    _dev_map = {d.serial_number: d for d in _Device.objects.filter(is_active=True)}
     for punch in page.object_list:
         punch.device_pin_user = pin_names.get(punch.pin)
+        dev = _dev_map.get(punch.device_sn or '')
+        if dev:
+            punch.device_label = (dev.name or dev.serial_number or '').split('(')[0].strip()
+            punch.device_role = dev.device_type or ''
+        else:
+            punch.device_label = punch.device_sn or '—'
+            punch.device_role = ''
 
     return render(
         request,

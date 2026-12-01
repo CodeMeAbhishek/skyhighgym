@@ -285,7 +285,7 @@
 .shg-inv__grand th,
 .shg-inv__grand td {
     background: var(--inv-brand) !important;
-    color: #1a1a1a;
+    color: var(--inv-brand-text) !important;
     font-weight: 800 !important;
 }
 

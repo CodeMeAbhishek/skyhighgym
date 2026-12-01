@@ -503,8 +503,17 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
             PunchLog.objects.filter(member=self.object)
             .order_by('-punched_at')[:20]
         )
+        from members.models import Device as _Device
+        _dev_map = {d.serial_number: d for d in _Device.objects.filter(is_active=True)}
         for punch in recent_punches:
             punch.verify_label = verify_label(punch.verify_type)
+            dev = _dev_map.get(punch.device_sn or '')
+            if dev:
+                punch.device_label = (dev.name or dev.serial_number or '').split('(')[0].strip()
+                punch.device_role = dev.device_type or ''
+            else:
+                punch.device_label = punch.device_sn or '—'
+                punch.device_role = ''
 
         attendance_calendar = build_attendance_calendar(self.object, days=30, today=today)
 

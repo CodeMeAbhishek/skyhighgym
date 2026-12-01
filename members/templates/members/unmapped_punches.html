@@ -141,7 +141,10 @@
                             {% endif %}
                         </td>
 
-                        <td class="small text-muted">{{ punch.device_sn|default:"—" }}</td>
+                        <td class="small text-muted text-nowrap">
+                            {% if punch.device_role %}<span class="badge bg-dark me-1" title="{{ punch.device_label }}">{{ punch.device_role }}</span>{% endif %}
+                            {{ punch.device_label|default:"—" }}
+                        </td>
 
                         {% if can_mark %}
                         <td>

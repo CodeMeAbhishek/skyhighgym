@@ -696,7 +696,10 @@
                                 <tr>
                                     <td class="text-nowrap">{{ punch.punched_at|date:"d-m-Y H:i" }}</td>
                                     <td><span class="badge bg-secondary">{{ punch.verify_label }}</span></td>
-                                    <td class="small text-muted">{{ punch.device_sn|default:"—" }}</td>
+                                    <td class="small text-muted text-nowrap">
+                                        {% if punch.device_role %}<span class="badge bg-dark me-1" title="{{ punch.device_label }}">{{ punch.device_role }}</span>{% endif %}
+                                        {{ punch.device_label|default:"—" }}
+                                    </td>
                                 </tr>
                                 {% endfor %}
                             </tbody>
