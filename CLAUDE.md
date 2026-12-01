@@ -8,14 +8,14 @@ Django gym management system. Dual deploy:
 ## Stack
 - Django 5.0 / Python 3.11
 - Postgres (Supabase, Transaction Pooler port 6543 for IPv4)
-- WhiteNoise for static, Resend for transactional email
+- WhiteNoise for static, Resend for transactional email (`noreply@skyhighgym.fitness`)
 - Cloudflare (DNS, WAF, Workers) in front of Render
 - eSSL X2008 biometric terminal → Cloudflare Worker → Render → Supabase
 
 ## Key apps
 | App | Purpose |
 |-----|---------|
-| `members` | Members, memberships, attendance, punch ingest |
+| `members` | Members, memberships, attendance, punch ingest, employees, settings |
 | `crm` | Enquiries, follow-ups |
 | `classes` | Group classes, schedules |
 | `gym_manager` | Settings, URLs, WSGI |
@@ -35,19 +35,26 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
   → members/adms_views.py:adms_punch()
   → ingest_punch() → AttendanceIngestEvent + PunchLog + AttendanceRecord
 ```
-- Device SN: `NCD8250200425`, polls every 30s via `getrequest.aspx`
+- Device SNs: `NCD8250200425` (Primary), `NCD8250200429` (Secondary)
 - ATTLOG format: `PIN\tDateTime\tStatus\tVerify\tWorkCode\tReserved`
-- No auth token needed from device — SN passed as query param
+- No auth token from device — SN passed as query param
 - Fly.io is **decommissioned**; ignore `Fly punch pull failed 401` startup noise
+- Run `python manage.py setup_devices` after a DB wipe
 
 ## Render env vars (critical)
 | Var | Notes |
 |-----|-------|
 | `DATABASE_URL` | Supabase Transaction Pooler (port 6543) |
-| `PUNCH_WEBHOOK_TOKEN` | Token for `/webhooks/punch/` JSON endpoint (not ADMS) |
+| `SECRET_KEY` | Fixed value — auto-generated doesn't survive redeploys |
+| `PUNCH_WEBHOOK_TOKEN` | Token for `/webhooks/punch/` JSON endpoint |
 | `CSRF_TRUSTED_ORIGINS` | `https://app.skyhighgym.fitness` |
-| `SECRET_KEY` | Set a fixed value — auto-generated doesn't survive redeploys |
 | `RENDER_EXTERNAL_HOSTNAME` | Auto-set by Render |
+| `RESEND_API_KEY` | Resend sending key |
+| `RESEND_FROM_EMAIL` | `noreply@skyhighgym.fitness` |
+| `CLIENT_API_FROM_EMAIL` | `noreply@skyhighgym.fitness` |
+| `LOGIN_OTP_VIA_EMAIL` | `False` — OTP login disabled, direct password only |
+| `MEMBER_PHOTOS_ENABLED` | `True` — Cloudinary photos enabled |
+| `CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET/FOLDER` | Cloudinary for member + employee photos |
 
 ## Django settings behaviour
 - `IS_ON_RENDER = bool(os.environ.get('RENDER_EXTERNAL_HOSTNAME'))`
@@ -55,18 +62,108 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 - `SECURE_SSL_REDIRECT = False` on Render (Cloudflare terminates SSL)
 - `CSRF_TRUSTED_ORIGINS` read from env var
 
+## Login flow (as of 2026-12-01)
+- **No OTPs** — login is direct username + password only
+- `custom_login_view.py` auto-detects superuser vs staff via `user.is_superuser` / `user.is_staff`
+- `CustomLoginForm` has only `username` + `password` fields
+- First-time setup redirect still active for accounts needing password setup
+
+## RBAC / Permissions (as of 2026-12-01)
+- `Role`, `UserRole`, `PermissionMatrix` models in `members/models.py`
+- `has_model_permission(user, model_label, action)` in `members/enhanced_permissions.py`
+- 8 job roles: `gym_owner`, `branch_manager`, `front_desk`, `receptionist`, `diet_consultant`, `personal_trainer`, `general_trainer`, `housekeeping` + `other`
+- `JOB_ROLE_TO_RBAC_ROLE` dict maps job slug → RBAC Role name
+- `seed_job_role_roles()` is idempotent — runs on `ensure_default_roles()` → auto-seeds on `migrate`
+- `assign_role_for_employee(employee)` wires RBAC role from job_role
+- `discount` permission action on `PaymentHistory` — hides discount/coupon fields in wizard + renewal
+- Access Control page at `/members/staff/access-control/` (button on employee list)
+- Employee invite flow: Owner generates one-time link → employee sets password → Role assigned
+
+## Employee model (as of 2026-12-01)
+Full field list on `Employee`:
+```
+name, phone, email, job_role, activities
+photo (ImageField → employees/photos/)
+joining_date, date_of_birth, anniversary_date
+gender (M/F/O), marital_status (S/M)
+address, emergency_contact_name, emergency_contact_phone
+id_proof (FileField → employees/id_proof/)
+shift1_in_time, shift1_out_time, shift2_in_time, shift2_out_time
+is_active, user (FK auth.User), notes
+created_at, updated_at
+```
+- Migrations through: 0057 (photo/dob/address/emergency/id_proof), 0058 (gender/marital/shifts + GymProfileSettings flags)
+- `EmployeeForm` uses `enctype="multipart/form-data"` and `request.FILES`
+- Employee form template: `members/templates/members/staff/employee_form.html` — 6 sections
+
+## GymProfileSettings (as of 2026-12-01)
+Singleton (pk=1). Fields:
+- Brand: `name`, `short_name`, `branch`, `address`, `contact`, `tagline`, `accent_color`, `logo`
+- Notifications: `notify_new_member`, `notify_membership_expiry`, `notify_payment_received`
+- Terms: `terms_and_conditions`, `attendance_followup_days`
+- Feature flags: `allow_back_date_invoice`, `allow_edit_member_profile`, `allow_delete_membership`, `allow_transfer_membership`, `allow_upgrade_membership`, `allow_freeze_membership`, `apply_gst`, `allow_change_package_start_date`, `allow_addon_days`, `allow_happy_hours`, `allow_delete_enquiry`, `allow_member_search_in_attendance`, `allow_push_fingerprint`, `allow_referral`
+- Pages: Gym Details (`/gym-details/`) for brand/logo only; Configuration (`/gym-configuration/`) for all feature flags
+
+## Accent color system (as of 2026-12-01)
+- `gym_manager/brand.py`: `_relative_luminance()` + `gym_accent_text_color()` (WCAG 2.1)
+- `brand_context()` exposes `gym.accent_color` AND `gym.accent_text_color` to ALL templates
+- `shg_invoice.css`: `--inv-brand-text` CSS var driven by `accent_text_color`
+- Always use `{{ gym.accent_text_color }}` for text ON top of `{{ gym.accent_color }}` backgrounds
+
+## Header dropdown (as of 2026-12-01)
+Top-right profile menu contains (for staff/superuser):
+- **Configuration** → `/gym-configuration/` (GymOWL parity)
+- Analytics
+- Enquiry settings
+- My Profile
+- Log Out
+
+## Email (as of 2026-12-01)
+- Domain `skyhighgym.fitness` verified on Resend (region: ap-northeast-1)
+- DNS on Cloudflare: DKIM `resend._domainkey`, SPF `send`, MX `send`, CNAME `rsend`
+- `send_client_templated_mail()` in `members/utils/mail.py`
+- Employee invite email via `members/utils/invite_email.py`
+
+## Member photos
+- Stored on Cloudinary under `sky-high-gym/members/photos/{REG}_{PK}`
+- 836 existing local photos bulk-uploaded via `py -3 manage.py upload_photos_cloudinary`
+- New photos uploaded at point-of-capture via `members/utils/member_photos.py`
+
+## Navigation structure (as of 2026-12-01)
+```
+Sidebar:
+  Business Setting
+    Team
+      Employees          → /members/staff/
+      Employee Attendance → /members/staff/attendance/
+    Payments, Expense Management, ...
+  Setting
+    Biometric            → superuser only
+    Gym Details          → brand/logo/contact
+    (Access Levels, User Access → superuser only, hidden from staff)
+
+Header dropdown:
+  Configuration          → /gym-configuration/ (feature flags)
+  Analytics, Enquiry settings, My Profile, Log Out
+```
+
+## Excel exports — Employee sheet columns (as of 2026-12-01)
+"Employees DB" sheet in backup exports includes:
+`id, name, phone, email, job_role, activities, gender, marital_status, date_of_birth, anniversary_date, joining_date, address, emergency_contact_name, emergency_contact_phone, shift1_in_time, shift1_out_time, shift2_in_time, shift2_out_time, is_active, user_id, user_username, notes, created_at, updated_at`
+
 ## Dev rules
 - TDD: failing test first, then code, run after every change
 - Checkpoint commit before any refactor touching > 3 files
 - No verbose logs on Render — 512 MB RAM free tier, only log errors
 - EXE build: `requirements-exe.txt` only, never mix with `requirements-web.txt`
 - Never commit `.env`, `db.sqlite3`, or secrets
+- Run `py -3 manage.py check` after every model/URL change before committing
 
 ## UI / UX rules (always apply)
 When implementing or redesigning any UI (templates, CSS, page layouts, empty states, forms):
-1. Load and follow `.claude/skills/ui-ux-pro-max/SKILL.md`
-2. Run `python .claude/skills/ui-ux-pro-max/scripts/search.py "<query>" --design-system -p "Sky High Gym"` before building new surfaces
-3. Apply recommendations **inside the existing SHG Bootstrap shell** (`templates/base.html` CSS variables) — do not introduce a conflicting brand theme (purple-on-white, warm cream+terracotta, or dark-mode-by-default)
+1. Load and follow `.cursor/skills/ui-ux-pro-max/SKILL.md`
+2. Run `python .cursor/skills/ui-ux-pro-max/scripts/search.py "<query>" --design-system -p "Sky High Gym"` before building new surfaces
+3. Apply recommendations **inside the existing SHG Bootstrap shell** (`templates/base.html` CSS variables) — do not introduce a conflicting brand theme
 4. Prefer search-first hubs, clear empty/no-result copy, visible focus states, `prefers-reduced-motion` respect
 
 ## Screen parity rules (GymOWl vs SHG — always apply)
@@ -81,23 +178,10 @@ Safety: `https://admin.gymowl.in` and local SHG only. No GymOWl save/delete/SMS/
 
 ## Docs audit context
 Files under `docs/audit/` carry the full gym management audit — reference them for feature decisions.
+Parity notes numbered 01–43+ in `docs/audit/10_SCREEN_PARITY/`.
 
-## Render env vars set (as of 2026-11-30)
-`DATABASE_URL`, `SECRET_KEY` (fixed), `MEMBER_PHOTOS_ENABLED`, `CLOUDINARY_CLOUD_NAME`,
-`CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_FOLDER` — all configured.
-
-## Member photos
-- Stored on Cloudinary under `sky-high-gym/members/photos/{REG}_{PK}` as authenticated assets
-- 836 existing local photos bulk-uploaded via `py -3 manage.py upload_photos_cloudinary`
-- New photos uploaded at point-of-capture via `members/utils/member_photos.py`
-
-## Pending / known issues
-- `members` app has unmigrated model changes — run `makemigrations` before next schema change
-- Supabase DB password should be rotated (exposed in a chat session) — reset in Supabase dashboard then update `DATABASE_URL` in Render
-
-## Biometric (both devices)
-Both eSSL X2008 terminals (`NCD8250200425` = Primary, `NCD8250200429` = Secondary) push
-directly via cloud ADMS: `adms.skyhighgym.fitness` → Cloudflare Worker → Render → Supabase.
-Fly.io is fully decommissioned — `PUNCH_FLY_PULL_ENABLED` defaults to `False` everywhere and
-the background puller is no longer started on boot.
-Run `python manage.py setup_devices` after a DB wipe to re-register both Device rows.
+## Pending / known issues (as of 2026-12-01)
+- Supabase DB password should be rotated (exposed in a prior chat) — reset in Supabase dashboard then update `DATABASE_URL` in Render
+- Employee photo upload goes to local `MEDIA_ROOT` — migrate to Cloudinary (like member photos) in a future session
+- `EmployeeInvite` model exists but invite emails are opt-in (no auto-send) — owner copies the link manually
+- `GymProfileSettings` feature flags are stored but NOT yet wired to enforce behaviour in views (e.g., `allow_freeze_membership` doesn't yet gate the freeze button) — wire up in a future session
