@@ -974,21 +974,33 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
 
     def form_valid(self, form):
         # When updating a member, we keep the existing registration number
+
+        # Capture pre-save values from DB before form.save(commit=False) mutates
+        # self.object in-place (form.instance IS self.object in UpdateView).
+        _pre = {}
+        if self.object:
+            try:
+                _pre = Member.objects.filter(pk=self.object.pk).values(
+                    'name', 'phone', 'email', 'dob', 'aadhaar_number', 'gender'
+                ).get()
+            except Exception:
+                pass
+
         member = form.save(commit=False)
-        
+
         # Registration numbers cannot be changed once assigned
-        
+
         # Note: When editing, only personal information is updated
         # Membership data is handled through the separate edit_membership view
-        
+
         # For edit mode, capture changes before saving
         if self.object:  # This is an edit, not a new member
-            old_name = self.object.name
-            old_phone = self.object.phone
-            old_email = self.object.email
-            old_dob = self.object.dob
-            old_aadhaar = self.object.aadhaar_number
-            old_gender = self.object.gender
+            old_name = _pre.get('name', member.name)
+            old_phone = _pre.get('phone', member.phone)
+            old_email = _pre.get('email', member.email)
+            old_dob = _pre.get('dob', member.dob)
+            old_aadhaar = _pre.get('aadhaar_number', member.aadhaar_number)
+            old_gender = _pre.get('gender', member.gender)
 
             _apply_member_email_verification(
                 self.request, member, previous_email=old_email
@@ -1044,12 +1056,20 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
                             DeviceUserMapping.objects.filter(
                                 member=member, device_user_id=old_pin
                             ).update(is_active=False)
-                            queue_device_command(
-                                member,
+                            # Must delete old PIN specifically — queue_device_command
+                            # always uses current member.phone (new PIN), so build
+                            # the delete command directly for the old PIN.
+                            from members.utils.device_access import _delete_cmd_body, _push_to_all_devices, device_commands_live
+                            _del_body = _delete_cmd_body(old_pin)
+                            _live = device_commands_live()
+                            _del_log = DeviceCommandLog.objects.create(
+                                member=member,
                                 action=DeviceCommandLog.ACTION_DELETE,
-                                requested_by=self.request.user,
+                                status=DeviceCommandLog.STATUS_QUEUED if _live else DeviceCommandLog.STATUS_DRY_RUN,
                                 detail=f'auto: phone changed from {old_phone}',
                             )
+                            if _live:
+                                _push_to_all_devices(_del_body, _del_log)
                         new_pin = member.terminal_pin
                         if new_pin:
                             from members.utils.device_mapping import ensure_member_device_mapping
