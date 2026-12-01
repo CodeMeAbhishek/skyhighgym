@@ -9,6 +9,9 @@
     --inv-soft: #f4f6f8;
     --inv-brand: var(--inv-brand-override, #1a1a1a);
     --inv-brand-text: var(--inv-brand-text-override, #fff);
+    /* Always light — invoice is a print document; dark mode must not bleed in */
+    color-scheme: light;
+    background: #fff;
     color: var(--inv-ink);
     font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
     font-size: 12.5px;

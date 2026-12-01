@@ -216,13 +216,6 @@
         </table>
     </div>
 
-    {% if comments %}
-    <section class="shg-inv__comments" aria-label="Comments">
-        <h2 class="shg-inv__comments-title">Comments</h2>
-        <div class="shg-inv__comments-body">{{ comments|linebreaksbr }}</div>
-    </section>
-    {% endif %}
-
     {% if is_refund and refund_info %}
     <div class="shg-inv__refund-note">
         <strong>Refund information.</strong>

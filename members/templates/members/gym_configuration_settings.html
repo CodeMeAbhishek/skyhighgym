@@ -26,8 +26,8 @@
                 <div class="mb-3">
                     <label class="form-label" for="terms_and_conditions">Terms &amp; Conditions</label>
                     <textarea class="form-control" id="terms_and_conditions" name="terms_and_conditions"
-                              rows="6" placeholder="Rules printed on invoices / member cards…">{{ profile.terms_and_conditions }}</textarea>
-                    <div class="form-text">Printed on member invoices and intake forms.</div>
+                              rows="6" placeholder="Rules printed on invoices / member cards…">{{ tax_terms_all }}</textarea>
+                    <div class="form-text">Printed on member invoices and ID cards. Single source — also editable under <a href="{% url 'members:tax_invoice_settings' %}">Tax &amp; Invoice</a>.</div>
                 </div>
                 <div>
                     <label class="form-label" for="attendance_followup_days">Attendance follow-up after (days)</label>

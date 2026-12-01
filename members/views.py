@@ -4528,8 +4528,6 @@ def gym_details_settings(request):
         profile.notify_new_member = bool(request.POST.get('notify_new_member'))
         profile.notify_membership_expiry = bool(request.POST.get('notify_membership_expiry'))
         profile.notify_payment_received = bool(request.POST.get('notify_payment_received'))
-        # Terms & attendance
-        profile.terms_and_conditions = (request.POST.get('terms_and_conditions') or '').strip()
         try:
             profile.attendance_followup_days = max(1, int(request.POST.get('attendance_followup_days') or 7))
         except (ValueError, TypeError):
@@ -4572,7 +4570,7 @@ def gym_details_settings(request):
 @require_http_methods(['GET', 'POST'])
 def gym_configuration_settings(request):
     """Feature-flag configuration page (GymOWL Configuration parity). Accessible from header dropdown."""
-    from members.models import GymProfileSettings
+    from members.models import GymProfileSettings, GymTaxSettings
 
     if not (
         request.user.is_superuser
@@ -4581,12 +4579,16 @@ def gym_configuration_settings(request):
         raise PermissionDenied('You do not have permission to manage gym configuration.')
 
     profile = GymProfileSettings.load()
+    tax = GymTaxSettings.load()
 
     if request.method == 'POST':
         def _flag(name):
             return bool(request.POST.get(name))
 
-        profile.terms_and_conditions = (request.POST.get('terms_and_conditions') or '').strip()
+        # T&C lives in GymTaxSettings — single source for invoices
+        tax.terms_all = (request.POST.get('terms_and_conditions') or '').strip()
+        tax.save(update_fields=['terms_all', 'updated_at'])
+
         try:
             profile.attendance_followup_days = max(1, int(request.POST.get('attendance_followup_days') or 7))
         except (ValueError, TypeError):
@@ -4609,7 +4611,10 @@ def gym_configuration_settings(request):
         messages.success(request, 'Configuration saved.')
         return redirect('members:gym_configuration_settings')
 
-    return render(request, 'members/gym_configuration_settings.html', {'profile': profile})
+    return render(request, 'members/gym_configuration_settings.html', {
+        'profile': profile,
+        'tax_terms_all': tax.terms_all,
+    })
 
 
 @login_required
