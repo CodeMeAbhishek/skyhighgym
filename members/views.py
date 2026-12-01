@@ -1262,21 +1262,35 @@ class MemberDeleteView(LoginRequiredMixin, DeleteView):
 
     def delete(self, request, *args, **kwargs):
         member = self.get_object()
+        _logger = logging.getLogger(__name__)
+        # Snapshot PIN before deletion cascades wipe the member row
+        _pin = member.terminal_pin
+        _name = member.name
         try:
             from members.models import DeviceCommandLog, GymProfileSettings
-            from members.utils.device_access import queue_device_command
+            from members.utils.device_access import (
+                _delete_cmd_body, _push_to_all_devices, device_commands_live,
+            )
             from members.utils.scheduled_blocks import cancel_scheduled_blocks
             _gym = GymProfileSettings.load()
             cancel_scheduled_blocks(member, reason='member deleted from software')
-            if _gym.allow_push_fingerprint and _gym.auto_remove_on_member_delete and member.terminal_pin:
-                queue_device_command(
-                    member,
+            if _gym.allow_push_fingerprint and _gym.auto_remove_on_member_delete and _pin:
+                # Build and queue the DATA DELETE BEFORE super().delete() so the
+                # member row still exists for the FK on DeviceCommandLog. The log
+                # will be cascade-deleted with the member, but DeviceCommandQueue
+                # entries use SET_NULL so the wire command survives.
+                _live = device_commands_live()
+                _del_body = _delete_cmd_body(_pin)
+                _del_log = DeviceCommandLog.objects.create(
+                    member=member,
                     action=DeviceCommandLog.ACTION_DELETE,
-                    requested_by=request.user,
-                    detail='auto: member deleted from software',
+                    status=DeviceCommandLog.STATUS_QUEUED if _live else DeviceCommandLog.STATUS_DRY_RUN,
+                    detail=f'auto: member deleted from software (PIN {_pin})',
                 )
+                if _live:
+                    _push_to_all_devices(_del_body, _del_log)
         except Exception:
-            pass  # Never block member deletion on device errors
+            _logger.exception('delete-member ADMS error for %s pin=%s', _name, _pin)
         return super().delete(request, *args, **kwargs)
 
 def _build_dashboard_metrics(today):
