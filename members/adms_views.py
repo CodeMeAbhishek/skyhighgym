@@ -61,6 +61,26 @@ def adms_getrequest(request):
 
     Device.objects.filter(pk=device.pk).update(last_seen_at=timezone.now())
 
+    # Auto-ACK SENT commands that are older than 60s — this device firmware does not
+    # call devicecmd.aspx for DATA USERINFO commands; a fresh poll means execution is done.
+    from datetime import timedelta
+    from members.models import DeviceCommandLog
+    stale_sent = DeviceCommandQueue.objects.filter(
+        device=device,
+        status=DeviceCommandQueue.STATUS_SENT,
+        sent_at__lt=timezone.now() - timedelta(seconds=60),
+    )
+    stale_log_ids = list(stale_sent.values_list('linked_log_id', flat=True).distinct())
+    stale_sent.update(status=DeviceCommandQueue.STATUS_ACK, acked_at=timezone.now())
+    if stale_log_ids:
+        for log_id in stale_log_ids:
+            if log_id and not DeviceCommandQueue.objects.filter(
+                linked_log_id=log_id, status=DeviceCommandQueue.STATUS_FAILED
+            ).exists():
+                DeviceCommandLog.objects.filter(pk=log_id).update(
+                    status=DeviceCommandLog.STATUS_SENT
+                )
+
     # 1. Check DeviceCommandQueue first (push commands with per-command tracking)
     queued = DeviceCommandQueue.objects.filter(device=device, status=DeviceCommandQueue.STATUS_PENDING).first()
     if queued:
