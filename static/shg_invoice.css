@@ -285,8 +285,8 @@
 .shg-inv__grand th,
 .shg-inv__grand td {
     background: var(--inv-brand) !important;
-    color: var(--inv-brand-text) !important;
     font-weight: 800 !important;
+    /* color comes from inline style on the <tr> (see _invoice_document.html) */
 }
 
 .shg-inv__remarks,

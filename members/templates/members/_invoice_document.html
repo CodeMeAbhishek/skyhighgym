@@ -209,7 +209,7 @@
                 <td>₹{{ surcharge_display }}</td>
             </tr>
             {% endif %}
-            <tr class="shg-inv__grand">
+            <tr class="shg-inv__grand" style="color: {{ gym.accent_text_color|default:'#ffffff' }};">
                 <th scope="row">{% if show_taxes %}Paid amount (incl. GST){% else %}Paid amount{% endif %}</th>
                 <td>₹{{ invoice_amount }}</td>
             </tr>
