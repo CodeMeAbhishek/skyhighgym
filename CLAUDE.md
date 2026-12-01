@@ -63,10 +63,21 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 - `CSRF_TRUSTED_ORIGINS` read from env var
 
 ## Login flow (as of 2026-12-01)
-- **No OTPs** — login is direct username + password only
+- **No OTPs** — login is direct email + password only
+- Login field labelled "Email" — `CustomLoginForm` does email→username lookup before `authenticate()`
 - `custom_login_view.py` auto-detects superuser vs staff via `user.is_superuser` / `user.is_staff`
-- `CustomLoginForm` has only `username` + `password` fields
 - First-time setup redirect still active for accounts needing password setup
+
+## Owner accounts (as of 2026-12-01)
+- **Ajay Pathak** — `ajaypathak2011@gmail.com`, is_superuser=True, Employee pk=18
+- **Ankita Pathak** — `skyhigh.gymfitness@gmail.com`, is_superuser=True, Employee pk=19
+- Both appear on Staff page; no Delete or Deactivate buttons (protected)
+
+## Developer accounts (as of 2026-12-01)
+- **macwinadmin** — `macwinproductions@gmail.com`, is_superuser=True
+- **macwinstaff** — `alphapeakmode@gmail.com`, is_staff=True
+- Not shown as Employee records; skip all notification emails/OTPs
+- `is_developer_account()` in `gym_manager/brand.py` identifies them
 
 ## RBAC / Permissions (as of 2026-12-01)
 - `Role`, `UserRole`, `PermissionMatrix` models in `members/models.py`
@@ -77,7 +88,14 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 - `assign_role_for_employee(employee)` wires RBAC role from job_role
 - `discount` permission action on `PaymentHistory` — hides discount/coupon fields in wizard + renewal
 - Access Control page at `/members/staff/access-control/` (button on employee list)
-- Employee invite flow: Owner generates one-time link → employee sets password → Role assigned
+- Employee invite flow: Owner generates one-time link → auto-emailed via Resend → employee sets password → Role assigned
+- **Access Levels** (`/members/roles/`) and **User Access** (`/members/user-roles/`) pages REMOVED from codebase (2026-12-01) — redundant with invite flow
+- **RBAC fully tested** (2026-12-01) — Playwright browser automation, 103 screenshots, all 7 non-owner roles, zero security bypasses
+
+## Employee protection rules (as of 2026-12-01)
+- Owner (is_superuser) + developer accounts: no Delete or Deactivate buttons in Staff page
+- `emp.is_protected` annotation set in `employee_list()` via `is_developer_account()` check
+- Server-side guards in `employee_delete()` and `employee_toggle_active()` raise `PermissionDenied`
 
 ## Employee model (as of 2026-12-01)
 Full field list on `Employee`:
@@ -140,7 +158,7 @@ Sidebar:
   Setting
     Biometric            → superuser only
     Gym Details          → brand/logo/contact
-    (Access Levels, User Access → superuser only, hidden from staff)
+    (Access Levels + User Access REMOVED from codebase entirely)
 
 Header dropdown:
   Configuration          → /gym-configuration/ (feature flags)
