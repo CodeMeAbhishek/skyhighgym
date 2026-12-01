@@ -87,9 +87,10 @@ def queue_device_command(
     if action == DeviceCommandLog.ACTION_BLOCK:
         member.is_device_blocked = True
         member.save(update_fields=['is_device_blocked'])
-        # TimeZone=0 disables access; biometric template stays intact on device
-        cmd_body = _disable_cmd_body(pin, member.name) if pin else ''
-        default_detail = f'Queued live BLOCK ({cmd_body[:60]})' if live else 'Software block only (DEVICE_COMMANDS_LIVE off)'
+        # DELETE removes user record + biometric template → device shows "No Match" on scan.
+        # UPDATE with TimeZone=0 does NOT block on ZAM180 firmware (TZ=0 = unrestricted).
+        cmd_body = _delete_cmd_body(pin) if pin else ''
+        default_detail = f'Queued live BLOCK/DELETE ({cmd_body[:60]})' if live else 'Software block only (DEVICE_COMMANDS_LIVE off)'
 
     elif action == DeviceCommandLog.ACTION_UNBLOCK:
         member.is_device_blocked = False
