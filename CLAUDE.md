@@ -107,8 +107,8 @@ Singleton (pk=1). Fields:
 ## Accent color system (as of 2026-12-01)
 - `gym_manager/brand.py`: `_relative_luminance()` + `gym_accent_text_color()` (WCAG 2.1)
 - `brand_context()` exposes `gym.accent_color` AND `gym.accent_text_color` to ALL templates
-- `shg_invoice.css`: `--inv-brand-text` CSS var driven by `accent_text_color`
 - Always use `{{ gym.accent_text_color }}` for text ON top of `{{ gym.accent_color }}` backgrounds
+- **Do NOT use CSS variable chains for accent text color on rows/cells** — write it directly as an inline `style` attribute. CSS variable two-hop chains (`--inv-brand-text: var(--inv-brand-text-override, #fff)`) failed in production leaving black-on-black text. Pattern: `style="color: {{ gym.accent_text_color|default:'#ffffff' }};"` on the `<tr>`; `th`/`td` inherit it since no CSS rule overrides color on those children.
 
 ## Header dropdown (as of 2026-12-01)
 Top-right profile menu contains (for staff/superuser):
@@ -180,8 +180,17 @@ Safety: `https://admin.gymowl.in` and local SHG only. No GymOWl save/delete/SMS/
 Files under `docs/audit/` carry the full gym management audit — reference them for feature decisions.
 Parity notes numbered 01–43+ in `docs/audit/10_SCREEN_PARITY/`.
 
+## Employee photos + documents (as of 2026-12-01)
+- Photos and ID proof (Aadhaar/PAN) stored on Cloudinary: `sky-high-gym/employees/photos/emp_{pk}` and `sky-high-gym/employees/id_proof/emp_{pk}_proof` (both `type='authenticated'`)
+- Utility: `members/utils/employee_photos.py` — `save_employee_photo()`, `save_employee_proof()`, `employee_photo_display_url()`, `employee_proof_display_url()`
+- `Employee` model has `photo_cloudinary_id`, `id_proof_cloudinary_id`, `id_proof_filename` fields (migration 0059)
+- Existing local files display as fallback if no Cloudinary ID set yet (no bulk upload command exists for employees unlike members)
+
+## Employee invite flow (as of 2026-12-01)
+- `employee_create_invite` auto-emails the invite link via Resend on submission
+- Success page: green banner if sent, orange warning if email failed; Copy + Send Email buttons both present
+- Link expires in 7 days
+
 ## Pending / known issues (as of 2026-12-01)
 - Supabase DB password should be rotated (exposed in a prior chat) — reset in Supabase dashboard then update `DATABASE_URL` in Render
-- Employee photo upload goes to local `MEDIA_ROOT` — migrate to Cloudinary (like member photos) in a future session
-- `EmployeeInvite` model exists but invite emails are opt-in (no auto-send) — owner copies the link manually
 - `GymProfileSettings` feature flags are stored but NOT yet wired to enforce behaviour in views (e.g., `allow_freeze_membership` doesn't yet gate the freeze button) — wire up in a future session
