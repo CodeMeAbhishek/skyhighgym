@@ -101,6 +101,8 @@
                     {% if field.name == 'pp_package' or field.name == 'pp_plan' or field.name == 'pp_months_duration' or field.name == 'pp_start_date' or field.name == 'pp_end_date' %}js-pp-extra{% endif %}
                     {% if field.name == 'pp_amount' or field.name == 'pp_rem_amount' or field.name == 'pp_payment_method' or field.name == 'pp_transaction_id' %}js-pp-payment{% endif %}
                     {% if field.name == 'membership_plan' or field.name == 'pp_plan' %}d-none{% endif %}
+                    {% if not can_apply_discount and field.name == 'discount_amount' %}d-none{% endif %}
+                    {% if not can_apply_discount and field.name == 'coupon_code' %}d-none{% endif %}
                     "
                     data-field="{{ field.name }}">
                     {% if field.field.widget.input_type == 'checkbox' %}

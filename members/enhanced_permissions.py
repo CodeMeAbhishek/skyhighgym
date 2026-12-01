@@ -53,6 +53,7 @@ EXTENDED_FALLBACK = {
     'email': 'view',
     'bulk_email': 'export',
     'mark': 'change',
+    'discount': 'change',   # apply manual discount / coupon on payment; falls back to PaymentHistory.change
     # CRM / GymOWl desk verbs (fall back to Lead change/add until matrix UI ships)
     'sale': 'change',
     'schedule_followup': 'change',
@@ -865,7 +866,7 @@ _N = False
 _JOB_ROLE_PERMISSIONS = {
     'Gym Owner': {
         'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'audit': _F, 'renew': _F, 'edit_profile': _F, 'bulk_email': _F},
-        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'audit': _F, 'refund': _F, 'invoice': _F},
+        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'audit': _F, 'refund': _F, 'invoice': _F, 'discount': _F},
         'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'audit': _F, 'convert': _F},
         'MemberPlan':      {'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'generate': _F, 'email': _F},
         'Lead':            {'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'manage': _F},
@@ -882,7 +883,7 @@ _JOB_ROLE_PERMISSIONS = {
     },
     'Branch Manager': {
         'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'renew': _F, 'edit_profile': _F, 'bulk_email': _F},
-        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'refund': _F, 'invoice': _F},
+        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'refund': _F, 'invoice': _F, 'discount': _F},
         'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'convert': _F},
         'MemberPlan':      {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'generate': _F, 'email': _F},
         'Lead':            {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'manage': _F},
@@ -897,7 +898,7 @@ _JOB_ROLE_PERMISSIONS = {
     },
     'Front Desk': {
         'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'renew': _F, 'edit_profile': _F, 'bulk_email': _N},
-        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _F, 'audit': _N, 'refund': _N, 'invoice': _F},
+        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _F, 'audit': _N, 'refund': _N, 'invoice': _F, 'discount': _N},
         'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _N, 'audit': _N, 'convert': _N},
         'MemberPlan':      {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'generate': _N, 'email': _N},
         'Lead':            {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _N, 'manage': _N},
@@ -909,7 +910,7 @@ _JOB_ROLE_PERMISSIONS = {
     },
     'Receptionist': {
         'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _F, 'edit_profile': _N, 'bulk_email': _N},
-        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'refund': _N, 'invoice': _F},
+        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'refund': _N, 'invoice': _F, 'discount': _N},
         'MemberMembership':{'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'convert': _N},
         'MemberPlan':      {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'generate': _N, 'email': _N},
         'Lead':            {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'manage': _N},

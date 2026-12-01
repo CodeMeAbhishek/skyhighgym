@@ -248,6 +248,8 @@ def member_registration_wizard(request):
         initial = {k: values[k] for k in values if k in MemberRegistrationPaymentForm.base_fields}
         from decimal import Decimal
 
+        can_apply_discount = has_model_permission(request.user, 'PaymentHistory', 'discount')
+
         sale_list_total = Decimal(str(values.get('suggested_amount') or 0))
         if values.get('add_pp') or values.get('program_selection') == 'PP':
             sale_list_total += Decimal(str(values.get('suggested_pp_amount') or 0))
@@ -264,7 +266,12 @@ def member_registration_wizard(request):
                 _save_session(request, data)
                 return redirect('members:member_add')
             if form.is_valid():
-                data['values'] = _merge_cleaned(values, form.cleaned_data)
+                merged = _merge_cleaned(values, form.cleaned_data)
+                # Silently zero out discount/coupon if user lacks permission
+                if not can_apply_discount:
+                    merged['discount_amount'] = None
+                    merged['coupon_code'] = ''
+                data['values'] = merged
                 data['step'] = 'device'
                 _save_session(request, data)
                 return redirect('members:member_add')
@@ -330,6 +337,11 @@ def member_registration_wizard(request):
     else:
         package_meta_json = '{}'
 
+    # can_apply_discount is only computed on the payment step; default True on others
+    # so superusers / admins always see the field.
+    if step != 'payment':
+        can_apply_discount = True
+
     return render(
         request,
         'members/member_registration_wizard.html',
@@ -346,5 +358,6 @@ def member_registration_wizard(request):
             'phone_preview': values.get('phone'),
             'package_meta_json': package_meta_json,
             'sale_list_total': sale_list_total,
+            'can_apply_discount': can_apply_discount,
         },
     )

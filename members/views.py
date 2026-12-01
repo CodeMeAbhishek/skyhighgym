@@ -2319,6 +2319,8 @@ def renew_member(request, pk, sale_mode='renew'):
     package_meta_json = _renewal_package_meta_json()
     today = timezone.now().date()
 
+    _can_apply_discount = has_model_permission(request.user, 'PaymentHistory', 'discount')
+
     def _sale_form_context(form_obj):
         from members.package_picker import packages_by_category
         selected_pkg = None
@@ -2338,6 +2340,7 @@ def renew_member(request, pk, sale_mode='renew'):
             ),
             'sale_mode': sale_mode,
             'is_resale': is_resale,
+            'can_apply_discount': _can_apply_discount,
         }
 
     # Check if member has any previous PP membership
@@ -2352,6 +2355,11 @@ def renew_member(request, pk, sale_mode='renew'):
             try:
                 from members.sale_profile import apply_member_sale_profile
                 apply_member_sale_profile(member, form.cleaned_data, request.FILES)
+
+                # Strip discount/coupon if user lacks permission (server-side guard)
+                if not _can_apply_discount:
+                    form.cleaned_data['discount_amount'] = None
+                    form.cleaned_data['coupon_code'] = ''
 
                 selected_program = form.cleaned_data.get('program_selection', 'GP')
                 invoice_payment = None

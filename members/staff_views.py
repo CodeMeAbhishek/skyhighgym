@@ -291,7 +291,7 @@ _PERM_MODELS = [
 
 # Actions shown per module (column headers)
 _PERM_ACTIONS = ['view', 'add', 'change', 'delete', 'export', 'audit',
-                 'renew', 'edit_profile', 'refund', 'invoice', 'convert',
+                 'renew', 'edit_profile', 'refund', 'invoice', 'discount', 'convert',
                  'generate', 'email', 'bulk_email', 'manage']
 
 # Human-readable labels for action columns
@@ -299,8 +299,8 @@ _ACTION_LABELS = {
     'view': 'View', 'add': 'Add', 'change': 'Edit', 'delete': 'Delete',
     'export': 'Export', 'audit': 'Audit', 'renew': 'Renew',
     'edit_profile': 'Edit Profile', 'refund': 'Refund', 'invoice': 'Invoice',
-    'convert': 'Convert', 'generate': 'Generate', 'email': 'Email',
-    'bulk_email': 'Bulk Email', 'manage': 'Manage',
+    'discount': 'Discount', 'convert': 'Convert', 'generate': 'Generate',
+    'email': 'Email', 'bulk_email': 'Bulk Email', 'manage': 'Manage',
 }
 
 # Job roles shown in the tab switcher (excludes developer/legacy roles)

@@ -948,7 +948,7 @@
                                             {% endif %}
                                         </div>
                                     {% elif field.name == 'discount_amount' or field.name == 'amount' or field.name == 'rem_amount' or field.name == 'coupon_code' or field.name == 'notes' %}
-                                        <div class="field-group">
+                                        <div class="field-group{% if not can_apply_discount and field.name == 'discount_amount' %} d-none{% endif %}{% if not can_apply_discount and field.name == 'coupon_code' %} d-none{% endif %}">
                                             <label class="field-label{% if field.name == 'amount' %} required{% endif %}" for="{{ field.id_for_label }}">{{ field.label }}</label>
                                             {{ field }}
                                             {% if field.errors %}
