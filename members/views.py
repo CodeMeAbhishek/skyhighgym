@@ -3589,6 +3589,9 @@ def transfer_membership(request, pk, membership_pk):
 
     if not has_model_permission(request.user, 'MemberMembership', 'change'):
         raise PermissionDenied("You do not have permission to transfer memberships.")
+    from members.models import GymProfileSettings
+    if not GymProfileSettings.load().allow_transfer_membership:
+        raise PermissionDenied("Membership transfers are disabled by your gym configuration.")
     
     member = get_object_or_404(Member, pk=pk)
     membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
@@ -3930,6 +3933,9 @@ def upgrade_membership(request, pk, membership_pk):
     """Upgrade an active membership to another package (credit remaining paid value)."""
     if not has_model_permission(request.user, 'MemberMembership', 'change'):
         raise PermissionDenied("You do not have permission to upgrade memberships.")
+    from members.models import GymProfileSettings
+    if not GymProfileSettings.load().allow_upgrade_membership:
+        raise PermissionDenied("Membership upgrades are disabled by your gym configuration.")
 
     from members.membership_upgrade import (
         apply_package_to_membership,
@@ -4104,6 +4110,9 @@ def addon_membership_days(request, pk, membership_pk):
 
     if not has_model_permission(request.user, 'MemberMembership', 'change'):
         raise PermissionDenied('You do not have permission to edit memberships.')
+    from members.models import GymProfileSettings
+    if not GymProfileSettings.load().allow_addon_days:
+        raise PermissionDenied('Add-on days are disabled by your gym configuration.')
 
     member = get_object_or_404(Member, pk=pk)
     membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
@@ -4854,6 +4863,9 @@ def delete_membership(request, pk, membership_pk):
     """Delete a specific membership and all related information."""
     if not has_model_permission(request.user, 'MemberMembership', 'delete'):
         raise PermissionDenied("You do not have permission to delete memberships.")
+    from members.models import GymProfileSettings
+    if not GymProfileSettings.load().allow_delete_membership:
+        raise PermissionDenied("Membership deletion is disabled by your gym configuration.")
     
     member = get_object_or_404(Member, pk=pk)
     membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)

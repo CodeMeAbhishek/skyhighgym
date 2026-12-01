@@ -513,7 +513,7 @@
                     <div class="member-detail-actions d-flex flex-wrap gap-2 align-items-center">
                     {% has_permission request.user 'Member' 'change' as can_edit_member %}
                     {% has_permission request.user 'Member' 'edit_profile' as can_edit_profile %}
-                    {% if can_edit_member or can_edit_profile %}
+                    {% if gym.allow_edit_member_profile and can_edit_member or can_edit_profile %}
                     <a href="{% url 'members:member_edit' member.pk %}" class="btn btn-primary" title="Edit Profile">
                         <i class="fas fa-user-edit" aria-hidden="true"></i> Edit Profile
                     </a>
@@ -1125,11 +1125,13 @@
                                                             {% endif %}
                                                             {% if can_edit_membership and not m.transferred_to and m_active != 'Expired - Transferred' and m_active != 'Unknown' %}
                                                             {% if m_active != 'Expired' %}
+                                                            {% if gym.allow_upgrade_membership %}
                                                             <li>
                                                                 <a class="dropdown-item" href="{% url 'members:upgrade_membership' member.pk m.pk %}">
                                                                     <i class="fas fa-level-up-alt fa-fw me-2" aria-hidden="true"></i> Upgrade
                                                                 </a>
                                                             </li>
+                                                            {% endif %}
                                                             {% if membership_settings.allow_freeze_membership and not m.is_suspended and not m.freeze_pending %}
                                                             <li>
                                                                 <a class="dropdown-item" href="{% url 'members:freeze_membership' member.pk m.pk %}">
@@ -1138,11 +1140,13 @@
                                                             </li>
                                                             {% endif %}
                                                             {% endif %}
+                                                            {% if gym.allow_addon_days %}
                                                             <li>
                                                                 <a class="dropdown-item" href="{% url 'members:addon_membership_days' member.pk m.pk %}">
                                                                     <i class="fas fa-calendar-plus fa-fw me-2" aria-hidden="true"></i> Add-On Days
                                                                 </a>
                                                             </li>
+                                                            {% endif %}
                                                             {% endif %}
                                                             {% if can_renew_member %}
                                                             <li>
@@ -1151,7 +1155,7 @@
                                                                 </a>
                                                             </li>
                                                             {% endif %}
-                                                            {% if can_edit_membership and not m.transferred_to %}
+                                                            {% if can_edit_membership and not m.transferred_to and gym.allow_transfer_membership %}
                                                             <li>
                                                                 <a class="dropdown-item" href="{% url 'members:transfer_membership' member.pk m.pk %}">
                                                                     <i class="fas fa-arrow-right fa-fw me-2" aria-hidden="true"></i> Transfer
@@ -1166,7 +1170,7 @@
                                                                 </a>
                                                             </li>
                                                             {% endif %}
-                                                            {% if can_delete_membership %}
+                                                            {% if can_delete_membership and gym.allow_delete_membership %}
                                                             <li><hr class="dropdown-divider"></li>
                                                             <li>
                                                                 <a class="dropdown-item text-danger" href="{% url 'members:delete_membership' member.pk m.pk %}">

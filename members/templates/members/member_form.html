@@ -340,7 +340,7 @@
                                 </div>
                             </div>
                         </div>
-                        {% if not object and form.referred_by %}
+                        {% if not object and form.referred_by and gym.allow_referral %}
                         <div class="row">
                             <div class="col-12">
                                 <div class="mb-3 referred-by-field">

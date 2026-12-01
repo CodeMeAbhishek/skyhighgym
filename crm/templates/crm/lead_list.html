@@ -430,7 +430,7 @@
                                                 </li>
                                                 {% endfor %}
                                                 {% has_permission user 'Lead' 'delete' as can_delete_enquiry %}
-                                                {% if can_delete_enquiry %}
+                                                {% if can_delete_enquiry and gym.allow_delete_enquiry %}
                                                 <li><hr class="dropdown-divider"></li>
                                                 <li>
                                                     <a class="dropdown-item text-danger" href="{% url 'crm:lead_delete' lead.pk %}">
