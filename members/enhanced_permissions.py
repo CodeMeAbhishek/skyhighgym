@@ -904,6 +904,7 @@ _JOB_ROLE_PERMISSIONS = {
         'Employee':        {'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'StaffShift':      {'view': _F, 'add': _N, 'change': _N},
+        'Coupon':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N},  # view only — apply during renewals
         'MemberReportCard':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
     },
     'Receptionist': {
@@ -913,6 +914,7 @@ _JOB_ROLE_PERMISSIONS = {
         'MemberPlan':      {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'generate': _N, 'email': _N},
         'Lead':            {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'manage': _N},
         'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'Coupon':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N},  # view only — apply during renewals
     },
     'Diet Consultant': {
         'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N},

@@ -282,7 +282,7 @@ _PERM_MODELS = [
     ('Employee',         'Team / Employees'),
     ('StaffShift',       'Staff Shifts'),
     ('Expense',          'Expenses'),
-    ('Coupon',           'Coupons'),
+    ('Coupon',           'Coupons / Discounts'),
     ('MemberReportCard', 'Report Cards'),
     ('AttendanceRecord', 'Attendance'),
     ('AuditLog',         'Audit Log'),
