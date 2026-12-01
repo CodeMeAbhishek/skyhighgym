@@ -209,6 +209,12 @@ Parity notes numbered 01–43+ in `docs/audit/10_SCREEN_PARITY/`.
 - Success page: green banner if sent, orange warning if email failed; Copy + Send Email buttons both present
 - Link expires in 7 days
 
+## GymProfileSettings flag wiring status (as of 2026-12-01)
+All 13 `allow_*` flags are now wired (UI + server-side) except `allow_happy_hours` (no happy-hours pricing feature exists in SHG yet — flag is a stub):
+- `allow_back_date_invoice` → `min=today` on `payment_date`/`invoice_date` in `payment_extra_fields()`, `PaymentHistoryForm`, `UpgradeMembershipForm`
+- `allow_change_package_start_date` → `readonly` + `min=max=today` on `membership_start_date` in `MemberRegistrationPlanForm`; same on `renewal_start_date`/`pp_start_date` in `RenewalForm`
+- `allow_member_search_in_attendance` → member search input in `attendance_live.html` + `attendance_desk` view filters by name/phone/reg_no
+- Other flags wired in prior session: `allow_upgrade_membership`, `allow_addon_days`, `allow_transfer_membership`, `allow_delete_membership`, `allow_referral`, `allow_edit_member_profile`, `allow_delete_enquiry`
+
 ## Pending / known issues (as of 2026-12-01)
 - Supabase DB password should be rotated (exposed in a prior chat) — reset in Supabase dashboard then update `DATABASE_URL` in Render
-- `GymProfileSettings` feature flags are stored but NOT yet wired to enforce behaviour in views (e.g., `allow_freeze_membership` doesn't yet gate the freeze button) — wire up in a future session
