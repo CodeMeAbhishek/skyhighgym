@@ -47,11 +47,11 @@ def _enroll_cmd_body(pin: str, name: str) -> str:
 
 
 def _disable_cmd_body(pin: str, name: str) -> str:
-    """Block/freeze — TimeZone=800 is the eSSL/ZKTeco ADMS sentinel for 'blocked'.
-    TimeZone=0 means 'unrestricted' (open access) in this protocol, not 'denied'.
-    GroupID=0 removes the user from all access groups as a belt-and-suspenders."""
+    """Block/freeze — TimeZone=0 means 'no schedule assigned' on ZAM180 firmware.
+    With Expiration Rule ON on the device, TimeZone=0 triggers 'Access Denied'.
+    GroupID=0 removes the user from all access groups."""
     name_safe = (name or '').replace('\t', ' ')[:50]
-    return f'DATA UPDATE USERINFO PIN={pin}\tName={name_safe}\tPrivilege=0\tPassword=\tCard=\tGroupID=0\tTimeZone=800\tVerifyStyle=0'
+    return f'DATA UPDATE USERINFO PIN={pin}\tName={name_safe}\tPrivilege=0\tPassword=\tCard=\tGroupID=0\tTimeZone=0\tVerifyStyle=0'
 
 
 def _enable_cmd_body(pin: str, name: str) -> str:
@@ -89,14 +89,14 @@ def queue_device_command(
         member.save(update_fields=['is_device_blocked'])
         # TimeZone=0 disables access; biometric template stays intact on device
         cmd_body = _disable_cmd_body(pin, member.name) if pin else ''
-        default_detail = 'Queued live DISABLE (TimeZone=0) to device' if live else 'Software block only (DEVICE_COMMANDS_LIVE off)'
+        default_detail = f'Queued live BLOCK ({cmd_body[:60]})' if live else 'Software block only (DEVICE_COMMANDS_LIVE off)'
 
     elif action == DeviceCommandLog.ACTION_UNBLOCK:
         member.is_device_blocked = False
         member.save(update_fields=['is_device_blocked'])
         # TimeZone=1 restores access; biometric template already on device — no re-enroll needed
         cmd_body = _enable_cmd_body(pin, member.name) if pin else ''
-        default_detail = 'Queued live ENABLE (TimeZone=1) to device' if live else 'Software unblock only (DEVICE_COMMANDS_LIVE off)'
+        default_detail = f'Queued live UNBLOCK ({cmd_body[:60]})' if live else 'Software unblock only (DEVICE_COMMANDS_LIVE off)'
 
     elif action == DeviceCommandLog.ACTION_ENROLL:
         mapping = ensure_member_device_mapping(
