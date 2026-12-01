@@ -14,7 +14,7 @@ from django.utils import timezone
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.urls import reverse_lazy, reverse
 from django.conf import settings
@@ -4528,6 +4528,29 @@ def gym_details_settings(request):
         profile.notify_new_member = bool(request.POST.get('notify_new_member'))
         profile.notify_membership_expiry = bool(request.POST.get('notify_membership_expiry'))
         profile.notify_payment_received = bool(request.POST.get('notify_payment_received'))
+        # Terms & attendance
+        profile.terms_and_conditions = (request.POST.get('terms_and_conditions') or '').strip()
+        try:
+            profile.attendance_followup_days = max(1, int(request.POST.get('attendance_followup_days') or 7))
+        except (ValueError, TypeError):
+            profile.attendance_followup_days = 7
+        # Feature flags — checkboxes (absent = False)
+        def _flag(name):
+            return bool(request.POST.get(name))
+        profile.allow_back_date_invoice = _flag('allow_back_date_invoice')
+        profile.allow_edit_member_profile = _flag('allow_edit_member_profile')
+        profile.allow_delete_membership = _flag('allow_delete_membership')
+        profile.allow_transfer_membership = _flag('allow_transfer_membership')
+        profile.allow_upgrade_membership = _flag('allow_upgrade_membership')
+        profile.allow_freeze_membership = _flag('allow_freeze_membership')
+        profile.apply_gst = _flag('apply_gst')
+        profile.allow_change_package_start_date = _flag('allow_change_package_start_date')
+        profile.allow_addon_days = _flag('allow_addon_days')
+        profile.allow_happy_hours = _flag('allow_happy_hours')
+        profile.allow_delete_enquiry = _flag('allow_delete_enquiry')
+        profile.allow_member_search_in_attendance = _flag('allow_member_search_in_attendance')
+        profile.allow_push_fingerprint = _flag('allow_push_fingerprint')
+        profile.allow_referral = _flag('allow_referral')
         if request.POST.get('clear_logo') in ('1', 'on', 'true', 'yes'):
             if profile.logo:
                 profile.logo.delete(save=False)
@@ -4543,6 +4566,50 @@ def gym_details_settings(request):
         return redirect('members:gym_details_settings')
 
     return render(request, 'members/gym_details_settings.html', _ctx())
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def gym_configuration_settings(request):
+    """Feature-flag configuration page (GymOWL Configuration parity). Accessible from header dropdown."""
+    from members.models import GymProfileSettings
+
+    if not (
+        request.user.is_superuser
+        or has_model_permission(request.user, 'Role', 'manage')
+    ):
+        raise PermissionDenied('You do not have permission to manage gym configuration.')
+
+    profile = GymProfileSettings.load()
+
+    if request.method == 'POST':
+        def _flag(name):
+            return bool(request.POST.get(name))
+
+        profile.terms_and_conditions = (request.POST.get('terms_and_conditions') or '').strip()
+        try:
+            profile.attendance_followup_days = max(1, int(request.POST.get('attendance_followup_days') or 7))
+        except (ValueError, TypeError):
+            profile.attendance_followup_days = 7
+        profile.allow_back_date_invoice = _flag('allow_back_date_invoice')
+        profile.allow_edit_member_profile = _flag('allow_edit_member_profile')
+        profile.allow_delete_membership = _flag('allow_delete_membership')
+        profile.allow_transfer_membership = _flag('allow_transfer_membership')
+        profile.allow_upgrade_membership = _flag('allow_upgrade_membership')
+        profile.allow_freeze_membership = _flag('allow_freeze_membership')
+        profile.apply_gst = _flag('apply_gst')
+        profile.allow_change_package_start_date = _flag('allow_change_package_start_date')
+        profile.allow_addon_days = _flag('allow_addon_days')
+        profile.allow_happy_hours = _flag('allow_happy_hours')
+        profile.allow_delete_enquiry = _flag('allow_delete_enquiry')
+        profile.allow_member_search_in_attendance = _flag('allow_member_search_in_attendance')
+        profile.allow_push_fingerprint = _flag('allow_push_fingerprint')
+        profile.allow_referral = _flag('allow_referral')
+        profile.save()
+        messages.success(request, 'Configuration saved.')
+        return redirect('members:gym_configuration_settings')
+
+    return render(request, 'members/gym_configuration_settings.html', {'profile': profile})
 
 
 @login_required

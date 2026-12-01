@@ -110,7 +110,7 @@ def employee_create(request):
     if not _can_manage_employees(request.user):
         raise PermissionDenied('You do not have permission to add staff.')
 
-    form = EmployeeForm(request.POST or None)
+    form = EmployeeForm(request.POST or None, request.FILES or None)
     if request.method == 'POST' and form.is_valid():
         try:
             emp = form.save()
@@ -133,7 +133,7 @@ def employee_edit(request, pk):
         raise PermissionDenied('You do not have permission to edit staff.')
 
     employee = get_object_or_404(Employee, pk=pk)
-    form = EmployeeForm(request.POST or None, instance=employee)
+    form = EmployeeForm(request.POST or None, request.FILES or None, instance=employee)
     if request.method == 'POST' and form.is_valid():
         try:
             emp = form.save()

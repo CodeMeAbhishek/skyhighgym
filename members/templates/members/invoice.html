@@ -15,7 +15,10 @@
     {% else %}
     @page { size: A4; margin: 0; }
     {% endif %}
-    .shg-inv { --inv-brand-override: {{ gym.accent_color|default:'#1a1a1a' }}; }
+    .shg-inv {
+        --inv-brand-override: {{ gym.accent_color|default:'#1a1a1a' }};
+        --inv-brand-text-override: {{ gym.accent_text_color|default:'#fff' }};
+    }
     .invoice-toast-success {
         background: #d4edda;
         color: #155724;
@@ -55,7 +58,7 @@
     }
     .confirm-dialog-header {
         background: {{ gym.accent_color|default:'#1a1a1a' }};
-        color: #1a1a1a;
+        color: {{ gym.accent_text_color|default:'#fff' }};
         padding: 14px 18px;
         font-size: 16px;
         font-weight: 700;

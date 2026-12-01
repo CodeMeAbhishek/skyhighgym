@@ -1240,6 +1240,11 @@
                         </div>
                     </div>
                     <div class="shg-profile-section">
+                        {% if user.is_staff or user.is_superuser %}
+                        <a class="shg-profile-link" role="menuitem" href="{% url 'members:gym_configuration_settings' %}">
+                            <i class="fas fa-sliders-h fa-fw me-1 opacity-75" aria-hidden="true"></i>Configuration
+                        </a>
+                        {% endif %}
                         <a class="shg-profile-link" role="menuitem" href="{% url 'members:membership_analytics' %}">Analytics</a>
                         <a class="shg-profile-link" role="menuitem" href="{% url 'crm:settings' %}">Enquiry settings</a>
                         <a class="shg-profile-link" role="menuitem" href="{% url 'user_profile' %}">My Profile</a>

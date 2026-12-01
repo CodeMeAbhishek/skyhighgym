@@ -106,6 +106,29 @@ def gym_accent_color():
     )
 
 
+def _relative_luminance(hex_color: str) -> float:
+    """Return WCAG relative luminance (0=black, 1=white) for a hex colour."""
+    h = hex_color.lstrip('#')
+    if len(h) == 3:
+        h = ''.join(c * 2 for c in h)
+    try:
+        r, g, b = int(h[0:2], 16) / 255, int(h[2:4], 16) / 255, int(h[4:6], 16) / 255
+    except (ValueError, IndexError):
+        return 0.0
+    def _lin(c):
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    return 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
+
+
+def gym_accent_text_color() -> str:
+    """Return #fff or #1a1a1a — whichever has better contrast on the accent bg."""
+    try:
+        lum = _relative_luminance(gym_accent_color())
+        return '#1a1a1a' if lum > 0.179 else '#fff'
+    except Exception:
+        return '#fff'
+
+
 def _gym_tax_settings():
     """Return GymTaxSettings singleton, or None if DB is not ready."""
     try:
@@ -177,6 +200,7 @@ def brand_context():
         'contact_line': ' | '.join(contact_line_parts),
         'tagline': gym_tagline(),
         'accent_color': gym_accent_color(),
+        'accent_text_color': gym_accent_text_color(),
     }
 
 

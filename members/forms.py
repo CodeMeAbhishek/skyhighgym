@@ -2448,13 +2448,35 @@ class MemberRegistrationDeviceForm(forms.Form):
 class EmployeeForm(forms.ModelForm):
     class Meta:
         model = Employee
-        fields = ['name', 'phone', 'email', 'job_role', 'activities', 'is_active', 'notes']
+        fields = [
+            'name', 'phone', 'email', 'job_role', 'activities',
+            'gender', 'marital_status', 'date_of_birth', 'anniversary_date',
+            'address',
+            'emergency_contact_name', 'emergency_contact_phone',
+            'joining_date',
+            'shift1_in_time', 'shift1_out_time',
+            'shift2_in_time', 'shift2_out_time',
+            'photo', 'id_proof',
+            'is_active', 'notes',
+        ]
         widgets = {
             'name': forms.TextInput(attrs={'class': 'form-control'}),
             'phone': forms.TextInput(attrs={'class': 'form-control'}),
             'email': forms.EmailInput(attrs={'class': 'form-control'}),
             'job_role': forms.Select(attrs={'class': 'form-select'}),
-            'activities': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'PT, Yoga, …'}),
+            'activities': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'PT, Yoga, Zumba…'}),
+            'gender': forms.RadioSelect(),
+            'marital_status': forms.RadioSelect(),
+            'date_of_birth': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'anniversary_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'address': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
+            'emergency_contact_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'emergency_contact_phone': forms.TextInput(attrs={'class': 'form-control'}),
+            'joining_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'shift1_in_time': forms.TimeInput(attrs={'class': 'form-control', 'type': 'time'}),
+            'shift1_out_time': forms.TimeInput(attrs={'class': 'form-control', 'type': 'time'}),
+            'shift2_in_time': forms.TimeInput(attrs={'class': 'form-control', 'type': 'time'}),
+            'shift2_out_time': forms.TimeInput(attrs={'class': 'form-control', 'type': 'time'}),
             'is_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
         }

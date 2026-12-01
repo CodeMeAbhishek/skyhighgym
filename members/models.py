@@ -1553,6 +1553,40 @@ class GymProfileSettings(models.Model):
         default=False,
         help_text='Send confirmation email to member when payment is recorded.',
     )
+    # ── Terms & attendance ──────────────────────────────────────────────────────
+    terms_and_conditions = models.TextField(
+        blank=True, default='',
+        help_text='T&C text printed on invoices / member cards.',
+    )
+    attendance_followup_days = models.PositiveSmallIntegerField(
+        default=7,
+        help_text='Days of inactivity before an attendance follow-up reminder is flagged.',
+    )
+    # ── Dashboard feature flags ─────────────────────────────────────────────────
+    allow_back_date_invoice = models.BooleanField(
+        default=False,
+        help_text='Allow staff to back-date invoices.',
+    )
+    # ── Member feature flags ────────────────────────────────────────────────────
+    allow_edit_member_profile = models.BooleanField(default=True)
+    allow_delete_membership = models.BooleanField(default=False)
+    allow_transfer_membership = models.BooleanField(default=False)
+    allow_upgrade_membership = models.BooleanField(default=True)
+    allow_freeze_membership = models.BooleanField(default=True)
+    # ── Sales flags ─────────────────────────────────────────────────────────────
+    apply_gst = models.BooleanField(default=False, help_text='Apply GST on invoices.')
+    # ── Membership flags ────────────────────────────────────────────────────────
+    allow_change_package_start_date = models.BooleanField(default=False)
+    allow_addon_days = models.BooleanField(default=False)
+    allow_happy_hours = models.BooleanField(default=False)
+    # ── Enquiry flags ───────────────────────────────────────────────────────────
+    allow_delete_enquiry = models.BooleanField(default=False)
+    # ── Attendance flags ────────────────────────────────────────────────────────
+    allow_member_search_in_attendance = models.BooleanField(default=True)
+    # ── Biometric flags ─────────────────────────────────────────────────────────
+    allow_push_fingerprint = models.BooleanField(default=False)
+    # ── Referral ────────────────────────────────────────────────────────────────
+    allow_referral = models.BooleanField(default=False, help_text='Allow refer-by-member flow.')
     updated_at = models.DateTimeField(auto_now=True)
 
     def save(self, *args, **kwargs):
@@ -1972,6 +2006,49 @@ class Employee(models.Model):
         default='',
         help_text='Optional specialties, e.g. PT, Yoga, Zumba',
     )
+    # Personal details
+    date_of_birth = models.DateField(null=True, blank=True)
+    address = models.TextField(blank=True, default='')
+    # Emergency contact
+    emergency_contact_name = models.CharField(max_length=100, blank=True, default='')
+    emergency_contact_phone = models.CharField(max_length=20, blank=True, default='')
+    # Employment
+    joining_date = models.DateField(null=True, blank=True, help_text='Date of joining the gym')
+    # Profile photo
+    photo = models.ImageField(
+        upload_to='employees/photos/',
+        null=True, blank=True,
+        help_text='Staff profile photo',
+    )
+    # ID proof document (Aadhaar, PAN, etc.)
+    id_proof = models.FileField(
+        upload_to='employees/id_proof/',
+        null=True, blank=True,
+        help_text='Aadhaar / PAN / any government ID',
+    )
+    # Demographics
+    GENDER_MALE = 'M'
+    GENDER_FEMALE = 'F'
+    GENDER_OTHER = 'O'
+    GENDER_CHOICES = [
+        (GENDER_MALE, 'Male'),
+        (GENDER_FEMALE, 'Female'),
+        (GENDER_OTHER, 'Other'),
+    ]
+    gender = models.CharField(max_length=1, choices=GENDER_CHOICES, blank=True, default='')
+    MARITAL_SINGLE = 'S'
+    MARITAL_MARRIED = 'M'
+    MARITAL_CHOICES = [
+        (MARITAL_SINGLE, 'Single'),
+        (MARITAL_MARRIED, 'Married'),
+    ]
+    marital_status = models.CharField(max_length=1, choices=MARITAL_CHOICES, blank=True, default='')
+    anniversary_date = models.DateField(null=True, blank=True, help_text='Wedding anniversary (optional)')
+    # Default shift times (template for attendance)
+    shift1_in_time = models.TimeField(null=True, blank=True, help_text='Default Shift 1 start time')
+    shift1_out_time = models.TimeField(null=True, blank=True, help_text='Default Shift 1 end time')
+    shift2_in_time = models.TimeField(null=True, blank=True, help_text='Default Shift 2 start time (optional)')
+    shift2_out_time = models.TimeField(null=True, blank=True, help_text='Default Shift 2 end time (optional)')
     is_active = models.BooleanField(default=True, db_index=True)
     user = models.OneToOneField(
         'auth.User',

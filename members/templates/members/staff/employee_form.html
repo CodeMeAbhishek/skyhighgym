@@ -1,61 +1,280 @@
 {% extends 'base.html' %}
-
 {% block title %}{{ title }} | {{ gym.short_name }}{% endblock %}
 
+{% block extra_css %}
+<style>
+    .shg-radio-row { display: flex; gap: 1.25rem; flex-wrap: wrap; }
+    .shg-radio-row label { display: flex; align-items: center; gap: .4rem; cursor: pointer; }
+    .shg-radio-row input[type=radio] { accent-color: var(--bs-primary); width: 1.1em; height: 1.1em; }
+    .shg-shift-block { background: var(--bs-tertiary-bg, #f8f9fa); border-radius: .5rem; padding: .9rem 1rem; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="container-fluid px-2 px-sm-3" style="max-width: 720px;">
-    <h2 class="mb-3">{{ title }}</h2>
-    <div class="card shadow-sm">
-        <div class="card-body">
-            <form method="post" novalidate>
-                {% csrf_token %}
-                {% if form.non_field_errors %}
-                <div class="alert alert-danger">{{ form.non_field_errors }}</div>
-                {% endif %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 800px;">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <h2 class="mb-0">{{ title }}</h2>
+        <a href="{% url 'members:employee_list' %}" class="btn btn-outline-secondary btn-sm">
+            <i class="fas fa-arrow-left me-1"></i>Back to Team
+        </a>
+    </div>
+
+    <form method="post" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        {# ── 1. BASIC INFO ─────────────────────────────────────────────────── #}
+        <div class="card shadow-sm mb-3">
+            <div class="card-header"><h6 class="mb-0"><i class="fas fa-user-tie fa-fw me-1"></i>Basic Information</h6></div>
+            <div class="card-body">
+                <div class="row g-3">
+                    {# Photo column #}
+                    <div class="col-md-3 text-center">
+                        {% if employee and employee.photo %}
+                        <img src="{{ employee.photo.url }}" alt="Photo"
+                             id="empPhotoPreview"
+                             class="rounded-circle mb-2 border"
+                             style="width:96px;height:96px;object-fit:cover;">
+                        {% else %}
+                        <div class="rounded-circle bg-secondary d-flex align-items-center justify-content-center mx-auto mb-2"
+                             id="empPhotoPreviewPlaceholder"
+                             style="width:96px;height:96px;">
+                            <i class="fas fa-user-tie fa-2x text-white"></i>
+                        </div>
+                        {% endif %}
+                        <label class="btn btn-outline-secondary btn-sm w-100" for="{{ form.photo.id_for_label }}">
+                            <i class="fas fa-camera me-1"></i>Photo
+                        </label>
+                        {{ form.photo }}
+                        {{ form.photo.errors }}
+                    </div>
+
+                    {# Fields column #}
+                    <div class="col-md-9">
+                        <div class="mb-2">
+                            <label class="form-label fw-semibold" for="{{ form.name.id_for_label }}">Full name <span class="text-danger">*</span></label>
+                            {{ form.name }}
+                            {{ form.name.errors }}
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-sm-6">
+                                <label class="form-label" for="{{ form.phone.id_for_label }}">Phone</label>
+                                {{ form.phone }}
+                                {{ form.phone.errors }}
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label" for="{{ form.email.id_for_label }}">Email</label>
+                                {{ form.email }}
+                                {{ form.email.errors }}
+                            </div>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-sm-6">
+                                <label class="form-label" for="{{ form.job_role.id_for_label }}">Job role</label>
+                                {{ form.job_role }}
+                                {{ form.job_role.errors }}
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label" for="{{ form.activities.id_for_label }}">Specialties</label>
+                                {{ form.activities }}
+                                {{ form.activities.errors }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# ── 2. PERSONAL DETAILS ───────────────────────────────────────────── #}
+        <div class="card shadow-sm mb-3">
+            <div class="card-header"><h6 class="mb-0"><i class="fas fa-id-card fa-fw me-1"></i>Personal Details</h6></div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <label class="form-label">Gender</label>
+                        <div class="shg-radio-row mt-1">
+                            {% for val, lbl in form.fields.gender.choices %}
+                            {% if val %}
+                            <label>
+                                <input type="radio" name="gender" value="{{ val }}"
+                                       {% if form.gender.value == val %}checked{% endif %}>
+                                {{ lbl }}
+                            </label>
+                            {% endif %}
+                            {% endfor %}
+                        </div>
+                        {{ form.gender.errors }}
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label">Marital status</label>
+                        <div class="shg-radio-row mt-1">
+                            {% for val, lbl in form.fields.marital_status.choices %}
+                            {% if val %}
+                            <label>
+                                <input type="radio" name="marital_status" value="{{ val }}"
+                                       {% if form.marital_status.value == val %}checked{% endif %}>
+                                {{ lbl }}
+                            </label>
+                            {% endif %}
+                            {% endfor %}
+                        </div>
+                        {{ form.marital_status.errors }}
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label" for="{{ form.date_of_birth.id_for_label }}">Date of birth</label>
+                        {{ form.date_of_birth }}
+                        {{ form.date_of_birth.errors }}
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label" for="{{ form.anniversary_date.id_for_label }}">Anniversary <span class="text-muted small">(optional)</span></label>
+                        {{ form.anniversary_date }}
+                        {{ form.anniversary_date.errors }}
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label" for="{{ form.joining_date.id_for_label }}">Joining date</label>
+                        {{ form.joining_date }}
+                        {{ form.joining_date.errors }}
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" for="{{ form.address.id_for_label }}">Residential address</label>
+                        {{ form.address }}
+                        {{ form.address.errors }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# ── 3. SHIFT TIMES ────────────────────────────────────────────────── #}
+        <div class="card shadow-sm mb-3">
+            <div class="card-header"><h6 class="mb-0"><i class="fas fa-clock fa-fw me-1"></i>Default Shift Times</h6></div>
+            <div class="card-body">
+                <p class="text-muted small mb-3">These are the employee's default work hours — used as a template when logging attendance shifts.</p>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <div class="shg-shift-block">
+                            <p class="fw-semibold mb-2 small">Shift 1</p>
+                            <div class="row g-2">
+                                <div class="col-6">
+                                    <label class="form-label small" for="{{ form.shift1_in_time.id_for_label }}">In time</label>
+                                    {{ form.shift1_in_time }}
+                                    {{ form.shift1_in_time.errors }}
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label small" for="{{ form.shift1_out_time.id_for_label }}">Out time</label>
+                                    {{ form.shift1_out_time }}
+                                    {{ form.shift1_out_time.errors }}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="shg-shift-block">
+                            <p class="fw-semibold mb-2 small">Shift 2 <span class="text-muted fw-normal">(optional)</span></p>
+                            <div class="row g-2">
+                                <div class="col-6">
+                                    <label class="form-label small" for="{{ form.shift2_in_time.id_for_label }}">In time</label>
+                                    {{ form.shift2_in_time }}
+                                    {{ form.shift2_in_time.errors }}
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label small" for="{{ form.shift2_out_time.id_for_label }}">Out time</label>
+                                    {{ form.shift2_out_time }}
+                                    {{ form.shift2_out_time.errors }}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# ── 4. EMERGENCY CONTACT ──────────────────────────────────────────── #}
+        <div class="card shadow-sm mb-3">
+            <div class="card-header"><h6 class="mb-0"><i class="fas fa-phone-alt fa-fw me-1"></i>Emergency Contact</h6></div>
+            <div class="card-body row g-3">
+                <div class="col-sm-6">
+                    <label class="form-label" for="{{ form.emergency_contact_name.id_for_label }}">Contact name</label>
+                    {{ form.emergency_contact_name }}
+                    {{ form.emergency_contact_name.errors }}
+                </div>
+                <div class="col-sm-6">
+                    <label class="form-label" for="{{ form.emergency_contact_phone.id_for_label }}">Contact phone</label>
+                    {{ form.emergency_contact_phone }}
+                    {{ form.emergency_contact_phone.errors }}
+                </div>
+            </div>
+        </div>
+
+        {# ── 5. DOCUMENTS ──────────────────────────────────────────────────── #}
+        <div class="card shadow-sm mb-3">
+            <div class="card-header"><h6 class="mb-0"><i class="fas fa-file-alt fa-fw me-1"></i>Documents</h6></div>
+            <div class="card-body">
                 <div class="mb-3">
-                    <label class="form-label" for="{{ form.name.id_for_label }}">Name</label>
-                    {{ form.name }}
-                    {{ form.name.errors }}
+                    <label class="form-label" for="{{ form.id_proof.id_for_label }}">
+                        ID proof <span class="text-muted small">(Aadhaar / PAN / Passport)</span>
+                    </label>
+                    {% if employee and employee.id_proof %}
+                    <div class="mb-2">
+                        <a href="{{ employee.id_proof.url }}" target="_blank" class="btn btn-outline-secondary btn-sm">
+                            <i class="fas fa-file me-1"></i>View current document
+                        </a>
+                    </div>
+                    {% endif %}
+                    {{ form.id_proof }}
+                    {{ form.id_proof.errors }}
+                    <div class="form-text">PDF or image. Max 5 MB.</div>
                 </div>
-                <div class="row">
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label" for="{{ form.phone.id_for_label }}">Phone</label>
-                        {{ form.phone }}
-                        {{ form.phone.errors }}
-                    </div>
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label" for="{{ form.email.id_for_label }}">Email</label>
-                        {{ form.email }}
-                        {{ form.email.errors }}
-                    </div>
-                </div>
-                <div class="row">
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label" for="{{ form.job_role.id_for_label }}">Job role</label>
-                        {{ form.job_role }}
-                        {{ form.job_role.errors }}
-                    </div>
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label" for="{{ form.activities.id_for_label }}">Activities</label>
-                        {{ form.activities }}
-                        {{ form.activities.errors }}
-                    </div>
-                </div>
-                <div class="mb-3">
+                <div>
                     <label class="form-label" for="{{ form.notes.id_for_label }}">Notes</label>
                     {{ form.notes }}
                     {{ form.notes.errors }}
                 </div>
-                <div class="form-check mb-3">
-                    {{ form.is_active }}
-                    <label class="form-check-label" for="{{ form.is_active.id_for_label }}">Active</label>
-                </div>
-                <div class="d-flex gap-2">
-                    <button type="submit" class="btn btn-primary"><i class="fas fa-save" aria-hidden="true"></i> Save</button>
-                    <a href="{% url 'members:employee_list' %}" class="btn btn-outline-secondary"><i class="fas fa-times" aria-hidden="true"></i> Cancel</a>
-                </div>
-            </form>
+            </div>
         </div>
-    </div>
+
+        {# ── 6. STATUS ─────────────────────────────────────────────────────── #}
+        <div class="card shadow-sm mb-3">
+            <div class="card-body">
+                <div class="form-check">
+                    {{ form.is_active }}
+                    <label class="form-check-label fw-semibold" for="{{ form.is_active.id_for_label }}">Active</label>
+                    <div class="form-text">Inactive staff are hidden from trainer assignment dropdowns.</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex gap-2 mb-5">
+            <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>Save</button>
+            <a href="{% url 'members:employee_list' %}" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
 </div>
+
+<script>
+/* Live photo preview */
+document.addEventListener('DOMContentLoaded', function () {
+    var input = document.getElementById('{{ form.photo.id_for_label }}');
+    if (!input) return;
+    input.classList.add('d-none');   // hide raw file input — label acts as trigger
+    input.addEventListener('change', function () {
+        if (!this.files || !this.files[0]) return;
+        var url = URL.createObjectURL(this.files[0]);
+        var preview = document.getElementById('empPhotoPreview');
+        var placeholder = document.getElementById('empPhotoPreviewPlaceholder');
+        if (preview) {
+            preview.src = url;
+        } else if (placeholder) {
+            var img = document.createElement('img');
+            img.src = url;
+            img.className = 'rounded-circle mb-2 border';
+            img.style.cssText = 'width:96px;height:96px;object-fit:cover;';
+            img.id = 'empPhotoPreview';
+            placeholder.replaceWith(img);
+        }
+    });
+});
+</script>
 {% endblock %}
