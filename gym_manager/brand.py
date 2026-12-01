@@ -175,7 +175,7 @@ def gym_place_of_supply():
 
 
 def brand_context():
-    """Template-ready brand dict."""
+    """Template-ready brand dict including all GymProfileSettings feature flags."""
     gstin = gym_gstin()
     contact = gym_contact()
     contact_line_parts = []
@@ -183,7 +183,7 @@ def brand_context():
         contact_line_parts.append(f'GSTIN: {gstin}')
     if contact:
         contact_line_parts.append(f'Contact: {contact}')
-    return {
+    ctx = {
         'name': gym_name(),
         'short_name': gym_short_name(),
         'branch': gym_branch(),
@@ -202,6 +202,18 @@ def brand_context():
         'accent_color': gym_accent_color(),
         'accent_text_color': gym_accent_text_color(),
     }
+    # Expose all GymProfileSettings feature flags so templates can use gym.allow_* etc.
+    profile = _gym_profile_settings()
+    if profile is not None:
+        for field in profile._meta.get_fields():
+            name = field.name
+            if name in ctx or name in ('id', 'logo'):
+                continue
+            try:
+                ctx[name] = getattr(profile, name)
+            except Exception:
+                pass
+    return ctx
 
 
 def split_email_list(value):
