@@ -109,15 +109,20 @@ def adms_devicecmd(request):
     """
     Device reports command execution result here.
 
-    GET /iclock/devicecmd.aspx?SN=<sn>&CmdID=<id>&Return=<val>&CMD=<type>
+    Device POSTs with SN in query string, ID/Return/CMD in POST body:
+      POST /iclock/devicecmd.aspx?SN=<sn>
+      Body: ID=<cmd_id>&Return=<val>&CMD=DATA
+
     Return >= 0 = success; negative = error.
+    Note: 'ID' not 'CmdID' — matches ADMS spec (s0x90/zkteco-adms reference).
     """
     from django.utils import timezone
     from members.models import Device, DeviceCommandLog, DeviceCommandQueue
 
     sn = request.GET.get('SN', '')
-    cmd_id_str = request.GET.get('CmdID', '')
-    ret_val_str = request.GET.get('Return', '')
+    # ID and Return come in the POST body; fall back to GET for older firmware variants
+    cmd_id_str = request.POST.get('ID', '') or request.GET.get('ID', '') or request.GET.get('CmdID', '')
+    ret_val_str = request.POST.get('Return', '') or request.GET.get('Return', '')
 
     try:
         device = Device.objects.get(serial_number=sn)
