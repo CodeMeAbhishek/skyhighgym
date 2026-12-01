@@ -27,19 +27,19 @@
           {% endif %}
         </div>
         <div class="col-6 col-md-3">
-          <div class="text-muted small mb-1">Enrollment</div>
+          <div class="text-muted small mb-1">Registration</div>
           {% if is_enrolled %}
-          <span class="badge bg-success">Enrolled</span>
+          <span class="badge bg-success">Registered on reader</span>
           {% else %}
-          <span class="badge bg-secondary">Not enrolled</span>
+          <span class="badge bg-secondary">Not registered</span>
           {% endif %}
         </div>
         <div class="col-6 col-md-3">
-          <div class="text-muted small mb-1">Door access</div>
+          <div class="text-muted small mb-1">Entry status</div>
           {% if member.is_device_blocked %}
-          <span class="badge bg-danger">Blocked</span>
+          <span class="badge bg-danger">Suspended</span>
           {% else %}
-          <span class="badge bg-success">Allowed</span>
+          <span class="badge bg-success">Active</span>
           {% endif %}
         </div>
         <div class="col-6 col-md-3">
@@ -57,7 +57,7 @@
       <div class="mt-3">
         <span class="badge bg-warning text-dark">
           <span class="spinner-border spinner-border-sm me-1" role="status"></span>
-          {{ pending_commands|length }} command{{ pending_commands|length|pluralize }} in progress
+          {{ pending_commands|length }} command{{ pending_commands|length|pluralize }} sending…
         </span>
         {% for pc in pending_commands %}
         <span class="badge bg-light text-dark border ms-1 small">{% if pc.device %}{{ pc.device.name|default:pc.device.serial_number }}{% else %}Unknown device{% endif %} — {{ pc.cmd_body|truncatechars:30 }}</span>
@@ -66,6 +66,24 @@
       {% endif %}
     </div>
   </div>
+
+  {# ── Contextual guidance cards ────────────────────────────────────────────── #}
+  {% if member.is_device_blocked %}
+  <div class="alert alert-warning mb-3">
+    <div class="fw-semibold mb-1"><i class="fas fa-ban me-2"></i>{{ member.name }} is suspended from entry</div>
+    <div class="small">Their biometric has been removed from the reader. When you're ready to restore access:</div>
+    <ol class="small mb-0 mt-1 ps-3">
+      <li>Click <strong>Restore access</strong> below</li>
+      <li>Ask {{ member.name }} to scan their face at the door reader to re-register</li>
+    </ol>
+  </div>
+  {% elif device_pin and not is_enrolled and commands %}
+  {# Unblocked but not registered — likely just restored #}
+  <div class="alert alert-info mb-3">
+    <div class="fw-semibold mb-1"><i class="fas fa-check-circle me-2"></i>Access restored — one more step</div>
+    <div class="small">Ask <strong>{{ member.name }}</strong> to scan their face at the door reader to re-register their biometric. They won't be able to enter until they do this.</div>
+  </div>
+  {% endif %}
 
   {# ── Action buttons ───────────────────────────────────────────────────────── #}
   {% if can_change_device %}
@@ -78,7 +96,7 @@
         {% csrf_token %}
         <input type="hidden" name="action" value="ENROLL">
         <button type="submit" class="btn btn-success" {% if not device_pin %}disabled title="Add phone number first"{% endif %}>
-          <i class="fas fa-plus-circle me-1"></i>Push to reader
+          <i class="fas fa-plus-circle me-1"></i>Register on reader
         </button>
       </form>
 
@@ -86,7 +104,7 @@
         {% csrf_token %}
         <input type="hidden" name="action" value="DELETE">
         <button type="submit" class="btn btn-outline-danger" {% if not device_pin %}disabled{% endif %}>
-          <i class="fas fa-trash-alt me-1"></i>Remove from reader
+          <i class="fas fa-trash-alt me-1"></i>Remove registration
         </button>
       </form>
 
@@ -95,7 +113,7 @@
         {% csrf_token %}
         <input type="hidden" name="action" value="UNBLOCK">
         <button type="submit" class="btn btn-outline-success" {% if not device_pin %}disabled{% endif %}>
-          <i class="fas fa-unlock me-1"></i>Unblock access
+          <i class="fas fa-unlock me-1"></i>Restore access
         </button>
       </form>
       {% else %}
@@ -103,18 +121,9 @@
         {% csrf_token %}
         <input type="hidden" name="action" value="BLOCK">
         <button type="submit" class="btn btn-outline-warning" {% if not device_pin %}disabled{% endif %}>
-          <i class="fas fa-ban me-1"></i>Block access
+          <i class="fas fa-ban me-1"></i>Suspend entry
         </button>
       </form>
-      {% endif %}
-      {% if member.is_device_blocked %}
-      <div class="w-100 mt-1">
-        <div class="alert alert-warning small mb-0 py-2">
-          <i class="fas fa-exclamation-triangle me-1"></i>
-          <strong>Re-enrollment required after unblocking.</strong>
-          Blocking removes the member's biometric template from the reader. After unblocking they must re-enroll their face/fingerprint at the physical device before scanning will work.
-        </div>
-      </div>
       {% endif %}
 
       <button class="btn btn-outline-secondary" disabled title="Fingerprint/face capture must be done at the physical device">
@@ -133,7 +142,7 @@
     </div>
     {% if not device_commands_live %}
     <div class="card-footer text-muted small">
-      <i class="fas fa-info-circle me-1"></i>Live reader push is off for this gym — commands are recorded in software only. Enable <code>DEVICE_COMMANDS_LIVE</code> to send to the reader.
+      <i class="fas fa-info-circle me-1"></i>Live reader push is off — commands are recorded in software only. Enable <code>DEVICE_COMMANDS_LIVE</code> to send to the reader.
     </div>
     {% endif %}
   </div>
@@ -147,7 +156,7 @@
   {# ── Device-side enrollment status (from last USERINFO sync) ─────────────── #}
   {% if device_users %}
   <div class="card shadow-sm mb-3">
-    <div class="card-header fw-semibold"><i class="fas fa-broadcast-tower me-2"></i>Enrolled on readers</div>
+    <div class="card-header fw-semibold"><i class="fas fa-broadcast-tower me-2"></i>Registered on readers</div>
     <div class="table-responsive">
       <table class="table table-sm mb-0 align-middle">
         <thead>
@@ -183,7 +192,7 @@
   {% elif device_pin %}
   <div class="card shadow-sm mb-3">
     <div class="card-body text-muted small">
-      <i class="fas fa-broadcast-tower me-2"></i>No USERINFO sync data for PIN {{ device_pin }} yet. After pushing to reader, trigger a USERINFO pull from the <a href="{% url 'members:device_list' %}">Devices</a> page.
+      <i class="fas fa-broadcast-tower me-2"></i>No USERINFO sync data for PIN {{ device_pin }} yet. After registering on reader, trigger a USERINFO pull from the <a href="{% url 'members:device_list' %}">Devices</a> page.
     </div>
   </div>
   {% endif %}
@@ -229,18 +238,21 @@
           <tr>
             <td class="text-muted small text-nowrap">{{ cmd.created_at|date:"d M, H:i" }}</td>
             <td>
-              {% if cmd.action == 'ENROLL' %}<span class="badge bg-success">Enroll</span>
-              {% elif cmd.action == 'BLOCK' %}<span class="badge bg-danger">Block</span>
-              {% elif cmd.action == 'UNBLOCK' %}<span class="badge bg-primary">Unblock</span>
-              {% elif cmd.action == 'DELETE' %}<span class="badge bg-warning text-dark">Remove</span>
+              {% if cmd.action == 'ENROLL' %}<span class="badge bg-success">Registered</span>
+              {% elif cmd.action == 'BLOCK' %}<span class="badge bg-danger">Suspended</span>
+              {% elif cmd.action == 'UNBLOCK' %}<span class="badge bg-primary">Restored</span>
+              {% elif cmd.action == 'DELETE' %}<span class="badge bg-warning text-dark">Removed</span>
               {% else %}<span class="badge bg-secondary">{{ cmd.action }}</span>{% endif %}
             </td>
             <td>
-              {% if cmd.status == 'SENT' %}<span class="badge bg-success" title="Device received command and confirmed via ACK callback">Sent ✓</span>
+              {% if cmd.status == 'SENT' %}<span class="badge bg-success">Done ✓</span>
               {% elif cmd.status == 'DRY_RUN' %}<span class="badge bg-secondary">Software only</span>
-              {% elif cmd.status == 'QUEUED' %}<span class="badge bg-warning text-dark">Queued</span>
+              {% elif cmd.status == 'QUEUED' %}
+                <span class="badge bg-warning text-dark">
+                  <span class="spinner-border spinner-border-sm me-1" role="status" style="width:.6rem;height:.6rem;"></span>Sending…
+                </span>
               {% elif cmd.status == 'FAILED' %}<span class="badge bg-danger">Failed</span>
-              {% else %}<span class="badge bg-light text-dark border" title="Device re-polled after delivery — execution assumed but not confirmed. Trigger a USERINFO sync to verify.">{{ cmd.status }}</span>{% endif %}
+              {% else %}<span class="badge bg-light text-dark border" title="Device re-polled after delivery — execution assumed but not confirmed. Trigger a USERINFO sync to verify.">Done ✓</span>{% endif %}
             </td>
             <td class="small">{% if cmd.requested_by %}{{ cmd.requested_by.get_full_name|default:cmd.requested_by.username }}{% else %}system{% endif %}</td>
             <td class="text-muted small">{{ cmd.detail|truncatechars:60 }}</td>
