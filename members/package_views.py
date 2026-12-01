@@ -6,6 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Q
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
@@ -124,6 +125,8 @@ def package_toggle_active(request, pk):
     pkg.is_active = not pkg.is_active
     pkg.save(update_fields=['is_active', 'updated_at'])
     state = 'activated' if pkg.is_active else 'deactivated'
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return JsonResponse({'ok': True, 'is_active': pkg.is_active,
+                             'msg': f'Package “{pkg.name}” {state}.'})
     messages.success(request, f'Package “{pkg.name}” {state}.')
-    # Always return to the full list so the row stays visible with Activate/Deactivate.
     return redirect('members:package_list')

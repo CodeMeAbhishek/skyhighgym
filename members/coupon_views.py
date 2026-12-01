@@ -15,7 +15,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Q, Sum
 from django.db.models.functions import Coalesce
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
@@ -212,8 +212,13 @@ def coupon_toggle_status(request, pk):
 
     coupon = get_object_or_404(Coupon, pk=pk)
     coupon.refresh_expired_status(save=True)
+    is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+
     if coupon.status == Coupon.STATUS_EXPIRED:
-        messages.info(request, f'{coupon.code} is expired and cannot be reactivated from here. Extend Valid until, then set Active.')
+        info_msg = f'{coupon.code} is expired and cannot be reactivated from here. Extend Valid until, then set Active.'
+        if is_ajax:
+            return JsonResponse({'ok': False, 'error': info_msg})
+        messages.info(request, info_msg)
         return redirect('members:coupon_list')
 
     if coupon.status == Coupon.STATUS_ACTIVE:
@@ -223,11 +228,16 @@ def coupon_toggle_status(request, pk):
         if coupon.valid_until < timezone.now().date():
             coupon.status = Coupon.STATUS_EXPIRED
             coupon.save(update_fields=['status', 'updated_at'])
-            messages.info(request, f'{coupon.code} is past its valid date — marked expired.')
+            info_msg = f'{coupon.code} is past its valid date — marked expired.'
+            if is_ajax:
+                return JsonResponse({'ok': False, 'error': info_msg})
+            messages.info(request, info_msg)
             return redirect('members:coupon_list')
         coupon.status = Coupon.STATUS_ACTIVE
         msg = f'{coupon.code} activated.'
     coupon.save(update_fields=['status', 'updated_at'])
+    if is_ajax:
+        return JsonResponse({'ok': True, 'status': coupon.status, 'msg': msg})
     messages.success(request, msg)
     return redirect('members:coupon_list')
 

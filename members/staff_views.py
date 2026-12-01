@@ -9,6 +9,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Q
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
@@ -195,6 +196,9 @@ def employee_toggle_active(request, pk):
     employee.is_active = not employee.is_active
     employee.save(update_fields=['is_active', 'updated_at'])
     state = 'active' if employee.is_active else 'inactive'
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return JsonResponse({'ok': True, 'is_active': employee.is_active,
+                             'msg': f'”{employee.name}” is now {state}.'})
     messages.success(request, f'”{employee.name}” is now {state}.')
     return redirect('members:employee_list')
 
@@ -527,19 +531,33 @@ def employee_resend_invite(request, pk):
         employee=employee, status=EmployeeInvite.PENDING
     ).order_by('-created_at').first()
 
+    is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+
     if not invite:
-        messages.warning(request, f'No pending invite found for {employee.name}. Create one first.')
+        warn_msg = f'No pending invite found for {employee.name}. Create one first.'
+        if is_ajax:
+            return JsonResponse({'ok': False, 'error': warn_msg})
+        messages.warning(request, warn_msg)
         return redirect('members:employee_list')
 
     try:
         from members.utils.invite_email import send_employee_invite_email
         sent = send_employee_invite_email(invite, request)
         if sent:
-            messages.success(request, f'Invite email resent to {invite.login_email}.')
+            ok_msg = f'Invite email resent to {invite.login_email}.'
+            if is_ajax:
+                return JsonResponse({'ok': True, 'msg': ok_msg})
+            messages.success(request, ok_msg)
         else:
-            messages.warning(request, f'Could not deliver email to {invite.login_email} — share the link manually.')
+            warn_msg = f'Could not deliver email to {invite.login_email} — share the link manually.'
+            if is_ajax:
+                return JsonResponse({'ok': False, 'error': warn_msg})
+            messages.warning(request, warn_msg)
     except Exception as exc:
-        messages.error(request, f'Email error: {exc}')
+        err_msg = f'Email error: {exc}'
+        if is_ajax:
+            return JsonResponse({'ok': False, 'error': err_msg})
+        messages.error(request, err_msg)
 
     return redirect('members:employee_list')
 

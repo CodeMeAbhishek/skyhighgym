@@ -1812,6 +1812,28 @@
           new bootstrap.Tooltip(tooltipTriggerEl)
         })
       });
+
+      // Sidebar scroll position persistence across page navigations
+      (function () {
+        var SCROLL_KEY = 'shg.sidebar.scrollTop';
+        var sidebarScroll = document.querySelector('.app-sidebar-scroll');
+        if (!sidebarScroll) return;
+
+        // Restore saved position immediately (before first paint if possible)
+        try {
+          var saved = sessionStorage.getItem(SCROLL_KEY);
+          if (saved) sidebarScroll.scrollTop = parseInt(saved, 10) || 0;
+        } catch (e) {}
+
+        // Save position just before leaving the page
+        window.addEventListener('pagehide', function () {
+          try { sessionStorage.setItem(SCROLL_KEY, sidebarScroll.scrollTop); } catch (e) {}
+        });
+        // pagehide doesn't fire in all browsers on form submit — beforeunload is the fallback
+        window.addEventListener('beforeunload', function () {
+          try { sessionStorage.setItem(SCROLL_KEY, sidebarScroll.scrollTop); } catch (e) {}
+        });
+      })();
       
       // Reliable clipboard helper for EXE / HTTP (Clipboard API often unavailable)
       window.copyTextToClipboard = function(text) {
@@ -2198,6 +2220,67 @@
       });
       window.markRequiredFieldAsterisks = markRequiredLabels;
     })();
+    </script>
+    <script>
+    // Global fetch form handler — opt-in with data-fetch-submit on any <form>
+    // Success toast:  data-fetch-msg-ok="Text shown on success"
+    // Error toast:    data-fetch-msg-err="Text shown on failure" (default: 'Action failed.')
+    // Dispatches fetch:success / fetch:error custom events on the form after each request,
+    // so per-page JS can do DOM manipulation without reimplementing the fetch boilerplate.
+    (function () {
+        document.addEventListener('submit', function (e) {
+            var form = e.target;
+            if (!form.hasAttribute('data-fetch-submit')) return;
+            e.preventDefault();
+            e.stopPropagation();
+
+            var csrf = form.querySelector('[name=csrfmiddlewaretoken]');
+            if (!csrf) return;
+
+            var btns = form.querySelectorAll('[type=submit]');
+            btns.forEach(function (b) { b._origDisabled = b.disabled; b.disabled = true; });
+
+            fetch(form.action || window.location.href, {
+                method: (form.method || 'POST').toUpperCase(),
+                body: new FormData(form),
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin',
+                redirect: 'follow'
+            }).then(function (resp) {
+                return resp.text().then(function (body) {
+                    return { ok: resp.ok, status: resp.status, body: body,
+                             ct: resp.headers.get('content-type') || '' };
+                });
+            }).then(function (r) {
+                var json = null;
+                if (r.ct.indexOf('application/json') !== -1) {
+                    try { json = JSON.parse(r.body); } catch (_) {}
+                }
+
+                if (r.ok) {
+                    if (json && json.messages && typeof handleAjaxNotifications === 'function') {
+                        handleAjaxNotifications(json);
+                    } else if (json && json.msg && typeof notifySuccess === 'function') {
+                        notifySuccess(json.msg);
+                    } else {
+                        var okMsg = form.getAttribute('data-fetch-msg-ok') || form.getAttribute('data-fetch-msg');
+                        if (okMsg && typeof notifySuccess === 'function') notifySuccess(okMsg);
+                    }
+                    form.dispatchEvent(new CustomEvent('fetch:success', { bubbles: true, detail: { json: json, status: r.status } }));
+                } else {
+                    var errMsg = form.getAttribute('data-fetch-msg-err') || 'Action failed. Please try again.';
+                    if (json && json.error) errMsg = json.error;
+                    if (typeof notifyError === 'function') notifyError(errMsg);
+                    form.dispatchEvent(new CustomEvent('fetch:error', { bubbles: true, detail: { json: json, status: r.status } }));
+                }
+            }).catch(function () {
+                var errMsg = form.getAttribute('data-fetch-msg-err') || 'Network error. Please try again.';
+                if (typeof notifyError === 'function') notifyError(errMsg);
+            }).finally(function () {
+                btns.forEach(function (b) { b.disabled = b._origDisabled || false; });
+            });
+        }, true);
+    }());
     </script>
     {% block extrajs %}{% endblock %}
 </body>

@@ -84,23 +84,23 @@
                     <td class="text-nowrap">{{ coupon.valid_until|date:"d M Y" }}</td>
                     <td>
                         {% if coupon.status == 'active' %}
-                        <span class="badge text-bg-success">Active</span>
+                        <span class="badge text-bg-success coupon-status-badge">Active</span>
                         {% elif coupon.status == 'deactivated' %}
-                        <span class="badge text-bg-secondary">Deactivated</span>
+                        <span class="badge text-bg-secondary coupon-status-badge">Deactivated</span>
                         {% else %}
-                        <span class="badge text-bg-warning text-dark">Expired</span>
+                        <span class="badge text-bg-warning text-dark coupon-status-badge">Expired</span>
                         {% endif %}
                     </td>
                     <td class="text-end text-nowrap">{{ coupon.used_count }} / {{ coupon.max_redemptions }}</td>
                     <td class="text-end text-nowrap">
                         {% if can_change %}
                         <a class="btn btn-sm btn-outline-secondary" href="{% url 'members:coupon_edit' coupon.pk %}"><i class="fas fa-edit" aria-hidden="true"></i> Edit</a>
-                        <form method="post" action="{% url 'members:coupon_toggle_status' coupon.pk %}" class="d-inline">
+                        <form method="post" action="{% url 'members:coupon_toggle_status' coupon.pk %}" class="d-inline js-coupon-toggle" data-fetch-submit>
                             {% csrf_token %}
                             {% if coupon.status == 'active' %}
-                            <button type="submit" class="btn btn-sm btn-outline-warning"><i class="fas fa-ban" aria-hidden="true"></i> Deactivate</button>
+                            <button type="submit" class="btn btn-sm btn-outline-warning" data-status="active"><i class="fas fa-ban" aria-hidden="true"></i> Deactivate</button>
                             {% elif coupon.status == 'deactivated' %}
-                            <button type="submit" class="btn btn-sm btn-outline-success"><i class="fas fa-check-circle" aria-hidden="true"></i> Activate</button>
+                            <button type="submit" class="btn btn-sm btn-outline-success" data-status="deactivated"><i class="fas fa-check-circle" aria-hidden="true"></i> Activate</button>
                             {% endif %}
                         </form>
                         {% endif %}
@@ -141,4 +141,39 @@
     </nav>
     {% endif %}
 </div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+document.addEventListener('fetch:success', function (e) {
+    var form = e.target;
+    if (!form.classList.contains('js-coupon-toggle')) return;
+    var json = e.detail && e.detail.json;
+    if (!json) return;
+    var row = form.closest('tr');
+    var badge = row.querySelector('.coupon-status-badge');
+    var btn = form.querySelector('button[type="submit"]');
+    var newStatus = json.status;
+    if (newStatus === 'active') {
+        badge.textContent = 'Active'; badge.className = 'badge text-bg-success coupon-status-badge';
+        btn.dataset.status = 'active';
+        btn.className = 'btn btn-sm btn-outline-warning';
+        btn.innerHTML = '<i class="fas fa-ban" aria-hidden="true"></i> Deactivate';
+    } else if (newStatus === 'deactivated') {
+        badge.textContent = 'Deactivated'; badge.className = 'badge text-bg-secondary coupon-status-badge';
+        btn.dataset.status = 'deactivated';
+        btn.className = 'btn btn-sm btn-outline-success';
+        btn.innerHTML = '<i class="fas fa-check-circle" aria-hidden="true"></i> Activate';
+    } else if (newStatus === 'expired') {
+        badge.textContent = 'Expired'; badge.className = 'badge text-bg-warning text-dark coupon-status-badge';
+        btn.remove();
+    }
+});
+document.addEventListener('fetch:error', function (e) {
+    var form = e.target;
+    if (!form.classList.contains('js-coupon-toggle')) return;
+    var json = e.detail && e.detail.json;
+    if (json && json.error && typeof notifyWarning === 'function') notifyWarning(json.error);
+});
+</script>
 {% endblock %}

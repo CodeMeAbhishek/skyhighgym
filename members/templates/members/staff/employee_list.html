@@ -75,9 +75,9 @@
                     <td>{{ emp.activities|default:"—" }}</td>
                     <td>
                         {% if emp.is_active %}
-                        <span class="badge bg-success">Active</span>
+                        <span class="badge bg-success emp-status-badge">Active</span>
                         {% else %}
-                        <span class="badge bg-secondary">Inactive</span>
+                        <span class="badge bg-secondary emp-status-badge">Inactive</span>
                         {% endif %}
                     </td>
                     <td>
@@ -89,7 +89,7 @@
                             {% if emp.pk in pending_invite_map %}
                             {# Pending invite exists — offer resend + copy #}
                             <div class="d-flex flex-wrap gap-1 align-items-center">
-                                <form method="post" action="{% url 'members:employee_resend_invite' emp.pk %}" class="d-inline js-busy-on-submit">
+                                <form method="post" action="{% url 'members:employee_resend_invite' emp.pk %}" class="d-inline js-emp-resend">
                                     {% csrf_token %}
                                     <button type="submit" class="btn btn-xs btn-outline-primary" style="font-size:0.75rem; padding:2px 7px;">
                                         <i class="fas fa-paper-plane me-1"></i>Send
@@ -111,14 +111,14 @@
                     {% if can_manage %}
                     <td class="text-end text-nowrap">
                         <a href="{% url 'members:employee_edit' emp.pk %}" class="btn btn-sm btn-outline-primary"><i class="fas fa-edit" aria-hidden="true"></i> Edit</a>
-                        <form method="post" action="{% url 'members:employee_toggle' emp.pk %}" class="d-inline">
+                        <form method="post" action="{% url 'members:employee_toggle' emp.pk %}" class="d-inline js-emp-toggle">
                             {% csrf_token %}
                             {% if emp.is_active %}
-                            <button type="submit" class="btn btn-sm btn-outline-warning">
+                            <button type="submit" class="btn btn-sm btn-outline-warning" data-active="1">
                                 <i class="fas fa-ban" aria-hidden="true"></i> Deactivate
                             </button>
                             {% else %}
-                            <button type="submit" class="btn btn-sm btn-outline-success">
+                            <button type="submit" class="btn btn-sm btn-outline-success" data-active="0">
                                 <i class="fas fa-check-circle" aria-hidden="true"></i> Activate
                             </button>
                             {% endif %}
@@ -156,6 +156,53 @@
     </nav>
     {% endif %}
 </div>
+
+{% block extrajs %}
+<script>
+// Toggle: use global fetch mechanism + DOM update on fetch:success
+document.querySelectorAll('.js-emp-toggle').forEach(function (form) {
+    form.setAttribute('data-fetch-submit', '');
+});
+document.addEventListener('fetch:success', function (e) {
+    var form = e.target;
+    if (!form.classList.contains('js-emp-toggle')) return;
+    var json = e.detail && e.detail.json;
+    if (!json) return;
+    var row = form.closest('tr');
+    var badge = row.querySelector('.emp-status-badge');
+    var btn = form.querySelector('button[type="submit"]');
+    if (json.is_active) {
+        badge.textContent = 'Active'; badge.className = 'badge bg-success emp-status-badge';
+        btn.dataset.active = '1';
+        btn.className = 'btn btn-sm btn-outline-warning';
+        btn.innerHTML = '<i class="fas fa-ban" aria-hidden="true"></i> Deactivate';
+        row.classList.remove('table-secondary');
+    } else {
+        badge.textContent = 'Inactive'; badge.className = 'badge bg-secondary emp-status-badge';
+        btn.dataset.active = '0';
+        btn.className = 'btn btn-sm btn-outline-success';
+        btn.innerHTML = '<i class="fas fa-check-circle" aria-hidden="true"></i> Activate';
+        row.classList.add('table-secondary');
+    }
+});
+
+// Resend invite: use global fetch mechanism + visual feedback on fetch:success
+document.querySelectorAll('.js-emp-resend').forEach(function (form) {
+    form.setAttribute('data-fetch-submit', '');
+});
+document.addEventListener('fetch:success', function (e) {
+    var form = e.target;
+    if (!form.classList.contains('js-emp-resend')) return;
+    var btn = form.querySelector('button[type="submit"]');
+    btn.innerHTML = '<i class="fas fa-check me-1"></i>Sent!';
+    btn.className = 'btn btn-xs btn-success';
+    setTimeout(function () {
+        btn.innerHTML = '<i class="fas fa-paper-plane me-1"></i>Send';
+        btn.className = 'btn btn-xs btn-outline-primary';
+    }, 2500);
+});
+</script>
+{% endblock %}
 
 {% if can_delete %}
 {# Single shared delete-confirm modal — JS swaps in name + form action per row #}
