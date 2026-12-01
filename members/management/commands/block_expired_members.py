@@ -76,8 +76,9 @@ class Command(BaseCommand):
             )
 
             if latest is None:
-                # No membership ever — block
-                pass
+                # Never had a membership — skip (nothing to expire)
+                skipped_active += 1
+                continue
             elif latest.status == MemberMembership.STATUS_ACTIVE:
                 skipped_active += 1
                 continue
