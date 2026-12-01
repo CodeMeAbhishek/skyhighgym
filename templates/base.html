@@ -1297,7 +1297,6 @@
             {% has_permission user 'Employee' 'view' as can_view_staff %}
             {% has_permission user 'AuditLog' 'view' as can_view_audit %}
             {% has_permission user 'Role' 'manage' as can_manage_roles %}
-            {% has_permission user 'UserRole' 'manage' as can_manage_user_roles %}
             {% has_permission user 'Lead' 'manage' as can_manage_crm %}
 
             <nav class="nav flex-column gap-1">
@@ -1520,17 +1519,17 @@
                 {% endif %}
 
                 {# —— Setting —— #}
-                {% if user.is_staff or user.is_superuser or can_view_crm or user|has_audit_permission or can_manage_roles or can_manage_user_roles %}
+                {% if user.is_staff or user.is_superuser or can_view_crm or user|has_audit_permission or can_manage_roles %}
                 <button type="button"
-                        class="nav-link nav-group-toggle {% if request.resolver_match.view_name == 'members:device_list' or request.resolver_match.view_name == 'members:gym_details_settings' or request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' or request.resolver_match.view_name == 'crm:settings' or request.resolver_match.view_name == 'members:audit_dashboard' or request.resolver_match.view_name == 'members:audit_log' or request.resolver_match.view_name == 'members:activity_log' or request.resolver_match.view_name == 'members:role_management' or request.resolver_match.view_name == 'members:user_roles' or request.resolver_match.view_name == 'members:security_settings' or request.resolver_match.view_name == 'members:membership_settings' or request.resolver_match.view_name == 'members:tax_invoice_settings' %}active{% endif %}"
+                        class="nav-link nav-group-toggle {% if request.resolver_match.view_name == 'members:device_list' or request.resolver_match.view_name == 'members:gym_details_settings' or request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' or request.resolver_match.view_name == 'crm:settings' or request.resolver_match.view_name == 'members:audit_dashboard' or request.resolver_match.view_name == 'members:audit_log' or request.resolver_match.view_name == 'members:activity_log' or request.resolver_match.view_name == 'members:security_settings' or request.resolver_match.view_name == 'members:membership_settings' or request.resolver_match.view_name == 'members:tax_invoice_settings' %}active{% endif %}"
                         data-bs-toggle="collapse"
                         data-bs-target="#navSettingGroup"
-                        aria-expanded="{% if request.resolver_match.view_name == 'members:device_list' or request.resolver_match.view_name == 'members:gym_details_settings' or request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' or request.resolver_match.view_name == 'crm:settings' or request.resolver_match.view_name == 'members:audit_dashboard' or request.resolver_match.view_name == 'members:audit_log' or request.resolver_match.view_name == 'members:activity_log' or request.resolver_match.view_name == 'members:role_management' or request.resolver_match.view_name == 'members:user_roles' or request.resolver_match.view_name == 'members:security_settings' or request.resolver_match.view_name == 'members:membership_settings' or request.resolver_match.view_name == 'members:tax_invoice_settings' %}true{% else %}false{% endif %}"
+                        aria-expanded="{% if request.resolver_match.view_name == 'members:device_list' or request.resolver_match.view_name == 'members:gym_details_settings' or request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' or request.resolver_match.view_name == 'crm:settings' or request.resolver_match.view_name == 'members:audit_dashboard' or request.resolver_match.view_name == 'members:audit_log' or request.resolver_match.view_name == 'members:activity_log' or request.resolver_match.view_name == 'members:security_settings' or request.resolver_match.view_name == 'members:membership_settings' or request.resolver_match.view_name == 'members:tax_invoice_settings' %}true{% else %}false{% endif %}"
                         aria-controls="navSettingGroup">
                     <i class="fas fa-cog"></i> <span>Setting</span>
                     <i class="fas fa-chevron-down nav-chevron"></i>
                 </button>
-                <div class="collapse {% if request.resolver_match.view_name == 'members:device_list' or request.resolver_match.view_name == 'members:gym_details_settings' or request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' or request.resolver_match.view_name == 'crm:settings' or request.resolver_match.view_name == 'members:audit_dashboard' or request.resolver_match.view_name == 'members:audit_log' or request.resolver_match.view_name == 'members:activity_log' or request.resolver_match.view_name == 'members:role_management' or request.resolver_match.view_name == 'members:user_roles' or request.resolver_match.view_name == 'members:security_settings' or request.resolver_match.view_name == 'members:membership_settings' or request.resolver_match.view_name == 'members:tax_invoice_settings' %}show{% endif %}" id="navSettingGroup" data-nav-group="setting">
+                <div class="collapse {% if request.resolver_match.view_name == 'members:device_list' or request.resolver_match.view_name == 'members:gym_details_settings' or request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' or request.resolver_match.view_name == 'crm:settings' or request.resolver_match.view_name == 'members:audit_dashboard' or request.resolver_match.view_name == 'members:audit_log' or request.resolver_match.view_name == 'members:activity_log' or request.resolver_match.view_name == 'members:security_settings' or request.resolver_match.view_name == 'members:membership_settings' or request.resolver_match.view_name == 'members:tax_invoice_settings' %}show{% endif %}" id="navSettingGroup" data-nav-group="setting">
                     <nav class="nav flex-column gap-1">
                         {% if user.is_staff or user.is_superuser %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:device_list' %}active{% endif %}" href="{% url 'members:device_list' %}">
@@ -1563,7 +1562,6 @@
                             <i class="fas fa-user-clock"></i> <span>Activity Logs</span>
                         </a>
                         {% endif %}
-                        {# Access Levels + User Access hidden from sidebar — managed via Employee invite flow #}
                         {% if user.is_superuser or can_manage_roles %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:security_settings' %}active{% endif %}" href="{% url 'members:security_settings' %}">
                             <i class="fas fa-lock"></i> <span>Security Settings</span>
