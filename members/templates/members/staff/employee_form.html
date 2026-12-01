@@ -33,7 +33,12 @@
                 <div class="row g-3">
                     {# Photo column #}
                     <div class="col-md-3 text-center">
-                        {% if employee and employee.photo %}
+                        {% if photo_url %}
+                        <img src="{{ photo_url }}" alt="Photo"
+                             id="empPhotoPreview"
+                             class="rounded-circle mb-2 border"
+                             style="width:96px;height:96px;object-fit:cover;">
+                        {% elif employee and employee.photo %}
                         <img src="{{ employee.photo.url }}" alt="Photo"
                              id="empPhotoPreview"
                              class="rounded-circle mb-2 border"
@@ -216,7 +221,13 @@
                     <label class="form-label" for="{{ form.id_proof.id_for_label }}">
                         ID proof <span class="text-muted small">(Aadhaar / PAN / Passport)</span>
                     </label>
-                    {% if employee and employee.id_proof %}
+                    {% if proof_url %}
+                    <div class="mb-2">
+                        <a href="{{ proof_url }}" target="_blank" class="btn btn-outline-secondary btn-sm">
+                            <i class="fas fa-file me-1"></i>View current document{% if proof_filename %} ({{ proof_filename }}){% endif %}
+                        </a>
+                    </div>
+                    {% elif employee and employee.id_proof %}
                     <div class="mb-2">
                         <a href="{{ employee.id_proof.url }}" target="_blank" class="btn btn-outline-secondary btn-sm">
                             <i class="fas fa-file me-1"></i>View current document

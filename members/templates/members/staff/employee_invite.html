@@ -14,42 +14,64 @@
             {% endfor %}
 
             {% if show_link %}
-            {# Success state — show invite link to copy #}
-            <div class="alert alert-success">
-                <strong><i class="fas fa-check-circle me-1"></i>Invite link generated!</strong>
-                <p class="mb-2 mt-1 small">Copy this link and send it to <strong>{{ employee.name }}</strong>. They will use it to set their own password.</p>
-                <div class="input-group mb-2">
+            {# Success state #}
+            {% if email_sent %}
+            <div class="alert alert-success py-2 mb-3">
+                <i class="fas fa-paper-plane me-1"></i>
+                Invite email sent to <strong>{{ invite.login_email }}</strong>.
+            </div>
+            {% elif email_error %}
+            <div class="alert alert-warning py-2 mb-3">
+                <i class="fas fa-exclamation-triangle me-1"></i>
+                {{ email_error }}
+            </div>
+            {% endif %}
+
+            <div class="mb-3">
+                <label class="form-label small fw-semibold">Invite link</label>
+                <div class="input-group">
                     <input type="text" class="form-control form-control-sm font-monospace" id="invite-url"
                            value="{{ invite_url }}" readonly>
-                    <button class="btn btn-outline-secondary btn-sm" type="button" onclick="copyInviteLink()">
+                    <button class="btn btn-outline-secondary btn-sm" type="button" id="copyBtn" onclick="copyInviteLink()">
                         <i class="fas fa-copy"></i> Copy
                     </button>
                 </div>
-                <div class="small text-muted">
-                    Login email: <code>{{ invite.login_email }}</code> &mdash;
-                    Link expires in <strong>7 days</strong>.
+                <div class="form-text">
+                    Login email: <code>{{ invite.login_email }}</code> &mdash; expires in <strong>7 days</strong>.
                 </div>
             </div>
-            <a href="{% url 'members:employee_list' %}" class="btn btn-primary btn-sm">
+
+            {# Resend email form #}
+            <form method="post" class="d-flex gap-2 mb-3 js-busy-on-submit">
+                {% csrf_token %}
+                <input type="hidden" name="login_email" value="{{ invite.login_email }}">
+                <input type="hidden" name="resend_email" value="1">
+                <button type="button" class="btn btn-primary btn-sm" onclick="sendEmail()">
+                    <i class="fas fa-paper-plane me-1"></i>Send Email
+                </button>
+            </form>
+
+            <a href="{% url 'members:employee_list' %}" class="btn btn-outline-secondary btn-sm">
                 <i class="fas fa-arrow-left me-1"></i>Back to Team
             </a>
+
             {% else %}
-            {# Input form — enter login email #}
+            {# Input form #}
             <p class="text-muted small mb-3">
-                Enter the email address {{ employee.name }} will use to log in.
-                You'll get a link to share — no email is sent automatically.
+                Enter the email address <strong>{{ employee.name }}</strong> will use to log in.
+                An invite will be sent to their email automatically.
             </p>
-            <form method="post" novalidate>
+            <form method="post" novalidate class="js-busy-on-submit">
                 {% csrf_token %}
                 <div class="mb-3">
                     <label class="form-label" for="login_email">Login email address</label>
                     <input type="email" class="form-control" id="login_email" name="login_email"
                            value="{{ employee.email }}" placeholder="employee@example.com" required>
-                    <div class="form-text">This will be their username for logging in.</div>
+                    <div class="form-text">This will be their username for logging in. An invite email is sent automatically.</div>
                 </div>
                 <div class="d-flex gap-2">
                     <button type="submit" class="btn btn-primary btn-sm">
-                        <i class="fas fa-link me-1"></i>Generate Invite Link
+                        <i class="fas fa-paper-plane me-1"></i>Send Invite
                     </button>
                     <a href="{% url 'members:employee_list' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>
                 </div>
@@ -63,14 +85,32 @@
 <script>
 function copyInviteLink() {
     const input = document.getElementById('invite-url');
+    const btn = document.getElementById('copyBtn');
     navigator.clipboard.writeText(input.value).then(function() {
-        const btn = input.nextElementSibling;
         btn.innerHTML = '<i class="fas fa-check"></i> Copied!';
         setTimeout(() => { btn.innerHTML = '<i class="fas fa-copy"></i> Copy'; }, 2000);
     }).catch(() => {
         input.select();
         document.execCommand('copy');
     });
+}
+
+function sendEmail() {
+    // POST to resend; reuse the same generate-invite URL with the email pre-filled
+    const url = window.location.href;
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = url;
+    const csrf = document.createElement('input');
+    csrf.name = 'csrfmiddlewaretoken';
+    csrf.value = '{{ csrf_token }}';
+    form.appendChild(csrf);
+    const email = document.createElement('input');
+    email.name = 'login_email';
+    email.value = '{{ invite.login_email }}';
+    form.appendChild(email);
+    document.body.appendChild(form);
+    form.submit();
 }
 </script>
 {% endblock %}

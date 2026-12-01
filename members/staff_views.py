@@ -104,8 +104,19 @@ def employee_list(request):
     )
 
 
-@login_required
-@require_http_methods(['GET', 'POST'])
+def _upload_employee_media(request, emp):
+    # Upload photo and/or ID proof to Cloudinary if new files were provided.
+    from members.utils.employee_photos import save_employee_photo, save_employee_proof
+    if 'photo' in request.FILES:
+        ok, err = save_employee_photo(emp, request.FILES['photo'])
+        if not ok:
+            messages.warning(request, f'Photo not saved to cloud: {err}')
+    if 'id_proof' in request.FILES:
+        ok, err = save_employee_proof(emp, request.FILES['id_proof'])
+        if not ok:
+            messages.warning(request, f'ID proof not saved to cloud: {err}')
+
+
 def employee_create(request):
     if not _can_manage_employees(request.user):
         raise PermissionDenied('You do not have permission to add staff.')
@@ -114,6 +125,7 @@ def employee_create(request):
     if request.method == 'POST' and form.is_valid():
         try:
             emp = form.save()
+            _upload_employee_media(request, emp)
             messages.success(request, f'Added staff member “{emp.name}”.')
             return redirect('members:employee_list')
         except Exception as exc:  # noqa: BLE001
@@ -137,15 +149,24 @@ def employee_edit(request, pk):
     if request.method == 'POST' and form.is_valid():
         try:
             emp = form.save()
+            _upload_employee_media(request, emp)
             messages.success(request, f'Updated “{emp.name}”.')
             return redirect('members:employee_list')
         except Exception as exc:  # noqa: BLE001
             messages.error(request, client_safe_error(exc, action='update this staff member'))
 
+    from members.utils.employee_photos import employee_photo_display_url, employee_proof_display_url
     return render(
         request,
         'members/staff/employee_form.html',
-        {'form': form, 'title': f'Edit {employee.name}', 'employee': employee},
+        {
+            'form': form,
+            'title': f'Edit {employee.name}',
+            'employee': employee,
+            'photo_url': employee_photo_display_url(employee),
+            'proof_url': employee_proof_display_url(employee),
+            'proof_filename': employee.id_proof_filename or (employee.id_proof.name.split('/')[-1] if employee.id_proof else ''),
+        },
     )
 
 
@@ -442,11 +463,26 @@ def employee_create_invite(request, pk):
                 created_by=request.user,
             )
             invite_url = invite.get_invite_url(request)
+
+            # Auto-send invite email via Resend
+            email_sent = False
+            email_error = ''
+            if login_email:
+                try:
+                    from members.utils.invite_email import send_employee_invite_email
+                    email_sent = send_employee_invite_email(invite, request)
+                    if not email_sent:
+                        email_error = 'Email could not be delivered — share the link manually.'
+                except Exception as _exc:
+                    email_error = f'Email error: {_exc}'
+
             return render(request, 'members/staff/employee_invite.html', {
                 'employee': employee,
                 'invite': invite,
                 'invite_url': invite_url,
                 'show_link': True,
+                'email_sent': email_sent,
+                'email_error': email_error,
             })
 
     return render(request, 'members/staff/employee_invite.html', {'employee': employee})

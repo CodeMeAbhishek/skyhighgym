@@ -2018,13 +2018,25 @@ class Employee(models.Model):
     photo = models.ImageField(
         upload_to='employees/photos/',
         null=True, blank=True,
-        help_text='Staff profile photo',
+        help_text='Staff profile photo (legacy local; Cloudinary preferred)',
+    )
+    photo_cloudinary_id = models.CharField(
+        max_length=255, blank=True, default='',
+        help_text='Cloudinary public_id for employee profile photo',
     )
     # ID proof document (Aadhaar, PAN, etc.)
     id_proof = models.FileField(
         upload_to='employees/id_proof/',
         null=True, blank=True,
-        help_text='Aadhaar / PAN / any government ID',
+        help_text='Aadhaar / PAN / any government ID (legacy local; Cloudinary preferred)',
+    )
+    id_proof_cloudinary_id = models.CharField(
+        max_length=255, blank=True, default='',
+        help_text='Cloudinary public_id for employee ID proof document',
+    )
+    id_proof_filename = models.CharField(
+        max_length=255, blank=True, default='',
+        help_text='Original filename of ID proof (for download)',
     )
     # Demographics
     GENDER_MALE = 'M'
