@@ -59,8 +59,17 @@ def custom_login_view(request):
     if request.method == 'POST':
         form = CustomLoginForm(request.POST)
         if form.is_valid():
-            username = form.cleaned_data['username']
+            email_or_username = form.cleaned_data['username']
             password = form.cleaned_data['password']
+            # Try email lookup first, fall back to username
+            from django.contrib.auth import get_user_model
+            User = get_user_model()
+            username = email_or_username
+            if '@' in email_or_username:
+                try:
+                    username = User.objects.get(email__iexact=email_or_username).username
+                except (User.DoesNotExist, User.MultipleObjectsReturned):
+                    username = email_or_username
             user = authenticate(request, username=username, password=password)
             if user is not None:
                 if not _credentials_ready(user):
@@ -81,7 +90,7 @@ def custom_login_view(request):
                         'Your account is not configured for access. Please contact your Gym Owner.',
                     )
             else:
-                messages.error(request, 'Invalid username or password.')
+                messages.error(request, 'Invalid email or password.')
     else:
         form = CustomLoginForm()
 
