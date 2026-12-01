@@ -87,6 +87,16 @@ def employee_list(request):
     paginator = Paginator(qs, 40)
     page_obj = paginator.get_page(request.GET.get('page'))
 
+    # Build a {employee_pk: invite} map for employees with a pending invite
+    page_pks = [e.pk for e in page_obj.object_list]
+    pending_invites = EmployeeInvite.objects.filter(
+        employee_id__in=page_pks, status=EmployeeInvite.PENDING
+    ).order_by('-created_at')
+    pending_invite_map = {}
+    for inv in pending_invites:
+        if inv.employee_id not in pending_invite_map:
+            pending_invite_map[inv.employee_id] = inv
+
     return render(
         request,
         'members/staff/employee_list.html',
@@ -100,6 +110,7 @@ def employee_list(request):
             'trainer_count': Employee.objects.filter(
                 is_active=True, job_role=Employee.JOB_TRAINER
             ).count(),
+            'pending_invite_map': pending_invite_map,
         },
     )
 
@@ -486,6 +497,35 @@ def employee_create_invite(request, pk):
             })
 
     return render(request, 'members/staff/employee_invite.html', {'employee': employee})
+
+
+@login_required
+@require_http_methods(['POST'])
+def employee_resend_invite(request, pk):
+    """Resend the invite email for an employee's latest pending invite (from the list page)."""
+    if not (request.user.is_superuser or has_model_permission(request.user, 'Employee', 'change')):
+        raise PermissionDenied('You do not have permission to manage employee accounts.')
+
+    employee = get_object_or_404(Employee, pk=pk)
+    invite = EmployeeInvite.objects.filter(
+        employee=employee, status=EmployeeInvite.PENDING
+    ).order_by('-created_at').first()
+
+    if not invite:
+        messages.warning(request, f'No pending invite found for {employee.name}. Create one first.')
+        return redirect('members:employee_list')
+
+    try:
+        from members.utils.invite_email import send_employee_invite_email
+        sent = send_employee_invite_email(invite, request)
+        if sent:
+            messages.success(request, f'Invite email resent to {invite.login_email}.')
+        else:
+            messages.warning(request, f'Could not deliver email to {invite.login_email} — share the link manually.')
+    except Exception as exc:
+        messages.error(request, f'Email error: {exc}')
+
+    return redirect('members:employee_list')
 
 
 def employee_accept_invite(request, token):

@@ -86,9 +86,24 @@
                             <i class="fas fa-user-check me-1"></i>Linked
                         </span>
                         {% elif can_manage %}
-                        <a href="{% url 'members:employee_invite' emp.pk %}" class="btn btn-xs btn-outline-secondary" style="font-size:0.75rem; padding:2px 7px;">
-                            <i class="fas fa-link me-1"></i>Create Login
-                        </a>
+                            {% if emp.pk in pending_invite_map %}
+                            {# Pending invite exists — offer resend + copy #}
+                            <div class="d-flex flex-wrap gap-1 align-items-center">
+                                <form method="post" action="{% url 'members:employee_resend_invite' emp.pk %}" class="d-inline js-busy-on-submit">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-xs btn-outline-primary" style="font-size:0.75rem; padding:2px 7px;">
+                                        <i class="fas fa-paper-plane me-1"></i>Send
+                                    </button>
+                                </form>
+                                <a href="{% url 'members:employee_invite' emp.pk %}" class="btn btn-xs btn-outline-secondary" style="font-size:0.75rem; padding:2px 7px;" title="View / copy invite link">
+                                    <i class="fas fa-link"></i>
+                                </a>
+                            </div>
+                            {% else %}
+                            <a href="{% url 'members:employee_invite' emp.pk %}" class="btn btn-xs btn-outline-secondary" style="font-size:0.75rem; padding:2px 7px;">
+                                <i class="fas fa-link me-1"></i>Create Login
+                            </a>
+                            {% endif %}
                         {% else %}
                         <span class="text-muted small">—</span>
                         {% endif %}
