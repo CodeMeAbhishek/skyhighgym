@@ -1771,12 +1771,14 @@ class DeviceCommandQueue(models.Model):
 
     STATUS_PENDING = 'PENDING'
     STATUS_SENT = 'SENT'
-    STATUS_ACK = 'ACK'
+    STATUS_ACK = 'ACK'      # device explicitly confirmed via devicecmd.aspx
+    STATUS_ASSUMED = 'ASSUMED'  # device polled again after delivery — inferred success, not confirmed
     STATUS_FAILED = 'FAILED'
     STATUS_CHOICES = [
         (STATUS_PENDING, 'Pending delivery'),
         (STATUS_SENT, 'Sent to device'),
-        (STATUS_ACK, 'Acknowledged'),
+        (STATUS_ACK, 'Acknowledged by device'),
+        (STATUS_ASSUMED, 'Assumed OK (device re-polled, no explicit ACK)'),
         (STATUS_FAILED, 'Failed'),
     ]
 

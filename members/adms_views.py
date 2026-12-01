@@ -61,18 +61,19 @@ def adms_getrequest(request):
 
     Device.objects.filter(pk=device.pk).update(last_seen_at=timezone.now())
 
-    # Auto-ACK SENT commands where the device has polled again since picking them up.
-    # This firmware does not call devicecmd.aspx for DATA USERINFO commands;
-    # a fresh poll from the device proves the command was executed.
+    # Mark SENT commands as ASSUMED when device polls again after picking them up.
+    # This firmware doesn't call devicecmd.aspx for USERINFO commands — no real ACK.
+    # STATUS_ASSUMED = "device re-polled so command was likely executed, but unconfirmed."
+    # To verify actual device state, trigger a USERINFO sync from the Devices page.
     now = timezone.now()
     from members.models import DeviceCommandLog
     stale_sent = DeviceCommandQueue.objects.filter(
         device=device,
         status=DeviceCommandQueue.STATUS_SENT,
-        sent_at__lt=now,  # was served before this poll
+        sent_at__lt=now,  # served before this poll = device has had it already
     )
     stale_log_ids = list(stale_sent.values_list('linked_log_id', flat=True).distinct())
-    stale_sent.update(status=DeviceCommandQueue.STATUS_ACK, acked_at=timezone.now())
+    stale_sent.update(status=DeviceCommandQueue.STATUS_ASSUMED, acked_at=now)
     if stale_log_ids:
         for log_id in stale_log_ids:
             if log_id and not DeviceCommandQueue.objects.filter(

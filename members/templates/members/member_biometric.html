@@ -236,11 +236,11 @@
               {% else %}<span class="badge bg-secondary">{{ cmd.action }}</span>{% endif %}
             </td>
             <td>
-              {% if cmd.status == 'SENT' %}<span class="badge bg-success">Sent</span>
+              {% if cmd.status == 'SENT' %}<span class="badge bg-success" title="Device received command and confirmed via ACK callback">Sent ✓</span>
               {% elif cmd.status == 'DRY_RUN' %}<span class="badge bg-secondary">Software only</span>
               {% elif cmd.status == 'QUEUED' %}<span class="badge bg-warning text-dark">Queued</span>
               {% elif cmd.status == 'FAILED' %}<span class="badge bg-danger">Failed</span>
-              {% else %}<span class="badge bg-light text-dark border">{{ cmd.status }}</span>{% endif %}
+              {% else %}<span class="badge bg-light text-dark border" title="Device re-polled after delivery — execution assumed but not confirmed. Trigger a USERINFO sync to verify.">{{ cmd.status }}</span>{% endif %}
             </td>
             <td class="small">{% if cmd.requested_by %}{{ cmd.requested_by.get_full_name|default:cmd.requested_by.username }}{% else %}system{% endif %}</td>
             <td class="text-muted small">{{ cmd.detail|truncatechars:60 }}</td>
