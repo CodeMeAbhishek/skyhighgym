@@ -88,6 +88,12 @@ def employee_list(request):
     paginator = Paginator(qs, 40)
     page_obj = paginator.get_page(request.GET.get('page'))
 
+    # Mark protected employees (superuser or developer) — delete button hidden for these
+    from gym_manager.brand import is_developer_account
+    for emp in page_obj.object_list:
+        u = emp.user
+        emp._protected = bool(u and (u.is_superuser or is_developer_account(u)))
+
     # Build a {employee_pk: invite} map for employees with a pending invite
     page_pks = [e.pk for e in page_obj.object_list]
     pending_invites = EmployeeInvite.objects.filter(
@@ -210,6 +216,10 @@ def employee_delete(request, pk):
         raise PermissionDenied('You do not have permission to delete staff.')
 
     employee = get_object_or_404(Employee, pk=pk)
+    # Protect owner (superuser) and developer accounts from deletion
+    from gym_manager.brand import is_developer_account
+    if employee.user and (employee.user.is_superuser or is_developer_account(employee.user)):
+        raise PermissionDenied('Owner and developer accounts cannot be deleted.')
     name = employee.name
     employee.delete()
     messages.success(request, f'”{name}” has been permanently deleted.')

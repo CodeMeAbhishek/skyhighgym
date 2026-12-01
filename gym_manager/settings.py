@@ -589,13 +589,13 @@ WHATSAPP_TEST_PHONES = os.environ.get('WHATSAPP_TEST_PHONES', '').strip()
 # Notification / role emails (recipients — not SMTP credentials)
 ADMIN_EMAIL = os.environ.get('ADMIN_EMAIL', 'skyhigh.gymfitness@gmail.com')
 STAFF_EMAIL = os.environ.get('STAFF_EMAIL', 'skyhigh.gymfitness@gmail.com')
-DEVELOPER_EMAIL = os.environ.get('DEVELOPER_EMAIL', 'macwinproductions@gmail.com')
+DEVELOPER_EMAIL = os.environ.get('DEVELOPER_EMAIL', 'macwinproductions@gmail.com,alphapeakmode@gmail.com')
 LOGIN_NOTIFY_EMAIL = os.environ.get('LOGIN_NOTIFY_EMAIL', ADMIN_EMAIL)
 EXCEL_OTP_EMAIL = os.environ.get('EXCEL_OTP_EMAIL', ADMIN_EMAIL)
 BACKUP_EMAIL = os.environ.get('BACKUP_EMAIL', ADMIN_EMAIL)
 SKIP_LOGIN_NOTIFY_USERNAMES = os.environ.get(
     'SKIP_LOGIN_NOTIFY_USERNAMES',
-    'macwinadmin,macwinadmin@1812',
+    'macwinadmin,macwinstaff',
 )
 
 # Developer bootstrap credentials (used by setup_users)
