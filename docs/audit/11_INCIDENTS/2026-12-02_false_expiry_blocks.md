@@ -9,7 +9,11 @@ longer **ACTIVE** sibling still covered today. Sweep logged
 `auto: expired member (webhook sweep)` then hourly reconcile kept deleting them
 from readers (`auto: reconcile blocked member still on reader`).
 
-## Affected (production, restored 2026-12-02)
+## Affected (production)
+
+Software `is_device_blocked` cleared and live UNBLOCK queued for all 10 on
+**2026-12-02 ~14:14 UTC** (`restore_false_expiry_blocks --live`). Readers pick
+up USERINFO + saved faces on next poll.
 
 | Member ID | Name | Reg | Picked expired end | Live end |
 |---|---|---|---|---|
