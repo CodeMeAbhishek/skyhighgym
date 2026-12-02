@@ -24,6 +24,7 @@ from django.core.exceptions import PermissionDenied
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django_filters.views import FilterView
 from members.utils.mail import send_system_mail
+from django.db import transaction
 from django.db.models import (
     Sum, Avg, Count, F, Func, Value, IntegerField, Prefetch, Min, Max,
     OuterRef, Subquery, Q, DateField, DecimalField, ExpressionWrapper,
@@ -963,6 +964,11 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
             or has_model_permission(request.user, 'Member', 'edit_profile')
         ):
             raise PermissionDenied("You do not have permission to edit members.")
+        from members.models import GymProfileSettings
+        if not GymProfileSettings.load().allow_edit_member_profile and not request.user.is_superuser:
+            raise PermissionDenied(
+                "Editing member profiles is disabled by your gym configuration."
+            )
         return super().dispatch(request, *args, **kwargs)
 
     def get_form_kwargs(self):
@@ -2470,161 +2476,173 @@ def renew_member(request, pk, sale_mode='renew'):
     if request.method == 'POST':
         form = RenewalForm(request.POST, request.FILES, member=member)
         if form.is_valid():
+            class _SaleAbort(Exception):
+                """Validation failure after writes started — rolls back the atomic block."""
+
+                def __init__(self, message):
+                    self.message = message
+
             try:
-                from members.sale_profile import apply_member_sale_profile
-                apply_member_sale_profile(member, form.cleaned_data, request.FILES)
+                with transaction.atomic():
+                    from members.sale_profile import apply_member_sale_profile
+                    apply_member_sale_profile(member, form.cleaned_data, request.FILES)
 
-                # Strip discount/coupon if user lacks permission (server-side guard)
-                if not _can_apply_discount:
-                    form.cleaned_data['discount_amount'] = None
-                    form.cleaned_data['coupon_code'] = ''
+                    # Strip discount/coupon if user lacks permission (server-side guard)
+                    if not _can_apply_discount:
+                        form.cleaned_data['discount_amount'] = None
+                        form.cleaned_data['coupon_code'] = ''
 
-                selected_program = form.cleaned_data.get('program_selection', 'GP')
-                invoice_payment = None
-                
-                # Only get GP fields if GP is selected
-                plan = None
-                months_duration = None
-                renewal_start_date = None
-                renewal_end_date = None
-                amount = 0
-                rem_amount = 0
-                payment_method = 'CASH'
-                transaction_id = ''
-                notes = ''
-                
-                package = form.cleaned_data.get('package')
-                add_on_days = int(form.cleaned_data.get('add_on_days') or 0)
-                if selected_program == 'GP':
-                    plan = form.cleaned_data.get('plan')
-                    if package:
-                        plan = package.legacy_plan_label()
-                    months_duration = form.cleaned_data.get('months_duration') if plan == 'Custom' else None
-                    renewal_start_date = form.cleaned_data.get('renewal_start_date')
-                    renewal_end_date = form.cleaned_data.get('renewal_end_date')
-                    if package and renewal_start_date:
-                        renewal_end_date = package.compute_end_date(
-                            renewal_start_date, add_on_days=add_on_days
-                        )
-                    amount = form.cleaned_data.get('amount', 0) if form.cleaned_data.get('amount') not in [None, ''] else 0
-                    rem_amount = form.cleaned_data.get('rem_amount', 0) if form.cleaned_data.get('rem_amount') not in [None, ''] else 0
-                    payment_method = form.cleaned_data.get('payment_method', 'CASH')
-                    transaction_id = form.cleaned_data.get('transaction_id', '')
-                    notes = form.cleaned_data.get('notes', '')
+                    selected_program = form.cleaned_data.get('program_selection', 'GP')
+                    invoice_payment = None
 
-                renewal_coupon = None
-                renewal_discount = None
-                coupon_code_raw = (form.cleaned_data.get('coupon_code') or '').strip()
-                if coupon_code_raw and selected_program == 'GP' and amount not in [None, '', 0]:
-                    from django.core.exceptions import ValidationError as DjangoValidationError
-                    from members.utils.coupons import apply_coupon_to_amounts, get_usable_coupon
-                    try:
-                        renewal_coupon = get_usable_coupon(coupon_code_raw)
-                        amount, rem_amount, renewal_discount = apply_coupon_to_amounts(
-                            renewal_coupon, amount, rem_amount
-                        )
-                    except DjangoValidationError as exc:
-                        msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
-                        messages.error(request, msg)
-                        return render(request, 'members/renewal_form.html', _sale_form_context(form))
+                    # Only get GP fields if GP is selected
+                    plan = None
+                    months_duration = None
+                    renewal_start_date = None
+                    renewal_end_date = None
+                    amount = 0
+                    rem_amount = 0
+                    payment_method = 'CASH'
+                    transaction_id = ''
+                    notes = ''
 
-                from members.utils.member_create import next_invoice_number
-
-                def _tax_for(pkg, amt):
-                    if not pkg:
-                        return None, None
-                    return pkg.tax_split(amt)
-
-                # Check if renew_gp is in the form data
-                renew_gp_value = form.cleaned_data.get('renew_gp', True)  # Default to True if not in form
-                
-                # Process based on selection: GP or PP
-                if selected_program == 'GP' and renew_gp_value:
-                    # Centralized same-type validation (allow GP with PP)
-                    from .models import MemberMembership as MM
-                    is_valid, error_message = MM.validate_membership_overlap(
-                        member=member,
-                        membership_type='Gym',
-                        program_type='GP',
-                        start_date=renewal_start_date,
-                        end_date=renewal_end_date,
-                    )
-                    if not is_valid:
-                        messages.error(request, error_message)
-                        return render(request, 'members/renewal_form.html', _sale_form_context(form))
-
-                    # Create a new Gym membership period instead of a separate renewal record
-                    trainer = form.cleaned_data.get('trainer')
-                    new_gp_period = MemberMembership.objects.create(
-                        member=member,
-                        package=package,
-                        membership_type='Gym',
-                        plan=(f"{months_duration} Months" if plan == 'Custom' and months_duration else plan),
-                        program_type='GP',
-                        start_date=renewal_start_date,
-                        end_date=renewal_end_date,
-                        add_on_days=add_on_days,
-                        trainer=trainer,
-                        status=MemberMembership.STATUS_ACTIVE,
-                    )
-
-                    apply_taxes = form.cleaned_data.get('apply_taxes', True)
-                    if apply_taxes is None:
-                        apply_taxes = True
-                    generate_invoice = form.cleaned_data.get('generate_invoice', True)
-                    if generate_invoice is None:
-                        generate_invoice = True
-                    cgst = sgst = None
-                    if apply_taxes:
-                        cgst, sgst = _tax_for(package, amount)
-                    pay_date = form.cleaned_data.get('payment_date') or renewal_start_date
-                    inv_date = form.cleaned_data.get('invoice_date') or pay_date
-                    gp_notes = (notes or '').strip()
-                    if is_resale and not gp_notes.lower().startswith('resale'):
-                        gp_notes = f"Resale. {gp_notes}".strip() if gp_notes else 'Resale.'
-                    # Create payment record for GP renewal/resale using start date
-                    invoice_payment = PaymentHistory(
-                        member=member,
-                        period=new_gp_period,
-                        payment_date=pay_date,
-                        invoice_date=inv_date,
-                        amount=amount,
-                        rem_amount=rem_amount,
-                        discount_amount=form.cleaned_data.get('discount_amount') or None,
-                        rem_amount_due_date=form.cleaned_data.get('rem_amount_due_date'),
-                        payment_type='RESALE' if is_resale else 'GYM',
-                        payment_method=payment_method,
-                        transaction_id=transaction_id,
-                        bank_name=(form.cleaned_data.get('bank_name') or '').strip(),
-                        cheque_number=(form.cleaned_data.get('cheque_number') or '').strip(),
-                        approve_code=(form.cleaned_data.get('approve_code') or '').strip(),
-                        card_type=(form.cleaned_data.get('card_type') or '').strip(),
-                        upi_or_ref=(form.cleaned_data.get('upi_or_ref') or '').strip(),
-                        apply_taxes=bool(apply_taxes),
-                        generate_invoice=bool(generate_invoice),
-                        invoice_number=next_invoice_number() if generate_invoice else '',
-                        cgst_amount=cgst,
-                        sgst_amount=sgst,
-                        notes=gp_notes,
-                    )
-                    if renewal_coupon and renewal_discount is not None:
-                        from members.utils.coupons import stamp_payment_coupon
-                        stamp_payment_coupon(invoice_payment, renewal_coupon, renewal_discount)
-                    invoice_payment.save()
-                    from members.utils.invoice_lines import create_invoice_lines, line_spec_from_period
-                    create_invoice_lines(
-                        invoice_payment,
-                        [
-                            line_spec_from_period(
-                                period=new_gp_period,
-                                amount=amount,
-                                package=package,
-                                line_no=1,
+                    package = form.cleaned_data.get('package')
+                    add_on_days = int(form.cleaned_data.get('add_on_days') or 0)
+                    if selected_program == 'GP':
+                        plan = form.cleaned_data.get('plan')
+                        if package:
+                            plan = package.legacy_plan_label()
+                        months_duration = form.cleaned_data.get('months_duration') if plan == 'Custom' else None
+                        renewal_start_date = form.cleaned_data.get('renewal_start_date')
+                        renewal_end_date = form.cleaned_data.get('renewal_end_date')
+                        if package and renewal_start_date:
+                            renewal_end_date = package.compute_end_date(
+                                renewal_start_date, add_on_days=add_on_days
                             )
-                        ],
-                    )
+                        amount = form.cleaned_data.get('amount', 0) if form.cleaned_data.get('amount') not in [None, ''] else 0
+                        rem_amount = form.cleaned_data.get('rem_amount', 0) if form.cleaned_data.get('rem_amount') not in [None, ''] else 0
+                        payment_method = form.cleaned_data.get('payment_method', 'CASH')
+                        transaction_id = form.cleaned_data.get('transaction_id', '')
+                        notes = form.cleaned_data.get('notes', '')
 
-                # GP cart + PP add-on/renew on same submit → merge into one Bill No.
+                    renewal_coupon = None
+                    renewal_discount = None
+                    coupon_code_raw = (form.cleaned_data.get('coupon_code') or '').strip()
+                    if coupon_code_raw and selected_program == 'GP' and amount not in [None, '', 0]:
+                        from django.core.exceptions import ValidationError as DjangoValidationError
+                        from members.utils.coupons import apply_coupon_to_amounts, get_usable_coupon
+                        try:
+                            renewal_coupon = get_usable_coupon(coupon_code_raw)
+                            amount, rem_amount, renewal_discount = apply_coupon_to_amounts(
+                                renewal_coupon, amount, rem_amount
+                            )
+                        except DjangoValidationError as exc:
+                            msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
+                            raise _SaleAbort(msg) from exc
+
+                    from members.utils.member_create import next_invoice_number
+
+                    def _tax_for(pkg, amt):
+                        if not pkg:
+                            return None, None
+                        return pkg.tax_split(amt)
+
+                    # Programme card is the source of truth (hidden renew_gp/pp flags are JS helpers).
+                    renew_gp_value = selected_program == 'GP'
+                    if selected_program == 'PP':
+                        if has_pp:
+                            form.cleaned_data['renew_pp'] = True
+                            form.cleaned_data['add_pp'] = False
+                        else:
+                            form.cleaned_data['add_pp'] = True
+                            form.cleaned_data['renew_pp'] = False
+
+                    # Process based on selection: GP or PP
+                    if selected_program == 'GP' and renew_gp_value:
+                        # Centralized same-type validation (allow GP with PP)
+                        from .models import MemberMembership as MM
+                        is_valid, error_message = MM.validate_membership_overlap(
+                            member=member,
+                            membership_type='Gym',
+                            program_type='GP',
+                            start_date=renewal_start_date,
+                            end_date=renewal_end_date,
+                        )
+                        if not is_valid:
+                            raise _SaleAbort(error_message)
+
+                        # Create a new Gym membership period instead of a separate renewal record
+                        trainer = form.cleaned_data.get('trainer')
+                        new_gp_period = MemberMembership.objects.create(
+                            member=member,
+                            package=package,
+                            membership_type='Gym',
+                            plan=(f"{months_duration} Months" if plan == 'Custom' and months_duration else plan),
+                            program_type='GP',
+                            start_date=renewal_start_date,
+                            end_date=renewal_end_date,
+                            add_on_days=add_on_days,
+                            trainer=trainer,
+                            status=MemberMembership.STATUS_ACTIVE,
+                        )
+
+                        apply_taxes = form.cleaned_data.get('apply_taxes', True)
+                        if apply_taxes is None:
+                            apply_taxes = True
+                        generate_invoice = form.cleaned_data.get('generate_invoice', True)
+                        if generate_invoice is None:
+                            generate_invoice = True
+                        cgst = sgst = None
+                        if apply_taxes:
+                            cgst, sgst = _tax_for(package, amount)
+                        pay_date = form.cleaned_data.get('payment_date') or renewal_start_date
+                        inv_date = form.cleaned_data.get('invoice_date') or pay_date
+                        gp_notes = (notes or '').strip()
+                        if is_resale and not gp_notes.lower().startswith('resale'):
+                            gp_notes = f"Resale. {gp_notes}".strip() if gp_notes else 'Resale.'
+                        # Create payment record for GP renewal/resale using start date
+                        invoice_payment = PaymentHistory(
+                            member=member,
+                            period=new_gp_period,
+                            payment_date=pay_date,
+                            invoice_date=inv_date,
+                            amount=amount,
+                            rem_amount=rem_amount,
+                            discount_amount=form.cleaned_data.get('discount_amount') or None,
+                            rem_amount_due_date=form.cleaned_data.get('rem_amount_due_date'),
+                            payment_type='RESALE' if is_resale else 'GYM',
+                            payment_method=payment_method,
+                            transaction_id=transaction_id,
+                            bank_name=(form.cleaned_data.get('bank_name') or '').strip(),
+                            cheque_number=(form.cleaned_data.get('cheque_number') or '').strip(),
+                            approve_code=(form.cleaned_data.get('approve_code') or '').strip(),
+                            card_type=(form.cleaned_data.get('card_type') or '').strip(),
+                            upi_or_ref=(form.cleaned_data.get('upi_or_ref') or '').strip(),
+                            apply_taxes=bool(apply_taxes),
+                            generate_invoice=bool(generate_invoice),
+                            invoice_number=next_invoice_number() if generate_invoice else '',
+                            cgst_amount=cgst,
+                            sgst_amount=sgst,
+                            notes=gp_notes,
+                        )
+                        if renewal_coupon and renewal_discount is not None:
+                            from members.utils.coupons import stamp_payment_coupon
+                            stamp_payment_coupon(invoice_payment, renewal_coupon, renewal_discount)
+                        invoice_payment.save()
+                        from members.utils.invoice_lines import create_invoice_lines, line_spec_from_period
+                        create_invoice_lines(
+                            invoice_payment,
+                            [
+                                line_spec_from_period(
+                                    period=new_gp_period,
+                                    amount=amount,
+                                    package=package,
+                                    line_no=1,
+                                )
+                            ],
+                        )
+
+                    # GP cart + PP add-on/renew on same submit → merge into one Bill No.
                 if (
                     selected_program == 'GP'
                     and invoice_payment
@@ -2656,8 +2674,7 @@ def renew_member(request, pk, sale_mode='renew'):
                             end_date=pp_end_date,
                         )
                         if not is_valid:
-                            messages.error(request, error_message)
-                            return render(request, 'members/renewal_form.html', _sale_form_context(form))
+                            raise _SaleAbort(error_message)
                         new_pp_period = MemberMembership.objects.create(
                             member=member,
                             package=pp_package,
@@ -2734,8 +2751,7 @@ def renew_member(request, pk, sale_mode='renew'):
                                 end_date=pp_end_date,
                             )
                             if not is_valid:
-                                messages.error(request, error_message)
-                                return render(request, 'members/renewal_form.html', _sale_form_context(form))
+                                raise _SaleAbort(error_message)
                             # Create a new PP membership period
                             new_pp_period = MemberMembership.objects.create(
                                 member=member,
@@ -2841,8 +2857,7 @@ def renew_member(request, pk, sale_mode='renew'):
                                 end_date=pp_end_date,
                             )
                             if not is_valid:
-                                messages.error(request, error_message)
-                                return render(request, 'members/renewal_form.html', _sale_form_context(form))
+                                raise _SaleAbort(error_message)
                             new_pp_period = MemberMembership.objects.create(
                                 member=member,
                                 package=pp_package,
@@ -2918,7 +2933,10 @@ def renew_member(request, pk, sale_mode='renew'):
                         pk=pk,
                         payment_pk=invoice_payment.pk,
                     )
-                return redirect('members:member_detail', pk=pk)
+                    return redirect('members:member_detail', pk=pk)
+            except _SaleAbort as abort:
+                messages.error(request, abort.message)
+                return render(request, 'members/renewal_form.html', _sale_form_context(form))
             except Exception as e:
                 from members.utils.client_messages import client_safe_error
                 messages.error(
@@ -2928,6 +2946,7 @@ def renew_member(request, pk, sale_mode='renew'):
                         action='complete this resale' if is_resale else 'renew this membership',
                     ),
                 )
+                return render(request, 'members/renewal_form.html', _sale_form_context(form))
         else:
             # Form is invalid — always client-friendly wording (never JSON dumps).
             if form.errors:

@@ -3,7 +3,6 @@ from django.contrib.auth.views import LogoutView
 from .views import (
     MemberListView,
     MemberDetailView,
-    MemberCreateView,
     MemberUpdateView,
     MemberDeleteView,
     dashboard,
@@ -195,7 +194,6 @@ urlpatterns = [
     path('staff/shifts/<int:pk>/edit/', staff_shift_edit, name='staff_shift_edit'),
     path('<int:pk>/', MemberDetailView.as_view(), name='member_detail'),
     path('add/', member_registration_wizard, name='member_add'),
-    path('add/legacy/', MemberCreateView.as_view(), name='member_add_legacy'),
     path('<int:pk>/edit/', MemberUpdateView.as_view(), name='member_edit'),
     path('<int:pk>/delete/', MemberDeleteView.as_view(), name='member_delete'),
 
