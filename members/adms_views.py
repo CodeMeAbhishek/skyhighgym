@@ -186,6 +186,22 @@ def adms_trigger_userinfo(request):
     return HttpResponse(f'queued:{updated}', content_type='text/plain')
 
 
+@csrf_exempt
+def adms_trigger_biodata(request):
+    """
+    POST /iclock/trigger-biodata/ — queue a BIODATA fetch for all active devices.
+
+    The device will push all stored face/fingerprint templates to /iclock/cdata.aspx?table=biodata.
+    Templates are then redistributed to all other devices automatically.
+    """
+    if request.method != 'POST':
+        return HttpResponse(status=405)
+    from members.models import Device
+    updated = Device.objects.filter(is_active=True).update(pending_command='C:DATA:BIODATA')
+    logger.info('ADMS trigger-biodata queued for %d devices', updated)
+    return HttpResponse(f'queued:{updated}', content_type='text/plain')
+
+
 def _handle_userinfo(body: str, sn: str) -> tuple[int, int]:
     """
     Parse and store USERINFO lines pushed by the device.
@@ -262,6 +278,68 @@ def _handle_userinfo(body: str, sn: str) -> tuple[int, int]:
     return upserted, auto_matched
 
 
+def _handle_biodata(body: str, sn: str) -> int:
+    """
+    Parse biodata lines pushed by the device and redistribute to other devices.
+
+    Device pushes tab-separated lines: PIN\tType\tSize\tValid\tTmp
+    Type=9 = face template, Type=1 = fingerprint template.
+
+    Each template received from one device is immediately queued as
+    DATA UPDATE biodata to all OTHER active devices so the member
+    can authenticate everywhere without re-enrolling.
+
+    Returns number of templates stored+redistributed.
+    """
+    from members.models import Device, DeviceBioTemplate, DeviceCommandQueue
+    from members.utils.device_access import _next_cmd_id
+
+    source_device = _get_or_create_device(sn)
+    pushed = 0
+
+    for raw_line in body.splitlines():
+        raw_line = raw_line.strip()
+        if not raw_line:
+            continue
+        parts = raw_line.split('\t')
+        if len(parts) < 5:
+            continue
+        pin = parts[0].strip()
+        try:
+            bio_type = int(parts[1].strip())
+            size = int(parts[2].strip())
+            valid = int(parts[3].strip())
+        except (ValueError, IndexError):
+            continue
+        template = parts[4].strip()
+        if not pin or not template:
+            continue
+
+        # Store / update template from this device
+        DeviceBioTemplate.objects.update_or_create(
+            device=source_device,
+            pin=pin,
+            bio_type=bio_type,
+            defaults={'size': size, 'valid': valid, 'template': template},
+        )
+
+        # Redistribute to all OTHER active devices
+        cmd_body = (
+            f'DATA UPDATE biodata PIN={pin}\tType={bio_type}'
+            f'\tSize={size}\tValid={valid}\tTmp={template}'
+        )
+        for target in Device.objects.filter(is_active=True).exclude(pk=source_device.pk if source_device else None):
+            DeviceCommandQueue.objects.create(
+                device=target,
+                cmd_id=_next_cmd_id(target),
+                cmd_body=cmd_body,
+            )
+        pushed += 1
+        logger.info('ADMS biodata pin=%s type=%s redistributed to other devices', pin, bio_type)
+
+    return pushed
+
+
 @csrf_exempt
 def adms_punch(request):
     """Handle ADMS ATTLOG and USERINFO POST from eSSL device."""
@@ -272,6 +350,16 @@ def adms_punch(request):
 
     table = request.GET.get('table', '')
     sn = request.GET.get('SN', '')
+
+    # ── BIODATA (face/fingerprint templates) ─────────────────────────────────
+    if table == 'biodata':
+        try:
+            body = request.body.decode('utf-8', errors='replace')
+            pushed = _handle_biodata(body, sn)
+            logger.info('ADMS biodata sn=%s stored_and_pushed=%d', sn, pushed)
+        except Exception as exc:
+            logger.warning('ADMS biodata error sn=%s: %s', sn, exc)
+        return HttpResponse('OK')
 
     # ── USERINFO ──────────────────────────────────────────────────────────────
     if table == 'USERINFO':

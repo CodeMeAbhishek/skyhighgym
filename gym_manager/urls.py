@@ -41,7 +41,7 @@ from members.account_recovery import (
 from members.profile_views import profile_view, profile_verify_view
 from members.resend_webhooks import resend_webhook
 from members.punch_webhooks import punch_webhook
-from members.adms_views import adms_punch, adms_getrequest, adms_trigger_upload, adms_trigger_userinfo, adms_devicecmd
+from members.adms_views import adms_punch, adms_getrequest, adms_trigger_upload, adms_trigger_userinfo, adms_trigger_biodata, adms_devicecmd
 
 
 def healthz(_request):
@@ -58,6 +58,7 @@ urlpatterns = [
     path('iclock/devicecmd.aspx', adms_devicecmd, name='adms_devicecmd'),
     path('iclock/trigger-upload/', adms_trigger_upload, name='adms_trigger_upload'),
     path('iclock/trigger-userinfo/', adms_trigger_userinfo, name='adms_trigger_userinfo'),
+    path('iclock/trigger-biodata/', adms_trigger_biodata, name='adms_trigger_biodata'),
     path('', member_views.custom_login_view, name='landing_page'),
     path('members/', include('members.urls')),
     path('crm/', include('crm.urls')),

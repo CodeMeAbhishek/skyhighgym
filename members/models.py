@@ -524,6 +524,44 @@ class DevicePinUser(models.Model):
         return f'{self.pin} → {self.name or "(no name)"}'
 
 
+class DeviceBioTemplate(models.Model):
+    """
+    Biometric template received from a device via ADMS biodata push.
+
+    When a member enrolls their face/fingerprint on one device, that device
+    pushes the template here. We immediately redistribute it to all other active
+    devices so the member can authenticate on every reader without re-enrolling.
+
+    Type codes: 1=fingerprint, 9=face (ZKTeco ADMS convention).
+    """
+    BIO_FACE = 9
+    BIO_FINGER = 1
+
+    device = models.ForeignKey(
+        Device,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='bio_templates',
+    )
+    pin = models.CharField(max_length=50, db_index=True)
+    bio_type = models.IntegerField(default=BIO_FACE)
+    size = models.IntegerField(default=0)
+    valid = models.IntegerField(default=1)
+    template = models.TextField()
+    received_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [('device', 'pin', 'bio_type')]
+        ordering = ['pin', 'bio_type']
+        verbose_name = 'Device Bio Template'
+        verbose_name_plural = 'Device Bio Templates'
+
+    def __str__(self):
+        bio_label = 'Face' if self.bio_type == self.BIO_FACE else 'Finger'
+        return f'{self.pin} {bio_label} @ {self.device}'
+
+
 class DeviceUserMapping(models.Model):
     """Explicit terminal PIN ↔ member link (PIN is usually the 10-digit mobile)."""
 
