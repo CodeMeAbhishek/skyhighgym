@@ -29,7 +29,9 @@ class MemberProfileShellTests(TestCase):
         self.assertIn('Client ID :', self.html)
         self.assertIn(self.member.reg_no, self.html)
         self.assertNotIn('member-rail-client mb-0 text-truncate', self.html)
+        self.assertNotIn('member-rail-name mb-1 text-truncate', self.html)
         self.assertIn('overflow-wrap: anywhere', self.html)
+        self.assertIn('--member-rail-width: 280px', self.html)
 
     def test_personal_info_is_bordered_cell_grid(self):
         self.assertIn('member-personal-cells', self.html)

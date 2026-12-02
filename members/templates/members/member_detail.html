@@ -170,7 +170,9 @@
     }
 
     .member-profile-shell {
-        --member-rail-width: 220px;
+        /* 64px avatar + 1rem gap + identity/rail padding needs ~160px of text.
+           220px left ~100px, so nowrap names were sliced by the rail scrollport. */
+        --member-rail-width: 280px;
         --rail-accent: {{ gym.accent_color|default:'#f27a3d' }};
         display: flex;
         flex-wrap: wrap;
@@ -216,10 +218,20 @@
         color: #9e9e9e;
         border: 2px solid #d6d6d6;
     }
+    .member-rail-identity-text {
+        flex: 1 1 auto;
+        min-width: 0; /* shrink inside the flex row so wrap happens here, not at the rail edge */
+        overflow: visible;
+    }
     .member-rail-name {
         font-size: 1rem;
         font-weight: 600;
         color: #212529;
+        line-height: 1.35;
+        white-space: normal;
+        overflow: visible;
+        overflow-wrap: break-word;
+        text-overflow: unset;
     }
     .member-rail-client {
         font-size: 0.8rem;

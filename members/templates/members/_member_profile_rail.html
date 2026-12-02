@@ -24,8 +24,8 @@
             <i class="fas fa-user fa-lg" aria-hidden="true"></i>
         </div>
         {% endif %}
-        <div class="min-w-0">
-            <h2 class="member-rail-name mb-1 text-truncate">{{ member.name }}</h2>
+        <div class="member-rail-identity-text">
+            <h2 class="member-rail-name mb-1">{{ member.name }}</h2>
             <p class="member-rail-client mb-0" title="{% firstof member.client_id member.reg_no member.phone '' %}">
                 Client ID :{% if member.client_id or member.reg_no or member.phone %}
                 <span class="d-inline">{% firstof member.client_id member.reg_no member.phone %}</span>
