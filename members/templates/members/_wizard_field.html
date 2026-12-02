@@ -1,0 +1,35 @@
+{% if field.is_hidden %}
+{{ field }}
+{% else %}
+<div class="mb-3 wizard-field
+    {% if field.field.widget.input_type == 'checkbox' %}form-check{% endif %}
+    {% if field.name == 'add_pp' %}js-add-pp-toggle-field{% endif %}
+    {% if field.name == 'pp_package' or field.name == 'pp_start_date' or field.name == 'pp_end_date' %}js-pp-extra-field{% endif %}
+    {% if field.name == 'pp_amount' or field.name == 'pp_rem_amount' or field.name == 'pp_payment_method' or field.name == 'pp_transaction_id' %}js-pp-payment-field{% endif %}
+    "
+    data-field="{{ field.name }}">
+    {% if field.field.widget.input_type == 'checkbox' %}
+        {{ field }}
+        <label class="form-check-label{% if field.field.required %} required-asterisk{% endif %}" for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {% elif field.name == 'program_selection' %}
+        <label class="form-label d-block{% if field.field.required %} required-asterisk{% endif %}">{{ field.label }}</label>
+        <div class="wizard-radio-group">
+            {% for radio in field %}
+            <div class="form-check">
+                {{ radio.tag }}
+                <label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
+            </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <label class="form-label{% if field.field.required %} required-asterisk{% endif %}" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+    {% endif %}
+    {% if field.help_text %}
+    <div class="form-text">{{ field.help_text }}</div>
+    {% endif %}
+    {% for error in field.errors %}
+    <div class="invalid-feedback d-block">{{ error }}</div>
+    {% endfor %}
+</div>
+{% endif %}

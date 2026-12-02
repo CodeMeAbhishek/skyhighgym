@@ -1879,26 +1879,24 @@ class MemberRegistrationPersonalForm(forms.Form):
         label='Birth Date',
         widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
     )
-    client_id = forms.CharField(
-        required=False,
-        label='Client ID',
-        max_length=40,
-        help_text='Door PIN / mobile (10 digits). Not the Reg No.',
-        widget=forms.TextInput(attrs={
-            'class': 'form-control',
-            'placeholder': '10-digit mobile / Door PIN',
-            'inputmode': 'numeric',
-        }),
-    )
     aadhaar_number = forms.CharField(
         required=False,
         max_length=12,
-        label='Aadhar No.',
+        label='Aadhaar number (optional)',
         widget=forms.TextInput(attrs={
             'class': 'form-control',
             'inputmode': 'numeric',
             'maxlength': '12',
-            'placeholder': '0987654321',
+            'placeholder': '12-digit Aadhaar',
+        }),
+        help_text='Not required. Leave blank if unavailable.',
+    )
+    aadhaar_document = forms.FileField(
+        required=False,
+        label='Aadhaar document (optional)',
+        widget=forms.ClearableFileInput(attrs={
+            'class': 'form-control',
+            'accept': '.jpg,.jpeg,.png,.pdf',
         }),
     )
     address = forms.CharField(
@@ -1932,37 +1930,22 @@ class MemberRegistrationPersonalForm(forms.Form):
         widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
     )
     is_vaccinated = forms.TypedChoiceField(
-        required=True,
-        label='Vaccination',
-        choices=(('', '---------'), ('true', 'Yes'), ('false', 'No')),
+        required=False,
+        label='Vaccination status (optional)',
+        choices=(('', 'Not recorded'), ('true', 'Yes'), ('false', 'No')),
         coerce=lambda v: True if v == 'true' else False if v == 'false' else None,
         empty_value=None,
         widget=forms.Select(attrs={'class': 'form-select'}),
+        help_text='Not required. Uploading a document marks Yes automatically.',
     )
     vaccination_document = forms.FileField(
         required=False,
-        label='Vaccination document',
+        label='Vaccination document (optional)',
         widget=forms.ClearableFileInput(attrs={
             'class': 'form-control',
             'accept': '.jpg,.jpeg,.png,.pdf',
         }),
-        help_text='jpg, jpeg, png, pdf (max ~150kb recommended)',
-    )
-    has_aadhaar_card = forms.TypedChoiceField(
-        required=True,
-        label='Aadhaar Card',
-        choices=(('', '---------'), ('true', 'Yes'), ('false', 'No')),
-        coerce=lambda v: True if v == 'true' else False if v == 'false' else None,
-        empty_value=None,
-        widget=forms.Select(attrs={'class': 'form-select'}),
-    )
-    aadhaar_document = forms.FileField(
-        required=False,
-        label='Aadhaar document',
-        widget=forms.ClearableFileInput(attrs={
-            'class': 'form-control',
-            'accept': '.jpg,.jpeg,.png,.pdf',
-        }),
+        help_text='jpg, jpeg, png, pdf — skip if not available',
     )
     gstin = forms.CharField(
         required=False,
@@ -2033,13 +2016,22 @@ class MemberRegistrationPersonalForm(forms.Form):
         first = (cleaned.get('first_name') or '').strip()
         last = (cleaned.get('last_name') or '').strip()
         cleaned['name'] = f'{first} {last}'.strip()
-        if cleaned.get('is_vaccinated') is None:
-            self.add_error('is_vaccinated', 'Select vaccination status.')
-        if cleaned.get('has_aadhaar_card') is None:
-            self.add_error('has_aadhaar_card', 'Select Aadhaar card option.')
-        if cleaned.get('is_vaccinated') is True and not cleaned.get('vaccination_document'):
-            # Optional upload when Yes — GymOWl prompts but allows continue
-            pass
+
+        # Client ID / door PIN = 10-digit mobile (no separate field on the wizard).
+        from members.utils.phone import terminal_pin
+
+        try:
+            cleaned['client_id'] = terminal_pin(cleaned.get('phone')) or ''
+        except ValueError:
+            cleaned['client_id'] = ''
+
+        # Aadhaar Yes/No is implied by number or uploaded document (both optional).
+        has_aadhaar = bool(cleaned.get('aadhaar_number')) or bool(cleaned.get('aadhaar_document'))
+        cleaned['has_aadhaar_card'] = has_aadhaar if has_aadhaar else False
+
+        # Vaccination stays optional: document implies Yes; otherwise keep selection or None.
+        if cleaned.get('vaccination_document') and cleaned.get('is_vaccinated') is None:
+            cleaned['is_vaccinated'] = True
         return cleaned
 
 
@@ -2112,11 +2104,36 @@ class MembershipPackageForm(forms.ModelForm):
 class MemberRegistrationPlanForm(forms.Form):
     PROGRAM_CHOICES = MemberForm.PROGRAM_CHOICES
     MEMBERSHIP_CHOICES = MemberForm.MEMBERSHIP_CHOICES
+    field_order = [
+        'program_selection',
+        'package_category',
+        'package',
+        'membership_plan',
+        'months_duration',
+        'membership_start_date',
+        'membership_end_date',
+        'add_on_days',
+        'trainer',
+        'add_pp',
+        'pp_package',
+        'pp_plan',
+        'pp_months_duration',
+        'pp_start_date',
+        'pp_end_date',
+    ]
     program_selection = forms.ChoiceField(
-        label='Program to create',
+        label='Programme type',
         choices=PROGRAM_CHOICES,
         initial='GP',
         widget=forms.RadioSelect(attrs={'class': 'form-check-input'}),
+        help_text='Filters the package list. Final type follows the package you pick.',
+    )
+    package_category = forms.ChoiceField(
+        label='Plan category',
+        required=False,
+        choices=[('', 'All categories')] + list(MembershipPackage.CATEGORY_CHOICES),
+        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_package_category'}),
+        help_text='Optional filter: General Training / PT / Complete Fitness / Group EX / Transformation.',
     )
     package = forms.ModelChoiceField(
         label='Membership package',
@@ -2132,11 +2149,11 @@ class MemberRegistrationPlanForm(forms.Form):
         required=False,
         widget=forms.HiddenInput(),
     )
+    # Package duration is authoritative; months kept only for session/create compat.
     months_duration = forms.IntegerField(
-        label='Months duration (Custom package only)',
         required=False,
         min_value=1,
-        widget=forms.NumberInput(attrs={'class': 'form-control'}),
+        widget=forms.HiddenInput(),
     )
     membership_start_date = forms.DateField(
         label='Start date',
@@ -2190,10 +2207,9 @@ class MemberRegistrationPlanForm(forms.Form):
         widget=forms.HiddenInput(),
     )
     pp_months_duration = forms.IntegerField(
-        label='PP months duration (Custom only)',
         required=False,
         min_value=1,
-        widget=forms.NumberInput(attrs={'class': 'form-control'}),
+        widget=forms.HiddenInput(),
     )
     pp_start_date = forms.DateField(
         label='PP start date',
@@ -2226,13 +2242,6 @@ class MemberRegistrationPlanForm(forms.Form):
         empty_label='--------- (optional)',
         widget=forms.Select(attrs={'class': 'form-select'}),
         help_text='Optional trainer for this membership period.',
-    )
-    package_category = forms.ChoiceField(
-        label='Plan category',
-        required=False,
-        choices=[('', 'All categories')] + list(MembershipPackage.CATEGORY_CHOICES),
-        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_package_category'}),
-        help_text='Filter packages by General Training / PT / Complete Fitness / Group EX / Transformation.',
     )
 
     def __init__(self, *args, **kwargs):
@@ -2272,20 +2281,17 @@ class MemberRegistrationPlanForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
-        program = cleaned.get('program_selection') or 'GP'
         package = cleaned.get('package')
         start = cleaned.get('membership_start_date')
         add_on = cleaned.get('add_on_days') or 0
 
+        # Programme type comes from the selected package (radio is a filter only).
+        if package and package.program_type in ('GP', 'PP'):
+            cleaned['program_selection'] = package.program_type
+        program = cleaned.get('program_selection') or 'GP'
+
         if package:
-            if package.program_type and package.program_type != program and not cleaned.get('add_pp'):
-                # Soft preference: allow override but sync program from package when mismatch is obvious
-                pass
             cleaned['membership_plan'] = package.legacy_plan_label()
-            if start and not cleaned.get('membership_end_date'):
-                cleaned['membership_end_date'] = package.compute_end_date(start, add_on_days=add_on)
-            elif start and package and cleaned.get('membership_end_date') is None:
-                cleaned['membership_end_date'] = package.compute_end_date(start, add_on_days=add_on)
             # Always recompute end from package when package+start present (authoritative)
             if start:
                 cleaned['membership_end_date'] = package.compute_end_date(start, add_on_days=add_on)
@@ -2319,6 +2325,7 @@ class MemberRegistrationPlanForm(forms.Form):
             if program == 'PP' and package:
                 pp_package = package
                 cleaned['pp_package'] = package
+                cleaned['add_pp'] = False
             pp_start = cleaned.get('pp_start_date') or start
             cleaned['pp_start_date'] = pp_start
             if pp_package and pp_start:
@@ -2337,13 +2344,13 @@ class MemberRegistrationPlanForm(forms.Form):
 class MemberRegistrationPaymentForm(forms.Form):
     PAYMENT_METHODS = PAYMENT_METHOD_CHOICES
     discount_amount = forms.DecimalField(
-        label='Total discount (₹)',
+        label='Manual discount (₹)',
         required=False,
         min_value=0,
         max_digits=10,
         decimal_places=2,
         initial=0,
-        help_text='Subtracted from the package price. A ₹18,000 plan with discount ₹17,999 is payable ₹1.',
+        help_text='Or use a coupon below — not both. Coupon replaces this value when applied.',
         widget=forms.NumberInput(attrs={
             'class': 'form-control',
             'step': '0.01',
@@ -2351,29 +2358,30 @@ class MemberRegistrationPaymentForm(forms.Form):
             'id': 'id_discount_amount',
         }),
     )
+    coupon_code = forms.CharField(
+        required=False,
+        label='Coupon code',
+        help_text='Optional. Replaces manual discount when valid.',
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g. SUMMER25',
+            'autocomplete': 'off',
+        }),
+    )
     amount = forms.DecimalField(
-        label='Amount paid (₹)',
+        label='Amount paid today (₹)',
         required=False,
         max_digits=10,
         decimal_places=2,
         widget=forms.NumberInput(attrs={'class': 'form-control', 'id': 'id_amount', 'step': '0.01', 'min': '0'}),
     )
     rem_amount = forms.DecimalField(
-        label='Remaining amount',
+        label='Remaining balance (₹)',
         required=False,
         max_digits=10,
         decimal_places=2,
         widget=forms.NumberInput(attrs={'class': 'form-control', 'id': 'id_rem_amount', 'step': '0.01', 'min': '0'}),
-    )
-    coupon_code = forms.CharField(
-        required=False,
-        label='Coupon code',
-        help_text='Optional. Applied against the primary amount before the member is created.',
-        widget=forms.TextInput(attrs={
-            'class': 'form-control',
-            'placeholder': 'e.g. SUMMER25',
-            'autocomplete': 'off',
-        }),
+        help_text='Auto-fills as payable minus amount paid.',
     )
     payment_method = forms.ChoiceField(
         choices=PAYMENT_METHODS,

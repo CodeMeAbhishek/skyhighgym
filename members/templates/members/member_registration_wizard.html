@@ -27,6 +27,45 @@
     margin: 0;
     cursor: pointer;
   }
+  .wizard-section {
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 0.5rem;
+    padding: 1rem 1.1rem;
+    margin-bottom: 1rem;
+    background: var(--bg-lighter, #fff);
+  }
+  .wizard-section-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin: 0 0 0.85rem;
+    color: var(--text-color, #212529);
+  }
+  .wizard-section-hint {
+    font-size: 0.8rem;
+    color: var(--text-muted, #6c757d);
+    margin: -0.4rem 0 0.85rem;
+  }
+  .wizard-section details > summary {
+    cursor: pointer;
+    list-style: none;
+    font-weight: 600;
+    font-size: 0.95rem;
+  }
+  .wizard-section details > summary::-webkit-details-marker { display: none; }
+  .wizard-section details > summary::after {
+    content: 'Show';
+    float: right;
+    font-weight: 500;
+    font-size: 0.8rem;
+    color: var(--text-muted, #6c757d);
+  }
+  .wizard-section details[open] > summary::after { content: 'Hide'; }
+  @media (prefers-reduced-motion: reduce) {
+    .wizard-radio-group .form-check,
+    .wizard-section {
+      transition: none !important;
+    }
+  }
 </style>
 {% endblock %}
 
@@ -40,7 +79,7 @@
         <a href="{% url 'members:member_add' %}?reset=1" class="btn btn-sm btn-outline-secondary"><i class="fas fa-undo" aria-hidden="true"></i> Start over</a>
     </div>
 
-    <div class="d-flex flex-wrap gap-2 mb-4">
+    <div class="d-flex flex-wrap gap-2 mb-4" role="navigation" aria-label="Registration steps">
         {% for s in steps %}
         <span class="badge {% if s == step %}bg-primary{% else %}bg-secondary{% endif %}">
             {{ forloop.counter }}. {% if s == 'personal' %}Personal{% elif s == 'plan' %}Plan{% elif s == 'payment' %}Payment{% else %}Device{% endif %}
@@ -62,7 +101,7 @@
                 {% if step == 'device' %}
                 <div class="alert alert-info">
                     <div><strong>Phone:</strong> {{ phone_preview|default:"—" }}</div>
-                    <div><strong>Door PIN to use:</strong>
+                    <div><strong>Door PIN / Client ID:</strong>
                         {% if pin_preview %}<code>{{ pin_preview }}</code>{% else %}— (add a phone first){% endif %}
                     </div>
                     <p class="small mb-0 mt-2">
@@ -88,48 +127,136 @@
                 <div class="border rounded p-3 mb-3 bg-light" id="saleCalculator">
                     <div class="d-flex justify-content-between"><span>Selected plans total</span><strong id="saleListTotal">₹{{ sale_list_total|default:"0" }}</strong></div>
                     <div class="d-flex justify-content-between mt-1"><span>Payable amount</span><strong id="salePayable">₹{{ sale_list_total|default:"0" }}</strong></div>
-                    <p class="small text-muted mb-0 mt-2">Type a discount to reduce the payable amount. Amount paid is what you received today. Remaining is payable minus amount paid.</p>
+                    <p class="small text-muted mb-0 mt-2">Discount or coupon reduces payable. Amount paid is what you received today. Remaining is payable minus amount paid.</p>
                 </div>
                 {% endif %}
 
-                {% for field in form %}
-                <div class="mb-3 wizard-field
-                    {% if field.field.widget.input_type == 'checkbox' %}form-check{% endif %}
-                    {% if field.name == 'months_duration' %}js-custom-months{% endif %}
-                    {% if field.name == 'pp_months_duration' %}js-pp-custom-months{% endif %}
-                    {% if field.name == 'add_pp' %}js-add-pp-toggle{% endif %}
-                    {% if field.name == 'pp_package' or field.name == 'pp_plan' or field.name == 'pp_months_duration' or field.name == 'pp_start_date' or field.name == 'pp_end_date' %}js-pp-extra{% endif %}
-                    {% if field.name == 'pp_amount' or field.name == 'pp_rem_amount' or field.name == 'pp_payment_method' or field.name == 'pp_transaction_id' %}js-pp-payment{% endif %}
-                    {% if field.name == 'membership_plan' or field.name == 'pp_plan' %}d-none{% endif %}
-                    {% if not can_apply_discount and field.name == 'discount_amount' %}d-none{% endif %}
-                    {% if not can_apply_discount and field.name == 'coupon_code' %}d-none{% endif %}
-                    "
-                    data-field="{{ field.name }}">
-                    {% if field.field.widget.input_type == 'checkbox' %}
-                        {{ field }}
-                        <label class="form-check-label{% if field.field.required %} required-asterisk{% endif %}" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                    {% elif field.name == 'program_selection' %}
-                        <label class="form-label d-block{% if field.field.required %} required-asterisk{% endif %}">{{ field.label }}</label>
-                        <div class="wizard-radio-group">
-                            {% for radio in field %}
-                            <div class="form-check">
-                                {{ radio.tag }}
-                                <label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
-                            </div>
-                            {% endfor %}
-                        </div>
-                    {% else %}
-                        <label class="form-label{% if field.field.required %} required-asterisk{% endif %}" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                        {{ field }}
-                    {% endif %}
-                    {% if field.help_text %}
-                    <div class="form-text">{{ field.help_text }}</div>
-                    {% endif %}
-                    {% for error in field.errors %}
-                    <div class="invalid-feedback d-block">{{ error }}</div>
-                    {% endfor %}
+                {% if step == 'personal' %}
+                <div class="wizard-section">
+                    <h3 class="wizard-section-title">Basic details</h3>
+                    <p class="wizard-section-hint">Door PIN is the 10-digit mobile — no separate Client ID.</p>
+                    {% include 'members/_wizard_field.html' with field=form.first_name %}
+                    {% include 'members/_wizard_field.html' with field=form.last_name %}
+                    {% include 'members/_wizard_field.html' with field=form.phone %}
+                    {% include 'members/_wizard_field.html' with field=form.email %}
+                    {% include 'members/_wizard_field.html' with field=form.gender %}
+                    {% include 'members/_wizard_field.html' with field=form.dob %}
+                    {% include 'members/_wizard_field.html' with field=form.reg_no_series %}
                 </div>
+
+                <div class="wizard-section">
+                    <h3 class="wizard-section-title">Address &amp; emergency</h3>
+                    {% include 'members/_wizard_field.html' with field=form.address %}
+                    {% include 'members/_wizard_field.html' with field=form.emergency_contact_name %}
+                    {% include 'members/_wizard_field.html' with field=form.emergency_contact_number %}
+                    {% include 'members/_wizard_field.html' with field=form.marital_status %}
+                    {% include 'members/_wizard_field.html' with field=form.anniversary_date %}
+                </div>
+
+                <div class="wizard-section">
+                    <details{% if form.aadhaar_number.value or form.aadhaar_document.value or form.is_vaccinated.value or form.vaccination_document.value or form.aadhaar_number.errors or form.aadhaar_document.errors or form.is_vaccinated.errors or form.vaccination_document.errors %} open{% endif %}>
+                        <summary>Aadhaar &amp; vaccination <span class="text-muted fw-normal">(optional — skip if not available)</span></summary>
+                        <div class="pt-3">
+                            {% include 'members/_wizard_field.html' with field=form.aadhaar_number %}
+                            {% include 'members/_wizard_field.html' with field=form.aadhaar_document %}
+                            {% include 'members/_wizard_field.html' with field=form.is_vaccinated %}
+                            {% include 'members/_wizard_field.html' with field=form.vaccination_document %}
+                        </div>
+                    </details>
+                </div>
+
+                <div class="wizard-section">
+                    <details{% if form.gstin.value or form.firm_name.value or form.firm_employee_name.value or form.firm_address.value or form.gstin.errors or form.firm_name.errors or form.firm_employee_name.errors or form.firm_address.errors %} open{% endif %}>
+                        <summary>Firm / GST details <span class="text-muted fw-normal">(optional)</span></summary>
+                        <div class="pt-3">
+                            {% include 'members/_wizard_field.html' with field=form.gstin %}
+                            {% include 'members/_wizard_field.html' with field=form.firm_name %}
+                            {% include 'members/_wizard_field.html' with field=form.firm_employee_name %}
+                            {% include 'members/_wizard_field.html' with field=form.firm_address %}
+                        </div>
+                    </details>
+                </div>
+
+                <div class="wizard-section">
+                    <h3 class="wizard-section-title">Referral</h3>
+                    {% include 'members/_wizard_field.html' with field=form.referred_by %}
+                </div>
+
+                {% elif step == 'plan' %}
+                <div class="wizard-section">
+                    <h3 class="wizard-section-title">Package</h3>
+                    {% include 'members/_wizard_field.html' with field=form.program_selection %}
+                    {% include 'members/_wizard_field.html' with field=form.package_category %}
+                    {% include 'members/_wizard_field.html' with field=form.package %}
+                    {{ form.membership_plan }}
+                    {{ form.months_duration }}
+                </div>
+
+                <div class="wizard-section">
+                    <h3 class="wizard-section-title">Dates</h3>
+                    <p class="wizard-section-hint">End date is calculated from the package duration.</p>
+                    {% include 'members/_wizard_field.html' with field=form.membership_start_date %}
+                    {% include 'members/_wizard_field.html' with field=form.membership_end_date %}
+                    {% include 'members/_wizard_field.html' with field=form.add_on_days %}
+                    {% include 'members/_wizard_field.html' with field=form.trainer %}
+                </div>
+
+                <div class="wizard-section js-add-pp-toggle">
+                    <h3 class="wizard-section-title">Add Personal Programme</h3>
+                    {% include 'members/_wizard_field.html' with field=form.add_pp %}
+                    <div class="js-pp-extra">
+                        {% include 'members/_wizard_field.html' with field=form.pp_package %}
+                        {{ form.pp_plan }}
+                        {{ form.pp_months_duration }}
+                        {% include 'members/_wizard_field.html' with field=form.pp_start_date %}
+                        {% include 'members/_wizard_field.html' with field=form.pp_end_date %}
+                    </div>
+                </div>
+
+                {% elif step == 'payment' %}
+                <div class="wizard-section">
+                    <h3 class="wizard-section-title">Discount</h3>
+                    <p class="wizard-section-hint">Use a manual discount <em>or</em> a coupon — not both.</p>
+                    {% if can_apply_discount %}
+                    {% include 'members/_wizard_field.html' with field=form.discount_amount %}
+                    {% include 'members/_wizard_field.html' with field=form.coupon_code %}
+                    {% else %}
+                    <p class="small text-muted mb-0">You do not have permission to apply discounts or coupons.</p>
+                    {% endif %}
+                </div>
+
+                <div class="wizard-section">
+                    <h3 class="wizard-section-title">Payment received</h3>
+                    {% include 'members/_wizard_field.html' with field=form.amount %}
+                    {% include 'members/_wizard_field.html' with field=form.rem_amount %}
+                    {% include 'members/_wizard_field.html' with field=form.payment_method %}
+                    {% include 'members/_wizard_field.html' with field=form.transaction_id %}
+                    {% if form.bank_name %}{% include 'members/_wizard_field.html' with field=form.bank_name %}{% endif %}
+                    {% if form.cheque_number %}{% include 'members/_wizard_field.html' with field=form.cheque_number %}{% endif %}
+                    {% if form.approve_code %}{% include 'members/_wizard_field.html' with field=form.approve_code %}{% endif %}
+                    {% if form.card_type %}{% include 'members/_wizard_field.html' with field=form.card_type %}{% endif %}
+                    {% if form.upi_or_ref %}{% include 'members/_wizard_field.html' with field=form.upi_or_ref %}{% endif %}
+                    {% if form.invoice_date %}{% include 'members/_wizard_field.html' with field=form.invoice_date %}{% endif %}
+                    {% if form.payment_date %}{% include 'members/_wizard_field.html' with field=form.payment_date %}{% endif %}
+                    {% if form.rem_amount_due_date %}{% include 'members/_wizard_field.html' with field=form.rem_amount_due_date %}{% endif %}
+                    {% if form.apply_taxes %}{% include 'members/_wizard_field.html' with field=form.apply_taxes %}{% endif %}
+                    {% if form.generate_invoice %}{% include 'members/_wizard_field.html' with field=form.generate_invoice %}{% endif %}
+                    {% include 'members/_wizard_field.html' with field=form.comments %}
+                </div>
+
+                <div class="wizard-section js-pp-payment">
+                    <h3 class="wizard-section-title">PP line payment</h3>
+                    {% include 'members/_wizard_field.html' with field=form.pp_amount %}
+                    {% include 'members/_wizard_field.html' with field=form.pp_rem_amount %}
+                    {% include 'members/_wizard_field.html' with field=form.pp_payment_method %}
+                    {% include 'members/_wizard_field.html' with field=form.pp_transaction_id %}
+                </div>
+
+                {% else %}
+                {% for field in form %}
+                {% include 'members/_wizard_field.html' with field=field %}
                 {% endfor %}
+                {% endif %}
 
                 <div class="d-flex flex-wrap gap-2 justify-content-between mt-4">
                     <div>
@@ -168,7 +295,6 @@
       if (!visible) {
         el.querySelectorAll('input, select, textarea').forEach(function (input) {
           if (input.type === 'checkbox' || input.type === 'radio') return;
-          // Keep values; just hide. Clear custom months when hidden to avoid stale custom length.
           if (input.name === 'months_duration' || input.name === 'pp_months_duration') {
             input.value = '';
           }
@@ -185,7 +311,6 @@
     var day = d.getDate();
     var result = new Date(d.getTime());
     result.setMonth(result.getMonth() + months);
-    // Clamp to last day of month if overflowed (e.g. Jan 31 + 1 month)
     if (result.getDate() < day) {
       result.setDate(0);
     }
@@ -246,7 +371,6 @@
       if (!opt.value) return;
       var meta = PACKAGE_META[String(opt.value)];
       if (!meta) return;
-      // Show GP packages for GP; PP packages for PP. Always keep current selection visible.
       var match = meta.program_type === program;
       opt.hidden = !match && opt.value !== pkg.value;
     });
@@ -257,9 +381,17 @@
     var programChecked = form.querySelector('input[name="program_selection"]:checked');
     var program = programChecked ? programChecked.value : 'GP';
     var pkg = document.getElementById('id_package');
-    var meta = pkg && pkg.value ? PACKAGE_META[String(pkg.value)] : null;
 
-    setVisible('.js-custom-months', !!(meta && meta.legacy_plan === 'Custom'));
+    // Sync programme radio from selected package (authoritative).
+    if (pkg && pkg.value && PACKAGE_META[String(pkg.value)]) {
+      var pkgProgram = PACKAGE_META[String(pkg.value)].program_type;
+      if (pkgProgram === 'GP' || pkgProgram === 'PP') {
+        form.querySelectorAll('input[name="program_selection"]').forEach(function (r) {
+          if (r.value === pkgProgram) r.checked = true;
+        });
+        program = pkgProgram;
+      }
+    }
 
     if (program === 'PP' && addPp) {
       addPp.checked = false;
@@ -267,9 +399,6 @@
     var showPpExtras = program === 'GP' && !!(addPp && addPp.checked);
     setVisible('.js-add-pp-toggle', program === 'GP');
     setVisible('.js-pp-extra', showPpExtras);
-    var ppPkg = document.getElementById('id_pp_package');
-    var ppMeta = ppPkg && ppPkg.value ? PACKAGE_META[String(ppPkg.value)] : null;
-    setVisible('.js-pp-custom-months', showPpExtras && !!(ppMeta && ppMeta.legacy_plan === 'Custom'));
     filterPackagesByProgram();
     syncEndDates();
   }
@@ -309,7 +438,6 @@
   }
 
   if (step === 'payment') {
-    // Extra PP payment fields only for GP + add-on PP (primary PP uses the main amount fields).
     var showPpPayment = {% if values.add_pp and values.program_selection != 'PP' %}true{% else %}false{% endif %};
     setVisible('.js-pp-payment', showPpPayment);
 

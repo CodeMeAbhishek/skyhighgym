@@ -170,7 +170,10 @@ def member_registration_wizard(request):
     sale_list_total = None
 
     if step == 'personal':
-        personal_keys = list(MemberRegistrationPersonalForm.base_fields.keys()) + ['name']
+        # Include derived keys that may be restored from a previous attempt.
+        personal_keys = list(MemberRegistrationPersonalForm.base_fields.keys()) + [
+            'name', 'client_id', 'has_aadhaar_card',
+        ]
         initial = {k: values.get(k) for k in personal_keys if k in values}
         if not initial and lead_id:
             try:

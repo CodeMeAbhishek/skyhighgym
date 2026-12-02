@@ -81,7 +81,7 @@ def create_member_from_cleaned_data(
         dob=cleaned.get('dob'),
         aadhaar_number=cleaned.get('aadhaar_number') or None,
         referred_by=cleaned.get('referred_by'),
-        client_id=(cleaned.get('client_id') or '').strip(),
+        client_id='',  # set from phone below
         address=(cleaned.get('address') or '').strip(),
         emergency_contact_name=(cleaned.get('emergency_contact_name') or '').strip(),
         emergency_contact_number=(cleaned.get('emergency_contact_number') or '').strip(),
@@ -94,6 +94,21 @@ def create_member_from_cleaned_data(
         firm_employee_name=(cleaned.get('firm_employee_name') or '').strip(),
         firm_address=(cleaned.get('firm_address') or '').strip(),
     )
+    # Client ID = door PIN = 10-digit mobile (wizard no longer asks separately).
+    explicit_client_id = (cleaned.get('client_id') or '').strip()
+    if explicit_client_id:
+        member.client_id = explicit_client_id
+    else:
+        try:
+            member.client_id = terminal_pin(cleaned.get('phone')) or ''
+        except ValueError:
+            member.client_id = ''
+    # Derive Aadhaar flag if caller omitted it (fields remain optional).
+    if cleaned.get('has_aadhaar_card') is None:
+        member.has_aadhaar_card = bool(cleaned.get('aadhaar_number') or cleaned.get('aadhaar_document'))
+    # Vaccination: document implies Yes; otherwise leave None / staff choice as-is.
+    if cleaned.get('is_vaccinated') is None and cleaned.get('vaccination_document'):
+        member.is_vaccinated = True
     def _attach_stored_file(field_name, value):
         if not value:
             return
