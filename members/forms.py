@@ -866,14 +866,19 @@ class RenewalForm(forms.Form):
                     self.fields[key].initial = value
         from django.utils import timezone as _tz
         from .models import GymProfileSettings
-        if not GymProfileSettings.load().allow_change_package_start_date:
-            _today_str = str(_tz.localdate())
-            for _fname in ('renewal_start_date', 'pp_start_date'):
-                if _fname in self.fields:
-                    _attrs = self.fields[_fname].widget.attrs
-                    _attrs['readonly'] = 'readonly'
-                    _attrs['min'] = _today_str
-                    _attrs['max'] = _today_str
+        _today_str = str(_tz.localdate())
+        _allow_past_start = GymProfileSettings.load().allow_change_package_start_date
+        for _fname in ('renewal_start_date', 'pp_start_date'):
+            if _fname not in self.fields:
+                continue
+            _attrs = self.fields[_fname].widget.attrs
+            # Keep calendar usable — do not set readonly/max=today.
+            _attrs.pop('readonly', None)
+            _attrs.pop('max', None)
+            if _allow_past_start:
+                _attrs.pop('min', None)
+            else:
+                _attrs['min'] = _today_str
 
     def clean(self):
         cleaned_data = super().clean()
@@ -2161,8 +2166,13 @@ class MemberRegistrationPlanForm(forms.Form):
         input_formats=['%Y-%m-%d'],
         widget=forms.DateInput(
             format='%Y-%m-%d',
-            attrs={'class': 'form-control', 'type': 'date'},
+            attrs={
+                'class': 'form-control',
+                'type': 'date',
+                'autocomplete': 'off',
+            },
         ),
+        help_text='Use the calendar to pick any date, including past dates when back-dating is allowed.',
     )
     membership_end_date = forms.DateField(
         label='End date',
@@ -2272,12 +2282,22 @@ class MemberRegistrationPlanForm(forms.Form):
             lambda obj: f'{obj.name} — ₹{obj.base_rate} / {obj.get_duration_display_label()}'
         )
         from .models import GymProfileSettings
+        # Keep native calendar picker usable. Never use readonly/max=today — that
+        # blocks the date picker. When back-dating is off, only enforce min=today.
+        start_attrs = self.fields['membership_start_date'].widget.attrs
+        start_attrs.pop('readonly', None)
+        start_attrs.pop('max', None)
         if not GymProfileSettings.load().allow_change_package_start_date:
-            today_str = str(date.today())
-            attrs = self.fields['membership_start_date'].widget.attrs
-            attrs['readonly'] = 'readonly'
-            attrs['min'] = today_str
-            attrs['max'] = today_str
+            start_attrs['min'] = str(date.today())
+        else:
+            start_attrs.pop('min', None)
+        pp_attrs = self.fields['pp_start_date'].widget.attrs
+        pp_attrs.pop('readonly', None)
+        pp_attrs.pop('max', None)
+        if not GymProfileSettings.load().allow_change_package_start_date:
+            pp_attrs['min'] = str(date.today())
+        else:
+            pp_attrs.pop('min', None)
 
     def clean(self):
         cleaned = super().clean()

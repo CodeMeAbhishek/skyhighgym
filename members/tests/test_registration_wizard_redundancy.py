@@ -128,6 +128,21 @@ class PlanFormRedundancyTests(TestCase):
         self.assertEqual(form.fields['pp_months_duration'].widget.input_type, 'hidden')
         self.assertEqual(form.fields['membership_plan'].widget.input_type, 'hidden')
 
+    def test_start_date_calendar_allows_past_when_flag_on(self):
+        from members.models import GymProfileSettings
+
+        settings = GymProfileSettings.load()
+        settings.allow_change_package_start_date = True
+        settings.save(update_fields=['allow_change_package_start_date'])
+
+        form = MemberRegistrationPlanForm()
+        widget = form.fields['membership_start_date'].widget
+        attrs = widget.attrs
+        self.assertEqual(getattr(widget, 'input_type', None) or attrs.get('type'), 'date')
+        self.assertNotIn('readonly', attrs)
+        self.assertNotIn('min', attrs)
+        self.assertNotIn('max', attrs)
+
 
 class CreateMemberClientIdFallbackTests(TestCase):
     def test_create_sets_client_id_from_phone_when_missing(self):
