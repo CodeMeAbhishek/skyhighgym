@@ -13,7 +13,7 @@
     {% elif template_size == 'DOUBLE_A5' %}
     @page { size: A4 landscape; margin: 0; }
     {% else %}
-    @page { size: A4; margin: 10mm; }
+    @page { size: A4; margin: 0; }
     {% endif %}
     .shg-inv {
         --inv-brand-override: {{ gym.accent_color|default:'#1a1a1a' }};

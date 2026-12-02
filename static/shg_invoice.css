@@ -709,12 +709,26 @@
         box-shadow: none !important;
         width: 100% !important;
         max-width: 100% !important;
-        padding: 0 !important;
+        min-height: 297mm;
+        padding: 8mm 10mm !important;
         box-sizing: border-box !important;
+        display: flex !important;
+        flex-direction: column;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
     }
-    .shg-inv,
+    .shg-inv {
+        flex: 1 1 auto;
+        display: flex !important;
+        flex-direction: column;
+        justify-content: space-between;
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+    .shg-inv > * {
+        flex: 0 0 auto;
+        width: 100%;
+    }
     .shg-inv table {
         width: 100% !important;
         max-width: 100% !important;
@@ -722,6 +736,7 @@
     .invoice-wrap[data-template-size="A5"] .invoice-page {
         width: 148mm !important;
         max-width: 148mm !important;
+        min-height: 210mm;
         padding: 8mm 8mm 10mm !important;
     }
     .invoice-wrap[data-template-size="DOUBLE_A5"] .invoice-page--double {
@@ -730,6 +745,7 @@
         top: 0;
         width: 297mm !important;
         max-width: 297mm !important;
+        min-height: 210mm;
         padding: 6mm !important;
         display: grid !important;
         grid-template-columns: 1fr 1fr !important;
