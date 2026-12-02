@@ -1634,7 +1634,7 @@ class GymProfileSettings(models.Model):
     )
     auto_enroll_on_renewal = models.BooleanField(
         default=True,
-        help_text='Re-enroll blocked member on device when their membership is renewed.',
+        help_text='Restore door access and saved face when a suspended member renews.',
     )
     auto_block_on_expiry = models.BooleanField(
         default=True,

@@ -39,8 +39,10 @@ class Command(BaseCommand):
         dry_run = options['dry_run']
         gym = GymProfileSettings.load()
 
-        if not gym.auto_block_on_expiry:
-            self.stdout.write('auto_block_on_expiry is disabled — skipping.')
+        if not gym.auto_block_on_expiry or not gym.allow_push_fingerprint:
+            self.stdout.write(
+                'auto_block_on_expiry or allow_push_fingerprint is disabled — skipping.'
+            )
             return
 
         # Layer 3: fire any pre-scheduled blocks that are due

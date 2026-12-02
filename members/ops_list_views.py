@@ -298,7 +298,7 @@ def device_push_all(request, pk):
     _require_device_staff(request.user)
 
     from members.models import DeviceCommandLog, DevicePinUser, GymProfileSettings, Member
-    from members.utils.device_access import _enroll_cmd_body, device_commands_live, queue_raw_command
+    from members.utils.device_access import device_commands_live, push_member_access
 
     if not GymProfileSettings.load().allow_push_fingerprint:
         return JsonResponse({'error': 'Biometric push is disabled in Configuration.'}, status=403)
@@ -329,7 +329,7 @@ def device_push_all(request, pk):
             requested_by=request.user,
         )
         if live:
-            queue_raw_command(device, _enroll_cmd_body(pin, member.name), log)
+            push_member_access(pin, member.name, log, devices=[device], include_biodata=True)
 
     return JsonResponse({'queued': len(batch) if live else 0, 'remaining': len(missing) - len(batch), 'live': live})
 
@@ -398,8 +398,13 @@ def cron_block_expired(request, token):
             except Exception:
                 pass
 
+    from members.utils.device_reconcile import reconcile_device_access
+    reconcile = reconcile_device_access(dry_run=False)
+
     return JsonResponse({
         'ok': True,
         'scheduled_executed': sched['executed'],
         'sweep_blocked': blocked,
+        'reconcile_blocked': reconcile['blocked'],
+        'reconcile_missing': reconcile['missing'],
     })

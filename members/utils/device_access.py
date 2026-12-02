@@ -29,7 +29,13 @@ def _next_cmd_id(device) -> int:
 def queue_raw_command(device, cmd_body: str, linked_log: DeviceCommandLog | None = None):
     """Append one ADMS command to a device's queue; served on its next getrequest poll."""
     from django.db import transaction
-    from members.models import Device, DeviceCommandQueue
+    from members.models import Device, DeviceCommandQueue, DevicePinUser
+    # Single-PIN roster queries: clear that PIN first so a deleted user does not linger
+    # when the reader answers with an empty OPERLOG.
+    if cmd_body.startswith('DATA QUERY USERINFO PIN='):
+        pin = cmd_body.split('PIN=', 1)[1].split('\t', 1)[0].strip()
+        if pin:
+            DevicePinUser.objects.filter(device_sn=device.serial_number, pin=pin).delete()
     with transaction.atomic():
         # Lock device row so concurrent callers can't race on the same cmd_id.
         Device.objects.select_for_update().get(pk=device.pk)
@@ -79,11 +85,53 @@ def _enroll_cmd_body(pin: str, name: str) -> str:
     return f'DATA UPDATE USERINFO PIN={pin}\tName={name_safe}\tPrivilege=0\tPassword=\tCard=\tGroupID=1\tTimeZone=1\tVerifyStyle=0'
 
 
-
-
 def _delete_cmd_body(pin: str) -> str:
     """Hard remove — phone change, member deleted. Wipes user record and biometric from device."""
     return f'DATA DELETE USERINFO PIN={pin}'
+
+
+def _biodata_cmd_bodies(pin: str) -> list[str]:
+    """Distinct DATA UPDATE BIODATA commands for every stored template of this PIN."""
+    from members.models import DeviceBioTemplate
+
+    bodies: list[str] = []
+    seen: set[str] = set()
+    for raw in DeviceBioTemplate.objects.filter(pin=pin).values_list('raw_line', flat=True):
+        line = (raw or '').strip()
+        if not line:
+            continue
+        body = line if line.startswith('DATA UPDATE BIODATA') else f'DATA UPDATE BIODATA {line}'
+        if body in seen:
+            continue
+        seen.add(body)
+        bodies.append(body)
+    return bodies
+
+
+def push_member_access(
+    pin: str,
+    name: str,
+    linked_log: DeviceCommandLog | None = None,
+    *,
+    devices=None,
+    include_biodata: bool = True,
+) -> int:
+    """
+    Queue USERINFO (+ optional saved faces) to one or all active devices.
+    Returns number of queue rows created.
+    """
+    from members.models import Device
+
+    targets = list(devices) if devices is not None else list(Device.objects.filter(is_active=True))
+    cmds = [_enroll_cmd_body(pin, name)]
+    if include_biodata:
+        cmds.extend(_biodata_cmd_bodies(pin))
+    queued = 0
+    for device in targets:
+        for cmd in cmds:
+            queue_raw_command(device, cmd, linked_log)
+            queued += 1
+    return queued
 
 
 def queue_device_command(
@@ -104,25 +152,38 @@ def queue_device_command(
 
     pin = _member_pin(member)
     live = device_commands_live()
+    push_access = False
+    include_biodata = True
+    cmd_body = ''
 
     if action == DeviceCommandLog.ACTION_BLOCK:
         member.is_device_blocked = True
         member.save(update_fields=['is_device_blocked'])
-        # ZAM180-NF: DATA UPDATE user EndTime= confirmed ignored by firmware.
-        # Only reliable block = delete user+template from device. Member must re-enroll after unblock.
+        # ZAM180-NF ignores Expires/EndDatetime. Only DATA DELETE USERINFO refuses the door.
+        # Keep DeviceBioTemplate so Restore can put the face back without a re-scan.
         cmd_body = _delete_cmd_body(pin) if pin else ''
-        from members.models import DeviceBioTemplate, DevicePinUser
+        from members.models import DevicePinUser
         if pin:
             DevicePinUser.objects.filter(pin=pin).delete()
-            DeviceBioTemplate.objects.filter(pin=pin).delete()
-        default_detail = f'Queued live BLOCK — user deleted from device ({cmd_body[:60]}). Re-enroll needed after unblock.' if live else 'Software block only (DEVICE_COMMANDS_LIVE off)'
+        default_detail = (
+            f'Queued live BLOCK — removed from readers ({cmd_body[:60]}). Saved face kept for restore.'
+            if live else 'Software block only (DEVICE_COMMANDS_LIVE off)'
+        )
 
     elif action == DeviceCommandLog.ACTION_UNBLOCK:
         member.is_device_blocked = False
         member.save(update_fields=['is_device_blocked'])
-        # Unblock = re-enroll user record on device. Member must physically rescan face/fingerprint.
-        cmd_body = _enroll_cmd_body(pin, member.name) if pin else ''
-        default_detail = f'Queued live UNBLOCK — user re-enrolled on device ({cmd_body[:60]}). Member must rescan face at reader.' if live else 'Software unblock only (DEVICE_COMMANDS_LIVE off)'
+        push_access = bool(pin)
+        include_biodata = True
+        has_face = bool(pin and _biodata_cmd_bodies(pin))
+        if live and pin:
+            default_detail = (
+                f'Queued live UNBLOCK — name + saved face restored on readers (PIN={pin}).'
+                if has_face else
+                f'Queued live UNBLOCK — name restored on readers (PIN={pin}). No saved face; member must scan once.'
+            )
+        else:
+            default_detail = 'Software unblock only (DEVICE_COMMANDS_LIVE off)'
 
     elif action == DeviceCommandLog.ACTION_ENROLL:
         mapping = ensure_member_device_mapping(
@@ -134,7 +195,8 @@ def queue_device_command(
         if mapping is None:
             raise ValueError('Cannot enroll: add a phone number on the member profile first.')
         pin = mapping.device_user_id or pin
-        cmd_body = _enroll_cmd_body(pin, member.name) if pin else ''
+        push_access = bool(pin)
+        include_biodata = True
         default_detail = 'Queued live ENROLL to device' if live else 'Software mapping only (DEVICE_COMMANDS_LIVE off)'
 
     elif action == DeviceCommandLog.ACTION_DELETE:
@@ -142,8 +204,9 @@ def queue_device_command(
         DeviceUserMapping.objects.filter(member=member, is_active=True).update(is_active=False)
         cmd_body = _delete_cmd_body(pin) if pin else ''
         if pin:
-            from members.models import DeviceBioTemplate
+            from members.models import DeviceBioTemplate, DevicePinUser
             DeviceBioTemplate.objects.filter(pin=pin).delete()
+            DevicePinUser.objects.filter(pin=pin).delete()
         default_detail = 'Queued live DELETE to device' if live else 'Software mapping deactivated (DEVICE_COMMANDS_LIVE off)'
 
     else:
@@ -159,8 +222,10 @@ def queue_device_command(
         requested_by=requested_by,
     )
 
-    # Push wire command to all active devices when live and we have a PIN + command
-    if live and pin and cmd_body:
-        _push_to_all_devices(cmd_body, log)
+    if live and pin:
+        if push_access:
+            push_member_access(pin, member.name, log, include_biodata=include_biodata)
+        elif cmd_body:
+            _push_to_all_devices(cmd_body, log)
 
     return log

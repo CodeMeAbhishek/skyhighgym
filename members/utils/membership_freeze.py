@@ -162,6 +162,14 @@ def end_freeze(
             )
             unblocked_device = True
 
+    # End date may have been extended by frozen calendar days — move the expiry BLOCK.
+    if membership.end_date and membership.end_date != old_end:
+        try:
+            from members.utils.scheduled_blocks import schedule_block_for_membership
+            schedule_block_for_membership(membership)
+        except Exception:
+            pass
+
     return {
         'frozen_days': frozen_days,
         'old_end': old_end,

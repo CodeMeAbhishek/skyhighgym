@@ -47,22 +47,24 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 - `STATUS_ACK` = real hardware confirmation via `devicecmd.aspx`
 - `STATUS_ASSUMED` = device re-polled after SENT — inferred success, not confirmed
 - **devicecmd results (fixed 2026-12-02):** device POSTs `ID=<id>&Return=<code>&CMD=<name>` (one line per command) as **`Content-Type: application/octet-stream`** → Django's `request.POST` is EMPTY. `_devicecmd_results()` parses `request.body`. Before the fix every result was dropped, so every command showed ASSUMED. `DeviceCommandQueue.return_code` stores the device's `Return` (`-1004` = not supported by firmware)
-- **BLOCK = `DATA DELETE USERINFO PIN=<pin>`** — removes user+biometric template from device
-- **ENROLL/UNBLOCK = `DATA UPDATE USERINFO PIN=<pin>\tName=<name>\tPrivilege=0\tCard=`**
-- After BLOCK + UNBLOCK: member must physically re-enroll biometric at the reader — hardware limitation
-- **Face relay (2026-12-02):** devices do NOT sync templates to each other. After a face enrollment the device itself POSTs `cdata.aspx?table=BIODATA` (**uppercase**, `text/plain`), line `BIODATA Pin=..\tNo=..\tIndex=..\tValid=..\tDuress=..\tType=9\tMajorVer=..\tMinorVer=..\tFormat=..\tTmp=..` (seen in Cloudflare logs 3× from primary, each right after an enrollment). `_handle_biodata` stores it in `DeviceBioTemplate` and queues `DATA UPDATE USERINFO` (when the PIN maps to a member) + `DATA UPDATE BIODATA <device's own fields>` to every other active device. Blocked members are never relayed. BLOCK/DELETE forget stored templates for the PIN
+- **BLOCK = `DATA DELETE USERINFO PIN=<pin>`** — removes the person from the reader (only deny that works on ZAM180-NF). SHG **keeps** `DeviceBioTemplate` so Restore can put the face back
+- **UNBLOCK/ENROLL = `DATA UPDATE USERINFO` then each saved `DATA UPDATE BIODATA <raw_line>`** via `push_member_access()` — proven on Nayan 2026-12-02 (no re-scan when a face is on file)
+- Permanent **DELETE** (remove registration / phone change / member delete) still forgets stored templates
+- Soft dates (`Expires` / `StartDatetime` / `EndDatetime`) are stored by the reader but **do not deny access** on this firmware (tested live)
+- Hourly cron also runs `reconcile_device_access`: batch-delete blocked members still on a roster; push active members missing from one door (name + saved face)
+- Add-on days, upgrade, unfreeze, referral extensions call `schedule_block_for_membership` so the scheduled BLOCK tracks the real end date
+- **Face relay (2026-12-02):** devices do NOT sync templates to each other. After a face enrollment the device itself POSTs `cdata.aspx?table=BIODATA` (**uppercase**, `text/plain`), line `BIODATA Pin=..\tNo=..\tIndex=..\tValid=..\tDuress=..\tType=9\tMajorVer=..\tMinorVer=..\tFormat=..\tTmp=..`. `_handle_biodata` stores it and relays to other active devices (blocked members never relayed). Bulk dumps during `DATA QUERY` are stored but not relayed
 - **Reader roster (fixed 2026-12-02):** the old `C:DATA:USERINFO` / `C:DATA:ATTLOG` `pending_command` values were malformed (ADMS = `C:<numeric id>:<command>`) — removed with the unauthenticated `/iclock/trigger-*` endpoints. Now: Roster → **Refresh from reader** queues `DATA QUERY USERINFO`; the reader answers with `table=OPERLOG` lines `USER PIN=..\tName=..\tPri=..\tCard=..` → `DevicePinUser` (matched to members by phone). `Pri=14` = admin. Devices page → **Re-send punches** queues `DATA QUERY ATTLOG StartTime=..\tEndTime=..` (last 24 h, IST)
 - **Never bulk-query BIODATA** (`DATA QUERY BIODATA`): every uploaded template is relayed (2 commands each), overwriting the other reader's existing faces and queueing ~2,000 commands ahead of any BLOCK. Queue drain rate: getrequest serves 1 command per poll, but the reader re-polls right after each result (cmd 758 sent 0.4 s after 757's ACK), so ≈1 command/s. Push missing members is capped at 50 per click
 - Both readers are the same model, so templates are compatible; cmd 758 (`DATA UPDATE BIODATA` → secondary) returned 0 and the face then worked there (2026-12-02)
 - **Inspecting device traffic:** Cloudflare Workers observability is ON for `adms-proxy` — MCP `POST /accounts/{id}/workers/observability/telemetry/query`, filter `$metadata.service = adms-proxy`, group by `$workers.event.path` / `$workers.event.search.table`. URLs + headers are logged, bodies are not
 - Reference implementation tested on real eSSL hardware: github.com/chorariagarvit/essl-sdk-nodejs (`server.js`)
 
-## ZAM180-NF firmware limitations (confirmed 2026-12-01)
-- USERINFO fields via ADMS: **PIN, Name, Privilege, Card only** — no Enabled/AccGroup/TimeZone
+## ZAM180-NF firmware limitations (confirmed 2026-12-01 / 2026-12-02)
+- USERINFO fields via ADMS: **PIN, Name, Privilege, Card only** for access control that matters; Expires/StartDatetime/EndDatetime can be written and read back but are **not enforced** (Nayan entered with EndDatetime=yesterday + Expires=1)
 - `DATA QUERY TIMEZONE` returns -1004 "Table not supported" — zero access scheduling on this model
-- **`DATA UPDATE user EndTime=YYYYMMDD` did not block access** (tested 2026-12-02 on real device) — device granted access despite past EndTime. The device's Return code was not captured (devicecmd parsing was broken at the time)
 - Disable-without-delete is **impossible** on this firmware via ADMS — `DATA DELETE USERINFO` is the only block mechanism
-- After BLOCK: member must physically re-enroll biometric at reader after UNBLOCK — unavoidable hardware limitation
+- After BLOCK, Restore can send the saved face from SHG — physical re-scan only if no `DeviceBioTemplate` is on file
 - TimeZone/AccGroup fields exist on higher-end ZKTeco models only (direct-TCP SDK, not ADMS)
 
 ## Render env vars (critical)

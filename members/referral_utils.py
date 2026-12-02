@@ -178,6 +178,11 @@ def apply_referral_reward(*, referred_member, referrer, user=None, request=None)
         membership.end_date = new_end
         membership.notes = f'{existing_notes}\n{note_line}'.strip() if existing_notes else note_line
         membership.save(update_fields=['end_date', 'notes'])
+        try:
+            from members.utils.scheduled_blocks import schedule_block_for_membership
+            schedule_block_for_membership(membership)
+        except Exception:
+            pass
         extensions.append({
             'membership_id': membership.pk,
             'program_type': membership.program_type,

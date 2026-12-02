@@ -96,11 +96,51 @@ class BiodataRelayTests(TestCase):
         self.assertFalse(DeviceBioTemplate.objects.exists())
 
     @override_settings(DEVICE_COMMANDS_LIVE=True)
-    def test_block_forgets_stored_templates_for_pin(self):
+    def test_block_keeps_stored_templates_and_queues_delete(self):
+        from members.models import DevicePinUser
         member = Member.objects.create(reg_no='BIO3', name='Nayan Gupta', phone=f'+91{PIN}')
         self._upload(FACE_LINE)
-        self.assertTrue(DeviceBioTemplate.objects.filter(pin=PIN).exists())
+        DevicePinUser.objects.create(device_sn=self.primary.serial_number, pin=PIN, name='Nayan Gupta', device=self.primary)
         queue_device_command(member, action=DeviceCommandLog.ACTION_BLOCK)
+        self.assertTrue(DeviceBioTemplate.objects.filter(pin=PIN).exists())
+        self.assertFalse(DevicePinUser.objects.filter(pin=PIN).exists())
+        deletes = [
+            c for c in DeviceCommandQueue.objects.filter(cmd_body__startswith='DATA DELETE USERINFO').values_list('cmd_body', flat=True)
+        ]
+        self.assertEqual(len(deletes), 2)
+        self.assertTrue(all(f'PIN={PIN}' in c for c in deletes))
+        member.refresh_from_db()
+        self.assertTrue(member.is_device_blocked)
+
+    @override_settings(DEVICE_COMMANDS_LIVE=True)
+    def test_unblock_queues_userinfo_and_saved_faces_to_all_devices(self):
+        member = Member.objects.create(reg_no='BIO4', name='Nayan Gupta', phone=f'+91{PIN}', is_device_blocked=True)
+        self._upload(FACE_LINE)
+        DeviceCommandQueue.objects.all().delete()
+        queue_device_command(member, action=DeviceCommandLog.ACTION_UNBLOCK)
+        for device in (self.primary, self.secondary):
+            bodies = self._queued(device)
+            self.assertTrue(bodies[0].startswith(f'DATA UPDATE USERINFO PIN={PIN}\tName=Nayan Gupta'))
+            bio = [c for c in bodies if c.startswith('DATA UPDATE BIODATA')]
+            self.assertEqual(len(bio), 1)
+            self.assertIn(f'Pin={PIN}', bio[0])
+        member.refresh_from_db()
+        self.assertFalse(member.is_device_blocked)
+
+    @override_settings(DEVICE_COMMANDS_LIVE=True)
+    def test_unblock_without_templates_queues_userinfo_only(self):
+        member = Member.objects.create(reg_no='BIO5', name='No Face', phone='+919800000099', is_device_blocked=True)
+        queue_device_command(member, action=DeviceCommandLog.ACTION_UNBLOCK)
+        for device in (self.primary, self.secondary):
+            bodies = self._queued(device)
+            self.assertEqual(len(bodies), 1)
+            self.assertTrue(bodies[0].startswith('DATA UPDATE USERINFO PIN=9800000099'))
+
+    @override_settings(DEVICE_COMMANDS_LIVE=True)
+    def test_delete_still_forgets_stored_templates(self):
+        member = Member.objects.create(reg_no='BIO6', name='Nayan Gupta', phone=f'+91{PIN}')
+        self._upload(FACE_LINE)
+        queue_device_command(member, action=DeviceCommandLog.ACTION_DELETE)
         self.assertFalse(DeviceBioTemplate.objects.filter(pin=PIN).exists())
 
 

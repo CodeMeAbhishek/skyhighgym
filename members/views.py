@@ -822,11 +822,12 @@ class MemberCreateView(LoginRequiredMixin, CreateView):
                         transaction_id=pp_transaction_id,
                         notes=(form.cleaned_data.get('comments') or '').strip(),
                     )
-        # Auto-enroll new member on biometric device
+        # Auto-enroll new member on biometric device + schedule expiry BLOCK
         try:
             from members.models import GymProfileSettings
             from members.utils.device_access import queue_device_command
             from members.models import DeviceCommandLog
+            from members.utils.scheduled_blocks import schedule_block_for_membership
             _gym_settings = GymProfileSettings.load()
             if _gym_settings.allow_push_fingerprint and _gym_settings.auto_enroll_new_members and member.terminal_pin:
                 queue_device_command(
@@ -835,6 +836,13 @@ class MemberCreateView(LoginRequiredMixin, CreateView):
                     requested_by=self.request.user,
                     detail='auto: new member registered',
                 )
+            _first = (
+                member.memberships.filter(membership_type='Gym', program_type='GP')
+                .order_by('-start_date', '-pk')
+                .first()
+            )
+            if _first:
+                schedule_block_for_membership(_first)
         except Exception:
             pass  # Never block member creation on device errors
 
@@ -2893,7 +2901,7 @@ def renew_member(request, pk, sale_mode='renew'):
                             detail='auto: membership renewed',
                         )
                     # Cancel old scheduled block; schedule new one for the new end date
-                    _new_period = new_gp_period if selected_program == 'GP' else None
+                    _new_period = locals().get('new_gp_period') or locals().get('new_pp_period')
                     if _new_period:
                         schedule_block_for_membership(_new_period)
                 except Exception:
@@ -4096,6 +4104,28 @@ def upgrade_membership(request, pk, membership_pk):
                 ),
                 request=request,
             )
+            try:
+                from members.models import DeviceCommandLog, GymProfileSettings
+                from members.utils.device_access import queue_device_command
+                from members.utils.scheduled_blocks import schedule_block_for_membership
+                _gym = GymProfileSettings.load()
+                schedule_block_for_membership(membership)
+                member.refresh_from_db(fields=['is_device_blocked'])
+                if (
+                    _gym.allow_push_fingerprint
+                    and _gym.auto_enroll_on_renewal
+                    and member.is_device_blocked
+                    and member.terminal_pin
+                    and membership.get_status() not in ('Expired', 'Expired - Transferred', 'Unknown')
+                ):
+                    queue_device_command(
+                        member,
+                        action=DeviceCommandLog.ACTION_UNBLOCK,
+                        requested_by=request.user,
+                        detail='auto: membership upgraded',
+                    )
+            except Exception:
+                pass
             messages.success(
                 request,
                 f'Membership upgraded to {package.name}. '
@@ -4797,7 +4827,7 @@ def gym_configuration_settings(request):
 @login_required
 def member_biometric(request, pk):
     """Member biometric / Essl surface (GymOWl Biometric tab parity)."""
-    from members.models import Device, DeviceCommandLog, DeviceCommandQueue, DevicePinUser, DeviceUserMapping
+    from members.models import Device, DeviceBioTemplate, DeviceCommandLog, DeviceCommandQueue, DevicePinUser, DeviceUserMapping
     from members.utils.device_access import device_commands_live, queue_device_command
 
     if not has_model_permission(request.user, 'Member', 'view'):
@@ -4807,8 +4837,8 @@ def member_biometric(request, pk):
     can_change = has_model_permission(request.user, 'Member', 'change') or request.user.is_superuser
 
     _action_labels = {
-        'BLOCK': ('Device Block', 'blocked', 'Member blocked from reader.'),
-        'UNBLOCK': ('Device Unblock', 'unblocked', 'Member re-enrolled on reader.'),
+        'BLOCK': ('Device Block', 'suspended', 'Member suspended from readers (saved face kept).'),
+        'UNBLOCK': ('Device Unblock', 'restored', 'Member restored on readers (name + saved face when available).'),
         'ENROLL': ('Device Enroll', 'enrolled', 'Member pushed to reader.'),
         'DELETE': ('Device Remove', 'removed from device', 'Member removed from reader.'),
     }
@@ -4893,6 +4923,10 @@ def member_biometric(request, pk):
             ).select_related('device').order_by('-created_at')[:10]
         )
 
+    has_saved_face = bool(
+        device_pin and DeviceBioTemplate.objects.filter(pin=device_pin).exists()
+    )
+
     return render(request, 'members/member_biometric.html', {
         'member': member,
         'mappings': mappings,
@@ -4905,6 +4939,7 @@ def member_biometric(request, pk):
         'device_count': device_count,
         'device_users': device_users,
         'pending_commands': pending_commands,
+        'has_saved_face': has_saved_face,
     })
 
 

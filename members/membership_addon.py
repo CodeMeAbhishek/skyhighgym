@@ -46,6 +46,12 @@ def apply_addon_days(
     membership.notes = ((membership.notes or '').strip() + '\n' + note_line).strip()
     membership.save(update_fields=['end_date', 'add_on_days', 'notes'])
 
+    try:
+        from members.utils.scheduled_blocks import schedule_block_for_membership
+        schedule_block_for_membership(membership)
+    except Exception:
+        pass
+
     return {
         'before': before,
         'after': {
@@ -73,6 +79,13 @@ def remove_addon_days(membership: MemberMembership) -> dict:
         note_line += f' End date → {membership.end_date.isoformat()}.'
     membership.notes = ((membership.notes or '').strip() + '\n' + note_line).strip()
     membership.save(update_fields=['end_date', 'add_on_days', 'notes'])
+
+    try:
+        from members.utils.scheduled_blocks import schedule_block_for_membership
+        schedule_block_for_membership(membership)
+    except Exception:
+        pass
+
     return {'before': before, 'after': {
         'end_date': membership.end_date.isoformat() if membership.end_date else None,
         'add_on_days': 0,
