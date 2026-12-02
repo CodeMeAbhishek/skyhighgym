@@ -144,6 +144,45 @@ class BiodataRelayTests(TestCase):
         self.assertFalse(DeviceBioTemplate.objects.filter(pin=PIN).exists())
 
 
+@override_settings(ADMS_PROXY_SECRET_SHA256='', DEVICE_COMMANDS_LIVE=True)
+class MemberDeleteViewDeviceCleanupTests(TestCase):
+    """Django 5 DeleteView must clean doors in form_valid — view.delete() is never called."""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from members.models import GymProfileSettings
+
+        self.primary = Device.objects.create(serial_number='NCD8250200429', is_active=True)
+        self.secondary = Device.objects.create(serial_number='NCD8250200425', is_active=True)
+        gym = GymProfileSettings.load()
+        gym.allow_push_fingerprint = True
+        gym.auto_remove_on_member_delete = True
+        gym.save()
+        User = get_user_model()
+        self.user = User.objects.create_superuser('deladmin', 'del@example.com', 'pass')
+        self.client.force_login(self.user)
+
+    def test_software_delete_queues_reader_delete_and_clears_face(self):
+        member = Member.objects.create(reg_no='DEL1', name='Delete Me', phone='+919811122233')
+        DeviceBioTemplate.objects.create(
+            device=self.primary,
+            pin='9811122233',
+            bio_type=9,
+            bio_index=0,
+            raw_line='Pin=9811122233\tNo=0\tIndex=0\tValid=1\tDuress=0\tType=9\tTmp=QQ==',
+        )
+        resp = self.client.post(f'/members/{member.pk}/delete/')
+        self.assertEqual(resp.status_code, 302)
+        self.assertFalse(Member.objects.filter(pk=member.pk).exists())
+        self.assertFalse(DeviceBioTemplate.objects.filter(pin='9811122233').exists())
+        bodies = list(
+            DeviceCommandQueue.objects.filter(
+                cmd_body='DATA DELETE USERINFO PIN=9811122233',
+            ).values_list('device__serial_number', flat=True)
+        )
+        self.assertCountEqual(bodies, ['NCD8250200429', 'NCD8250200425'])
+
+
 @override_settings(ADMS_PROXY_SECRET_SHA256='')
 class DeviceCmdResultTests(TestCase):
     def setUp(self):

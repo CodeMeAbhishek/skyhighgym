@@ -1268,32 +1268,33 @@ class MemberDeleteView(LoginRequiredMixin, DeleteView):
             raise PermissionDenied("You do not have permission to delete members.")
         return super().dispatch(request, *args, **kwargs)
 
-    def delete(self, request, *args, **kwargs):
-        member = self.get_object()
+    def form_valid(self, form):
+        # Django 5 DeleteView.post → form_valid → model.delete(). Overriding view.delete()
+        # is dead code here; door cleanup must run in form_valid before the row is gone.
+        member = self.object
         _logger = logging.getLogger(__name__)
-        # Snapshot PIN before deletion cascades wipe the member row
         _pin = member.terminal_pin
         _name = member.name
+        success_url = self.get_success_url()
         try:
-            from members.models import GymProfileSettings
+            from members.models import DeviceCommandLog, GymProfileSettings
             from members.utils.device_access import queue_device_command
             from members.utils.scheduled_blocks import cancel_scheduled_blocks
-            from members.models import DeviceCommandLog
             _gym = GymProfileSettings.load()
             cancel_scheduled_blocks(member, reason='member deleted from software')
             if _gym.allow_push_fingerprint and _gym.auto_remove_on_member_delete and _pin:
-                # Use shared DELETE helper BEFORE super().delete(): clears saved faces
-                # + roster rows, and queues DATA DELETE USERINFO when live. The log
-                # cascades with the member; DeviceCommandQueue keeps the wire cmds.
+                # Clears saved faces + roster; queues DATA DELETE USERINFO when live.
+                # DeviceCommandLog cascades with the member; DeviceCommandQueue keeps wire cmds.
                 queue_device_command(
                     member,
                     action=DeviceCommandLog.ACTION_DELETE,
-                    requested_by=request.user,
+                    requested_by=self.request.user,
                     detail=f'auto: member deleted from software (PIN {_pin})',
                 )
         except Exception:
             _logger.exception('delete-member ADMS error for %s pin=%s', _name, _pin)
-        return super().delete(request, *args, **kwargs)
+        member.delete()
+        return redirect(success_url)
 
 def _build_dashboard_metrics(today):
     """Heavy dashboard aggregates — cached briefly to cut Mumbai SQL RTTs on repeat views."""
