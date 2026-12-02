@@ -19,6 +19,13 @@ def _member_pin(member: Member) -> str:
         return terminal_pin(member.phone) if member.phone else ''
 
 
+def _next_cmd_id(device) -> int:
+    """Next monotonically-increasing cmd_id for a specific device."""
+    from members.models import DeviceCommandQueue
+    last = DeviceCommandQueue.objects.filter(device=device).order_by('-cmd_id').values_list('cmd_id', flat=True).first()
+    return (last + 1) if last else 1
+
+
 def _push_to_all_devices(cmd_body: str, linked_log: DeviceCommandLog) -> int:
     """Queue cmd_body to all active devices. Returns number of devices queued."""
     from django.db import transaction
