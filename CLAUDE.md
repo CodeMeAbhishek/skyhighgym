@@ -30,15 +30,15 @@ Django gym management system. Dual deploy:
 ## Biometric pipeline
 ```
 eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
-  → Cloudflare Worker (adms-proxy, proxies HTTP→HTTPS, passes full POST body)
-  → Render Django /iclock/cdata.aspx  (attendance punches)
+  → Cloudflare Worker (adms-proxy: allows only ASN 45916, adds X-ADMS-Proxy-Secret, HTTP→HTTPS)
+  → Render Django /iclock/cdata.aspx  (ATTLOG punches, OPERLOG user roster, BIODATA face templates)
               /iclock/getrequest.aspx  (device polls for queued commands)
-              /iclock/devicecmd.aspx   (device ACKs executed commands)
+              /iclock/devicecmd.aspx   (device reports command results)
   → members/adms_views.py
 ```
-- Device SNs: `NCD8250200429` (Primary), `NCD8250200425` (Secondary)
+- Device SNs: `NCD8250200429` (Primary / Main Entrance), `NCD8250200425` (Secondary / Second Entrance)
 - ATTLOG format: `PIN\tDateTime\tStatus\tVerify\tWorkCode\tReserved`
-- No auth token from device — SN passed as query param
+- Devices can't authenticate (SN is the only identity), so protection is at the edge: Worker `ALLOWED_ASNS=45916` (Gujarat Telelink, the only network seen in 7 days of logs) + Worker secret `ADMS_PROXY_SECRET`; Django `_from_proxy` requires its SHA-256 (`ADMS_PROXY_SECRET_SHA256` on Render) and answers 403 otherwise (reader keeps data, retries). Unknown serials are never processed. ISP change / secret rotation steps: `docs/PUNCH_INTEGRATION.md`
 - Fly.io is **decommissioned**; ignore `Fly punch pull failed 401` startup noise
 - Run `python manage.py setup_devices` after a DB wipe
 
@@ -51,7 +51,9 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 - **ENROLL/UNBLOCK = `DATA UPDATE USERINFO PIN=<pin>\tName=<name>\tPrivilege=0\tCard=`**
 - After BLOCK + UNBLOCK: member must physically re-enroll biometric at the reader — hardware limitation
 - **Face relay (2026-12-02):** devices do NOT sync templates to each other. After a face enrollment the device itself POSTs `cdata.aspx?table=BIODATA` (**uppercase**, `text/plain`), line `BIODATA Pin=..\tNo=..\tIndex=..\tValid=..\tDuress=..\tType=9\tMajorVer=..\tMinorVer=..\tFormat=..\tTmp=..` (seen in Cloudflare logs 3× from primary, each right after an enrollment). `_handle_biodata` stores it in `DeviceBioTemplate` and queues `DATA UPDATE USERINFO` (when the PIN maps to a member) + `DATA UPDATE BIODATA <device's own fields>` to every other active device. Blocked members are never relayed. BLOCK/DELETE forget stored templates for the PIN
-- **Broken, not yet fixed:** legacy `pending_command` values `C:DATA:USERINFO` / `C:DATA:ATTLOG` are malformed (ADMS = `C:<numeric id>:<command>`; real queries are `DATA QUERY USERINFO`, `DATA QUERY BIODATA Type=9`). `C:DATA:BIODATA` got a devicecmd reply but no upload (3×). That's why `DevicePinUser` has 0 rows / Roster page is empty. Devices also POST `table=OPERLOG` (~18/h: user records + `OPLOG` enrollment events), which `adms_punch` drops
+- **Reader roster (fixed 2026-12-02):** the old `C:DATA:USERINFO` / `C:DATA:ATTLOG` `pending_command` values were malformed (ADMS = `C:<numeric id>:<command>`) — removed with the unauthenticated `/iclock/trigger-*` endpoints. Now: Roster → **Refresh from reader** queues `DATA QUERY USERINFO`; the reader answers with `table=OPERLOG` lines `USER PIN=..\tName=..\tPri=..\tCard=..` → `DevicePinUser` (matched to members by phone). `Pri=14` = admin. Devices page → **Re-send punches** queues `DATA QUERY ATTLOG StartTime=..\tEndTime=..` (last 24 h, IST)
+- **Never bulk-query BIODATA** (`DATA QUERY BIODATA`): every uploaded template is relayed (2 commands each), overwriting the other reader's existing faces and queueing ~2,000 commands ahead of any BLOCK. Queue drain rate: getrequest serves 1 command per poll, but the reader re-polls right after each result (cmd 758 sent 0.4 s after 757's ACK), so ≈1 command/s. Push missing members is capped at 50 per click
+- Both readers are the same model, so templates are compatible; cmd 758 (`DATA UPDATE BIODATA` → secondary) returned 0 and the face then worked there (2026-12-02)
 - **Inspecting device traffic:** Cloudflare Workers observability is ON for `adms-proxy` — MCP `POST /accounts/{id}/workers/observability/telemetry/query`, filter `$metadata.service = adms-proxy`, group by `$workers.event.path` / `$workers.event.search.table`. URLs + headers are logged, bodies are not
 - Reference implementation tested on real eSSL hardware: github.com/chorariagarvit/essl-sdk-nodejs (`server.js`)
 
@@ -77,6 +79,8 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 | `LOGIN_OTP_VIA_EMAIL` | `False` — OTP login disabled, direct password only |
 | `MEMBER_PHOTOS_ENABLED` | `True` — Cloudinary photos enabled |
 | `CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET/FOLDER` | Cloudinary for member + employee photos |
+| `DEVICE_COMMANDS_LIVE` | `True` — biometric commands are sent to the readers |
+| `ADMS_PROXY_SECRET_SHA256` | SHA-256 hex of the adms-proxy Worker secret; when set, `/iclock/` device endpoints require it |
 
 ## Django settings behaviour
 - `IS_ON_RENDER = bool(os.environ.get('RENDER_EXTERNAL_HOSTNAME'))`

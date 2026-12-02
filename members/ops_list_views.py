@@ -281,7 +281,7 @@ def device_resend_punches(request, pk):
     return redirect('members:device_list')
 
 
-PUSH_BATCH_SIZE = 50  # readers take one command per poll; keeps BLOCK commands from waiting behind a long queue
+PUSH_BATCH_SIZE = 50  # one command per poll (~1/s when busy): BLOCKs queued meanwhile wait under a minute
 
 
 @login_required
