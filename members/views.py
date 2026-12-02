@@ -5634,25 +5634,35 @@ def _build_invoice_context(payment, balance_mode='issued'):
     else:
         invoice_data['gst_half_label'] = format(half_q.normalize(), 'f')
 
-    # CGST + SGST are the tax inside the discounted charge on this receipt
-    # (Amount + CGST + SGST = Amount Paid), not a slice of the pre-discount list price.
+    # The discounted charge does not include GST. CGST and SGST are added on top.
     if show_taxes and not is_refund and tax_rate > 0:
-        receipt = Decimal(str(payment.amount or 0))
-        if receipt > 0:
-            tax_total = (
-                receipt - (receipt / (Decimal('1') + (tax_rate / Decimal('100'))))
-            ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        def _exclusive(base):
+            base = Decimal(str(base or 0))
+            if base <= 0:
+                zero = Decimal('0.00')
+                return zero, zero
+            tax_total = (base * tax_rate / Decimal('100')).quantize(
+                Decimal('0.01'), rounding=ROUND_HALF_UP
+            )
             half = (tax_total / Decimal('2')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-            face_cgst, face_sgst = half, (tax_total - half)
-            taxable_face = receipt - tax_total
-            invoice_data['cgst_amount'] = _inr(face_cgst)
-            invoice_data['sgst_amount'] = _inr(face_sgst)
-            invoice_data['taxable_amount'] = _inr(taxable_face)
-            if payment_log:
-                payment_log[0]['amount'] = _log_money(taxable_face)
-                payment_log[0]['cgst'] = _log_money(face_cgst)
-                payment_log[0]['sgst'] = _log_money(face_sgst)
-                payment_log[0]['amount_paid'] = _log_money(receipt)
+            return half, (tax_total - half)
+
+        paid_cgst, paid_sgst = _exclusive(paid)
+        bal_cgst, bal_sgst = _exclusive(balance)
+        face_cgst, face_sgst = paid_cgst + bal_cgst, paid_sgst + bal_sgst
+        invoice_data['cgst_amount'] = _inr(face_cgst)
+        invoice_data['sgst_amount'] = _inr(face_sgst)
+        invoice_data['taxable_amount'] = _inr(paid + balance)
+        invoice_data['payable_amount'] = _inr(payable + face_cgst + face_sgst)
+        invoice_data['amount_paid'] = _inr(paid + paid_cgst + paid_sgst)
+        invoice_data['balance_amount'] = _inr(balance + bal_cgst + bal_sgst)
+        receipt = Decimal(str(payment.amount or 0))
+        rec_cgst, rec_sgst = _exclusive(receipt)
+        if payment_log:
+            payment_log[0]['amount'] = _log_money(receipt)
+            payment_log[0]['cgst'] = _log_money(rec_cgst)
+            payment_log[0]['sgst'] = _log_money(rec_sgst)
+            payment_log[0]['amount_paid'] = _log_money(receipt + rec_cgst + rec_sgst)
 
     lines = invoice_data.get('invoice_lines') or []
     if len(lines) == 1:

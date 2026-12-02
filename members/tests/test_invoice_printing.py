@@ -256,9 +256,12 @@ class InvoiceOwnPaymentTotalsTests(TestCase):
         )
 
     def _assert_adds_up(self, ctx):
-        dec = lambda k: Decimal(ctx[k].replace(',', ''))
+        dec = lambda k: Decimal(ctx[k].replace(',', '')) if ctx.get(k) not in (None, '') else Decimal('0')
+        tax = Decimal('0')
+        if ctx.get('show_taxes'):
+            tax = dec('cgst_amount') + dec('sgst_amount')
         self.assertEqual(
-            dec('grand_total') - dec('discount_display') + dec('surcharge_display'),
+            dec('grand_total') - dec('discount_display') + dec('surcharge_display') + tax,
             dec('payable_amount'),
         )
         self.assertEqual(dec('payable_amount'), dec('amount_paid') + dec('balance_amount'))
@@ -312,8 +315,8 @@ class InvoiceOwnPaymentTotalsTests(TestCase):
         self.assertIn('TOT/1', ctx['comments'])
         self._assert_adds_up(ctx)
 
-    def test_tax_is_taken_from_the_discounted_charge(self):
-        """CGST + SGST are the tax inside (grand − discount), so they add up to the amount paid."""
+    def test_tax_is_added_on_top_of_the_discounted_charge(self):
+        """₹8,500 after discount does not include GST. 3% + 3% is added on top."""
         package = MembershipPackage.objects.create(
             name='Invoice Tax GP',
             category=MembershipPackage.CATEGORY_GENERAL,
@@ -346,12 +349,15 @@ class InvoiceOwnPaymentTotalsTests(TestCase):
         ctx = _build_invoice_context(payment)
         dec = lambda k: Decimal(ctx[k].replace(',', ''))
         self._assert_adds_up(ctx)
-        self.assertEqual(self._totals(ctx), ('11,000.00', '2,500.00', '8,500.00', '8,500.00', '0.00'))
+        self.assertEqual(self._totals(ctx), ('11,000.00', '2,500.00', '9,010.00', '9,010.00', '0.00'))
         row = ctx['payment_log'][0]
         taxable = Decimal(row['amount'].replace(',', ''))
         cgst = Decimal(row['cgst'].replace(',', ''))
         sgst = Decimal(row['sgst'].replace(',', ''))
         paid = Decimal(row['amount_paid'].replace(',', ''))
+        self.assertEqual(taxable, Decimal('8500.00'))
+        self.assertEqual(cgst, Decimal('255.00'))
+        self.assertEqual(sgst, Decimal('255.00'))
         self.assertEqual(taxable + cgst + sgst, paid)
         self.assertEqual(paid, dec('payable_amount'))
         self.assertEqual(cgst, Decimal(ctx['cgst_amount'].replace(',', '')))
