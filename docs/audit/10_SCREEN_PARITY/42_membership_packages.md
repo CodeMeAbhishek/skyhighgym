@@ -37,7 +37,7 @@
 |---|---|---|
 | P01 | closed | Cards show **7 / 3 / 0 / 0 / 0** — matches GymOWl |
 | P02–P05 | closed | Search + Sessions + prices/sessions/active match GT+PT screens |
-| P06 | closed | Sync 2026-11-29: extras deactivated + hidden from list; 10 catalogue rows |
+| P06 | closed | Re-synced 2026-12-02: deactivated 6 seed leftovers still active in prod; active = GT4 + PT3 (inactive GT3 match GymOWl Off) |
 | P08 | deferred | ID column not required for staff workflow |
 
 ### Edit Package + biometric (follow-on)

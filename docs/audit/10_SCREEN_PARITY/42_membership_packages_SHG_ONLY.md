@@ -14,7 +14,9 @@
 - Table columns: Name, Category, Program, Duration, **Sessions**, Price, GST %, Status, Edit / Activate|Deactivate
 - Pagination
 
-## Catalogue rows (synced 2026-11-29)
+## Catalogue rows (re-synced 2026-12-02 from live GymOWl)
+
+Production had old seed plans still **active** (`1 Day Pass`, `Monthly/Quarterly/Annual General`, seed PT). Ran `sync_gymowl_package_catalogue` against live DB — extras deactivated; active set matches GymOWl.
 
 | Name | Category | Duration | Sessions | Price | Status |
 |---|---|---|---|---|---|
