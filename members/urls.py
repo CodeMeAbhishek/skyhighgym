@@ -213,7 +213,8 @@ urlpatterns = [
     path('<int:pk>/whatsapp/birthday/', send_whatsapp_birthday, name='send_whatsapp_birthday'),
     path('trigger-backup/', trigger_email_backup, name='trigger_email_backup'),
     path('<int:pk>/renew/', renew_member, name='renew_member'),
-    path('<int:pk>/resale/', renew_member, {'sale_mode': 'resale'}, name='resale_member'),
+    # Old Resale URL kept as alias — same as Renew (one sale form).
+    path('<int:pk>/resale/', renew_member, name='resale_member'),
 
     path('<int:pk>/add-payment/', add_payment, name='add_payment'),
     path('<int:pk>/collect-dues/', collect_member_dues, name='collect_member_dues'),

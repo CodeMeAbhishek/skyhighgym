@@ -21,15 +21,15 @@
             <a href="{% url 'crm:convert_lead' lead.pk %}" class="btn btn-success">
                 <i class="fas fa-user-plus me-2"></i> Register as member
             </a>
-            <a href="{% url 'crm:lead_resale' lead.pk %}" class="btn btn-outline-success" title="Resale if phone matches an existing member">
-                <i class="fas fa-retweet me-2"></i> Resale
+            <a href="{% url 'crm:lead_resale' lead.pk %}" class="btn btn-outline-success" title="Renew if phone matches an existing member">
+                <i class="fas fa-sync-alt me-2"></i> Renew Membership
             </a>
         {% else %}
             <a href="{% url 'members:member_detail' lead.converted_to_member.pk %}" class="btn btn-primary">
                 <i class="fas fa-eye me-2"></i> View member profile
             </a>
-            <a href="{% url 'crm:lead_resale' lead.pk %}" class="btn btn-outline-success" title="Open Resale Plan for this member">
-                <i class="fas fa-retweet me-2"></i> Resale
+            <a href="{% url 'crm:lead_resale' lead.pk %}" class="btn btn-outline-success" title="Open Renew Membership for this member">
+                <i class="fas fa-sync-alt me-2"></i> Renew Membership
             </a>
             <div class="text-center mt-2">
                 <span class="badge bg-success fs-6 mb-2">

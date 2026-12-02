@@ -753,11 +753,11 @@ def convert_lead(request, lead_id):
 
 @login_required
 def lead_resale(request, lead_id):
-    """Enquiry → Resale: open Resale Plan for the matched / converted member."""
+    """Enquiry → Renew: open Renew Membership for the matched / converted member."""
     require_lead_permission(request.user, 'change')
     if not has_model_permission(request.user, 'Member', 'renew'):
         from django.core.exceptions import PermissionDenied
-        raise PermissionDenied('You do not have permission to resale members.')
+        raise PermissionDenied('You do not have permission to renew members.')
 
     lead = get_object_or_404(Lead, pk=lead_id)
     member = _member_matching_lead_phone(lead)
@@ -765,9 +765,9 @@ def lead_resale(request, lead_id):
         messages.warning(
             request,
             'No member matches this phone yet. Register them as a member first, '
-            'then use Resale — or open Resale from an existing member profile.',
+            'then use Renew — or open Renew from an existing member profile.',
         )
-        return redirect(f"{reverse('crm:convert_lead', kwargs={'lead_id': lead.pk})}?intent=resale")
+        return redirect(f"{reverse('crm:convert_lead', kwargs={'lead_id': lead.pk})}?intent=renew")
 
     if not lead.converted_to_member_id:
         before = {
@@ -789,24 +789,24 @@ def lead_resale(request, lead_id):
             after_data={
                 'converted_to_member_id': member.pk,
                 'converted_at': lead.converted_at.isoformat(),
-                'via': 'enquiry_resale',
+                'via': 'enquiry_renew',
             },
             user=request.user,
             request=request,
-            reason='Enquiry linked via Resale',
+            reason='Enquiry linked via Renew',
         )
         log_activity(
             user=request.user,
-            action='Enquiry Resale',
-            description=f'Opened resale for {member.name} from enquiry {lead.full_name}',
+            action='Enquiry Renew',
+            description=f'Opened renew for {member.name} from enquiry {lead.full_name}',
             request=request,
         )
 
     messages.info(
         request,
-        f'Opening Resale Plan for {member.name} (from enquiry {lead.full_name}).',
+        f'Opening Renew Membership for {member.name} (from enquiry {lead.full_name}).',
     )
-    return redirect('members:resale_member', pk=member.pk)
+    return redirect('members:renew_member', pk=member.pk)
 
 
 @login_required

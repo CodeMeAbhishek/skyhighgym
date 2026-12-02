@@ -534,10 +534,6 @@
                     <a href="{% url 'members:renew_member' member.pk %}" class="btn btn-success">
                         <i class="fas fa-sync-alt" aria-hidden="true"></i> Renew Membership
                     </a>
-                    <a href="{% url 'members:resale_member' member.pk %}" class="btn btn-outline-success"
-                       title="New sale on this member tagged as resale">
-                        <i class="fas fa-retweet" aria-hidden="true"></i> Resale
-                    </a>
                     {% endif %}
 
                     {% has_permission request.user 'MemberPlan' 'view' as can_view_plan %}
@@ -1150,8 +1146,8 @@
                                                             {% endif %}
                                                             {% if can_renew_member %}
                                                             <li>
-                                                                <a class="dropdown-item" href="{% url 'members:resale_member' member.pk %}">
-                                                                    <i class="fas fa-retweet fa-fw me-2" aria-hidden="true"></i> Resale
+                                                                <a class="dropdown-item" href="{% url 'members:renew_member' member.pk %}">
+                                                                    <i class="fas fa-sync-alt fa-fw me-2" aria-hidden="true"></i> Renew Membership
                                                                 </a>
                                                             </li>
                                                             {% endif %}

@@ -45,13 +45,13 @@
                 <p class="mb-2">
                     Phone matches <strong>{{ matched_member.name }}</strong>
                     (Reg. no. {{ matched_member.reg_no }}).
-                    Use <strong>Resale</strong> for a new package sale on that member file.
+                    Use <strong>Renew Membership</strong> for a new package sale on that member file.
                 </p>
                 <form method="post" class="d-inline">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="resale">
                     <button type="submit" class="btn btn-success">
-                        <i class="fas fa-retweet me-2"></i> Open Resale Plan
+                        <i class="fas fa-sync-alt me-2"></i> Open Renew Membership
                     </button>
                 </form>
                 <a href="{% url 'members:member_detail' matched_member.pk %}" class="btn btn-outline-primary ms-1">
@@ -63,11 +63,13 @@
 
         <div class="card lead-card">
             <div class="card-body">
-                {% if request.GET.intent == 'resale' and not matched_member %}
+                {% if request.GET.intent == 'renew' or request.GET.intent == 'resale' %}
+                {% if not matched_member %}
                 <div class="alert alert-info" role="status">
-                    Resale needs a member file. Register this enquiry as a member first; afterward open
-                    <strong>Resale</strong> from the enquiry or member profile.
+                    Renew needs a member file. Register this enquiry as a member first; afterward open
+                    <strong>Renew Membership</strong> from the enquiry or member profile.
                 </div>
+                {% endif %}
                 {% endif %}
                 <p>Continue to member registration. Name, phone, and email will be filled in for you. After membership setup, this enquiry is marked <strong>Converted</strong>.</p>
                 <form method="post">
@@ -88,7 +90,7 @@
             <div class="card-header"><h5 class="mb-0">What happens</h5></div>
             <div class="card-body">
                 <ul class="mb-0">
-                    <li><strong>Resale</strong> — when the phone matches an existing member, opens Resale Plan</li>
+                    <li><strong>Renew</strong> — when the phone matches an existing member, opens Renew Membership</li>
                     <li><strong>Registration</strong> — creates a new member from this enquiry</li>
                     <li>Links the member to this enquiry</li>
                     <li>Sets enquiry status to Converted</li>

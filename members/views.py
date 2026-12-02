@@ -2102,17 +2102,10 @@ def _renewal_package_meta_json():
 
 
 @login_required
-def renew_member(request, pk, sale_mode='renew'):
-    """Renew or Resale membership sale. `sale_mode` is 'renew' (default) or 'resale'."""
-    if sale_mode not in ('renew', 'resale'):
-        sale_mode = 'renew'
-    is_resale = sale_mode == 'resale'
+def renew_member(request, pk):
+    """Renew / sell membership on an existing member file."""
     if not has_model_permission(request.user, 'Member', 'renew'):
-        raise PermissionDenied(
-            "You do not have permission to resale members."
-            if is_resale
-            else "You do not have permission to renew members."
-        )
+        raise PermissionDenied("You do not have permission to renew members.")
     # Ensure the `request` object is passed correctly to the `renew_member` function
     if not request:
         raise ValueError("The `request` object is missing. Ensure it is passed correctly.")
@@ -2143,9 +2136,7 @@ def renew_member(request, pk, sale_mode='renew'):
             'gp_packages_by_category': packages_by_category(
                 gp_qs, selected_id=selected_pkg
             ),
-            'sale_mode': sale_mode,
-            'is_resale': is_resale,
-            'sale_copy': member_sale_copy(is_resale),
+            'sale_copy': member_sale_copy(),
             'payment_extra_field_names': PAYMENT_METHOD_EXTRA_FIELD_NAMES,
             'gp_payment_field_names': renew_gp_payment_field_names(),
             'can_apply_discount': _can_apply_discount,
@@ -2282,8 +2273,6 @@ def renew_member(request, pk, sale_mode='renew'):
                         pay_date = form.cleaned_data.get('payment_date') or renewal_start_date
                         inv_date = form.cleaned_data.get('invoice_date') or pay_date
                         gp_notes = (notes or '').strip()
-                        if is_resale and not gp_notes.lower().startswith('resale'):
-                            gp_notes = f"Resale. {gp_notes}".strip() if gp_notes else 'Resale.'
                         # Create payment record for GP renewal/resale using start date
                         invoice_payment = PaymentHistory(
                             member=member,
@@ -2294,7 +2283,7 @@ def renew_member(request, pk, sale_mode='renew'):
                             rem_amount=rem_amount,
                             discount_amount=form.cleaned_data.get('discount_amount') or None,
                             rem_amount_due_date=form.cleaned_data.get('rem_amount_due_date'),
-                            payment_type='RESALE' if is_resale else 'GYM',
+                            payment_type='GYM',
                             payment_method=payment_method,
                             transaction_id=transaction_id,
                             bank_name=(form.cleaned_data.get('bank_name') or '').strip(),
@@ -2423,7 +2412,7 @@ def renew_member(request, pk, sale_mode='renew'):
                         pp_payment_method = form.cleaned_data.get('pp_payment_method', 'CASH')
                         pp_transaction_id = form.cleaned_data.get('pp_transaction_id', '')
                         pp_notes = form.cleaned_data.get('pp_notes', '')
-                        pp_pay_type = 'RESALE' if is_resale else 'PP'
+                        pp_pay_type = 'PP'
                         # Centralized same-type validation for PP
                         from .models import MemberMembership as MM
                         if pp_plan and pp_start_date and pp_end_date:
@@ -2454,12 +2443,6 @@ def renew_member(request, pk, sale_mode='renew'):
                         if pp_amount not in [None, ''] and pp_plan and pp_start_date and pp_end_date:
                             cgst, sgst = _tax_for(pp_package, pp_amount)
                             stamped_pp_notes = (pp_notes or '').strip()
-                            if is_resale and not stamped_pp_notes.lower().startswith('resale'):
-                                stamped_pp_notes = (
-                                    f"Resale. {stamped_pp_notes}".strip()
-                                    if stamped_pp_notes
-                                    else 'Resale.'
-                                )
                             if pp_payment:
                                 pp_payment.amount = pp_amount
                                 pp_payment.rem_amount = pp_rem_amount
@@ -2509,11 +2492,7 @@ def renew_member(request, pk, sale_mode='renew'):
                                 )
                             messages.success(
                                 request,
-                                (
-                                    f"Personal Programme resale completed for {member.name}!"
-                                    if is_resale
-                                    else f"Personal Programme membership renewed successfully for {member.name}!"
-                                ),
+                                f"Personal Programme membership renewed successfully for {member.name}!",
                             )
                 elif selected_program == 'PP' and not has_pp:
                     if form.cleaned_data.get('add_pp'):
@@ -2528,7 +2507,7 @@ def renew_member(request, pk, sale_mode='renew'):
                         pp_rem_amount = form.cleaned_data.get('pp_rem_amount') if form.cleaned_data.get('pp_rem_amount') not in [None, ''] else 0
                         pp_payment_method = form.cleaned_data.get('pp_payment_method', 'CASH')
                         pp_transaction_id = form.cleaned_data.get('pp_transaction_id', '')
-                        default_pp_note = 'PP payment on resale' if is_resale else 'PP payment on renewal'
+                        default_pp_note = 'PP payment on renewal'
                         pp_notes = form.cleaned_data.get('pp_notes', default_pp_note)
                         # Centralized same-type validation for PP add
                         from .models import MemberMembership as MM
@@ -2555,19 +2534,13 @@ def renew_member(request, pk, sale_mode='renew'):
                             if pp_amount not in [None, '']:
                                 cgst, sgst = _tax_for(pp_package, pp_amount)
                                 stamped_pp_notes = (pp_notes or '').strip()
-                                if is_resale and not stamped_pp_notes.lower().startswith('resale'):
-                                    stamped_pp_notes = (
-                                        f"Resale. {stamped_pp_notes}".strip()
-                                        if stamped_pp_notes
-                                        else 'Resale.'
-                                    )
                                 invoice_payment = PaymentHistory.objects.create(
                                     member=member,
                                     period=new_pp_period,
                                     payment_date=pp_start_date,
                                     amount=pp_amount,
                                     rem_amount=pp_rem_amount,
-                                    payment_type='RESALE' if is_resale else 'PP',
+                                    payment_type='PP',
                                     payment_method=pp_payment_method,
                                     transaction_id=pp_transaction_id,
                                     invoice_number=next_invoice_number(),
@@ -2604,11 +2577,7 @@ def renew_member(request, pk, sale_mode='renew'):
 
                 messages.success(
                     request,
-                    (
-                        f"Resale completed successfully for {member.name}"
-                        if is_resale
-                        else f"Membership renewed successfully for {member.name}"
-                    ),
+                    f"Membership renewed successfully for {member.name}",
                 )
                 if invoice_payment and member.phone:
                     request.session['offer_invoice_whatsapp'] = True
@@ -2627,7 +2596,7 @@ def renew_member(request, pk, sale_mode='renew'):
                     request,
                     client_safe_error(
                         e,
-                        action='complete this resale' if is_resale else 'renew this membership',
+                        action='renew this membership',
                     ),
                 )
                 return render(request, 'members/renewal_form.html', _sale_form_context(form))

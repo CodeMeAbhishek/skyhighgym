@@ -1,4 +1,4 @@
-"""Shared Renew / Resale UI copy (one form, two entry points)."""
+"""Shared Renew sale UI copy / payment field order."""
 
 from __future__ import annotations
 
@@ -25,27 +25,8 @@ def renew_gp_payment_field_names() -> tuple[str, ...]:
     return tuple(names)
 
 
-def member_sale_copy(is_resale: bool) -> dict[str, str]:
-    """Labels for renewal_form.html — keep renew vs resale navigation distinct, form shared."""
-    if is_resale:
-        return {
-            'page_title': 'Resale Plan',
-            'heading': 'Resale Plan',
-            'header_blurb': (
-                'New sale on this member file (tagged as resale). Overlap rules match renew.'
-            ),
-            'program_section': 'Select Program for Resale',
-            'program_section_icon': 'fa-retweet',
-            'selection_help': (
-                'Choose GP or PP. On GP you can also tick Add Personal Programme '
-                'for both plans on one invoice.'
-            ),
-            'gp_card_description': 'Sell a General Programme package on this member file',
-            'pp_card_description': 'Sell or extend Personal Programme on this member file',
-            'submit_label': 'Submit Resale',
-            'submit_loading': 'Saving resale…',
-            'submit_icon': 'fa-retweet',
-        }
+def member_sale_copy() -> dict[str, str]:
+    """Labels for renewal_form.html (single Renew entry point)."""
     return {
         'page_title': 'Renew Membership',
         'heading': 'Renew Membership',
