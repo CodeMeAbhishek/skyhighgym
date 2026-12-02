@@ -105,3 +105,26 @@ class LegacyAddRouteRemovedTests(TestCase):
     def test_legacy_route_gone(self):
         with self.assertRaises(NoReverseMatch):
             reverse('members:member_add_legacy')
+
+
+@override_settings(DEVICE_COMMANDS_LIVE=False)
+class RenewFormShellTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser('renew_shell', 'rs@example.com', 'pass')
+        self.client.force_login(self.admin)
+        self.member = Member.objects.create(
+            reg_no='RS1', name='Shell Person', phone='+919811100099',
+        )
+
+    def test_renew_page_uses_wizard_shell_and_sale_calculator(self):
+        url = reverse('members:renew_member', args=[self.member.pk])
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        body = resp.content.decode()
+        self.assertIn('wizard-section', body)
+        self.assertIn('saleCalculator', body)
+        self.assertIn('id_add_pp_ui', body)
+        self.assertIn('program_selection', body)
+        self.assertIn('shg_payment_extras.js', body)
+        self.assertNotIn('@keyframes bounce', body)
+        self.assertNotIn('renewal-form .btn-primary', body)

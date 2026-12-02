@@ -37,8 +37,8 @@ def member_sale_copy(is_resale: bool) -> dict[str, str]:
             'program_section': 'Select Program for Resale',
             'program_section_icon': 'fa-retweet',
             'selection_help': (
-                'Choose which program to sell on this member file. '
-                'Payments are recorded as resale for reporting.'
+                'Choose GP or PP. On GP you can also tick Add Personal Programme '
+                'for both plans on one invoice.'
             ),
             'gp_card_description': 'Sell a General Programme package on this member file',
             'pp_card_description': 'Sell or extend Personal Programme on this member file',
@@ -53,8 +53,8 @@ def member_sale_copy(is_resale: bool) -> dict[str, str]:
         'program_section': 'Select Program to Renew',
         'program_section_icon': 'fa-sync-alt',
         'selection_help': (
-            'Choose which program to renew for this member. Active memberships will be extended, '
-            'expired memberships will be renewed, and new memberships will be created.'
+            'Choose GP or PP. On GP you can also tick Add Personal Programme '
+            'for both plans on one invoice.'
         ),
         'gp_card_description': 'Extend or renew an existing GP membership',
         'pp_card_description': 'Add a new PP membership or renew an existing one',

@@ -3,1635 +3,635 @@
 {% load membership_tags %}
 {% load members_extras %}
 
-{% block title %}{{ sale_copy.page_title }} - {{ member.name }}{% endblock %}
+{% block title %}{{ sale_copy.page_title }} — {{ member.name }} | {{ gym.short_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+  .wizard-radio-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .wizard-radio-group .form-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    margin: 0;
+    padding: 0.75rem 0.9rem;
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 0.5rem;
+    background: var(--bg-lighter, #fff);
+    cursor: pointer;
+  }
+  .wizard-radio-group .form-check:has(input:checked) {
+    border-color: var(--accent-blue, #0d6efd);
+    box-shadow: 0 0 0 1px var(--accent-blue, #0d6efd);
+  }
+  .wizard-radio-group .form-check-input {
+    margin: 0.2rem 0 0;
+    float: none;
+    cursor: pointer;
+  }
+  .wizard-radio-group .form-check-label {
+    margin: 0;
+    cursor: pointer;
+    flex: 1;
+  }
+  .wizard-section {
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 0.5rem;
+    padding: 1rem 1.1rem;
+    margin-bottom: 1rem;
+    background: var(--bg-lighter, #fff);
+  }
+  .wizard-section-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin: 0 0 0.85rem;
+  }
+  .wizard-section-hint {
+    font-size: 0.8rem;
+    color: var(--text-muted, #6c757d);
+    margin: -0.35rem 0 0.85rem;
+  }
+  .renew-status-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+  }
+  @media (max-width: 576px) {
+    .renew-status-grid { grid-template-columns: 1fr; }
+  }
+  .renew-status-card {
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 0.5rem;
+    padding: 0.75rem 0.9rem;
+    background: var(--bg-lighter, #fff);
+  }
+  .renew-status-card h3 {
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin: 0 0 0.4rem;
+  }
+  .field-error, .invalid-feedback {
+    color: #dc3545;
+    font-size: 0.875rem;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .wizard-radio-group .form-check,
+    .wizard-section,
+    .renew-status-card {
+      transition: none !important;
+    }
+  }
+</style>
+{% endblock %}
 
 {% block content %}
-<style>
-    /* Enhanced Renewal Page Styling with Animations */
-    
-    /* Keyframe Animations */
-    @keyframes fadeInUp {
-        from {
-            opacity: 0;
-            transform: translateY(30px);
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0);
-        }
-    }
-
-    @keyframes fadeIn {
-        from { opacity: 0; }
-        to { opacity: 1; }
-    }
-
-    @keyframes slideIn {
-        from {
-            transform: translateX(-20px);
-            opacity: 0;
-        }
-        to {
-            transform: translateX(0);
-            opacity: 1;
-        }
-    }
-
-    @keyframes pulse {
-        0%, 100% { transform: scale(1); }
-        50% { transform: scale(1.05); }
-    }
-
-    @keyframes shimmer {
-        0% { background-position: -1000px 0; }
-        100% { background-position: 1000px 0; }
-    }
-
-    @keyframes bounceIn {
-        0%, 20%, 40%, 60%, 80%, 100% { transform: translateY(0); }
-        10% { transform: translateY(-10px); }
-        30% { transform: translateY(-5px); }
-    }
-
-    /* Container Animations */
-    .renewal-container {
-        max-width: 1200px;
-        margin: 0 auto;
-        padding: 20px;
-        animation: fadeIn 0.5s ease-in;
-    }
-
-    .main-card {
-        background: var(--bg-lighter, white);
-        color: var(--text-dark, #2c3e50);
-        border-radius: 15px;
-        box-shadow: 0 8px 30px rgba(0,0,0,0.12);
-        overflow: hidden;
-        animation: fadeInUp 0.6s ease-out;
-        transition: transform 0.3s ease, box-shadow 0.3s ease;
-    }
-
-    .main-card:hover {
-        transform: translateY(-5px);
-        box-shadow: 0 12px 40px rgba(0,0,0,0.15);
-    }
-
-    .main-card .card-header {
-        background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary-light) 100%);
-        color: var(--text-light);
-        padding: 25px 30px;
-        border-bottom: none;
-        position: relative;
-        overflow: hidden;
-    }
-
-    .main-card .card-header::before {
-        content: '';
-        position: absolute;
-        top: 0;
-        left: -100%;
-        width: 100%;
-        height: 100%;
-        background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
-        animation: shimmer 3s infinite;
-    }
-
-    .main-card .card-body {
-        padding: 35px;
-        animation: fadeIn 0.8s ease-out;
-    }
-
-    .status-section {
-        margin-bottom: 30px;
-        animation: fadeInUp 0.7s ease-out 0.1s both;
-    }
-
-    .section-title {
-        font-size: 1.3rem;
-        font-weight: 600;
-        color: var(--text-dark, #2c3e50);
-        margin-bottom: 20px;
-        display: flex;
-        align-items: center;
-        position: relative;
-    }
-
-    .section-title i {
-        color: var(--accent-blue);
-        margin-right: 12px;
-        font-size: 1.4rem;
-        transition: transform 0.3s ease;
-    }
-
-    .section-title:hover i {
-        transform: rotate(360deg);
-    }
-
-    .status-cards {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 20px;
-    }
-
-    .status-card {
-        background: linear-gradient(135deg, var(--bg-light, #f8f9fa) 0%, var(--bg-lighter, #ffffff) 100%);
-        border-radius: 12px;
-        border: 1px solid var(--border-color, #dee2e6);
-        color: var(--text-dark, #2c3e50);
-        overflow: hidden;
-        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        animation: fadeInUp 0.6s ease-out both;
-    }
-
-    .status-card:nth-child(2) {
-        animation-delay: 0.1s;
-    }
-
-    .status-card:hover {
-        transform: translateY(-5px) scale(1.02);
-        box-shadow: 0 10px 25px rgba(0,0,0,0.15);
-        border-color: var(--accent-blue);
-    }
-
-    .status-card.gp-card:hover {
-        border-color: #28a745;
-    }
-
-    .status-card.pp-card:hover {
-        border-color: #17a2b8;
-    }
-
-    .status-card .card-header {
-        background: linear-gradient(135deg, var(--primary-light) 0%, var(--accent-blue) 100%);
-        color: white;
-        padding: 15px 18px;
-        font-weight: 600;
-        position: relative;
-        overflow: hidden;
-    }
-
-    .status-card.gp-card .card-header {
-        background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
-    }
-
-    .status-card.pp-card .card-header {
-        background: linear-gradient(135deg, #17a2b8 0%, #5bc0de 100%);
-    }
-
-    .status-card .card-body {
-        padding: 20px;
-    }
-
-    .status-item {
-        margin-bottom: 12px;
-        display: flex;
-        align-items: center;
-        transition: all 0.3s ease;
-    }
-
-    .status-item:hover {
-        transform: translateX(5px);
-    }
-
-    .status-item:last-child {
-        margin-bottom: 0;
-    }
-
-    .status-item .label {
-        font-weight: 600;
-        color: var(--muted-text, #495057);
-        margin-right: 8px;
-        min-width: 90px;
-    }
-
-    .status-item .value {
-        color: var(--text-dark, #2c3e50);
-        font-weight: 500;
-    }
-
-    .badge {
-        padding: 6px 14px;
-        border-radius: 20px;
-        font-size: 0.85rem;
-        font-weight: 600;
-        letter-spacing: 0.5px;
-        animation: bounceIn 0.6s ease-out;
-        transition: all 0.3s ease;
-    }
-
-    .badge:hover {
-        transform: scale(1.1);
-    }
-
-    .badge.active {
-        background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
-        color: white;
-        box-shadow: 0 4px 15px rgba(40, 167, 69, 0.3);
-    }
-
-    .badge.upcoming {
-        background: var(--accent-orange, #f39c12);
-        color: #1a1a1a;
-        box-shadow: none;
-    }
-
-    .badge.expired {
-        background: linear-gradient(135deg, #dc3545 0%, #c82333 100%);
-        color: white;
-        box-shadow: 0 4px 15px rgba(220, 53, 69, 0.3);
-    }
-
-    .no-membership {
-        text-align: center;
-        padding: 30px 20px;
-        color: var(--muted-text, #6c757d);
-        animation: fadeIn 0.8s ease-out;
-    }
-
-    .no-membership i {
-        font-size: 3rem;
-        margin-bottom: 15px;
-        opacity: 0.3;
-        animation: pulse 2s ease-in-out infinite;
-    }
-
-    .program-selection {
-        margin-bottom: 30px;
-        animation: fadeInUp 0.8s ease-out 0.2s both;
-    }
-
-    .program-cards {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 20px;
-        margin-bottom: 15px;
-    }
-
-    .program-card {
-        border: 2px solid var(--border-color, #dee2e6);
-        border-radius: 12px;
-        overflow: hidden;
-        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-        cursor: pointer;
-        background: var(--bg-lighter, white);
-        color: var(--text-dark, #2c3e50);
-        animation: fadeInUp 0.6s ease-out both;
-    }
-
-    .program-card:nth-child(2) {
-        animation-delay: 0.1s;
-    }
-
-    .program-card:hover {
-        transform: translateY(-8px) scale(1.02);
-        box-shadow: 0 15px 35px rgba(0,0,0,0.15);
-        border-color: var(--accent-blue);
-    }
-
-    .program-radio {
-        display: none;
-    }
-
-    .program-label {
-        display: block;
-        cursor: pointer;
-    }
-
-    .program-label .card-content {
-        padding: 25px;
-    }
-
-    .program-radio:checked + .program-label .program-card {
-        border-color: var(--accent-blue);
-        box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.2);
-        transform: translateY(-5px);
-        background: linear-gradient(135deg, var(--bg-lighter, #ffffff) 0%, var(--bg-hover, #f0f8ff) 100%);
-    }
-
-    .card-icon {
-        text-align: center;
-        margin-bottom: 15px;
-    }
-
-    .card-icon i {
-        font-size: 3.5rem;
-        background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        background-clip: text;
-        transition: all 0.3s ease;
-    }
-
-    .program-card:hover .card-icon i {
-        transform: scale(1.1);
-    }
-
-    .card-info .card-title {
-        font-size: 1.2rem;
-        font-weight: 700;
-        margin-bottom: 10px;
-        color: var(--text-dark, #2c3e50);
-    }
-
-    .card-info .card-description {
-        color: var(--muted-text, #6c757d);
-        font-size: 0.95rem;
-        margin-bottom: 15px;
-        line-height: 1.5;
-    }
-
-    .card-status {
-        margin-top: 15px;
-    }
-
-    .status-badge {
-        display: inline-block;
-        padding: 6px 14px;
-        border-radius: 20px;
-        font-size: 0.85rem;
-        font-weight: 600;
-        margin-bottom: 8px;
-        letter-spacing: 0.5px;
-    }
-
-    .status-badge.active {
-        background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
-        color: white;
-        box-shadow: 0 4px 15px rgba(40, 167, 69, 0.3);
-    }
-
-    .status-badge.upcoming {
-        background: var(--accent-orange, #f39c12);
-        color: #1a1a1a;
-        box-shadow: none;
-    }
-
-    .status-badge.expired {
-        background: linear-gradient(135deg, #dc3545 0%, #c82333 100%);
-        color: white;
-        box-shadow: 0 4px 15px rgba(220, 53, 69, 0.3);
-    }
-
-    .status-badge.none {
-        background: linear-gradient(135deg, #6c757d 0%, #5a6268 100%);
-        color: white;
-    }
-
-    .status-detail {
-        display: block;
-        font-size: 0.85rem;
-        color: var(--muted-text, #6c757d);
-        font-weight: 500;
-    }
-
-    .selection-help {
-        background: linear-gradient(135deg, #e7f3ff 0%, #d1ecf1 100%);
-        border-left: 5px solid var(--accent-blue);
-        padding: 15px 18px;
-        border-radius: 8px;
-        color: var(--muted-text, #495057);
-        font-size: 0.9rem;
-        animation: slideIn 0.6s ease-out 0.3s both;
-        transition: all 0.3s ease;
-    }
-
-    .selection-help:hover {
-        background: linear-gradient(135deg, #d1ecf1 0%, #bee5eb 100%);
-        transform: translateX(5px);
-    }
-
-    .selection-help i {
-        color: var(--accent-blue);
-        margin-right: 10px;
-    }
-
-    .form-section {
-        margin-bottom: 30px;
-        border: 1px solid var(--border-color, #dee2e6);
-        border-radius: 12px;
-        padding: 25px;
-        background: linear-gradient(135deg, var(--bg-light, #f8f9fa) 0%, var(--bg-lighter, #ffffff) 100%);
-        color: var(--text-dark, #2c3e50);
-        animation: fadeInUp 0.8s ease-out both;
-        transition: all 0.3s ease;
-    }
-
-    .form-section:hover {
-        box-shadow: 0 8px 20px rgba(0,0,0,0.08);
-    }
-
-    .section-header {
-        font-size: 1.2rem;
-        font-weight: 700;
-        color: var(--text-dark, #2c3e50);
-        margin-bottom: 25px;
-        padding-bottom: 12px;
-        border-bottom: 3px solid var(--accent-blue);
-        display: flex;
-        align-items: center;
-    }
-
-    .section-header i {
-        color: var(--accent-blue);
-        margin-right: 12px;
-        font-size: 1.3rem;
-    }
-
-    .form-fields {
-        display: grid;
-        gap: 20px;
-    }
-
-    .field-row {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-        gap: 20px;
-    }
-
-    .field-group {
-        display: flex;
-        flex-direction: column;
-        animation: fadeInUp 0.5s ease-out both;
-    }
-
-    .field-group:nth-child(1) { animation-delay: 0s; }
-    .field-group:nth-child(2) { animation-delay: 0.1s; }
-    .field-group:nth-child(3) { animation-delay: 0.2s; }
-
-    .field-label {
-        font-weight: 600;
-        margin-bottom: 8px;
-        color: var(--muted-text, #495057);
-        font-size: 0.95rem;
-        transition: color 0.3s ease;
-    }
-
-    .field-label:hover {
-        color: var(--accent-blue);
-    }
-
-    .field-label.required::after {
-        content: " *";
-        color: var(--accent-red);
-        font-weight: 700;
-    }
-
-    .form-control,
-    .form-select {
-        border: 2px solid #ced4da;
-        border-radius: 8px;
-        padding: 10px 14px;
-        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        font-size: 0.95rem;
-    }
-
-    .form-control:hover,
-    .form-select:hover {
-        border-color: var(--muted-text, #adb5bd);
-    }
-
-    .form-control:focus,
-    .form-select:focus {
-        border-color: var(--accent-blue);
-        box-shadow: 0 0 0 0.25rem rgba(52, 152, 219, 0.25);
-        outline: 0;
-        transform: translateY(-2px);
-    }
-
-    .field-help {
-        font-size: 0.85rem;
-        color: var(--muted-text, #6c757d);
-        margin-top: 6px;
-        font-style: italic;
-    }
-
-    .field-error {
-        color: var(--accent-red);
-        font-size: 0.875rem;
-        margin-top: 6px;
-        font-weight: 600;
-        background: linear-gradient(135deg, #f8d7da 0%, #ffe5e8 100%);
-        padding: 10px 14px;
-        border-radius: 8px;
-        border-left: 5px solid var(--accent-red);
-        animation: shake 0.5s ease-in-out;
-    }
-
-    @keyframes shake {
-        0%, 100% { transform: translateX(0); }
-        25% { transform: translateX(-10px); }
-        75% { transform: translateX(10px); }
-    }
-
-    .form-actions {
-        display: flex;
-        gap: 15px;
-        margin-top: 35px;
-        animation: fadeInUp 1s ease-out 0.4s both;
-    }
-
-    .btn {
-        position: relative;
-        overflow: hidden;
-        font-weight: 600;
-        letter-spacing: 0.5px;
-        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    }
-
-    .btn::before {
-        content: '';
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        width: 0;
-        height: 0;
-        border-radius: 50%;
-        background: rgba(255, 255, 255, 0.3);
-        transform: translate(-50%, -50%);
-        transition: width 0.6s, height 0.6s;
-    }
-
-    .btn:hover::before {
-        width: 300px;
-        height: 300px;
-    }
-
-    .btn:hover {
-        transform: translateY(-3px);
-        box-shadow: 0 10px 25px rgba(0,0,0,0.2);
-    }
-
-    .btn-success {
-        background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
-        border: none;
-    }
-
-    .btn-success:hover {
-        background: linear-gradient(135deg, #218838 0%, #1e9b87 100%);
-    }
-
-    .btn-secondary {
-        background: linear-gradient(135deg, #6c757d 0%, #5a6268 100%);
-        border: none;
-    }
-
-    .btn-secondary:hover {
-        background: linear-gradient(135deg, #5a6268 0%, #495057 100%);
-    }
-
-    /* Loading Animation */
-    .loading-overlay {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(255, 255, 255, 0.9);
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        z-index: 9999;
-        animation: fadeIn 0.3s ease;
-    }
-
-    @media (max-width: 768px) {
-        .status-cards,
-        .program-cards {
-            grid-template-columns: 1fr;
-        }
-
-        .field-row {
-            grid-template-columns: 1fr;
-        }
-
-        .form-actions {
-            flex-direction: column;
-        }
-
-        .main-card .card-body {
-            padding: 20px;
-        }
-    }
-
-    /* Scroll Animations */
-    @media (prefers-reduced-motion: no-preference) {
-        .animate-on-scroll {
-            opacity: 0;
-            transform: translateY(30px);
-            transition: opacity 0.6s ease-out, transform 0.6s ease-out;
-        }
-
-        .animate-on-scroll.visible {
-            opacity: 1;
-            transform: translateY(0);
-        }
-    }
-</style>
-    <div class="renewal-container">
-        <div class="main-card">
-            <div class="card-header">
-                <h2 class="card-title">{{ sale_copy.heading }} for {{ member.name }}</h2>
-                {% if sale_copy.header_blurb %}
-                <p class="mb-0 mt-2 small opacity-75">{{ sale_copy.header_blurb }}</p>
-                {% endif %}
-            </div>
-            <div class="card-body">
-                <!-- Current Membership Status Overview -->
-                <div class="status-section">
-                    <h5 class="section-title">
-                        <i class="fas fa-info-circle"></i>
-                        Current Membership Status
-                    </h5>
-                    <div class="status-cards">
-                        <div class="status-card gp-card">
-                            <div class="card-header">
-                                <i class="fas fa-users"></i>
-                                <span>General Programme (GP)</span>
-                            </div>
-                            <div class="card-body">
-                                {% if membership_status.active_gp %}
-                                    <div class="status-item">
-                                        <span class="label">Status:</span>
-                                        <span class="badge active">Active</span>
-                                    </div>
-                                    <div class="status-item">
-                                        <span class="label">Plan:</span>
-                                        <span class="value">{{ membership_status.active_gp.0.plan }}</span>
-                                    </div>
-                                    <div class="status-item">
-                                        <span class="label">Start Date:</span>
-                                        <span class="value">{{ membership_status.active_gp.0.start_date|date:"d-m-Y" }}</span>
-                                    </div>
-                                    <div class="status-item">
-                                        <span class="label">End Date:</span>
-                                        <span class="value">{{ membership_status.active_gp.0.end_date|date:"d-m-Y" }}</span>
-                                    </div>
-                                {% elif membership_status.future_gp %}
-                                    <div class="status-item">
-                                        <span class="label">Status:</span>
-                                        <span class="badge upcoming">Upcoming</span>
-                                    </div>
-                                    <div class="status-item">
-                                        <span class="label">Plan:</span>
-                                        <span class="value">{{ membership_status.future_gp.0.plan }}</span>
-                                    </div>
-                                    <div class="status-item">
-                                        <span class="label">Start Date:</span>
-                                        <span class="value">{{ membership_status.future_gp.0.start_date|date:"d-m-Y" }}</span>
-                                    </div>
-                                    <div class="status-item">
-                                        <span class="label">End Date:</span>
-                                        <span class="value">{{ membership_status.future_gp.0.end_date|date:"d-m-Y" }}</span>
-                                    </div>
-                                {% elif membership_status.latest_expired_gp %}
-                                    <div class="status-item">
-                                        <span class="label">Status:</span>
-                                        {% with days_text=membership_status.latest_expired_gp.end_date|remaining_days %}
-                                            <small class="text-muted me-2">({{ days_text }})</small>
-                                        {% endwith %}
-                                        <span class="badge expired">Expired</span>
-                                    </div>
-                                    <div class="status-item">
-                                        <span class="label">Plan:</span>
-                                        <span class="value">{{ membership_status.latest_expired_gp.plan }}</span>
-                                    </div>
-                                    <div class="status-item">
-                                        <span class="label">Start Date:</span>
-                                        <span class="value">{{ membership_status.latest_expired_gp.start_date|date:"d-m-Y" }}</span>
-                                    </div>
-                                    <div class="status-item">
-                                        <span class="label">End Date:</span>
-                                        <span class="value">{{ membership_status.latest_expired_gp.end_date|date:"d-m-Y" }}</span>
-                                    </div>
-                                {% else %}
-                                    <div class="no-membership">
-                                        <i class="fas fa-times-circle"></i>
-                                        <span>No GP membership found</span>
-                                    </div>
-                                {% endif %}
-                            </div>
-                        </div>
-
-                        <div class="status-card pp-card">
-                            <div class="card-header">
-                                <i class="fas fa-user-tie"></i>
-                                <span>Personal Programme (PP)</span>
-                            </div>
-                            <div class="card-body">
-                                {% if membership_status.active_pp %}
-                                    <div class="status-item">
-                                        <span class="label">Status:</span>
-                                        <span class="badge active">Active</span>
-                                    </div>
-                                    <div class="status-item">
-                                        <span class="label">Plan:</span>
-                                        <span class="value">{{ membership_status.active_pp.0.plan }}</span>
-                                    </div>
-                                    <div class="status-item">
-                                        <span class="label">Start Date:</span>
-                                        <span class="value">{{ membership_status.active_pp.0.start_date|date:"d-m-Y" }}</span>
-                                    </div>
-                                    <div class="status-item">
-                                        <span class="label">End Date:</span>
-                                        <span class="value">{{ membership_status.active_pp.0.end_date|date:"d-m-Y" }}</span>
-                                    </div>
-                                {% elif membership_status.future_pp %}
-                                    <div class="status-item">
-                                        <span class="label">Status:</span>
-                                        <span class="badge upcoming">Upcoming</span>
-                                    </div>
-                                    <div class="status-item">
-                                        <span class="label">Plan:</span>
-                                        <span class="value">{{ membership_status.future_pp.0.plan }}</span>
-                                    </div>
-                                    <div class="status-item">
-                                        <span class="label">Start Date:</span>
-                                        <span class="value">{{ membership_status.future_pp.0.start_date|date:"d-m-Y" }}</span>
-                                    </div>
-                                    <div class="status-item">
-                                        <span class="label">End Date:</span>
-                                        <span class="value">{{ membership_status.future_pp.0.end_date|date:"d-m-Y" }}</span>
-                                    </div>
-                                {% elif membership_status.latest_expired_pp %}
-                                    <div class="status-item">
-                                        <span class="label">Status:</span>
-                                        {% with days_text=membership_status.latest_expired_pp.end_date|remaining_days %}
-                                            <small class="text-muted me-2">({{ days_text }})</small>
-                                        {% endwith %}
-                                        <span class="badge expired">Expired</span>
-                                    </div>
-                                    <div class="status-item">
-                                        <span class="label">Plan:</span>
-                                        <span class="value">{{ membership_status.latest_expired_pp.plan }}</span>
-                                    </div>
-                                    <div class="status-item">
-                                        <span class="label">Start Date:</span>
-                                        <span class="value">{{ membership_status.latest_expired_pp.start_date|date:"d-m-Y" }}</span>
-                                    </div>
-                                    <div class="status-item">
-                                        <span class="label">End Date:</span>
-                                        <span class="value">{{ membership_status.latest_expired_pp.end_date|date:"d-m-Y" }}</span>
-                                    </div>
-                                {% else %}
-                                    <div class="no-membership">
-                                        <i class="fas fa-times-circle"></i>
-                                        <span>No PP membership found</span>
-                                    </div>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            
-                <form method="post" novalidate class="renewal-form js-busy-on-submit" id="renewal-sale-form" enctype="multipart/form-data">
-                    {% csrf_token %}
-                    <div id="has-pp-flag" data-has-pp="{{ has_pp|yesno:'1,0' }}" style="display:none;"></div>
-
-                    {% include "members/_sale_member_profile.html" with form=form %}
-                    
-                    <!-- Program Selection Section -->
-                    <div class="program-selection">
-                        <div class="selection-header">
-                            <h5 class="section-title">
-                                <i class="fas {{ sale_copy.program_section_icon }}" aria-hidden="true"></i>
-                                {{ sale_copy.program_section }}
-                            </h5>
-                        </div>
-                        <div class="program-cards">
-                            <div class="program-card gp-card">
-                                <input class="program-radio" type="radio" name="program_selection" id="id_program_selection_0" value="GP">
-                                <label class="program-label" for="id_program_selection_0">
-                                    <div class="card-content">
-                                        <div class="card-icon">
-                                            <i class="fas fa-users"></i>
-                                        </div>
-                                        <div class="card-info">
-                                            <h6 class="card-title">General Programme (GP)</h6>
-                                            <p class="card-description">{{ sale_copy.gp_card_description }}</p>
-                                            {% if membership_status.active_gp %}
-                                                <div class="card-status">
-                                                    <span class="status-badge active">Currently Active</span>
-                                                    <small class="status-detail">{{ membership_status.active_gp.0.plan }} - Expires {{ membership_status.active_gp.0.end_date|date:"d-m-Y" }}</small>
-                                                </div>
-                                            {% elif membership_status.future_gp %}
-                                                <div class="card-status">
-                                                    <span class="status-badge upcoming">Upcoming</span>
-                                                    <small class="status-detail">{{ membership_status.future_gp.0.plan }} - Starts {{ membership_status.future_gp.0.start_date|date:"d-m-Y" }}</small>
-                                            </div>
-                                            {% elif membership_status.latest_expired_gp %}
-                                                <div class="card-status">
-                                                    <span class="status-badge expired">Expired</span>
-                                                    <small class="status-detail">{{ membership_status.latest_expired_gp.plan }} - Expired {{ membership_status.latest_expired_gp.end_date|date:"d-m-Y" }}</small>
-                                        </div>
-                                            {% else %}
-                                                <div class="card-status">
-                                                    <span class="status-badge none">No GP Membership</span>
-                                                    <small class="status-detail">Create new GP membership</small>
-                                                </div>
-                                            {% endif %}
-                                        </div>
-                                    </div>
-                                </label>
-                            </div>
-                            
-                            <div class="program-card pp-card">
-                                <input class="program-radio" type="radio" name="program_selection" id="id_program_selection_1" value="PP">
-                                <label class="program-label" for="id_program_selection_1">
-                                    <div class="card-content">
-                                        <div class="card-icon">
-                                            <i class="fas fa-user-tie"></i>
-                                        </div>
-                                        <div class="card-info">
-                                            <h6 class="card-title">Personal Programme (PP)</h6>
-                                            <p class="card-description">{{ sale_copy.pp_card_description }}</p>
-                                            {% if membership_status.active_pp %}
-                                                <div class="card-status">
-                                                    <span class="status-badge active">Currently Active</span>
-                                                    <small class="status-detail">{{ membership_status.active_pp.0.plan }} - Expires {{ membership_status.active_pp.0.end_date|date:"d-m-Y" }}</small>
-                                        </div>
-                                            {% elif membership_status.future_pp %}
-                                                <div class="card-status">
-                                                    <span class="status-badge upcoming">Upcoming</span>
-                                                    <small class="status-detail">{{ membership_status.future_pp.0.plan }} - Starts {{ membership_status.future_pp.0.start_date|date:"d-m-Y" }}</small>
-                                        </div>
-                                            {% elif membership_status.latest_expired_pp %}
-                                                <div class="card-status">
-                                                    <span class="status-badge expired">Expired</span>
-                                                    <small class="status-detail">{{ membership_status.latest_expired_pp.plan }} - Expired {{ membership_status.latest_expired_pp.end_date|date:"d-m-Y" }}</small>
-                                    </div>
-                                            {% else %}
-                                                <div class="card-status">
-                                                    <span class="status-badge none">No PP Membership</span>
-                                                    <small class="status-detail">Create new PP membership</small>
-                                </div>
-                                            {% endif %}
-                                        </div>
-                                    </div>
-                                </label>
-                            </div>
-                        </div>
-                        <div class="selection-help">
-                            <i class="fas fa-info-circle" aria-hidden="true"></i>
-                            {{ sale_copy.selection_help }}
-                        </div>
-                    </div>
-                    
-                    {# Hidden flags auto-managed by JS to avoid redundant questions #}
-                    <input type="hidden" name="renew_gp" id="auto_renew_gp" value="">
-                    <input type="hidden" name="renew_pp" id="auto_renew_pp" value="">
-                    <input type="hidden" name="add_pp" id="auto_add_pp" value="">
-
-                    {# Package duration is authoritative — months_duration kept hidden for compat #}
-                    {{ form.months_duration }}
-                    {{ form.plan }}
-                    {{ form.pp_plan }}
-                    
-                    <!-- GP Fields Section -->
-                    <div class="form-section gp-fields" style="display: none;">
-                        <div class="section-header gp-header">
-                            <i class="fas fa-users"></i>
-                            <span>General Programme (GP) Details</span>
-                        </div>
-                        <div class="form-fields">
-                            <div class="field-row">
-                                {% for field in form %}
-                                    {% if field.name == 'renewal_start_date' %}
-                                        <div class="field-group">
-                                            <label class="field-label required" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                                            {{ field }}
-                                            {% if field.help_text %}
-                                                <div class="field-help">{{ field.help_text }}</div>
-                                            {% endif %}
-                                            {% if field.errors %}
-                                                <div class="field-error">{{ field.errors }}</div>
-                                            {% endif %}
-                                        </div>
-                                    {% elif field.name == 'renewal_end_date' %}
-                                        <div class="field-group">
-                                            <label class="field-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                                            {{ field }}
-                                            {% if field.help_text %}
-                                                <div class="field-help">{{ field.help_text }}</div>
-                                            {% endif %}
-                                        </div>
-                                    {% elif field.name == 'package' %}
-                                        <div class="field-group field-group--full">
-                                            <span class="field-label required">{{ field.label }}</span>
-                                            {% include "members/_package_category_picker.html" with field=field packages_by_category=gp_packages_by_category selected_package_id=field.value input_name="package" picker_id="renewPkgPicker" %}
-                                            {% if field.help_text %}
-                                                <div class="field-help">{{ field.help_text }}</div>
-                                            {% endif %}
-                                        </div>
-                                    {% elif field.name == 'add_on_days' %}
-                                        <div class="field-group">
-                                            <label class="field-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                                            {{ field }}
-                                            {% if field.help_text %}
-                                                <div class="field-help">{{ field.help_text }}</div>
-                                            {% endif %}
-                                            {% if field.errors %}
-                                                <div class="field-error">{{ field.errors }}</div>
-                                            {% endif %}
-                                        </div>
-                                    {% elif field.name == 'discount_amount' or field.name == 'amount' or field.name == 'rem_amount' or field.name == 'coupon_code' or field.name == 'notes' %}
-                                        <div class="field-group{% if not can_apply_discount and field.name == 'discount_amount' %} d-none{% endif %}{% if not can_apply_discount and field.name == 'coupon_code' %} d-none{% endif %}">
-                                            <label class="field-label{% if field.name == 'amount' %} required{% endif %}" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                                            {{ field }}
-                                            {% if field.errors %}
-                                                <div class="field-error">{{ field.errors }}</div>
-                                            {% endif %}
-                                            {% if field.help_text %}
-                                                <div class="field-help">{{ field.help_text }}</div>
-                                            {% endif %}
-                                        </div>
-                                    {% endif %}
-                                {% endfor %}
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- PP Fields Section -->
-                    <div class="form-section pp-fields" style="display: none;">
-                        <div class="section-header pp-header">
-                            <i class="fas fa-user-tie"></i>
-                            <span>Personal Programme (PP) Details</span>
-                        </div>
-                        <div class="form-fields">
-                            <div class="field-row">
-                                {% for field in form %}
-                                    {% if field.name == 'pp_package' %}
-                                        <div class="field-group">
-                                            <label class="field-label required" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                                            {{ field }}
-                                            {% if field.errors %}
-                                                <div class="field-error">{{ field.errors }}</div>
-                                            {% endif %}
-                                            {% if field.help_text %}
-                                                <div class="field-help">{{ field.help_text }}</div>
-                                            {% endif %}
-                                        </div>
-                                    {% elif field.name == 'pp_start_date' %}
-                                        <div class="field-group">
-                                            <label class="field-label required" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                                            {{ field }}
-                                            {% if field.help_text %}
-                                                <div class="field-help">{{ field.help_text }}</div>
-                                            {% endif %}
-                                            {% if field.errors %}
-                                                <div class="field-error">{{ field.errors }}</div>
-                                            {% endif %}
-                                        </div>
-                                    {% elif field.name == 'pp_end_date' %}
-                                        <div class="field-group">
-                                            <label class="field-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                                            {{ field }}
-                                            {% if field.help_text %}
-                                                <div class="field-help">{{ field.help_text }}</div>
-                                            {% endif %}
-                                        </div>
-                                    {% elif field.name == 'pp_amount' or field.name == 'pp_rem_amount' or field.name == 'pp_notes' %}
-                                        <div class="field-group">
-                                            <label class="field-label{% if field.name == 'pp_amount' %} required{% endif %}" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                                            {{ field }}
-                                            {% if field.errors %}
-                                                <div class="field-error">{{ field.errors }}</div>
-                                            {% endif %}
-                                            {% if field.help_text %}
-                                                <div class="field-help">{{ field.help_text }}</div>
-                                            {% endif %}
-                                        </div>
-                                    {% endif %}
-                                {% endfor %}
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- GP Payment Fields Section -->
-                    <div class="form-section gp-payment-fields" style="display: none;">
-                        <div class="section-header payment-header">
-                            <i class="fas fa-credit-card"></i>
-                            <span>GP Payment Details</span>
-                        </div>
-                        <div class="form-fields">
-                            <div class="field-row">
-                                {% for field in form %}
-                                    {% if field.name in gp_payment_field_names %}
-                                        <div class="field-group{% if field.field.widget.input_type == 'checkbox' %} field-group--checkbox{% endif %}" data-field="{{ field.name }}">
-                                            {% if field.field.widget.input_type == 'checkbox' %}
-                                                <div class="form-check">
-                                                    {{ field }}
-                                                    <label class="form-check-label field-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                                                </div>
-                                            {% else %}
-                                                <label class="field-label{% if field.field.required %} required{% endif %}" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                                                {{ field }}
-                                            {% endif %}
-                                            {% if field.errors %}
-                                                <div class="field-error">{{ field.errors }}</div>
-                                            {% endif %}
-                                            {% if field.help_text %}
-                                                <div class="field-help">{{ field.help_text }}</div>
-                                            {% endif %}
-                                        </div>
-                                    {% endif %}
-                                {% endfor %}
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- PP Payment Fields Section -->
-                    <div class="form-section pp-payment-fields" style="display: none;">
-                        <div class="section-header payment-header">
-                            <i class="fas fa-credit-card"></i>
-                            <span>PP Payment Details</span>
-                        </div>
-                        <div class="form-fields">
-                            <div class="field-row">
-                                {% for field in form %}
-                                    {% if field.name == 'pp_payment_method' or field.name == 'pp_transaction_id' %}
-                                        <div class="field-group">
-                                            <label class="field-label{% if field.field.required %} required{% endif %}" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                                            {{ field }}
-                                            {% if field.errors %}
-                                                <div class="field-error">{{ field.errors }}</div>
-                                            {% endif %}
-                                            {% if field.help_text %}
-                                                <div class="field-help">{{ field.help_text }}</div>
-                                            {% endif %}
-                                        </div>
-                                    {% endif %}
-                                {% endfor %}
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- Other Fields -->
-                    {% for field in form %}
-                        {% if field.name not in 'months_duration,renewal_start_date,renewal_end_date,plan,package,add_on_days,discount_amount,amount,rem_amount,coupon_code,notes,pp_plan,pp_package,pp_start_date,pp_end_date,pp_amount,pp_rem_amount,pp_notes,program_selection,renew_gp,renew_pp,add_pp,pp_payment_method,pp_transaction_id,phone,email,emergency_contact_name,emergency_contact_number,aadhaar_number,blood_group,gstin,firm_name,firm_employee_name,firm_address,is_vaccinated,vaccination_document,aadhaar_document' and field.name not in gp_payment_field_names %}
-                            <div class="field-group" data-field="{{ field.name }}">
-                                <label class="field-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                                {{ field }}
-                                {% if field.errors %}
-                                    <div class="field-error">{{ field.errors }}</div>
-                                {% endif %}
-                                {% if field.help_text %}
-                                    <div class="field-help">{{ field.help_text }}</div>
-                                {% endif %}
-                            </div>
-                        {% endif %}
-                    {% endfor %}
-                    
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-success" data-loading-text="{{ sale_copy.submit_loading }}">
-                            <i class="fas {{ sale_copy.submit_icon }}" aria-hidden="true"></i>
-                            {{ sale_copy.submit_label }}
-                        </button>
-                        <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-secondary">
-                            <i class="fas fa-times"></i>
-                            Cancel
-                        </a>
-                    </div>
-                </form>
-            </div>
-        </div>
+<div class="container" style="max-width: 760px;">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h2 class="mb-1">{{ sale_copy.heading }}</h2>
+      <p class="text-muted mb-0">{{ member.name }}{% if member.reg_no %} · {{ member.reg_no }}{% endif %}</p>
+      {% if sale_copy.header_blurb %}
+      <p class="text-muted small mb-0 mt-1">{{ sale_copy.header_blurb }}</p>
+      {% endif %}
     </div>
+    <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-sm btn-outline-secondary">
+      <i class="fas fa-arrow-left" aria-hidden="true"></i> Back to member
+    </a>
+  </div>
+
+  <div class="wizard-section">
+    <h3 class="wizard-section-title">Current status</h3>
+    <div class="renew-status-grid">
+      <div class="renew-status-card">
+        <h3>General Programme</h3>
+        {% if membership_status.active_gp %}
+          <span class="badge bg-success">Active</span>
+          <div class="small text-muted mt-1">{{ membership_status.active_gp.0.plan }} · ends {{ membership_status.active_gp.0.end_date|date:"d-m-Y" }}</div>
+        {% elif membership_status.future_gp %}
+          <span class="badge bg-info text-dark">Upcoming</span>
+          <div class="small text-muted mt-1">Starts {{ membership_status.future_gp.0.start_date|date:"d-m-Y" }}</div>
+        {% elif membership_status.latest_expired_gp %}
+          <span class="badge bg-secondary">Expired</span>
+          <div class="small text-muted mt-1">Ended {{ membership_status.latest_expired_gp.end_date|date:"d-m-Y" }}</div>
+        {% else %}
+          <span class="badge bg-light text-dark">None</span>
+        {% endif %}
+      </div>
+      <div class="renew-status-card">
+        <h3>Personal Programme</h3>
+        {% if membership_status.active_pp %}
+          <span class="badge bg-success">Active</span>
+          <div class="small text-muted mt-1">{{ membership_status.active_pp.0.plan }} · ends {{ membership_status.active_pp.0.end_date|date:"d-m-Y" }}</div>
+        {% elif membership_status.future_pp %}
+          <span class="badge bg-info text-dark">Upcoming</span>
+          <div class="small text-muted mt-1">Starts {{ membership_status.future_pp.0.start_date|date:"d-m-Y" }}</div>
+        {% elif membership_status.latest_expired_pp %}
+          <span class="badge bg-secondary">Expired</span>
+          <div class="small text-muted mt-1">Ended {{ membership_status.latest_expired_pp.end_date|date:"d-m-Y" }}</div>
+        {% else %}
+          <span class="badge bg-light text-dark">None</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <form method="post" novalidate enctype="multipart/form-data" class="js-busy-on-submit renewal-form" id="renewal-sale-form">
+        {% csrf_token %}
+        <div id="has-pp-flag" data-has-pp="{{ has_pp|yesno:'1,0' }}" class="d-none" aria-hidden="true"></div>
+        {{ form.months_duration }}
+        {{ form.plan }}
+        {{ form.pp_plan }}
+        <input type="hidden" name="renew_gp" id="auto_renew_gp" value="">
+        <input type="hidden" name="renew_pp" id="auto_renew_pp" value="">
+        <input type="hidden" name="add_pp" id="auto_add_pp" value="">
+
+        {% if form.non_field_errors %}
+        <div class="alert alert-danger">
+          {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+        </div>
+        {% endif %}
+
+        {% include "members/_sale_member_profile.html" with form=form %}
+
+        <div class="wizard-section">
+          <h3 class="wizard-section-title">
+            <i class="fas {{ sale_copy.program_section_icon }}" aria-hidden="true"></i>
+            {{ sale_copy.program_section }}
+          </h3>
+          <p class="wizard-section-hint">{{ sale_copy.selection_help }}</p>
+          <div class="wizard-radio-group" role="radiogroup" aria-label="Programme">
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="program_selection" id="id_program_selection_0" value="GP"
+                     {% if form.program_selection.value == 'GP' or not form.program_selection.value %}checked{% endif %}>
+              <label class="form-check-label" for="id_program_selection_0">
+                <strong>General Programme (GP)</strong>
+                <div class="small text-muted">{{ sale_copy.gp_card_description }}</div>
+              </label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="program_selection" id="id_program_selection_1" value="PP"
+                     {% if form.program_selection.value == 'PP' %}checked{% endif %}>
+              <label class="form-check-label" for="id_program_selection_1">
+                <strong>Personal Programme (PP)</strong>
+                <div class="small text-muted">{{ sale_copy.pp_card_description }}</div>
+              </label>
+            </div>
+          </div>
+          {% if form.program_selection.errors %}
+          <div class="field-error mt-2">{{ form.program_selection.errors }}</div>
+          {% endif %}
+        </div>
+
+        <div class="wizard-section js-gp-block">
+          <h3 class="wizard-section-title">GP package &amp; dates</h3>
+          <div class="mb-3">
+            <span class="form-label required-asterisk">{{ form.package.label }}</span>
+            {% include "members/_package_category_picker.html" with field=form.package packages_by_category=gp_packages_by_category selected_package_id=form.package.value input_name="package" picker_id="renewPkgPicker" %}
+            {{ form.package }}
+          </div>
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label required-asterisk" for="{{ form.renewal_start_date.id_for_label }}">{{ form.renewal_start_date.label }}</label>
+              {{ form.renewal_start_date }}
+              {% if form.renewal_start_date.help_text %}<div class="form-text">{{ form.renewal_start_date.help_text }}</div>{% endif %}
+              {% if form.renewal_start_date.errors %}<div class="field-error">{{ form.renewal_start_date.errors }}</div>{% endif %}
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="{{ form.renewal_end_date.id_for_label }}">{{ form.renewal_end_date.label }}</label>
+              {{ form.renewal_end_date }}
+              {% if form.renewal_end_date.help_text %}<div class="form-text">{{ form.renewal_end_date.help_text }}</div>{% endif %}
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="{{ form.add_on_days.id_for_label }}">{{ form.add_on_days.label }}</label>
+              {{ form.add_on_days }}
+            </div>
+            {% if form.trainer %}
+            <div class="col-md-6">
+              <label class="form-label" for="{{ form.trainer.id_for_label }}">{{ form.trainer.label }}</label>
+              {{ form.trainer }}
+            </div>
+            {% endif %}
+          </div>
+          <div class="form-check mt-3">
+            <input class="form-check-input" type="checkbox" name="add_pp_ui" id="id_add_pp_ui"
+                   {% if form.add_pp.value %}checked{% endif %}>
+            <label class="form-check-label" for="id_add_pp_ui">
+              Also add / renew Personal Programme on the <strong>same invoice</strong>
+            </label>
+          </div>
+        </div>
+
+        <div class="wizard-section js-pp-block" style="display:none;">
+          <h3 class="wizard-section-title">PP package &amp; dates</h3>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label required-asterisk" for="{{ form.pp_package.id_for_label }}">{{ form.pp_package.label }}</label>
+              {{ form.pp_package }}
+              {% if form.pp_package.errors %}<div class="field-error">{{ form.pp_package.errors }}</div>{% endif %}
+            </div>
+            <div class="col-md-3">
+              <label class="form-label required-asterisk" for="{{ form.pp_start_date.id_for_label }}">{{ form.pp_start_date.label }}</label>
+              {{ form.pp_start_date }}
+              {% if form.pp_start_date.errors %}<div class="field-error">{{ form.pp_start_date.errors }}</div>{% endif %}
+            </div>
+            <div class="col-md-3">
+              <label class="form-label" for="{{ form.pp_end_date.id_for_label }}">{{ form.pp_end_date.label }}</label>
+              {{ form.pp_end_date }}
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="{{ form.pp_amount.id_for_label }}">PP amount paid (₹)</label>
+              {{ form.pp_amount }}
+              {% if form.pp_amount.errors %}<div class="field-error">{{ form.pp_amount.errors }}</div>{% endif %}
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="{{ form.pp_rem_amount.id_for_label }}">PP remaining (₹)</label>
+              {{ form.pp_rem_amount }}
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="{{ form.pp_notes.id_for_label }}">PP comments</label>
+              {{ form.pp_notes }}
+            </div>
+          </div>
+        </div>
+
+        <div class="border rounded p-3 mb-3 bg-light" id="saleCalculator">
+          <div class="d-flex justify-content-between"><span>Selected plans total</span><strong id="saleListTotal">₹0.00</strong></div>
+          <div class="d-flex justify-content-between mt-1"><span>Payable amount</span><strong id="salePayable">₹0.00</strong></div>
+          <p class="small text-muted mb-0 mt-2">Discount or coupon reduces payable. Amount paid is what you received today.</p>
+        </div>
+
+        <div class="wizard-section js-gp-pay-block">
+          <h3 class="wizard-section-title">Payment</h3>
+          <div class="row g-3">
+            {% if can_apply_discount %}
+            <div class="col-md-6">
+              <label class="form-label" for="{{ form.discount_amount.id_for_label }}">{{ form.discount_amount.label }}</label>
+              {{ form.discount_amount }}
+              {% if form.discount_amount.help_text %}<div class="form-text">{{ form.discount_amount.help_text }}</div>{% endif %}
+              {% if form.discount_amount.errors %}<div class="field-error">{{ form.discount_amount.errors }}</div>{% endif %}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="{{ form.coupon_code.id_for_label }}">{{ form.coupon_code.label }}</label>
+              {{ form.coupon_code }}
+              {% if form.coupon_code.help_text %}<div class="form-text">{{ form.coupon_code.help_text }}</div>{% endif %}
+              {% if form.coupon_code.errors %}<div class="field-error">{{ form.coupon_code.errors }}</div>{% endif %}
+            </div>
+            {% endif %}
+            <div class="col-md-4">
+              <label class="form-label required-asterisk" for="{{ form.amount.id_for_label }}">{{ form.amount.label }}</label>
+              {{ form.amount }}
+              {% if form.amount.errors %}<div class="field-error">{{ form.amount.errors }}</div>{% endif %}
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="{{ form.rem_amount.id_for_label }}">{{ form.rem_amount.label }}</label>
+              {{ form.rem_amount }}
+              {% if form.rem_amount.help_text %}<div class="form-text">{{ form.rem_amount.help_text }}</div>{% endif %}
+              {% if form.rem_amount.errors %}<div class="field-error">{{ form.rem_amount.errors }}</div>{% endif %}
+            </div>
+            <div class="col-md-4" data-field="payment_method">
+              <label class="form-label required-asterisk" for="{{ form.payment_method.id_for_label }}">{{ form.payment_method.label }}</label>
+              {{ form.payment_method }}
+              {% if form.payment_method.errors %}<div class="field-error">{{ form.payment_method.errors }}</div>{% endif %}
+            </div>
+            <div class="col-md-6" data-field="transaction_id">
+              <label class="form-label" for="{{ form.transaction_id.id_for_label }}">{{ form.transaction_id.label }}</label>
+              {{ form.transaction_id }}
+            </div>
+            {% if form.bank_name %}
+            <div class="col-md-6" data-field="bank_name">
+              <label class="form-label" for="{{ form.bank_name.id_for_label }}">{{ form.bank_name.label }}</label>
+              {{ form.bank_name }}
+              {% if form.bank_name.errors %}<div class="field-error">{{ form.bank_name.errors }}</div>{% endif %}
+            </div>
+            {% endif %}
+            {% if form.cheque_number %}
+            <div class="col-md-6" data-field="cheque_number">
+              <label class="form-label" for="{{ form.cheque_number.id_for_label }}">{{ form.cheque_number.label }}</label>
+              {{ form.cheque_number }}
+              {% if form.cheque_number.errors %}<div class="field-error">{{ form.cheque_number.errors }}</div>{% endif %}
+            </div>
+            {% endif %}
+            {% if form.approve_code %}
+            <div class="col-md-6" data-field="approve_code">
+              <label class="form-label" for="{{ form.approve_code.id_for_label }}">{{ form.approve_code.label }}</label>
+              {{ form.approve_code }}
+            </div>
+            {% endif %}
+            {% if form.card_type %}
+            <div class="col-md-6" data-field="card_type">
+              <label class="form-label" for="{{ form.card_type.id_for_label }}">{{ form.card_type.label }}</label>
+              {{ form.card_type }}
+            </div>
+            {% endif %}
+            {% if form.upi_or_ref %}
+            <div class="col-md-6" data-field="upi_or_ref">
+              <label class="form-label" for="{{ form.upi_or_ref.id_for_label }}">{{ form.upi_or_ref.label }}</label>
+              {{ form.upi_or_ref }}
+            </div>
+            {% endif %}
+            {% if form.invoice_date %}
+            <div class="col-md-6" data-field="invoice_date">
+              <label class="form-label" for="{{ form.invoice_date.id_for_label }}">{{ form.invoice_date.label }}</label>
+              {{ form.invoice_date }}
+              {% if form.invoice_date.errors %}<div class="field-error">{{ form.invoice_date.errors }}</div>{% endif %}
+            </div>
+            {% endif %}
+            {% if form.payment_date %}
+            <div class="col-md-6" data-field="payment_date">
+              <label class="form-label" for="{{ form.payment_date.id_for_label }}">{{ form.payment_date.label }}</label>
+              {{ form.payment_date }}
+              {% if form.payment_date.errors %}<div class="field-error">{{ form.payment_date.errors }}</div>{% endif %}
+            </div>
+            {% endif %}
+            {% if form.rem_amount_due_date %}
+            <div class="col-md-6" data-field="rem_amount_due_date">
+              <label class="form-label" for="{{ form.rem_amount_due_date.id_for_label }}">{{ form.rem_amount_due_date.label }}</label>
+              {{ form.rem_amount_due_date }}
+              {% if form.rem_amount_due_date.errors %}<div class="field-error">{{ form.rem_amount_due_date.errors }}</div>{% endif %}
+            </div>
+            {% endif %}
+            {% if form.apply_taxes %}
+            <div class="col-md-6">
+              <div class="form-check mt-4">
+                {{ form.apply_taxes }}
+                <label class="form-check-label" for="{{ form.apply_taxes.id_for_label }}">{{ form.apply_taxes.label }}</label>
+              </div>
+            </div>
+            {% endif %}
+            {% if form.generate_invoice %}
+            <div class="col-md-6">
+              <div class="form-check mt-4">
+                {{ form.generate_invoice }}
+                <label class="form-check-label" for="{{ form.generate_invoice.id_for_label }}">{{ form.generate_invoice.label }}</label>
+              </div>
+            </div>
+            {% endif %}
+            <div class="col-12">
+              <label class="form-label" for="{{ form.notes.id_for_label }}">{{ form.notes.label }}</label>
+              {{ form.notes }}
+              {% if form.notes.help_text %}<div class="form-text">{{ form.notes.help_text }}</div>{% endif %}
+            </div>
+          </div>
+        </div>
+
+        <div class="wizard-section js-pp-pay-block" style="display:none;">
+          <h3 class="wizard-section-title">PP payment method</h3>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="{{ form.pp_payment_method.id_for_label }}">{{ form.pp_payment_method.label }}</label>
+              {{ form.pp_payment_method }}
+              {% if form.pp_payment_method.errors %}<div class="field-error">{{ form.pp_payment_method.errors }}</div>{% endif %}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="{{ form.pp_transaction_id.id_for_label }}">{{ form.pp_transaction_id.label }}</label>
+              {{ form.pp_transaction_id }}
+            </div>
+          </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 justify-content-between mt-3">
+          <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-outline-secondary">Cancel</a>
+          <button type="submit" class="btn btn-primary" data-loading-text="{{ sale_copy.submit_loading }}">
+            <i class="fas {{ sale_copy.submit_icon }}" aria-hidden="true"></i>
+            {{ sale_copy.submit_label }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extrajs %}
 <script src="{% static 'shg_payment_extras.js' %}"></script>
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-    // Get all elements
-    var packageSelect = document.getElementById('id_renewal_package');
-    function selectedGpPackageId() {
-        var checked = document.querySelector('#renewPkgPicker input[name="package"]:checked');
-        if (checked && checked.value) return checked.value;
-        return packageSelect && packageSelect.value ? packageSelect.value : '';
+document.addEventListener('DOMContentLoaded', function () {
+  var form = document.getElementById('renewal-sale-form');
+  if (!form) return;
+
+  var PACKAGE_META = {{ package_meta_json|default:"{}"|safe }};
+  var packageSelect = document.getElementById('id_renewal_package');
+  var planSelect = document.getElementById('id_renewal_plan');
+  var startDateInput = document.getElementById('id_renewal_start_date');
+  var endDateInput = document.getElementById('id_renewal_end_date');
+  var addOnInput = document.getElementById('id_renewal_add_on_days');
+  var amountInput = document.getElementById('id_amount');
+  var remInput = document.getElementById('id_rem_amount');
+  var discountEl = document.getElementById('id_renewal_discount');
+  var ppPackageSelect = document.getElementById('id_pp_renewal_package');
+  var ppPlan = document.getElementById('id_pp_renewal_plan');
+  var ppStartDate = document.getElementById('id_pp_renewal_start_date');
+  var ppEndDate = document.getElementById('id_pp_renewal_end_date');
+  var ppAmountInput = document.getElementById('id_pp_amount');
+  var programRadios = form.querySelectorAll('input[name="program_selection"]');
+  var addPpUi = document.getElementById('id_add_pp_ui');
+  var hiddenRenewGP = document.getElementById('auto_renew_gp');
+  var hiddenRenewPP = document.getElementById('auto_renew_pp');
+  var hiddenAddPP = document.getElementById('auto_add_pp');
+  var saleListTotal = document.getElementById('saleListTotal');
+  var salePayable = document.getElementById('salePayable');
+  var lastPayable = 0;
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function addMonths(d, months) {
+    var day = d.getDate();
+    var result = new Date(d.getTime());
+    result.setMonth(result.getMonth() + months);
+    if (result.getDate() < day) result.setDate(0);
+    return result;
+  }
+  function selectedProgram() {
+    var checked = form.querySelector('input[name="program_selection"]:checked');
+    return checked ? checked.value : 'GP';
+  }
+  function selectedGpPackageId() {
+    var checked = document.querySelector('#renewPkgPicker input[name="package"]:checked');
+    if (checked && checked.value) return checked.value;
+    return packageSelect && packageSelect.value ? packageSelect.value : '';
+  }
+  function money(el) {
+    if (!el || el.value === '') return 0;
+    var n = parseFloat(el.value);
+    return isNaN(n) ? 0 : n;
+  }
+  function calcEndFromPackage(packageId, startInput, addOnEl, endInput, legacyPlanInput) {
+    if (!startInput || !endInput || !startInput.value || !packageId) return;
+    var meta = PACKAGE_META[String(packageId)];
+    if (!meta) return;
+    var parts = startInput.value.split('-');
+    if (parts.length !== 3) return;
+    var startDate = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+    if (isNaN(startDate.getTime())) return;
+    var endDate;
+    var value = parseInt(meta.duration_value, 10) || 1;
+    if (meta.duration_unit === 'DAYS') {
+      endDate = new Date(startDate.getTime());
+      endDate.setDate(endDate.getDate() + value);
+    } else if (meta.duration_unit === 'WEEKS') {
+      endDate = new Date(startDate.getTime());
+      endDate.setDate(endDate.getDate() + value * 7);
+    } else {
+      endDate = addMonths(startDate, value);
     }
-    var planSelect = document.getElementById('id_renewal_plan');
-    var monthsGroup = document.getElementById('months-duration-group');
-    var monthsInput = document.getElementById('id_renewal_months_duration');
-    var startDateInput = document.getElementById('id_renewal_start_date');
-    var endDateInput = document.getElementById('id_renewal_end_date');
-    var addOnInput = document.getElementById('id_renewal_add_on_days');
-    var amountInput = document.getElementById('id_amount');
-    var renewPP = document.getElementById('id_renew_pp');
-    var addPP = document.getElementById('id_add_pp');
-    var ppFields = document.querySelectorAll('.pp-fields');
-    var gpFields = document.querySelectorAll('.gp-fields');
-    var gpPaymentFields = document.querySelectorAll('.gp-payment-fields');
-    var ppPaymentFields = document.querySelectorAll('.pp-payment-fields');
-    var ppPackageSelect = document.getElementById('id_pp_renewal_package');
-    var ppPlan = document.getElementById('id_pp_renewal_plan');
-    var ppStartDate = document.getElementById('id_pp_renewal_start_date');
-    var ppEndDate = document.getElementById('id_pp_renewal_end_date');
-    var ppAmountInput = document.getElementById('id_pp_amount');
-    var programRadios = document.getElementsByName('program_selection');
-    var hiddenRenewGP = document.getElementById('auto_renew_gp');
-    var hiddenRenewPP = document.getElementById('auto_renew_pp');
-    var hiddenAddPP = document.getElementById('auto_add_pp');
-    var PACKAGE_META = {{ package_meta_json|default:"{}"|safe }};
-    window.PACKAGE_META = PACKAGE_META;
+    var addOn = parseInt(addOnEl && addOnEl.value ? addOnEl.value : '0', 10) || 0;
+    if (addOn) endDate.setDate(endDate.getDate() + addOn);
+    endInput.value = endDate.getFullYear() + '-' + pad(endDate.getMonth() + 1) + '-' + pad(endDate.getDate());
+    if (legacyPlanInput && meta.legacy_plan) legacyPlanInput.value = meta.legacy_plan;
+  }
 
-    // Helper Functions
-    function pad(n) { return n < 10 ? '0' + n : n; }
-
-    function addMonths(date, months) {
-        var d = new Date(date.getTime());
-        var originalDay = d.getDate();
-        d.setMonth(d.getMonth() + months);
-        if (d.getDate() < originalDay) {
-            d.setDate(0);
-        }
-        return d;
+  function refreshSale() {
+    var program = selectedProgram();
+    var list = 0;
+    if (program === 'GP') {
+      var gpId = selectedGpPackageId();
+      var gpMeta = gpId ? PACKAGE_META[String(gpId)] : null;
+      if (gpMeta) list += parseFloat(gpMeta.base_rate || '0') || 0;
+      if (addPpUi && addPpUi.checked && ppPackageSelect && ppPackageSelect.value) {
+        var ppMeta = PACKAGE_META[String(ppPackageSelect.value)];
+        if (ppMeta) list += parseFloat(ppMeta.base_rate || '0') || 0;
+      }
+    } else if (ppPackageSelect && ppPackageSelect.value) {
+      var onlyPp = PACKAGE_META[String(ppPackageSelect.value)];
+      if (onlyPp) list += parseFloat(onlyPp.base_rate || '0') || 0;
     }
+    if (amountInput) amountInput.dataset.listPrice = String(list);
+    var discount = Math.max(0, money(discountEl));
+    if (discount > list) discount = list;
+    var payable = Math.round((list - discount) * 100) / 100;
+    if (saleListTotal) saleListTotal.textContent = '₹' + list.toFixed(2);
+    if (salePayable) salePayable.textContent = '₹' + payable.toFixed(2);
 
-    function parseDate(dateStr) {
-        if (!dateStr) return null;
-        var parts = dateStr.split('-');
-        var year, month, day;
-
-        if (parts.length === 3) {
-            if (parts[0].length === 4) {
-                year = parseInt(parts[0], 10);
-                month = parseInt(parts[1], 10);
-                day = parseInt(parts[2], 10);
-            } else if (parts[2].length === 4) {
-                day = parseInt(parts[0], 10);
-                month = parseInt(parts[1], 10);
-                year = parseInt(parts[2], 10);
-            } else {
-                return null;
-            }
-        } else {
-            return null;
-        }
-
-        if (isNaN(year) || isNaN(month) || isNaN(day)) {
-            return null;
-        }
-
-        var date = new Date(year, month - 1, day);
-        if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
-            return null;
-        }
-        
-        return date;
+    if (program === 'GP' && amountInput) {
+      var paid = money(amountInput);
+      var paidEmpty = amountInput.value === '';
+      var paidMatchesPrev = Math.abs(paid - lastPayable) < 0.005;
+      if (!amountInput.dataset.touched && (paidEmpty || paidMatchesPrev)) {
+        amountInput.value = payable.toFixed(2);
+        paid = payable;
+      }
+      lastPayable = payable;
+      if (remInput && !remInput.dataset.touched) {
+        remInput.value = Math.max(0, Math.round((payable - paid) * 100) / 100).toFixed(2);
+      }
     }
-
-    function calcEndFromPackage(packageId, startInput, addOnEl, endInput, legacyPlanInput) {
-        if (!startInput || !endInput || !startInput.value || !packageId) return;
-        var meta = PACKAGE_META[String(packageId)];
-        if (!meta) return;
-        var startDate = parseDate(startInput.value);
-        if (!startDate) return;
-        var endDate;
-        var value = parseInt(meta.duration_value, 10) || 1;
-        if (meta.duration_unit === 'DAYS') {
-            endDate = new Date(startDate.getTime());
-            endDate.setDate(endDate.getDate() + value);
-        } else if (meta.duration_unit === 'WEEKS') {
-            endDate = new Date(startDate.getTime());
-            endDate.setDate(endDate.getDate() + value * 7);
-        } else {
-            endDate = addMonths(startDate, value);
-        }
-        var addOn = parseInt(addOnEl && addOnEl.value ? addOnEl.value : '0', 10) || 0;
-        if (addOn) endDate.setDate(endDate.getDate() + addOn);
-        endInput.value = endDate.getFullYear() + '-' + pad(endDate.getMonth() + 1) + '-' + pad(endDate.getDate());
-        if (legacyPlanInput && meta.legacy_plan) legacyPlanInput.value = meta.legacy_plan;
+    if (typeof window.shgSyncRemDueDate === 'function') {
+      window.shgSyncRemDueDate(remInput, form);
     }
+  }
 
-    function suggestAmount(selectEl, amountEl) {
-        if (!amountEl || !selectEl || !selectEl.value) return;
-        var meta = PACKAGE_META[String(selectEl.value)];
-        if (meta && meta.base_rate) {
-            amountEl.dataset.listPrice = meta.base_rate;
-            delete amountEl.dataset.touched;
-            refreshRenewSale();
-        }
+  function syncFlags() {
+    var program = selectedProgram();
+    var flagEl = document.getElementById('has-pp-flag');
+    var hasPP = flagEl && flagEl.getAttribute('data-has-pp') === '1';
+    if (hiddenRenewGP) hiddenRenewGP.value = program === 'GP' ? 'on' : '';
+    if (program === 'PP') {
+      if (hiddenRenewPP) hiddenRenewPP.value = hasPP ? 'on' : '';
+      if (hiddenAddPP) hiddenAddPP.value = hasPP ? '' : 'on';
+      if (addPpUi) addPpUi.checked = false;
+    } else {
+      var wantPp = !!(addPpUi && addPpUi.checked);
+      if (hiddenAddPP) hiddenAddPP.value = wantPp && !hasPP ? 'on' : '';
+      if (hiddenRenewPP) hiddenRenewPP.value = wantPp && hasPP ? 'on' : '';
     }
+  }
 
-    var lastRenewPayable = 0;
-
-    function refreshRenewSale() {
-        if (!amountInput) return;
-        var list = parseFloat(amountInput.dataset.listPrice || '0') || 0;
-        if (!list) return;
-        var discountEl = document.getElementById('id_renewal_discount');
-        var discount = discountEl ? parseFloat(discountEl.value || '0') : 0;
-        if (isNaN(discount) || discount < 0) discount = 0;
-        if (discount > list) discount = list;
-        var payable = Math.round((list - discount) * 100) / 100;
-
-        var paid = parseFloat(amountInput.value || '0') || 0;
-        var paidEmpty = amountInput.value === '';
-        var paidMatchesPrev = Math.abs(paid - lastRenewPayable) < 0.005;
-        if (!amountInput.dataset.touched && (paidEmpty || paidMatchesPrev)) {
-            amountInput.value = payable.toFixed(2);
-            paid = payable;
-        }
-        lastRenewPayable = payable;
-
-        var remInput = document.getElementById('id_rem_amount');
-        if (remInput && !remInput.dataset.touched) {
-            var remaining = Math.max(0, Math.round((payable - paid) * 100) / 100);
-            remInput.value = remaining.toFixed(2);
-        }
-        var renewForm = document.getElementById('renewal-sale-form');
-        if (typeof window.shgSyncRemDueDate === 'function') {
-            window.shgSyncRemDueDate(remInput, renewForm);
-        }
-    }
-
-    function updateEndDate() {
-        try {
-            var pkgId = selectedGpPackageId();
-            calcEndFromPackage(
-                pkgId,
-                startDateInput,
-                addOnInput,
-                endDateInput,
-                planSelect
-            );
-            if (amountInput && pkgId) {
-                var meta = PACKAGE_META[String(pkgId)];
-                if (meta && meta.base_rate && !amountInput.dataset.listPrice) {
-                    amountInput.dataset.listPrice = meta.base_rate;
-                    refreshRenewSale();
-                }
-            }
-        } catch (e) {
-            console.error("Error in updateEndDate:", e);
-            if (endDateInput) endDateInput.value = '';
-        }
-    }
-
-    function updatePPEndDate() {
-        try {
-            calcEndFromPackage(
-                ppPackageSelect && ppPackageSelect.value,
-                ppStartDate,
-                null,
-                ppEndDate,
-                ppPlan
-            );
-            if (ppAmountInput && ppPackageSelect && ppPackageSelect.value && !ppAmountInput.value) {
-                suggestAmount(ppPackageSelect, ppAmountInput);
-            }
-        } catch (e) {
-            console.error("Error in updatePPEndDate:", e);
-            if (ppEndDate) ppEndDate.value = '';
-        }
-    }
-
-    function syncAutoCalculations() {
-        updateEndDate();
-        updatePPEndDate();
-        toggleMonthsDuration();
-    }
-
-    function toggleMonthsDuration() {
-        if (!monthsGroup) return;
-        var selectedProgram = null;
-        if (programRadios && programRadios.length) {
-            for (var i = 0; i < programRadios.length; i++) {
-                if (programRadios[i].checked) { selectedProgram = programRadios[i].value; break; }
-            }
-        }
-        var show = false;
-        var gpPkgId = selectedGpPackageId();
-        var gpMeta = gpPkgId ? PACKAGE_META[String(gpPkgId)] : null;
-        var ppMeta = ppPackageSelect && ppPackageSelect.value ? PACKAGE_META[String(ppPackageSelect.value)] : null;
-        if (selectedProgram === 'GP' && gpMeta && gpMeta.legacy_plan === 'Custom') {
-            show = true;
-        }
-        if (selectedProgram === 'PP' && ppMeta && ppMeta.legacy_plan === 'Custom') {
-            show = true;
-        }
-        // Custom months UI removed — package duration is authoritative.
-        if (monthsGroup) monthsGroup.style.display = 'none';
-        var wrapper = document.getElementById('custom-months-wrapper');
-        if (wrapper) wrapper.style.display = 'none';
-    }
-
-    function toggleFields() {
-        var selectedProgram = null;
-        if (programRadios && programRadios.length) {
-            for (var i = 0; i < programRadios.length; i++) {
-                if (programRadios[i].checked) { 
-                    selectedProgram = programRadios[i].value; 
-                    break; 
-                }
-            }
-        }
-        
-        // Show/hide GP fields
-        var showGP = (selectedProgram === 'GP');
-        gpFields.forEach(function(field) {
-            field.style.display = showGP ? 'block' : 'none';
-        });
-        
-        // Show/hide PP fields
-        var showPP = (selectedProgram === 'PP');
-        ppFields.forEach(function(field) {
-            field.style.display = showPP ? 'block' : 'none';
-        });
-        
-        // Show/hide GP payment fields when GP is selected
-        gpPaymentFields.forEach(function(field) {
-            field.style.display = showGP ? 'block' : 'none';
-        });
-        
-        // Show/hide PP payment fields when PP is selected
-        ppPaymentFields.forEach(function(field) {
-            field.style.display = showPP ? 'block' : 'none';
-        });
-        
-        // Auto-set hidden flags
-        if (!selectedProgram) {
-            if (hiddenRenewGP) hiddenRenewGP.value = '';
-            if (hiddenRenewPP) hiddenRenewPP.value = '';
-            if (hiddenAddPP) hiddenAddPP.value = '';
-        } else if (selectedProgram === 'GP') {
-            if (hiddenRenewGP) hiddenRenewGP.value = 'on';
-            if (hiddenRenewPP) hiddenRenewPP.value = '';
-            if (hiddenAddPP) hiddenAddPP.value = '';
-        } else if (selectedProgram === 'PP') {
-            if (hiddenRenewGP) hiddenRenewGP.value = '';
-            var hasPPContainer = document.getElementById('has-pp-flag');
-            var hasPP = false;
-            if (hasPPContainer && hasPPContainer.dataset && hasPPContainer.dataset.hasPp !== undefined) {
-                hasPP = hasPPContainer.dataset.hasPp === '1';
-            }
-            if (hasPP) {
-                if (hiddenRenewPP) hiddenRenewPP.value = 'on';
-                if (hiddenAddPP) hiddenAddPP.value = '';
-            } else {
-                if (hiddenRenewPP) hiddenRenewPP.value = '';
-                if (hiddenAddPP) hiddenAddPP.value = 'on';
-            }
-        }
-    }
-
-    // Mark auto-calculated end dates read-only (same as registration wizard)
-    if (endDateInput) {
-        endDateInput.readOnly = true;
-        endDateInput.tabIndex = -1;
-    }
-    if (ppEndDate) {
-        ppEndDate.readOnly = true;
-        ppEndDate.tabIndex = -1;
-    }
-
-    // Event Listeners — category-tab radios (shared picker) + legacy select if present
-    function onGpPackageChosen() {
-        if (amountInput) {
-            amountInput.value = '';
-            delete amountInput.dataset.touched;
-            delete amountInput.dataset.listPrice;
-        }
-        syncAutoCalculations();
-        var pkgId = selectedGpPackageId();
-        if (amountInput && pkgId) {
-            var meta = PACKAGE_META[String(pkgId)];
-            if (meta && meta.base_rate) {
-                amountInput.dataset.listPrice = meta.base_rate;
-                refreshRenewSale();
-            }
-        }
-    }
-    document.querySelectorAll('#renewPkgPicker input[name="package"]').forEach(function (radio) {
-        radio.addEventListener('change', function () {
-            if (packageSelect) packageSelect.value = radio.value;
-            onGpPackageChosen();
-        });
-        if (radio.checked && packageSelect) packageSelect.value = radio.value;
+  function toggleBlocks() {
+    var program = selectedProgram();
+    var showGp = program === 'GP';
+    var showPpOnly = program === 'PP';
+    var showPpAddon = showGp && addPpUi && addPpUi.checked;
+    var showPp = showPpOnly || showPpAddon;
+    document.querySelectorAll('.js-gp-block, .js-gp-pay-block').forEach(function (el) {
+      el.style.display = showGp ? '' : 'none';
     });
-    if (packageSelect) {
-        packageSelect.addEventListener('change', onGpPackageChosen);
-    }
-    if (ppPackageSelect) {
-        ppPackageSelect.addEventListener('change', function() {
-            if (ppAmountInput) ppAmountInput.value = '';
-            syncAutoCalculations();
-            suggestAmount(ppPackageSelect, ppAmountInput);
-        });
-    }
-    if (addOnInput) addOnInput.addEventListener('input', updateEndDate);
-    if (monthsInput) monthsInput.addEventListener('input', updateEndDate);
-    if (monthsInput) monthsInput.addEventListener('input', updatePPEndDate);
-    
-    if (startDateInput) {
-        startDateInput.addEventListener('input', updateEndDate);
-        startDateInput.addEventListener('change', updateEndDate);
-        startDateInput.addEventListener('blur', updateEndDate);
-    }
-    if (ppStartDate) {
-        ppStartDate.addEventListener('input', updatePPEndDate);
-        ppStartDate.addEventListener('change', updatePPEndDate);
-        ppStartDate.addEventListener('blur', updatePPEndDate);
-    }
+    document.querySelectorAll('.js-pp-block').forEach(function (el) {
+      el.style.display = showPp ? '' : 'none';
+    });
+    document.querySelectorAll('.js-pp-pay-block').forEach(function (el) {
+      el.style.display = showPpOnly ? '' : 'none';
+    });
+    syncFlags();
+    refreshSale();
+  }
 
-    if (renewPP) renewPP.addEventListener('change', function(){ toggleFields(); syncAutoCalculations(); });
-    if (addPP) addPP.addEventListener('change', function(){ toggleFields(); syncAutoCalculations(); });
-    if (programRadios && programRadios.length) {
-        for (var i = 0; i < programRadios.length; i++) {
-            programRadios[i].addEventListener('change', function() {
-                toggleFields();
-                syncAutoCalculations();
-                // Save the selection for error recovery
-                if (this.checked) {
-                    localStorage.setItem('renewal_form_program_selection', this.value);
-                }
-            });
-        }
+  function syncEnds() {
+    calcEndFromPackage(selectedGpPackageId(), startDateInput, addOnInput, endDateInput, planSelect);
+    calcEndFromPackage(ppPackageSelect && ppPackageSelect.value, ppStartDate, null, ppEndDate, ppPlan);
+    if (ppAmountInput && ppPackageSelect && ppPackageSelect.value && !ppAmountInput.dataset.touched) {
+      var meta = PACKAGE_META[String(ppPackageSelect.value)];
+      if (meta && meta.base_rate) ppAmountInput.value = meta.base_rate;
     }
-    
-    // Save form data before submission to handle errors
-    var form = document.querySelector('.renewal-form');
-    if (form) {
-        form.addEventListener('submit', function() {
-            // Save which radio button was selected
-            if (programRadios && programRadios.length) {
-                for (var i = 0; i < programRadios.length; i++) {
-                    if (programRadios[i].checked) {
-                        localStorage.setItem('renewal_form_program_selection', programRadios[i].value);
-                        break;
-                    }
-                }
-            }
-        });
-    }
-    
-    // Clear localStorage after successful renewal (when page loads without errors)
-    setTimeout(function() {
-        var hasErrors = document.querySelectorAll('.field-error').length > 0;
-        
-        if (!hasErrors) {
-            // No errors means either:
-            // 1. Fresh page load (first visit to renewal form)
-            // 2. Successful form submission that redirects (we won't see this, but localStorage persists)
-            // 3. User navigating back after success
-            
-            // Check if this is a fresh page (initial values only, no user input)
-            var initialPage = true;
-            var programRadios = document.querySelectorAll('input[name="program_selection"]');
-            for (var i = 0; i < programRadios.length; i++) {
-                if (programRadios[i].checked) {
-                    initialPage = false;
-                    break;
-                }
-            }
-            
-            // If no radio is selected, it's a fresh page load, clear localStorage
-            // This handles the case after successful submission when user returns to the page
-            if (initialPage) {
-                localStorage.removeItem('renewal_form_program_selection');
-            }
-        }
-        // If hasErrors, keep localStorage to restore the selection
-    }, 1000);
+    refreshSale();
+  }
 
-    if (ppPlan) ppPlan.addEventListener('change', function(){ updatePPEndDate(); toggleMonthsDuration(); });
-    if (ppStartDate) {
-        ppStartDate.addEventListener('input', updatePPEndDate);
-        ppStartDate.addEventListener('change', updatePPEndDate);
-    }
+  if (endDateInput) { endDateInput.readOnly = true; endDateInput.tabIndex = -1; }
+  if (ppEndDate) { ppEndDate.readOnly = true; ppEndDate.tabIndex = -1; }
 
-    // Check for form errors and auto-expand sections
-    function checkForErrors() {
-        // Check if this is a form submission with errors by looking for any visible error messages
-        var errorFields = document.querySelectorAll('.field-error');
-        var hasErrors = errorFields.length > 0;
-        
-        if (!hasErrors) {
-            return; // No errors, normal form
-        }
-        
-        // Get the saved selection from localStorage (which section the user selected before submitting)
-        var savedSelection = localStorage.getItem('renewal_form_program_selection');
-        
-        // First check if any radio is already checked in the form (from POST data)
-        var alreadyCheckedProgram = null;
-        for (var j = 0; j < programRadios.length; j++) {
-            if (programRadios[j].checked) {
-                alreadyCheckedProgram = programRadios[j].value;
-                break;
-            }
-        }
-        
-        // If form already has a program selected (from POST), use that - don't override with localStorage
-        // This ensures the form shows what the user actually submitted
-        if (alreadyCheckedProgram) {
-            // Form already has the correct program selected from POST
-            // Just need to trigger toggleFields to show/hide sections
-            return; // Don't change anything
-        }
-        
-        // If we have a saved selection and form doesn't have a selection yet, use saved
-        if (savedSelection) {
-            if (programRadios && programRadios.length) {
-                for (var i = 0; i < programRadios.length; i++) {
-                    if (programRadios[i].value === savedSelection) {
-                        programRadios[i].checked = true;
-                        break;
-                    }
-                }
-            }
-            return; // Exit early, we've restored the selection
-        }
-        
-        // Fallback: determine which section has errors if no saved selection
-        var hasGpErrors = false;
-        var hasPpErrors = false;
-        
-        errorFields.forEach(function(errorField) {
-            if (errorField.textContent.trim()) {
-                var parent = errorField.closest('.field-group');
-                if (parent) {
-                    // Check all parent sections
-                    var parentSection = parent.closest('.form-section');
-                    if (parentSection) {
-                        if (parentSection.classList.contains('gp-fields') || parentSection.classList.contains('gp-payment-fields')) {
-                            hasGpErrors = true;
-                        } else if (parentSection.classList.contains('pp-fields') || parentSection.classList.contains('pp-payment-fields')) {
-                            hasPpErrors = true;
-                        }
-                    }
-                }
-            }
-        });
-        
-        // Select based on which section has errors
-        var programToSelect = null;
-        if (hasPpErrors && !hasGpErrors) {
-            programToSelect = 'PP';
-        } else if (hasGpErrors && !hasPpErrors) {
-            programToSelect = 'GP';
-        } else if (hasPpErrors && hasGpErrors) {
-            // Both have errors, default to PP
-            programToSelect = 'PP';
-        }
-        
-        if (programToSelect && programRadios && programRadios.length) {
-            for (var i = 0; i < programRadios.length; i++) {
-                if (programRadios[i].value === programToSelect) {
-                    programRadios[i].checked = true;
-                    break;
-                }
-            }
-        }
-    }
+  programRadios.forEach(function (r) {
+    r.addEventListener('change', function () { toggleBlocks(); syncEnds(); });
+  });
+  if (addPpUi) addPpUi.addEventListener('change', function () { toggleBlocks(); syncEnds(); });
 
-    // Initialize Form State
-    // Check for errors first
-    checkForErrors();
-    
-    if (programRadios && programRadios.length) {
-        // Only uncheck if there are no errors
-        var hasErrors = document.querySelectorAll('.field-error').length > 0;
-        if (!hasErrors) {
-            for (var i = 0; i < programRadios.length; i++) {
-                programRadios[i].checked = false;
-            }
-        }
-    }
-    var renewalDiscount = document.getElementById('id_renewal_discount');
-    if (renewalDiscount) renewalDiscount.addEventListener('input', refreshRenewSale);
-    if (amountInput) {
-        amountInput.addEventListener('input', function () {
-            amountInput.dataset.touched = '1';
-            var remInput = document.getElementById('id_rem_amount');
-            if (remInput && !remInput.dataset.touched && lastRenewPayable) {
-                var paid = parseFloat(amountInput.value || '0') || 0;
-                var remaining = Math.max(0, Math.round((lastRenewPayable - paid) * 100) / 100);
-                remInput.value = remaining.toFixed(2);
-            }
-            var renewForm = document.getElementById('renewal-sale-form');
-            if (typeof window.shgSyncRemDueDate === 'function') {
-                window.shgSyncRemDueDate(document.getElementById('id_rem_amount'), renewForm);
-            }
-        });
-    }
-    var remInputInit = document.getElementById('id_rem_amount');
-    if (remInputInit) {
-        remInputInit.addEventListener('input', function () {
-            remInputInit.dataset.touched = '1';
-            var renewForm = document.getElementById('renewal-sale-form');
-            if (typeof window.shgSyncRemDueDate === 'function') {
-                window.shgSyncRemDueDate(remInputInit, renewForm);
-            }
-        });
-    }
-    var renewFormEl = document.getElementById('renewal-sale-form');
-    if (typeof window.shgInitPaymentExtras === 'function' && renewFormEl) {
-        window.shgInitPaymentExtras({
-            root: renewFormEl,
-            methodEl: document.getElementById('id_payment_method'),
-            remEl: remInputInit,
-        });
-    }
-    toggleFields();
-    syncAutoCalculations();
+  document.querySelectorAll('#renewPkgPicker input[name="package"]').forEach(function (radio) {
+    radio.addEventListener('change', function () {
+      if (packageSelect) packageSelect.value = radio.value;
+      if (amountInput) {
+        delete amountInput.dataset.touched;
+        delete amountInput.dataset.listPrice;
+      }
+      syncEnds();
+    });
+    if (radio.checked && packageSelect) packageSelect.value = radio.value;
+  });
+  if (packageSelect) packageSelect.addEventListener('change', syncEnds);
+  if (ppPackageSelect) {
+    ppPackageSelect.addEventListener('change', function () {
+      if (ppAmountInput) delete ppAmountInput.dataset.touched;
+      syncEnds();
+    });
+  }
+  if (addOnInput) addOnInput.addEventListener('input', syncEnds);
+  if (startDateInput) startDateInput.addEventListener('change', syncEnds);
+  if (ppStartDate) ppStartDate.addEventListener('change', syncEnds);
+  if (discountEl) discountEl.addEventListener('input', refreshSale);
+  if (amountInput) {
+    amountInput.addEventListener('input', function () {
+      amountInput.dataset.touched = '1';
+      if (remInput && !remInput.dataset.touched) {
+        remInput.value = Math.max(0, Math.round((lastPayable - money(amountInput)) * 100) / 100).toFixed(2);
+      }
+      if (typeof window.shgSyncRemDueDate === 'function') window.shgSyncRemDueDate(remInput, form);
+    });
+  }
+  if (remInput) {
+    remInput.addEventListener('input', function () {
+      remInput.dataset.touched = '1';
+      if (typeof window.shgSyncRemDueDate === 'function') window.shgSyncRemDueDate(remInput, form);
+    });
+  }
+  if (ppAmountInput) {
+    ppAmountInput.addEventListener('input', function () {
+      ppAmountInput.dataset.touched = '1';
+      refreshSale();
+    });
+  }
+
+  if (typeof window.shgInitPaymentExtras === 'function') {
+    window.shgInitPaymentExtras({
+      root: form,
+      methodEl: document.getElementById('id_payment_method'),
+      remEl: remInput,
+    });
+  }
+
+  form.addEventListener('submit', syncFlags);
+  toggleBlocks();
+  syncEnds();
 });
 </script>
 {% endblock %}
-

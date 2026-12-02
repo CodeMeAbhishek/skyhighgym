@@ -971,8 +971,13 @@ class RenewalForm(forms.Form):
             if not cleaned_data.get('payment_method'):
                 self.add_error('payment_method', 'This field is required.')
         
-        # Validate PP fields ONLY if PP is selected
-        if selected_program == 'PP':
+        # PP as primary programme, or GP cart with add-on / renew PP on the same invoice
+        want_pp = (
+            selected_program == 'PP'
+            or cleaned_data.get('add_pp')
+            or cleaned_data.get('renew_pp')
+        )
+        if want_pp:
             pp_package = cleaned_data.get('pp_package')
             pp_start_date = cleaned_data.get('pp_start_date')
             if not pp_package:
@@ -985,13 +990,13 @@ class RenewalForm(forms.Form):
                 is_valid, error_msg = MemberMembership.validate_date_range(pp_start_date, pp_end_date)
                 if not is_valid:
                     self.add_error('pp_end_date', error_msg)
-            
-            # Only validate PP required fields if PP is selected
+
             if not pp_start_date:
                 self.add_error('pp_start_date', 'This field is required.')
             if not cleaned_data.get('pp_amount'):
                 self.add_error('pp_amount', 'This field is required.')
-            if not cleaned_data.get('pp_payment_method'):
+            # Standalone PP needs its own payment method; GP+PP shares the GP payment block.
+            if selected_program == 'PP' and not cleaned_data.get('pp_payment_method'):
                 self.add_error('pp_payment_method', 'This field is required.')
 
         if selected_program == 'GP':
