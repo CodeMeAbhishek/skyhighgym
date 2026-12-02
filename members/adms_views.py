@@ -12,6 +12,7 @@ results come back on devicecmd.aspx.
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import logging
 from functools import wraps
@@ -29,16 +30,18 @@ def _from_proxy(view):
     """
     Reject device traffic that did not come through the adms-proxy Worker (it adds X-ADMS-Proxy-Secret).
 
-    Answers 403, not 'OK', so a real reader keeps its data and retries if the secret is ever misconfigured.
-    Not enforced while ADMS_PROXY_SECRET is unset.
+    Only the secret's SHA-256 is configured here (ADMS_PROXY_SECRET_SHA256); the secret itself lives in
+    the Worker. Answers 403, not 'OK', so a real reader keeps its data and retries if this is ever
+    misconfigured. Not enforced while the setting is empty.
     """
     @wraps(view)
     def wrapper(request, *args, **kwargs):
-        expected = getattr(settings, 'ADMS_PROXY_SECRET', '')
-        given = request.headers.get('X-ADMS-Proxy-Secret', '')
-        if expected and not hmac.compare_digest(given.encode(), expected.encode()):
-            logger.warning('ADMS %s %s rejected: missing/invalid proxy secret', request.method, request.path)
-            return HttpResponse('Forbidden', status=403, content_type='text/plain')
+        expected = getattr(settings, 'ADMS_PROXY_SECRET_SHA256', '')
+        if expected:
+            given = hashlib.sha256(request.headers.get('X-ADMS-Proxy-Secret', '').encode()).hexdigest()
+            if not hmac.compare_digest(given, expected):
+                logger.warning('ADMS %s %s rejected: missing/invalid proxy secret', request.method, request.path)
+                return HttpResponse('Forbidden', status=403, content_type='text/plain')
         return view(request, *args, **kwargs)
     return wrapper
 

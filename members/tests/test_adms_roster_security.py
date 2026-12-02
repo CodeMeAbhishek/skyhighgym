@@ -1,5 +1,7 @@
 """ADMS proxy secret, reader roster uploads (table=OPERLOG) and staff-only reader actions."""
 
+import hashlib
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -9,6 +11,7 @@ from members.models import Device, DeviceCommandQueue, DevicePinUser, GymProfile
 User = get_user_model()
 
 SN = 'NCD8250200429'
+SECRET_HASH = hashlib.sha256(b's3cret').hexdigest()
 USER_LINE = (
     'USER PIN=9586212310\tName=Nayan Gupta\tPri=0\tPasswd=\tCard=\tGrp=1'
     '\tTZ=0000000100000000\tVerify=0\tViceCard='
@@ -19,16 +22,16 @@ class ProxySecretTests(TestCase):
     def setUp(self):
         Device.objects.create(serial_number=SN, is_active=True)
 
-    @override_settings(ADMS_PROXY_SECRET='s3cret')
+    @override_settings(ADMS_PROXY_SECRET_SHA256=SECRET_HASH)
     def test_poll_without_secret_is_rejected(self):
         self.assertEqual(self.client.get(f'/iclock/getrequest.aspx?SN={SN}').status_code, 403)
 
-    @override_settings(ADMS_PROXY_SECRET='s3cret')
+    @override_settings(ADMS_PROXY_SECRET_SHA256=SECRET_HASH)
     def test_poll_with_secret_is_served(self):
         resp = self.client.get(f'/iclock/getrequest.aspx?SN={SN}', HTTP_X_ADMS_PROXY_SECRET='s3cret')
         self.assertEqual(resp.status_code, 200)
 
-    @override_settings(ADMS_PROXY_SECRET='s3cret')
+    @override_settings(ADMS_PROXY_SECRET_SHA256=SECRET_HASH)
     def test_upload_without_secret_is_rejected_so_device_keeps_its_data(self):
         resp = self.client.post(
             f'/iclock/cdata.aspx?SN={SN}&table=ATTLOG',
@@ -37,7 +40,7 @@ class ProxySecretTests(TestCase):
         )
         self.assertEqual(resp.status_code, 403)
 
-    @override_settings(ADMS_PROXY_SECRET='s3cret')
+    @override_settings(ADMS_PROXY_SECRET_SHA256=SECRET_HASH)
     def test_result_with_wrong_secret_is_rejected(self):
         resp = self.client.post(
             f'/iclock/devicecmd.aspx?SN={SN}', data='ID=1&Return=0&CMD=DATA',
@@ -45,7 +48,7 @@ class ProxySecretTests(TestCase):
         )
         self.assertEqual(resp.status_code, 403)
 
-    @override_settings(ADMS_PROXY_SECRET='')
+    @override_settings(ADMS_PROXY_SECRET_SHA256='')
     def test_no_secret_configured_keeps_working(self):
         self.assertEqual(self.client.get(f'/iclock/getrequest.aspx?SN={SN}').status_code, 200)
 
@@ -54,7 +57,7 @@ class ProxySecretTests(TestCase):
         self.assertEqual(self.client.post('/iclock/trigger-upload/').status_code, 404)
 
 
-@override_settings(ADMS_PROXY_SECRET='')
+@override_settings(ADMS_PROXY_SECRET_SHA256='')
 class OperlogRosterTests(TestCase):
     def setUp(self):
         self.device = Device.objects.create(serial_number=SN, name='Main Entrance', is_active=True)
