@@ -1391,7 +1391,11 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
     document.querySelectorAll('#renewPkgPicker input[name="package"]').forEach(function (radio) {
-        radio.addEventListener('change', onGpPackageChosen);
+        radio.addEventListener('change', function () {
+            if (packageSelect) packageSelect.value = radio.value;
+            onGpPackageChosen();
+        });
+        if (radio.checked && packageSelect) packageSelect.value = radio.value;
     });
     if (packageSelect) {
         packageSelect.addEventListener('change', onGpPackageChosen);

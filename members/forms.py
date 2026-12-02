@@ -696,7 +696,12 @@ class RenewalForm(forms.Form):
         label='Membership package',
         queryset=MembershipPackage.objects.none(),
         required=False,
-        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_renewal_package'}),
+        # Radios come from `_package_category_picker.html` — keep select hidden for JS/meta.
+        widget=forms.Select(attrs={
+            'class': 'd-none',
+            'id': 'id_renewal_package',
+            'aria-hidden': 'true',
+        }),
         help_text='Duration and suggested price come from the package.',
     )
     # Legacy plan label kept for MemberMembership.plan; set from package in clean().

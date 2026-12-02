@@ -1,11 +1,7 @@
-{# Reusable category-tab package picker (Upgrade, Resale, etc.).
-   Expects:
-   - field: BoundField (for errors); radios rendered here, not via {{ field }}
-   - packages_by_category: list of {key, label, packages, has_selected}
-   - selected_package_id: optional pk
-   - input_name: form field HTML name (default "package")
-   - picker_id: DOM id prefix (default "pkgPicker")
-#}
+{% comment %}
+  Reusable category-tab package picker (Upgrade, Resale, etc.).
+  Radios are rendered here; do not also output the BoundField widget.
+{% endcomment %}
 {% with picker_id=picker_id|default:"pkgPicker" input_name=input_name|default:"package" %}
 <style>
   .shg-package-picker .nav-link {
