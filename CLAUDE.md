@@ -30,16 +30,34 @@ Django gym management system. Dual deploy:
 ## Biometric pipeline
 ```
 eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
-  → Cloudflare Worker (adms-proxy, proxies HTTP→HTTPS)
-  → Render Django /iclock/cdata.aspx
-  → members/adms_views.py:adms_punch()
-  → ingest_punch() → AttendanceIngestEvent + PunchLog + AttendanceRecord
+  → Cloudflare Worker (adms-proxy, proxies HTTP→HTTPS, passes full POST body)
+  → Render Django /iclock/cdata.aspx  (attendance punches)
+              /iclock/getrequest.aspx  (device polls for queued commands)
+              /iclock/devicecmd.aspx   (device ACKs executed commands)
+  → members/adms_views.py
 ```
-- Device SNs: `NCD8250200425` (Primary), `NCD8250200429` (Secondary)
+- Device SNs: `NCD8250200429` (Primary), `NCD8250200425` (Secondary)
 - ATTLOG format: `PIN\tDateTime\tStatus\tVerify\tWorkCode\tReserved`
 - No auth token from device — SN passed as query param
 - Fly.io is **decommissioned**; ignore `Fly punch pull failed 401` startup noise
 - Run `python manage.py setup_devices` after a DB wipe
+
+## Live push commands (as of 2026-12-01) — DEVICE_COMMANDS_LIVE=True in production
+- `DeviceCommandQueue` model: per-device queue, statuses PENDING→SENT→ACK|ASSUMED|FAILED
+- `STATUS_ACK` = real hardware confirmation via `devicecmd.aspx`
+- `STATUS_ASSUMED` = device re-polled after SENT — inferred success, not confirmed
+- **ACK param fix (critical):** device sends `ID=<cmd_id>` in **POST body**, not `CmdID` in GET — `adms_devicecmd` reads `request.POST.get('ID', '')` with GET fallbacks
+- **BLOCK = `DATA DELETE USERINFO PIN=<pin>`** — removes user+biometric template from device
+- **ENROLL/UNBLOCK = `DATA UPDATE USERINFO PIN=<pin>\tName=<name>\tPrivilege=0\tCard=`**
+- After BLOCK + UNBLOCK: member must physically re-enroll biometric at the reader — hardware limitation
+
+## ZAM180-NF firmware limitations (confirmed 2026-12-01)
+- USERINFO fields via ADMS: **PIN, Name, Privilege, Card only** — no Enabled/AccGroup/TimeZone
+- `DATA QUERY TIMEZONE` returns -1004 "Table not supported" — zero access scheduling on this model
+- **`DATA UPDATE user EndTime=YYYYMMDD` confirmed IGNORED** (tested 2026-12-02 on real device) — device granted access despite past EndTime; the `user` (lowercase) access control table is not honoured by this firmware via ADMS push
+- Disable-without-delete is **impossible** on this firmware via ADMS — `DATA DELETE USERINFO` is the only block mechanism
+- After BLOCK: member must physically re-enroll biometric at reader after UNBLOCK — unavoidable hardware limitation
+- TimeZone/AccGroup fields exist on higher-end ZKTeco models only (direct-TCP SDK, not ADMS)
 
 ## Render env vars (critical)
 | Var | Notes |

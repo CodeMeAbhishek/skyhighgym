@@ -45,25 +45,6 @@ def _enroll_cmd_body(pin: str, name: str) -> str:
     return f'DATA UPDATE USERINFO PIN={pin}\tName={name_safe}\tPrivilege=0\tPassword=\tCard=\tGroupID=1\tTimeZone=1\tVerifyStyle=0'
 
 
-def _soft_block_cmd_body(pin: str, name: str) -> str:
-    """Soft-block via native User Expiration Rule — sets EndTime to a past date.
-    Uses the access-control 'user' table (not 'USERINFO') per ZKTeco PUSH Protocol.
-    Device UI shows this as 'User Expiration Rule → Expired Date'.
-    Biometric template stays on device; no re-enroll needed after unblock."""
-    name_safe = (name or '').replace('\t', ' ')[:50]
-    return (
-        f'DATA UPDATE user PIN={pin}\tName={name_safe}'
-        f'\tPrivilege=0\tCard=\tStartTime=0\tEndTime=20200101'
-    )
-
-
-def _soft_unblock_cmd_body(pin: str, name: str) -> str:
-    """Restore access — clears EndTime restriction. Biometric template intact."""
-    name_safe = (name or '').replace('\t', ' ')[:50]
-    return (
-        f'DATA UPDATE user PIN={pin}\tName={name_safe}'
-        f'\tPrivilege=0\tCard=\tStartTime=0\tEndTime=0'
-    )
 
 
 def _delete_cmd_body(pin: str) -> str:
@@ -93,17 +74,20 @@ def queue_device_command(
     if action == DeviceCommandLog.ACTION_BLOCK:
         member.is_device_blocked = True
         member.save(update_fields=['is_device_blocked'])
-        # Soft-block: Enable=0 denies access while keeping biometric template on device.
-        # If firmware ignores Enable=0 (grants access anyway), fall back to _delete_cmd_body.
-        cmd_body = _soft_block_cmd_body(pin, member.name) if pin else ''
-        default_detail = f'Queued live SOFT-BLOCK via EndTime=20200101 ({cmd_body[:60]}) — access denied, template kept' if live else 'Software block only (DEVICE_COMMANDS_LIVE off)'
+        # ZAM180-NF: DATA UPDATE user EndTime= confirmed ignored by firmware.
+        # Only reliable block = delete user+template from device. Member must re-enroll after unblock.
+        cmd_body = _delete_cmd_body(pin) if pin else ''
+        from members.models import DevicePinUser
+        if pin:
+            DevicePinUser.objects.filter(pin=pin).delete()
+        default_detail = f'Queued live BLOCK — user deleted from device ({cmd_body[:60]}). Re-enroll needed after unblock.' if live else 'Software block only (DEVICE_COMMANDS_LIVE off)'
 
     elif action == DeviceCommandLog.ACTION_UNBLOCK:
         member.is_device_blocked = False
         member.save(update_fields=['is_device_blocked'])
-        # Soft-unblock: Enable=1 restores access. Biometric template intact — no re-enroll needed.
-        cmd_body = _soft_unblock_cmd_body(pin, member.name) if pin else ''
-        default_detail = f'Queued live UNBLOCK ({cmd_body[:60]}) — access restored, no re-enroll needed' if live else 'Software unblock only (DEVICE_COMMANDS_LIVE off)'
+        # Unblock = re-enroll user record on device. Member must physically rescan face/fingerprint.
+        cmd_body = _enroll_cmd_body(pin, member.name) if pin else ''
+        default_detail = f'Queued live UNBLOCK — user re-enrolled on device ({cmd_body[:60]}). Member must rescan face at reader.' if live else 'Software unblock only (DEVICE_COMMANDS_LIVE off)'
 
     elif action == DeviceCommandLog.ACTION_ENROLL:
         mapping = ensure_member_device_mapping(
