@@ -34,9 +34,23 @@ def _months(start, end) -> int | None:
 
 
 class Command(BaseCommand):
-    help = 'Sync GymOWl package prices and point memberships at the matching duration.'
+    help = (
+        'Sync GymOWl package catalogue onto SHG. '
+        'Use --delete-extras to remove packages that are not in GymOWl.'
+    )
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            '--delete-extras',
+            action='store_true',
+            help=(
+                'Hard-delete packages not in the GymOWl catalogue after retagging '
+                'memberships onto the matching catalogue row (FK is SET_NULL).'
+            ),
+        )
 
     def handle(self, *args, **options):
+        delete_extras = bool(options.get('delete_extras'))
         by_key = {}
         catalogue_ids = set()
         # GymOWl list order within category: longer durations first, then shorter.
@@ -81,22 +95,20 @@ class Command(BaseCommand):
             by_key[(program, months)] = pkg
             self.stdout.write(f'package {pkg.pk} {name} {months}m ₹{price_d} active={active}')
 
-        extras = MembershipPackage.objects.exclude(pk__in=catalogue_ids)
-        deactivated = 0
-        for pkg in extras:
-            if pkg.is_active:
-                pkg.is_active = False
-                pkg.save(update_fields=['is_active', 'updated_at'])
-                deactivated += 1
-                self.stdout.write(f'deactivated extra {pkg.pk} {pkg.name}')
-        self.stdout.write(f'extras_deactivated={deactivated}')
-
+        # Retag memberships onto catalogue packages before deactivating/deleting extras.
         moved = 0
         for mm in MemberMembership.objects.select_related('package').iterator():
             if mm.package_id and mm.package.duration_unit == MembershipPackage.UNIT_DAYS:
                 continue
             months = _months(mm.start_date, mm.end_date)
             if not months:
+                # Fall back: Imported Plan / seed month packages with no span → 1m GP
+                if mm.package_id and mm.package_id not in catalogue_ids:
+                    target = by_key.get(('PP' if mm.program_type == 'PP' else 'GP', 1))
+                    if target and mm.package_id != target.pk:
+                        mm.package = target
+                        mm.save(update_fields=['package'])
+                        moved += 1
                 continue
             program = 'PP' if mm.program_type == 'PP' else 'GP'
             target = by_key.get((program, months))
@@ -105,3 +117,21 @@ class Command(BaseCommand):
                 mm.save(update_fields=['package'])
                 moved += 1
         self.stdout.write(f'retagged={moved}')
+
+        extras = list(MembershipPackage.objects.exclude(pk__in=catalogue_ids))
+        if delete_extras:
+            deleted = 0
+            for pkg in extras:
+                self.stdout.write(f'deleting extra {pkg.pk} {pkg.name}')
+                pkg.delete()
+                deleted += 1
+            self.stdout.write(f'extras_deleted={deleted}')
+        else:
+            deactivated = 0
+            for pkg in extras:
+                if pkg.is_active:
+                    pkg.is_active = False
+                    pkg.save(update_fields=['is_active', 'updated_at'])
+                    deactivated += 1
+                    self.stdout.write(f'deactivated extra {pkg.pk} {pkg.name}')
+            self.stdout.write(f'extras_deactivated={deactivated}')
