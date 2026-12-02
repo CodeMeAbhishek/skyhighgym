@@ -882,23 +882,10 @@
                     <input type="hidden" name="renew_pp" id="auto_renew_pp" value="">
                     <input type="hidden" name="add_pp" id="auto_add_pp" value="">
 
-                    {# Shared Custom Months Duration (used for both GP and PP when plan = Custom) #}
-                    <div class="form-section" id="custom-months-wrapper" style="display:none;">
-                        <div class="form-fields">
-                            <div class="field-row">
-                                <div class="field-group" id="months-duration-group" style="display: none;">
-                                    <label class="field-label required" for="{{ form.months_duration.id_for_label }}">{{ form.months_duration.label }}</label>
-                                    {{ form.months_duration }}
-                                    {% if form.months_duration.help_text %}
-                                        <div class="field-help">{{ form.months_duration.help_text }}</div>
-                                    {% endif %}
-                                    {% if form.months_duration.errors %}
-                                        <div class="field-error">{{ form.months_duration.errors }}</div>
-                                    {% endif %}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    {# Package duration is authoritative — months_duration kept hidden for compat #}
+                    {{ form.months_duration }}
+                    {{ form.plan }}
+                    {{ form.pp_plan }}
                     
                     <!-- GP Fields Section -->
                     <div class="form-section gp-fields" style="display: none;">
@@ -1074,7 +1061,7 @@
                     
                     <!-- Other Fields -->
                     {% for field in form %}
-                        {% if field.name not in 'months_duration,renewal_start_date,renewal_end_date,plan,package,add_on_days,amount,rem_amount,coupon_code,notes,pp_plan,pp_package,pp_start_date,pp_end_date,pp_amount,pp_rem_amount,pp_notes,program_selection,renew_gp,renew_pp,add_pp,payment_method,transaction_id,pp_payment_method,pp_transaction_id,phone,email,client_id,emergency_contact_name,emergency_contact_number,aadhaar_number,blood_group,gstin,firm_name,firm_employee_name,firm_address,is_vaccinated,vaccination_document,has_aadhaar_card,aadhaar_document' %}
+                        {% if field.name not in 'months_duration,renewal_start_date,renewal_end_date,plan,package,add_on_days,discount_amount,amount,rem_amount,coupon_code,notes,pp_plan,pp_package,pp_start_date,pp_end_date,pp_amount,pp_rem_amount,pp_notes,program_selection,renew_gp,renew_pp,add_pp,payment_method,transaction_id,pp_payment_method,pp_transaction_id,phone,email,emergency_contact_name,emergency_contact_number,aadhaar_number,blood_group,gstin,firm_name,firm_employee_name,firm_address,is_vaccinated,vaccination_document,aadhaar_document' %}
                             <div class="field-group">
                                 <label class="field-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
                                 {{ field }}
@@ -1298,10 +1285,10 @@ document.addEventListener('DOMContentLoaded', function() {
         if (selectedProgram === 'PP' && ppMeta && ppMeta.legacy_plan === 'Custom') {
             show = true;
         }
-        monthsGroup.style.display = show ? 'block' : 'none';
-        // Show the wrapper only when needed (keeps layout neat)
+        // Custom months UI removed — package duration is authoritative.
+        if (monthsGroup) monthsGroup.style.display = 'none';
         var wrapper = document.getElementById('custom-months-wrapper');
-        if (wrapper) { wrapper.style.display = show ? 'block' : 'none'; }
+        if (wrapper) wrapper.style.display = 'none';
     }
 
     function toggleFields() {

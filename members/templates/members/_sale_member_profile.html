@@ -1,71 +1,123 @@
-{# Shared GymOWl-style contact / firm / docs block for renew · resale · upgrade #}
-<div class="form-section sale-member-profile mb-3">
+{# Shared contact / firm / docs block for renew · resale · upgrade (aligned with add-member) #}
+<style>
+  .sale-profile-section {
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 0.5rem;
+    padding: 1rem 1.1rem;
+    margin-bottom: 1rem;
+    background: var(--bg-lighter, #fff);
+  }
+  .sale-profile-section > summary,
+  .sale-profile-section .sale-profile-title {
+    font-weight: 600;
+    font-size: 0.95rem;
+    margin: 0 0 0.85rem;
+  }
+  .sale-profile-section details > summary {
+    cursor: pointer;
+    list-style: none;
+    margin-bottom: 0;
+  }
+  .sale-profile-section details > summary::-webkit-details-marker { display: none; }
+  .sale-profile-section details > summary::after {
+    content: 'Show';
+    float: right;
+    font-weight: 500;
+    font-size: 0.8rem;
+    color: var(--text-muted, #6c757d);
+  }
+  .sale-profile-section details[open] > summary::after { content: 'Hide'; }
+  .sale-profile-hint {
+    font-size: 0.8rem;
+    color: var(--text-muted, #6c757d);
+    margin: -0.35rem 0 0.85rem;
+  }
+</style>
+
+<div class="sale-member-profile mb-3">
     <h5 class="section-title mb-3">
         <i class="fas fa-id-badge" aria-hidden="true"></i>
         Member / billing details
     </h5>
-    <div class="row g-3">
-        <div class="col-md-4">
-            <label class="form-label" for="{{ form.phone.id_for_label }}">{{ form.phone.label }}</label>
-            {{ form.phone }}
-            {% if form.phone.errors %}<div class="text-danger small">{{ form.phone.errors }}</div>{% endif %}
+
+    <div class="sale-profile-section">
+        <div class="sale-profile-title">Contact</div>
+        <p class="sale-profile-hint">Door PIN / Client ID is taken from the mobile number.</p>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label" for="{{ form.phone.id_for_label }}">{{ form.phone.label }}</label>
+                {{ form.phone }}
+                {% if form.phone.help_text %}<div class="form-text">{{ form.phone.help_text }}</div>{% endif %}
+                {% if form.phone.errors %}<div class="text-danger small">{{ form.phone.errors }}</div>{% endif %}
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+                {{ form.email }}
+                {% if form.email.errors %}<div class="text-danger small">{{ form.email.errors }}</div>{% endif %}
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="{{ form.blood_group.id_for_label }}">{{ form.blood_group.label }}</label>
+                {{ form.blood_group }}
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="{{ form.emergency_contact_name.id_for_label }}">{{ form.emergency_contact_name.label }}</label>
+                {{ form.emergency_contact_name }}
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="{{ form.emergency_contact_number.id_for_label }}">{{ form.emergency_contact_number.label }}</label>
+                {{ form.emergency_contact_number }}
+            </div>
         </div>
-        <div class="col-md-4">
-            <label class="form-label" for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
-            {{ form.email }}
-            {% if form.email.errors %}<div class="text-danger small">{{ form.email.errors }}</div>{% endif %}
-        </div>
-        <div class="col-md-4">
-            <label class="form-label" for="{{ form.client_id.id_for_label }}">{{ form.client_id.label }}</label>
-            {{ form.client_id }}
-        </div>
-        <div class="col-md-4">
-            <label class="form-label" for="{{ form.emergency_contact_name.id_for_label }}">{{ form.emergency_contact_name.label }}</label>
-            {{ form.emergency_contact_name }}
-        </div>
-        <div class="col-md-4">
-            <label class="form-label" for="{{ form.emergency_contact_number.id_for_label }}">{{ form.emergency_contact_number.label }}</label>
-            {{ form.emergency_contact_number }}
-        </div>
-        <div class="col-md-4">
-            <label class="form-label" for="{{ form.aadhaar_number.id_for_label }}">{{ form.aadhaar_number.label }}</label>
-            {{ form.aadhaar_number }}
-        </div>
-        <div class="col-md-4">
-            <label class="form-label" for="{{ form.blood_group.id_for_label }}">{{ form.blood_group.label }}</label>
-            {{ form.blood_group }}
-        </div>
-        <div class="col-md-4">
-            <label class="form-label" for="{{ form.gstin.id_for_label }}">{{ form.gstin.label }}</label>
-            {{ form.gstin }}
-        </div>
-        <div class="col-md-4">
-            <label class="form-label" for="{{ form.firm_name.id_for_label }}">{{ form.firm_name.label }}</label>
-            {{ form.firm_name }}
-        </div>
-        <div class="col-md-4">
-            <label class="form-label" for="{{ form.firm_employee_name.id_for_label }}">{{ form.firm_employee_name.label }}</label>
-            {{ form.firm_employee_name }}
-        </div>
-        <div class="col-md-8">
-            <label class="form-label" for="{{ form.firm_address.id_for_label }}">{{ form.firm_address.label }}</label>
-            {{ form.firm_address }}
-        </div>
-        <div class="col-md-3">
-            <label class="form-label" for="{{ form.is_vaccinated.id_for_label }}">{{ form.is_vaccinated.label }}</label>
-            {{ form.is_vaccinated }}
-        </div>
-        <div class="col-md-3">
-            <label class="form-label" for="{{ form.vaccination_document.id_for_label }}">{{ form.vaccination_document.label }}</label>
-            {{ form.vaccination_document }}
-        </div>
-        <div class="col-md-3">
-            <label class="form-label" for="{{ form.has_aadhaar_card.id_for_label }}">{{ form.has_aadhaar_card.label }}</label>
-            {{ form.has_aadhaar_card }}
-        </div>
-        <div class="col-md-3">
-            <label class="form-label" for="{{ form.aadhaar_document.id_for_label }}">{{ form.aadhaar_document.label }}</label>
-            {{ form.aadhaar_document }}
-        </div>
+    </div>
+
+    <div class="sale-profile-section">
+        <details{% if form.aadhaar_number.value or form.is_vaccinated.value or form.aadhaar_number.errors or form.is_vaccinated.errors %} open{% endif %}>
+            <summary>Aadhaar &amp; vaccination <span class="text-muted fw-normal">(optional — skip if not available)</span></summary>
+            <div class="row g-3 pt-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.aadhaar_number.id_for_label }}">{{ form.aadhaar_number.label }}</label>
+                    {{ form.aadhaar_number }}
+                    {% if form.aadhaar_number.help_text %}<div class="form-text">{{ form.aadhaar_number.help_text }}</div>{% endif %}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.aadhaar_document.id_for_label }}">{{ form.aadhaar_document.label }}</label>
+                    {{ form.aadhaar_document }}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.is_vaccinated.id_for_label }}">{{ form.is_vaccinated.label }}</label>
+                    {{ form.is_vaccinated }}
+                    {% if form.is_vaccinated.help_text %}<div class="form-text">{{ form.is_vaccinated.help_text }}</div>{% endif %}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.vaccination_document.id_for_label }}">{{ form.vaccination_document.label }}</label>
+                    {{ form.vaccination_document }}
+                    {% if form.vaccination_document.help_text %}<div class="form-text">{{ form.vaccination_document.help_text }}</div>{% endif %}
+                </div>
+            </div>
+        </details>
+    </div>
+
+    <div class="sale-profile-section">
+        <details{% if form.gstin.value or form.firm_name.value or form.firm_employee_name.value or form.firm_address.value %} open{% endif %}>
+            <summary>Firm / GST details <span class="text-muted fw-normal">(optional)</span></summary>
+            <div class="row g-3 pt-3">
+                <div class="col-md-4">
+                    <label class="form-label" for="{{ form.gstin.id_for_label }}">{{ form.gstin.label }}</label>
+                    {{ form.gstin }}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="{{ form.firm_name.id_for_label }}">{{ form.firm_name.label }}</label>
+                    {{ form.firm_name }}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="{{ form.firm_employee_name.id_for_label }}">{{ form.firm_employee_name.label }}</label>
+                    {{ form.firm_employee_name }}
+                </div>
+                <div class="col-md-12">
+                    <label class="form-label" for="{{ form.firm_address.id_for_label }}">{{ form.firm_address.label }}</label>
+                    {{ form.firm_address }}
+                </div>
+            </div>
+        </details>
     </div>
 </div>

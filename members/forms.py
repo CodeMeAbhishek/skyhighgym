@@ -710,24 +710,28 @@ class RenewalForm(forms.Form):
         required=False,
         widget=forms.HiddenInput(attrs={'id': 'id_renewal_plan'}),
     )
+    # Package duration is authoritative; months kept only for session/create compat.
     months_duration = forms.IntegerField(
-        label='Months duration',
-        min_value=1,
         required=False,
-        widget=forms.NumberInput(attrs={'class': 'form-control', 'id': 'id_renewal_months_duration'}),
-        help_text='Number of months for the plan (only for Custom packages)'
+        min_value=1,
+        widget=forms.HiddenInput(attrs={'id': 'id_renewal_months_duration'}),
     )
     renewal_start_date = forms.DateField(
         label='Renewal start date',
         required=False,
-        widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date', 'id': 'id_renewal_start_date'}),
-        help_text='Start date for the renewal'
+        widget=forms.DateInput(attrs={
+            'class': 'form-control',
+            'type': 'date',
+            'id': 'id_renewal_start_date',
+            'autocomplete': 'off',
+        }),
+        help_text='Use the calendar to pick any date, including past dates when back-dating is allowed.',
     )
     renewal_end_date = forms.DateField(
         label='Renewal end date',
         required=False,
         widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date', 'readonly': 'readonly', 'id': 'id_renewal_end_date'}),
-        help_text='Filled automatically from package duration and start date'
+        help_text='Filled automatically from package duration and start date',
     )
     add_on_days = forms.IntegerField(
         label='Add-on days',
@@ -738,26 +742,39 @@ class RenewalForm(forms.Form):
         help_text='Optional extra days beyond the package duration',
     )
     discount_amount = forms.DecimalField(
-        label='Total discount (₹)',
+        label='Manual discount (₹)',
         required=False,
         min_value=0,
         max_digits=10,
         decimal_places=2,
         initial=0,
-        help_text='Subtracted from the package price. ₹18,000 with discount ₹17,999 leaves ₹1 to pay.',
+        help_text='Or use a coupon below — not both. Coupon replaces this value when applied.',
         widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0', 'id': 'id_renewal_discount'}),
     )
-    amount = forms.DecimalField(label='Amount paid (₹)', max_digits=10, decimal_places=2, required=False, widget=forms.NumberInput(attrs={'class': 'form-control', 'id': 'id_amount'}))
-    rem_amount = forms.DecimalField(label='Remaining amount', max_digits=10, decimal_places=2, required=False, widget=forms.NumberInput(attrs={'class': 'form-control', 'id': 'id_rem_amount'}))
     coupon_code = forms.CharField(
         required=False,
         label='Coupon code',
-        help_text='Optional. Discount applies to the GP amount before payment is saved.',
+        help_text='Optional. Replaces manual discount when valid.',
         widget=forms.TextInput(attrs={
             'class': 'form-control',
             'placeholder': 'e.g. SUMMER25',
             'autocomplete': 'off',
         }),
+    )
+    amount = forms.DecimalField(
+        label='Amount paid today (₹)',
+        max_digits=10,
+        decimal_places=2,
+        required=False,
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'id': 'id_amount'}),
+    )
+    rem_amount = forms.DecimalField(
+        label='Remaining balance (₹)',
+        max_digits=10,
+        decimal_places=2,
+        required=False,
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'id': 'id_rem_amount'}),
+        help_text='Auto-fills as payable minus amount paid.',
     )
     payment_method = forms.ChoiceField(
         label='Payment Method',
