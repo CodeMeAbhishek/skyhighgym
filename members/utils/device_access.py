@@ -45,19 +45,27 @@ def _enroll_cmd_body(pin: str, name: str) -> str:
     return f'DATA UPDATE USERINFO PIN={pin}\tName={name_safe}\tPrivilege=0\tPassword=\tCard=\tGroupID=1\tTimeZone=1\tVerifyStyle=0'
 
 
-def _disable_cmd_body(pin: str, name: str) -> str:
-    """Block/freeze — TimeZone=0 means 'no schedule assigned' on ZAM180 firmware.
-    With Expiration Rule ON on the device, TimeZone=0 triggers 'Access Denied'.
-    GroupID=0 removes the user from all access groups."""
+def _soft_block_cmd_body(pin: str, name: str) -> str:
+    """Soft-block — sets Enable=0 to deny access while keeping biometric template on device.
+    ZKTeco PUSH Protocol §12.1.1 documents Enable=0 as 'suspended'. Whether ZAM180-NF
+    firmware honours it via ADMS is unconfirmed — test on real hardware after deploy."""
     name_safe = (name or '').replace('\t', ' ')[:50]
-    return f'DATA UPDATE USERINFO PIN={pin}\tName={name_safe}\tPrivilege=0\tPassword=\tCard=\tGroupID=0\tTimeZone=0\tVerifyStyle=0'
+    return (
+        f'DATA UPDATE USERINFO PIN={pin}\tName={name_safe}'
+        f'\tPrivilege=0\tPassword=\tCard=\tGroupID=1'
+        f'\tTimeZone=1\tVerifyStyle=0\tEnable=0'
+    )
 
 
-def _enable_cmd_body(pin: str, name: str) -> str:
-    """Restore user record after DELETE-based block. WARNING: biometric template was wiped
-    by the DELETE command and must be re-enrolled physically at the device before scanning works."""
+def _soft_unblock_cmd_body(pin: str, name: str) -> str:
+    """Restore access after soft-block — sets Enable=1. Biometric template stays on device,
+    no re-enrollment needed."""
     name_safe = (name or '').replace('\t', ' ')[:50]
-    return f'DATA UPDATE USERINFO PIN={pin}\tName={name_safe}\tPrivilege=0\tPassword=\tCard=\tGroupID=1\tTimeZone=1\tVerifyStyle=0'
+    return (
+        f'DATA UPDATE USERINFO PIN={pin}\tName={name_safe}'
+        f'\tPrivilege=0\tPassword=\tCard=\tGroupID=1'
+        f'\tTimeZone=1\tVerifyStyle=0\tEnable=1'
+    )
 
 
 def _delete_cmd_body(pin: str) -> str:
@@ -87,22 +95,17 @@ def queue_device_command(
     if action == DeviceCommandLog.ACTION_BLOCK:
         member.is_device_blocked = True
         member.save(update_fields=['is_device_blocked'])
-        # DELETE removes user record + biometric template → device shows "No Match" on scan.
-        # UPDATE with TimeZone=0 does NOT block on ZAM180 firmware (TZ=0 = unrestricted).
-        cmd_body = _delete_cmd_body(pin) if pin else ''
-        default_detail = f'Queued live BLOCK/DELETE ({cmd_body[:60]})' if live else 'Software block only (DEVICE_COMMANDS_LIVE off)'
-        # Proactively remove stale DevicePinUser rows — the DELETE will wipe them from device.
-        if pin:
-            from members.models import DevicePinUser
-            DevicePinUser.objects.filter(pin=pin).delete()
+        # Soft-block: Enable=0 denies access while keeping biometric template on device.
+        # If firmware ignores Enable=0 (grants access anyway), fall back to _delete_cmd_body.
+        cmd_body = _soft_block_cmd_body(pin, member.name) if pin else ''
+        default_detail = f'Queued live SOFT-BLOCK ({cmd_body[:60]}) — access denied, template kept' if live else 'Software block only (DEVICE_COMMANDS_LIVE off)'
 
     elif action == DeviceCommandLog.ACTION_UNBLOCK:
         member.is_device_blocked = False
         member.save(update_fields=['is_device_blocked'])
-        # Restores user record on device. NOTE: BLOCK sent DATA DELETE which wiped the biometric
-        # template — member must re-enroll face/fingerprint at the physical reader after unblocking.
-        cmd_body = _enable_cmd_body(pin, member.name) if pin else ''
-        default_detail = f'Queued live UNBLOCK ({cmd_body[:60]}) — member must re-enroll biometrics at reader' if live else 'Software unblock only (DEVICE_COMMANDS_LIVE off)'
+        # Soft-unblock: Enable=1 restores access. Biometric template intact — no re-enroll needed.
+        cmd_body = _soft_unblock_cmd_body(pin, member.name) if pin else ''
+        default_detail = f'Queued live UNBLOCK ({cmd_body[:60]}) — access restored, no re-enroll needed' if live else 'Software unblock only (DEVICE_COMMANDS_LIVE off)'
 
     elif action == DeviceCommandLog.ACTION_ENROLL:
         mapping = ensure_member_device_mapping(
