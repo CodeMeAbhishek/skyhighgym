@@ -76,6 +76,7 @@ def apply_freeze(
             generate_invoice=bool(generate_invoice),
             invoice_number=next_invoice_number() if generate_invoice else '',
             apply_taxes=False,
+            created_by=user,
         )
         payment.full_clean()
         payment.save()

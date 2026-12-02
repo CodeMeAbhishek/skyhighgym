@@ -150,6 +150,8 @@ class ExcelBackupCompletenessTests(TestCase):
             'coupon_code',
             'bank_name',
             'upi_or_ref',
+            'created_by_id',
+            'created_by_username',
         ):
             self.assertIn(col, pay_headers)
         discount_idx = pay_headers.index('discount_amount')
@@ -165,6 +167,7 @@ class ExcelBackupCompletenessTests(TestCase):
         self.assertIn('Discount Amount', hist_headers)
         self.assertIn('Package', hist_headers)
         self.assertIn('Invoice Number', hist_headers)
+        self.assertIn('Created By', hist_headers)
 
         line_headers = [c.value for c in wb['Invoice Lines DB'][1]]
         self.assertIn('package_id', line_headers)

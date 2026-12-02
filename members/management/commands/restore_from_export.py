@@ -712,6 +712,14 @@ class Command(BaseCommand):
                 True if _blank(row.get("generate_invoice")) else _yes(row.get("generate_invoice"))
             )
 
+            created_by = None
+            cb_id = _as_int(row.get("created_by_id"))
+            cb_name = _as_str(row.get("created_by_username"))
+            if cb_id and cb_id in users_by_id:
+                created_by = users_by_id[cb_id]
+            elif cb_name and cb_name in users_by_name:
+                created_by = users_by_name[cb_name]
+
             p = PaymentHistory(
                 pk=pk,
                 member=member,
@@ -738,6 +746,7 @@ class Command(BaseCommand):
                 upi_or_ref=_as_str(row.get("upi_or_ref")) or "",
                 coupon=coupon,
                 coupon_code=coupon_code or (coupon.code if coupon else ""),
+                created_by=created_by,
                 notes=_as_str(row.get("notes")) or "",
             )
             p.save()

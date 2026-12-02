@@ -313,7 +313,12 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
                         '-end_date', '-pk'
                     ),
                 ),
-                Prefetch('payments', queryset=PaymentHistory.objects.order_by('payment_date', 'pk')),
+                Prefetch(
+                    'payments',
+                    queryset=PaymentHistory.objects.select_related('created_by').order_by(
+                        'payment_date', 'pk'
+                    ),
+                ),
             )
         )
 
@@ -869,7 +874,8 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
                     amount=amount,
                     rem_amount=rem_amount,
                     payment_type='GYM',
-                    notes='Payment added during member edit'
+                    notes='Payment added during member edit',
+                    created_by=self.request.user,
                 )
                 
                 # Add message about new payment
@@ -956,7 +962,8 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
                         amount=pp_amount,
                         rem_amount=pp_rem_amount,
                         payment_type='PP',
-                        notes='PP payment on creation'
+                        notes='PP payment on creation',
+                        created_by=self.request.user,
                     )
                 messages.success(self.request, f"Personal Programme membership added for {member.name}!")
                 
@@ -1796,6 +1803,7 @@ def collect_member_dues(request, pk):
                     payment_type=original.payment_type,
                     payment_method=original.payment_method or 'CASH',
                     notes=f"Balance payment — cleared dues from payment dated {original.payment_date:%d-%m-%Y}",
+                    created_by=request.user,
                 )
                 balance_payment.full_clean()
                 balance_payment.save()
@@ -1854,6 +1862,7 @@ def add_payment(request, pk):
                 # Create new payment
                 payment = form.save(commit=False)
                 payment.member = member
+                payment.created_by = request.user
                 if payment.rem_amount in [None, '']:
                     payment.rem_amount = 0
                 
@@ -2036,6 +2045,7 @@ def add_refund(request, pk, payment_pk):
                 transaction_id='',
                 notes=notes,
                 refers_to=original,
+                created_by=request.user,
             )
             try:
                 refund.full_clean()
@@ -2297,6 +2307,7 @@ def renew_member(request, pk):
                             cgst_amount=cgst,
                             sgst_amount=sgst,
                             notes=gp_notes,
+                            created_by=request.user,
                         )
                         if renewal_coupon and renewal_discount is not None:
                             from members.utils.coupons import stamp_payment_coupon
@@ -2471,6 +2482,7 @@ def renew_member(request, pk):
                                     cgst_amount=cgst,
                                     sgst_amount=sgst,
                                     notes=stamped_pp_notes,
+                                    created_by=request.user,
                                 )
                             if invoice_payment is None and pp_payment:
                                 invoice_payment = pp_payment
@@ -2547,6 +2559,7 @@ def renew_member(request, pk):
                                     cgst_amount=cgst,
                                     sgst_amount=sgst,
                                     notes=stamped_pp_notes,
+                                    created_by=request.user,
                                 )
                 
                 # Auto-unblock device if member was previously blocked and renewal activates them
@@ -3193,7 +3206,8 @@ def edit_membership(request, pk, membership_pk):
                         payment_method=payment_method or 'CASH',
                         transaction_id=transaction_id or '',
                         payment_type=payment_type,
-                        notes=f'Payment for {membership.membership_type} membership ({membership.plan})'
+                        notes=f'Payment for {membership.membership_type} membership ({membership.plan})',
+                        created_by=request.user,
                     )
                     messages.success(request, f"Payment created: ₹{amount}")
             
@@ -3454,6 +3468,7 @@ def transfer_membership(request, pk, membership_pk):
                     cgst_amount=cgst,
                     sgst_amount=sgst,
                     notes=fee_notes or note_line,
+                    created_by=request.user,
                 )
                 fee_payment.save()
             
@@ -3778,6 +3793,7 @@ def upgrade_membership(request, pk, membership_pk):
                 discount_amount=discount if discount else None,
                 surcharge_amount=surcharge if surcharge else None,
                 notes=notes or note_line,
+                created_by=request.user,
             )
             payment.save()
             from members.utils.invoice_lines import create_invoice_lines, line_spec_from_period
@@ -5187,6 +5203,7 @@ def _build_invoice_context(payment):
     invoice_data = {
         'client_name': member.name,
         'client_phone': (member.phone or '').strip(),
+        'client_email': (getattr(member, 'email', None) or '').strip(),
         'client_id': (getattr(member, 'client_id', None) or '').strip(),
         'client_gstin': (getattr(member, 'gstin', None) or '').strip(),
         'client_firm': (getattr(member, 'firm_name', None) or '').strip(),
@@ -5228,31 +5245,7 @@ def _build_invoice_context(payment):
     invoice_data['logo_data_uri'] = logo_data_uri(gym.get('logo') or '')
     invoice_data['signature_data_uri'] = signature_data_uri(gym.get('signature') or '')
 
-    # Received by: staff who created the payment (audit) else gym short name.
-    received_by = ''
-    try:
-        from members.models import AuditLog
-        create_row = (
-            AuditLog.objects.filter(
-                model_name='PaymentHistory',
-                object_id=str(payment.pk),
-                action='CREATE',
-            )
-            .select_related('changed_by')
-            .order_by('changed_at')
-            .first()
-        )
-        if create_row and create_row.changed_by_id:
-            u = create_row.changed_by
-            received_by = (
-                (u.get_full_name() or '').strip()
-                or (u.get_username() or '').strip()
-            )
-    except Exception:
-        received_by = ''
-    if not received_by:
-        received_by = (gym.get('short_name') or gym.get('name') or '').strip()
-    invoice_data['received_by'] = received_by
+    # Staff who recorded the payment (created_by) is internal-only — never print on invoices.
 
     # GymOWl-style Payment log (one row for this face payment).
     pay_date = payment.payment_date or inv_date
@@ -5273,7 +5266,6 @@ def _build_invoice_context(payment):
             'amount_paid': f"{display_amount:,.2f}",
             'mode': payment_mode_label,
             'date': pay_date_str,
-            'received_by': received_by,
         }
     ]
 
@@ -5450,7 +5442,11 @@ def generate_invoice(request, pk, payment_pk):
 
     from members.utils.whatsapp import is_renewal_invoice, whatsapp_api_ready
 
-    payment = get_object_or_404(PaymentHistory, pk=payment_pk, member_id=pk)
+    payment = get_object_or_404(
+        PaymentHistory.objects.select_related('member', 'period', 'period__package'),
+        pk=payment_pk,
+        member_id=pk,
+    )
     member = payment.member
     invoice_data = _build_invoice_context(payment)
     invoice_data['for_email'] = False

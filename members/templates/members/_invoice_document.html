@@ -69,6 +69,7 @@
             {% if client_firm %}<div class="shg-inv__party-line"><span class="shg-inv__k">Firm</span> {{ client_firm }}</div>{% endif %}
             <div class="shg-inv__party-line">Client ID: {% if client_id %}{{ client_id }}{% else %}--{% endif %}</div>
             {% if client_phone %}<div class="shg-inv__party-line">{{ client_phone }}</div>{% endif %}
+            {% if client_email %}<div class="shg-inv__party-line">{{ client_email }}</div>{% endif %}
             {% if show_taxes and client_gstin %}<div class="shg-inv__party-line"><span class="shg-inv__k">GSTIN</span> {{ client_gstin }}</div>{% endif %}
         </div>
     </section>
@@ -140,7 +141,6 @@
                         <th scope="col" class="shg-inv__amt">Amount Paid (Inclusive GST)</th>
                         <th scope="col">Payment Mode</th>
                         <th scope="col">Payment Date</th>
-                        <th scope="col">Received by</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -154,7 +154,6 @@
                         <td class="shg-inv__amt">₹{{ row.amount_paid }}</td>
                         <td>{{ row.mode }}</td>
                         <td>{{ row.date }}</td>
-                        <td>{{ row.received_by }}</td>
                     </tr>
                     {% endfor %}
                 </tbody>

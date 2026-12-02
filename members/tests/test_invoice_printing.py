@@ -126,6 +126,28 @@ class InvoicePrintingTests(TestCase):
         self.assertIn('Paid amount (incl. GST)', html)
         self.assertIn('AXIS QR', html)
 
+    def test_invoice_html_shows_member_email(self):
+        payment = self._payment(apply_taxes=False, notes='')
+        payment.member.email = 'member.invoice@example.com'
+        payment.member.save(update_fields=['email'])
+        ctx = _build_invoice_context(payment)
+        self.assertEqual(ctx['client_email'], 'member.invoice@example.com')
+        html = render_to_string('members/_invoice_document.html', ctx)
+        self.assertIn('member.invoice@example.com', html)
+
+    def test_invoice_omits_internal_received_by(self):
+        from django.contrib.auth import get_user_model
+
+        payment = self._payment(apply_taxes=False, notes='')
+        staff = get_user_model().objects.create_user('inv_staff', password='x')
+        payment.created_by = staff
+        payment.save(update_fields=['created_by'])
+        ctx = _build_invoice_context(payment)
+        html = render_to_string('members/_invoice_document.html', ctx)
+        self.assertNotIn('Received by', html)
+        self.assertNotIn('inv_staff', html)
+        self.assertNotIn('received_by', ctx.get('payment_log', [{}])[0])
+
     def test_wizard_comments_persist_to_payment_notes(self):
         from django.contrib.auth import get_user_model
         from django.contrib.messages.middleware import MessageMiddleware

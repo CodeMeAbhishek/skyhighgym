@@ -278,6 +278,7 @@
                     <th>Method</th>
                     <th>Type</th>
                     <th>Invoice</th>
+                    <th>Staff</th>
                     <th></th>
                 </tr>
             </thead>
@@ -296,13 +297,16 @@
                     <td>{{ p.get_payment_method_display|default:"—" }}</td>
                     <td>{{ p.get_payment_type_display }}</td>
                     <td>{{ p.invoice_number|default:"—" }}</td>
+                    <td class="text-muted small text-nowrap">
+                        {% if p.created_by %}{{ p.created_by.get_full_name|default:p.created_by.username }}{% else %}—{% endif %}
+                    </td>
                     <td class="text-end text-nowrap">
                         <a href="{% url 'members:member_detail' p.member.pk %}" class="btn btn-sm btn-outline-secondary"><i class="fas fa-user" aria-hidden="true"></i> View member</a>
                     </td>
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="10" class="text-muted text-center py-4">
+                    <td colspan="11" class="text-muted text-center py-4">
                         {% if kpi == 'pending' %}
                         No pending balances in this range.
                         {% elif kpi == 'renewal' %}

@@ -200,9 +200,10 @@ class MemberReferralRewardAdmin(admin.ModelAdmin):
 
 @admin.register(PaymentHistory)
 class PaymentHistoryAdmin(StaffRestrictedAdmin):
-    list_display = ('member', 'payment_date', 'payment_type', 'amount', 'rem_amount')
+    list_display = ('member', 'payment_date', 'payment_type', 'amount', 'rem_amount', 'created_by')
     list_filter = ('payment_date', 'payment_type')
-    search_fields = ('member__name',)
+    search_fields = ('member__name', 'invoice_number', 'created_by__username')
+    raw_id_fields = ('created_by',)
     date_hierarchy = 'payment_date'
     ordering = ('-payment_date',)
     staff_editable_fields = ['member', 'payment_date', 'amount', 'rem_amount', 'payment_type', 'notes']

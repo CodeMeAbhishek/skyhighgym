@@ -721,7 +721,7 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
     if all_payments:
         pqs = (
             PaymentHistory.objects.all()
-            .select_related('member', 'period', 'period__package', 'coupon')
+            .select_related('member', 'period', 'period__package', 'coupon', 'created_by')
             .order_by('member__reg_no', '-payment_date')
         )
         items = sorted(list(pqs), key=lambda p: _natural_sort_key(p.member.reg_no))
@@ -743,6 +743,7 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
             "Package",
             "Duration",
             "Transaction ID",
+            "Created By",
             "Notes",
         ]
         rows = []
@@ -761,6 +762,12 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
             pay_dt = p.payment_date
             if hasattr(pay_dt, 'tzinfo') and pay_dt and pay_dt.tzinfo:
                 pay_dt = pay_dt.replace(tzinfo=None)
+            created_by_label = ''
+            if p.created_by_id:
+                created_by_label = (
+                    (p.created_by.get_full_name() or '').strip()
+                    or (p.created_by.username or '')
+                )
             rows.append([
                 p.member.reg_no,
                 p.member.name,
@@ -778,6 +785,7 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
                 pkg_name,
                 dur,
                 p.transaction_id or '',
+                created_by_label,
                 _format_notes(p.notes) if p.notes is not None else 'N/A',
             ])
         _populate_sheet(ws, headers, rows, date_cols=[3])
@@ -812,10 +820,12 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
             "coupon_id",
             "coupon_code",
             "refers_to_id",
+            "created_by_id",
+            "created_by_username",
             "notes",
         ]
         pay_rows = []
-        for p in PaymentHistory.objects.select_related('member', 'coupon').order_by('pk'):
+        for p in PaymentHistory.objects.select_related('member', 'coupon', 'created_by').order_by('pk'):
             pay_rows.append([
                 p.pk,
                 p.member_id,
@@ -844,6 +854,8 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
                 p.coupon_id or '',
                 p.coupon_code or '',
                 p.refers_to_id or '',
+                p.created_by_id or '',
+                p.created_by.username if p.created_by_id else '',
                 p.notes or '',
             ])
         _populate_sheet(ws, pay_headers, pay_rows, date_cols=[5, 6, 9])

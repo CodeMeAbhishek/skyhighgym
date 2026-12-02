@@ -77,7 +77,7 @@ def sales_payments_qs(
 
     qs = (
         PaymentHistory.objects.filter(refers_to__isnull=True)
-        .select_related('member', 'period', 'period__package')
+        .select_related('member', 'period', 'period__package', 'created_by')
         .order_by('-payment_date', '-pk')
     )
     if date_from is not None:

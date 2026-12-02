@@ -319,6 +319,12 @@ def create_member_from_cleaned_data(
             cgst_amount=cgst,
             sgst_amount=sgst,
             notes=notes,
+            created_by=(
+                request.user
+                if getattr(request, 'user', None) is not None
+                and getattr(request.user, 'is_authenticated', False)
+                else None
+            ),
         )
         manual_discount = cleaned.get('discount_amount')
         if manual_discount not in (None, ''):

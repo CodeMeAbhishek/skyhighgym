@@ -33,6 +33,9 @@ class Phase4ReportsTests(TestCase):
             start_date=date.today() - timedelta(days=5),
             end_date=date.today() + timedelta(days=25),
         )
+        self.user.first_name = 'Report'
+        self.user.last_name = 'Admin'
+        self.user.save(update_fields=['first_name', 'last_name'])
         self.payment = PaymentHistory.objects.create(
             member=self.active,
             payment_date=date.today(),
@@ -43,6 +46,7 @@ class Phase4ReportsTests(TestCase):
             invoice_number='INV-R1',
             cgst_amount=Decimal('90.00'),
             sgst_amount=Decimal('90.00'),
+            created_by=self.user,
         )
 
         self.expired = Member.objects.create(
@@ -89,7 +93,15 @@ class Phase4ReportsTests(TestCase):
         self.assertIn('Invoice', body)
         self.assertIn('Discount', body)
         self.assertIn('Package', body)
+        self.assertIn('Created By', body)
         self.assertIn('Active Member', body)
+        self.assertIn('Report Admin', body)
+
+    def test_payment_list_shows_staff(self):
+        resp = self.client.get(reverse('members:payment_list'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Staff')
+        self.assertContains(resp, 'Report Admin')
 
     def test_balance_due_report(self):
         resp = self.client.get(reverse('members:report_balance_due'))

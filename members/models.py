@@ -82,6 +82,14 @@ class PaymentHistory(models.Model):
         default=None,
         help_text='Manual surcharge added on sale (₹)',
     )
+    created_by = models.ForeignKey(
+        'auth.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='recorded_payments',
+        help_text='Staff user who created this payment / invoice',
+    )
 
     # Optional link for refunds to reference the original successful payment
     refers_to = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL, related_name='refunds')

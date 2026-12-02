@@ -194,6 +194,8 @@ def sales_report(request):
     if fmt in {'xlsx', 'csv'}:
         if not _can_export_payment_reports(request.user):
             raise PermissionDenied('You do not have permission to export sales reports.')
+        from members.utils.payment_staff import payment_staff_label
+
         headers = [
             'Date',
             'Invoice',
@@ -211,6 +213,7 @@ def sales_report(request):
             'SGST',
             'Remaining',
             'Transaction ID',
+            'Created By',
             'Notes',
         ]
         rows = []
@@ -236,6 +239,7 @@ def sales_report(request):
                     p.sgst_amount,
                     p.rem_amount,
                     p.transaction_id or '',
+                    payment_staff_label(p.created_by) if p.created_by_id else '',
                     p.notes or '',
                 ]
             )
