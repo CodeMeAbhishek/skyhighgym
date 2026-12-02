@@ -67,6 +67,22 @@ class BiodataRelayTests(TestCase):
         self._upload(FACE_LINE)
         self.assertEqual(self._queued(self.secondary), [])
 
+    def test_upload_during_a_reader_query_is_stored_but_not_relayed(self):
+        # 'DATA QUERY USERINFO' makes the reader upload every stored face; relaying them would swap
+        # both readers' faces and queue thousands of commands (seen live 2026-12-02).
+        DeviceCommandQueue.objects.create(
+            device=self.primary, cmd_id=1, cmd_body='DATA QUERY USERINFO', status=DeviceCommandQueue.STATUS_SENT,
+        )
+        self._upload(FACE_LINE)
+        self.assertTrue(DeviceBioTemplate.objects.filter(device=self.primary, pin=PIN).exists())
+        self.assertEqual(self._queued(self.secondary), [])
+
+    def test_bulk_upload_is_stored_but_not_relayed(self):
+        lines = [FACE_LINE.replace(PIN, f'98000000{i:02d}') for i in range(6)]
+        self._upload('\n'.join(lines))
+        self.assertEqual(DeviceBioTemplate.objects.filter(device=self.primary).count(), 6)
+        self.assertEqual(self._queued(self.secondary), [])
+
     def test_upload_from_unregistered_serial_is_ignored(self):
         # /iclock/ has no auth: an unknown serial must never be able to push faces onto the door readers.
         self._upload(FACE_LINE, sn='FAKE0000001')

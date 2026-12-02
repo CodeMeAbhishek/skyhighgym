@@ -249,18 +249,43 @@ def _kv_fields(line: str) -> dict:
     return fields
 
 
+MAX_RELAY_PER_UPLOAD = 5  # an enrollment uploads one face; bigger uploads are reader dumps
+
+
+def _parse_biodata(body: str, sn: str) -> list[tuple[str, dict]]:
+    """(device's own field string, parsed fields) for each complete 'BIODATA Pin=..<TAB>..<TAB>Tmp=..' line."""
+    parsed = []
+    for raw_line in body.splitlines():
+        line = raw_line.strip()
+        if line[:8].upper() == 'BIODATA ':
+            line = line[8:].strip()
+        fields = _kv_fields(line)
+        try:
+            fields['type'] = int(fields.get('type', ''))
+            fields['no'] = int(fields.get('no') or 0)
+            fields['index'] = int(fields.get('index') or 0)
+        except ValueError:
+            fields['type'] = None
+        if fields.get('pin') and fields.get('tmp') and fields['type'] is not None:
+            parsed.append((line, fields))
+        elif line:
+            logger.warning('ADMS BIODATA unparsed line sn=%s: %.150s', sn, line.split('Tmp=')[0].split('tmp=')[0])
+    return parsed
+
+
 def _handle_biodata(body: str, sn: str) -> int:
     """
-    Store templates a device uploaded and relay each new one to every other active device.
+    Store face/fingerprint templates a reader uploaded; relay new enrollments to every other active reader.
 
-    Line format (ZKTeco PUSH):
-      BIODATA Pin=..<TAB>No=..<TAB>Index=..<TAB>Valid=..<TAB>Duress=..<TAB>Type=..<TAB>MajorVer=..<TAB>MinorVer=..<TAB>Format=..<TAB>Tmp=..
-    The device's own field string is relayed verbatim as 'DATA UPDATE BIODATA <fields>'.
-    Members blocked in SHG are never relayed. Returns number of templates relayed.
+    A reader uploads one face by itself right after an enrollment — that is relayed as
+    'DATA UPDATE BIODATA <device's own fields>'. While answering a DATA QUERY it dumps every stored
+    face: those are stored only, otherwise both readers overwrite each other's faces with thousands
+    of commands (happened live 2026-12-02). Members blocked in SHG are never relayed.
+    Returns number of templates relayed.
     """
     import hashlib
 
-    from members.models import Device, DeviceBioTemplate
+    from members.models import Device, DeviceBioTemplate, DeviceCommandQueue
     from members.utils.device_access import _enroll_cmd_body, queue_raw_command
     from members.utils.punch_ingest import find_member_by_pin
 
@@ -268,34 +293,28 @@ def _handle_biodata(body: str, sn: str) -> int:
     if source is None:
         logger.warning('ADMS BIODATA from unregistered sn=%r ignored', sn)
         return 0
-    targets = list(Device.objects.filter(is_active=True).exclude(pk=source.pk))
+
+    templates = _parse_biodata(body, sn)
+    answering_query = DeviceCommandQueue.objects.filter(
+        device=source, status=DeviceCommandQueue.STATUS_SENT, cmd_body__startswith='DATA QUERY',
+    ).exists()
+    relay = not answering_query and len(templates) <= MAX_RELAY_PER_UPLOAD
+    if templates and not relay and not answering_query:
+        logger.warning('ADMS BIODATA sn=%s sent %d templates at once: stored, not relayed', sn, len(templates))
+    targets = list(Device.objects.filter(is_active=True).exclude(pk=source.pk)) if relay else []
     relayed = 0
 
-    for raw_line in body.splitlines():
-        line = raw_line.strip()
-        if line[:8].upper() == 'BIODATA ':
-            line = line[8:].strip()
-        fields = _kv_fields(line)
-        pin, tmp = fields.get('pin', ''), fields.get('tmp', '')
-        try:
-            bio_type = int(fields.get('type', ''))
-            bio_no = int(fields.get('no') or 0)
-            bio_index = int(fields.get('index') or 0)
-        except ValueError:
-            bio_type = None
-        if not pin or not tmp or bio_type is None:
-            if line:
-                preview = line.split('Tmp=')[0].split('tmp=')[0]
-                logger.warning('ADMS BIODATA unparsed line sn=%s: %.150s', sn, preview)
-            continue
-
-        digest = hashlib.sha1(tmp.encode('utf-8')).hexdigest()
-        key = dict(device=source, pin=pin, bio_type=bio_type, bio_no=bio_no, bio_index=bio_index)
+    for line, fields in templates:
+        pin = fields['pin']
+        digest = hashlib.sha1(fields['tmp'].encode('utf-8')).hexdigest()
+        key = dict(device=source, pin=pin, bio_type=fields['type'], bio_no=fields['no'], bio_index=fields['index'])
         if DeviceBioTemplate.objects.filter(template_hash=digest, **key).exists():
             continue  # same template re-uploaded — already relayed
         DeviceBioTemplate.objects.update_or_create(
             **key, defaults={'raw_line': line, 'template_hash': digest},
         )
+        if not relay:
+            continue
 
         member = find_member_by_pin(pin)
         if member is not None and member.is_device_blocked:

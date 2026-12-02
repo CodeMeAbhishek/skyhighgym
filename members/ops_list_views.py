@@ -256,7 +256,8 @@ def device_roster_refresh(request, pk):
     request_reader_roster(device)
     messages.success(
         request,
-        f'Asked {device.name or device.serial_number} for its user list. Reload this page in about a minute.',
+        f'Asked {device.name or device.serial_number} for its user list. It sends everyone it holds, '
+        'which takes several minutes; reload this page then.',
     )
     return redirect('members:device_roster', pk=device.pk)
 
