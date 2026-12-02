@@ -5121,8 +5121,23 @@ def member_id_card_print(request, pk, membership_pk):
     return render(request, 'members/member_id_card.html', ctx)
 
 
-def _build_invoice_context(payment):
-    """Shared invoice template context for view + email."""
+INVOICE_BALANCE_MODES = ('issued', 'current')
+
+
+def _invoice_balance_mode(request):
+    """Invoice screen toggle: ?balance=issued|current (also posted by send forms)."""
+    mode = request.POST.get('balance') or request.GET.get('balance') or 'issued'
+    return mode if mode in INVOICE_BALANCE_MODES else 'issued'
+
+
+def _build_invoice_context(payment, balance_mode='issued'):
+    """Shared invoice template context for view + email.
+
+    balance_mode: 'issued' prints the balance as on the bill date (a reprint never
+    changes); 'current' counts dues collected later as paid on this bill.
+    """
+    if balance_mode not in INVOICE_BALANCE_MODES:
+        balance_mode = 'issued'
     from django.db.models import Sum
     from decimal import Decimal
 
@@ -5287,21 +5302,33 @@ def _build_invoice_context(payment):
 
     # Staff who recorded the payment (created_by) is internal-only — never print on invoices.
 
-    # GymOWl payment log: every receipt on this membership, not only the open bill.
+    # Other receipts for the same sale (same membership + payment type): earlier ones
+    # make this a balance payment; later ones are dues collected after this bill.
+    # They feed the totals only — the payment log prints this payment alone.
+    earlier_sale_payments = []
+    later_sale_payments = []
+    if not is_refund and period is not None:
+        def _order_key(row):
+            return (row.payment_date or date.min, row.pk)
+
+        this_key = _order_key(payment)
+        for row in PaymentHistory.objects.filter(
+            member=member,
+            period=period,
+            payment_type=payment.payment_type,
+            refers_to__isnull=True,
+        ).exclude(pk=payment.pk):
+            if _order_key(row) < this_key:
+                earlier_sale_payments.append(row)
+            else:
+                later_sale_payments.append(row)
+        earlier_sale_payments.sort(key=_order_key)
+        later_sale_payments.sort(key=_order_key)
+
     def _log_money(value):
         return f'{Decimal(str(value or 0)):,.2f}'
 
-    if is_refund:
-        log_payments = [payment]
-    else:
-        log_qs = PaymentHistory.objects.filter(member=member, refers_to__isnull=True)
-        if period is not None:
-            log_qs = log_qs.filter(period=period)
-        else:
-            log_qs = log_qs.filter(pk=payment.pk)
-        log_payments = list(log_qs.order_by('payment_date', 'pk'))
-        if not any(row.pk == payment.pk for row in log_payments):
-            log_payments.append(payment)
+    log_payments = [payment]
 
     payment_log = []
     for row in log_payments:
@@ -5399,7 +5426,22 @@ def _build_invoice_context(payment):
         'PP payment on creation',
     }
     raw_notes = (payment.notes or '').strip()
-    invoice_data['comments'] = '' if raw_notes in _auto_notes else raw_notes
+    comments = '' if raw_notes in _auto_notes else raw_notes
+
+    def _bill_of(row):
+        return (row.invoice_number or '').strip() or f'{row.pk:03d}'
+
+    if earlier_sale_payments:
+        lead = f'Balance payment against bill {_bill_of(earlier_sale_payments[0])}'
+        # collect_member_dues stamps its own "Balance payment — …" note; replace it.
+        comments = lead if comments.startswith('Balance payment') else (
+            f'{lead}\n{comments}' if comments else lead
+        )
+    if balance_mode == 'current' and later_sale_payments:
+        later_bills = ', '.join(_bill_of(row) for row in later_sale_payments)
+        note = f'Amount paid includes dues collected later (bill {later_bills})'
+        comments = f'{comments}\n{note}' if comments else note
+    invoice_data['comments'] = comments
     # Legacy key kept empty so old Remarks amount echo is not printed.
     invoice_data['remarks'] = ''
 
@@ -5493,20 +5535,37 @@ def _build_invoice_context(payment):
         for line in (invoice_data.get('invoice_lines') or [])
     )
 
-    # GymOWl face totals. Plan / Grand / Payable are the sale, not this installment.
-    # Discount is the sale discount only — unpaid balance is its own line.
+    # GymOWl face totals for THIS bill. Always: Grand − Discount + Surcharge
+    # = Payable = Amount Paid + Balance.
     paid = Decimal(str(display_amount or 0))
-    balance = Decimal(str(payment.rem_amount or 0))
-    if balance < 0:
-        balance = Decimal('0')
-    sale_total = list_price if list_price > 0 else paid
-    if sale_total < paid + balance:
-        sale_total = paid + balance
-    face_discount = coupon_disc if coupon_disc > 0 else Decimal('0')
+    balance = max(Decimal('0'), Decimal(str(payment.rem_amount or 0)))
     face_surcharge = Decimal(str(getattr(payment, 'surcharge_amount', 0) or 0))
-    payable = sale_total - face_discount + face_surcharge
-    if payable < 0:
-        payable = Decimal('0')
+    later_total = sum(
+        (Decimal(str(row.amount or 0)) for row in later_sale_payments), Decimal('0')
+    )
+    invoice_data['balance_mode'] = balance_mode
+    invoice_data['balance_mode_differs'] = later_total > 0
+    if is_refund:
+        sale_total = list_price if list_price > 0 else paid
+        if sale_total < paid + balance:
+            sale_total = paid + balance
+        face_discount = coupon_disc if coupon_disc > 0 else Decimal('0')
+        payable = max(Decimal('0'), sale_total - face_discount + face_surcharge)
+    else:
+        # collect_member_dues zeroes the original's rem_amount, so dues collected
+        # later are added back: to the balance (as on bill date) or to paid (current).
+        if balance_mode == 'current':
+            paid += later_total
+        else:
+            balance += later_total
+        payable = paid + balance
+        if earlier_sale_payments:
+            # Balance receipt: the plan price was billed on the first receipt.
+            sale_total = payable - face_surcharge
+        else:
+            sale_total = max(list_price, payable + coupon_disc - face_surcharge)
+        # Coupon plus any price agreed below the plan rate.
+        face_discount = sale_total + face_surcharge - payable
 
     def _inr(value):
         return f'{Decimal(str(value or 0)):,.2f}'
@@ -5552,7 +5611,7 @@ def generate_invoice(request, pk, payment_pk):
         member_id=pk,
     )
     member = payment.member
-    invoice_data = _build_invoice_context(payment)
+    invoice_data = _build_invoice_context(payment, _invoice_balance_mode(request))
     invoice_data['for_email'] = False
     invoice_data['email_send_success'] = request.session.pop('invoice_email_sent', None)
     invoice_data['email_send_error'] = request.session.pop('invoice_email_error', None)
@@ -5633,7 +5692,7 @@ def send_invoice_email(request, pk, payment_pk):
         return redirect('members:generate_invoice', pk=pk, payment_pk=payment_pk)
 
     try:
-        invoice_data = _build_invoice_context(payment)
+        invoice_data = _build_invoice_context(payment, _invoice_balance_mode(request))
         invoice_data['for_email'] = True
         invoice_data['email_send_success'] = None
         invoice_data['email_send_error'] = None
@@ -5739,7 +5798,10 @@ def send_invoice_email(request, pk, payment_pk):
             f'Failed to send invoice email ({friendly_client_smtp_error(e)}).'
         )
 
-    return redirect('members:generate_invoice', pk=pk, payment_pk=payment_pk)
+    back = reverse('members:generate_invoice', args=[pk, payment_pk])
+    if _invoice_balance_mode(request) == 'current':
+        back += '?balance=current'
+    return redirect(back)
 
 
 @login_required
@@ -5756,6 +5818,8 @@ def send_invoice_whatsapp(request, pk, payment_pk):
     payment = get_object_or_404(PaymentHistory, pk=payment_pk, member_id=pk)
     member = payment.member
     redirect_to = reverse('members:generate_invoice', args=[pk, payment_pk])
+    if _invoice_balance_mode(request) == 'current':
+        redirect_to += '?balance=current'
 
     if payment.refers_to_id:
         request.session['invoice_whatsapp_error'] = (
@@ -5774,7 +5838,7 @@ def send_invoice_whatsapp(request, pk, payment_pk):
         return redirect(redirect_to)
 
     try:
-        invoice_data = _build_invoice_context(payment)
+        invoice_data = _build_invoice_context(payment, _invoice_balance_mode(request))
         invoice_data['for_email'] = True
         invoice_data['email_send_success'] = None
         invoice_data['email_send_error'] = None

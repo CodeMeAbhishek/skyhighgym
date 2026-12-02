@@ -107,6 +107,28 @@
     @media (prefers-reduced-motion: reduce) {
         .btn-spinner { animation: none; }
     }
+    .invoice-balance-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 13px;
+    }
+    .invoice-balance-toggle__label { font-weight: 700; color: #333; margin-right: 2px; }
+    .invoice-balance-toggle__opt {
+        padding: 7px 12px;
+        border: 1px solid #ced4da;
+        border-radius: 6px;
+        background: #fff;
+        color: #333;
+        text-decoration: none;
+        font-weight: 600;
+    }
+    .invoice-balance-toggle__opt.is-active {
+        background: {{ gym.accent_color|default:'#1a1a1a' }};
+        border-color: {{ gym.accent_color|default:'#1a1a1a' }};
+        color: {{ gym.accent_text_color|default:'#ffffff' }};
+    }
+    .invoice-balance-toggle__opt:focus-visible { outline: 2px solid #0d6efd; outline-offset: 2px; }
 </style>
 {% endblock %}
 
@@ -149,6 +171,17 @@
                 WhatsApp Invoice
             </button>
         {% endif %}
+        {% if balance_mode_differs %}
+        <div class="invoice-balance-toggle" role="group" aria-label="Balance shown on this invoice">
+            <span class="invoice-balance-toggle__label">Balance:</span>
+            <a href="?balance=issued" class="invoice-balance-toggle__opt{% if balance_mode == 'issued' %} is-active{% endif %}"
+               {% if balance_mode == 'issued' %}aria-current="true"{% endif %}
+               title="Balance as it was when this bill was issued">As on bill date</a>
+            <a href="?balance=current" class="invoice-balance-toggle__opt{% if balance_mode == 'current' %} is-active{% endif %}"
+               {% if balance_mode == 'current' %}aria-current="true"{% endif %}
+               title="Count dues collected later as paid on this bill">Current</a>
+        </div>
+        {% endif %}
     </div>
 
     {% if member_email %}
@@ -160,7 +193,7 @@
             </div>
             <div class="confirm-dialog-actions">
                 <button type="button" class="confirm-btn cancel" id="cancelSendInvoice"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
-                <a href="{% url 'members:send_invoice_email' member.pk payment.pk %}"
+                <a href="{% url 'members:send_invoice_email' member.pk payment.pk %}?balance={{ balance_mode|default:'issued' }}"
                    class="confirm-btn send"
                    id="confirmSendInvoice"
                    style="text-decoration:none; display:inline-block;">
@@ -182,6 +215,7 @@
             </div>
             <form method="post" action="{% url 'members:send_invoice_whatsapp' member.pk payment.pk %}" id="whatsappInvoiceForm" class="confirm-dialog-actions">
                 {% csrf_token %}
+                <input type="hidden" name="balance" value="{{ balance_mode|default:'issued' }}">
                 <button type="button" class="confirm-btn cancel" id="cancelSendWhatsApp"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
                 <button type="submit" class="confirm-btn send" id="confirmSendWhatsApp"><i class="fab fa-whatsapp" aria-hidden="true"></i> Send WhatsApp</button>
             </form>

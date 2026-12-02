@@ -212,3 +212,131 @@ class InvoicePrintingTests(TestCase):
         self.assertEqual(ctx['comments'], 'Paid by UPI — ref 8821')
         html = render_to_string('members/_invoice_document.html', ctx)
         self.assertIn('Paid by UPI — ref 8821', html)
+
+class InvoiceOwnPaymentTotalsTests(TestCase):
+    """Each invoice prints only its own payment, and the totals box adds up."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.package, _ = MembershipPackage.objects.get_or_create(
+            name='Invoice Totals GP',
+            defaults={
+                'category': MembershipPackage.CATEGORY_GENERAL,
+                'duration_value': 1,
+                'duration_unit': MembershipPackage.UNIT_MONTHS,
+                'rack_rate': Decimal('1180.00'),
+                'base_rate': Decimal('1180.00'),
+                'program_type': 'GP',
+                'sort_order': 98,
+                'is_active': True,
+            },
+        )
+
+    def _pay(self, member, period, amount, *, rem=0, coupon=None, bill, when=None):
+        return PaymentHistory.objects.create(
+            member=member,
+            period=period,
+            payment_date=when or date.today(),
+            amount=Decimal(str(amount)),
+            rem_amount=Decimal(str(rem)),
+            discount_amount=Decimal(str(coupon)) if coupon is not None else None,
+            payment_type='GYM',
+            payment_method='CASH',
+            invoice_number=bill,
+            apply_taxes=False,
+        )
+
+    def _totals(self, ctx):
+        return (
+            ctx['grand_total'],
+            ctx['discount_display'],
+            ctx['payable_amount'],
+            ctx['amount_paid'],
+            ctx['balance_amount'],
+        )
+
+    def _assert_adds_up(self, ctx):
+        dec = lambda k: Decimal(ctx[k].replace(',', ''))
+        self.assertEqual(
+            dec('grand_total') - dec('discount_display') + dec('surcharge_display'),
+            dec('payable_amount'),
+        )
+        self.assertEqual(dec('payable_amount'), dec('amount_paid') + dec('balance_amount'))
+
+    def _installments(self):
+        """700 paid (+100 coupon, 380 due), then dues of 380 collected later."""
+        member = _minimal_member()
+        period = _period(member, self.package)
+        first = self._pay(member, period, 700, rem=380, coupon=100, bill='TOT/1',
+                          when=date(2026, 11, 1))
+        second = self._pay(member, period, 380, rem=0, bill='TOT/2', when=date(2026, 11, 10))
+        first.rem_amount = Decimal('0')  # what collect_member_dues does
+        first.save(update_fields=['rem_amount'])
+        return first, second
+
+    def test_log_prints_only_this_payment(self):
+        member = _minimal_member()
+        old = self._pay(member, _period(member, self.package), 1180, bill='TOT/OLD',
+                        when=date(2026, 1, 5))
+        new = self._pay(member, _period(member, self.package), 1180, bill='TOT/NEW')
+        first, second = self._installments()
+        for payment in (old, new, first, second):
+            log = _build_invoice_context(payment)['payment_log']
+            self.assertEqual([row['id'] for row in log], [payment.pk])
+
+    def test_first_receipt_balance_as_on_bill_date(self):
+        first, _second = self._installments()
+        ctx = _build_invoice_context(first)
+        self.assertEqual(
+            self._totals(ctx), ('1,180.00', '100.00', '1,080.00', '700.00', '380.00')
+        )
+        self._assert_adds_up(ctx)
+
+    def test_first_receipt_current_balance(self):
+        first, _second = self._installments()
+        ctx = _build_invoice_context(first, balance_mode='current')
+        self.assertEqual(
+            self._totals(ctx), ('1,180.00', '100.00', '1,080.00', '1,080.00', '0.00')
+        )
+        self.assertIn('TOT/2', ctx['comments'])
+        self.assertTrue(ctx['balance_mode_differs'])
+        self.assertEqual([row['id'] for row in ctx['payment_log']], [first.pk])
+        self._assert_adds_up(ctx)
+
+    def test_balance_receipt_is_its_own_bill(self):
+        _first, second = self._installments()
+        ctx = _build_invoice_context(second)
+        self.assertEqual(
+            self._totals(ctx), ('380.00', '0.00', '380.00', '380.00', '0.00')
+        )
+        self.assertIn('TOT/1', ctx['comments'])
+        self._assert_adds_up(ctx)
+
+    def test_negotiated_price_shows_as_discount(self):
+        member = _minimal_member()
+        payment = self._pay(member, _period(member, self.package), 1000, bill='TOT/NEG')
+        ctx = _build_invoice_context(payment)
+        self.assertEqual(
+            self._totals(ctx), ('1,180.00', '180.00', '1,000.00', '1,000.00', '0.00')
+        )
+        self._assert_adds_up(ctx)
+
+    def test_invoice_screen_balance_toggle(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+
+        first, _second = self._installments()
+        admin = get_user_model().objects.create_superuser('inv_toggle', 'inv_toggle@example.com', 'x')
+        self.client.force_login(admin)
+        url = reverse('members:generate_invoice', args=[first.member_id, first.pk])
+
+        issued = self.client.get(url)
+        self.assertEqual(issued.context['balance_amount'], '380.00')
+        self.assertContains(issued, 'invoice-balance-toggle')
+
+        current = self.client.get(url + '?balance=current')
+        self.assertEqual(current.context['balance_amount'], '0.00')
+        self.assertEqual(current.context['amount_paid'], '1,080.00')
+
+        bogus = self.client.get(url + '?balance=nope')
+        self.assertEqual(bogus.context['balance_mode'], 'issued')
