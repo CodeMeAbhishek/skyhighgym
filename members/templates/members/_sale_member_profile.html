@@ -48,8 +48,7 @@
   }
 </style>
 
-{% with profile_has_errors=form.phone.errors|default:form.email.errors|default:form.aadhaar_number.errors|default:form.is_vaccinated.errors|default:form.gstin.errors %}
-<details class="sale-profile-section sale-member-profile mb-3"{% if profile_has_errors %} open{% endif %}>
+<details class="sale-profile-section sale-member-profile mb-3"{% if form.phone.errors or form.email.errors or form.aadhaar_number.errors or form.is_vaccinated.errors or form.gstin.errors %} open{% endif %}>
   <summary>
     Member / billing details
     <span class="text-muted fw-normal">(optional — phone &amp; docs already on file)</span>
@@ -131,4 +130,3 @@
     </details>
   </div>
 </details>
-{% endwith %}

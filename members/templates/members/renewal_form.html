@@ -1,7 +1,5 @@
 {% extends 'base.html' %}
 {% load static %}
-{% load membership_tags %}
-{% load members_extras %}
 
 {% block title %}{{ sale_copy.page_title }} — {{ member.name }} | {{ gym.short_name }}{% endblock %}
 
@@ -220,7 +218,7 @@
           </div>
           <div class="form-check mt-3">
             <input class="form-check-input" type="checkbox" name="add_pp_ui" id="id_add_pp_ui"
-                   {% if form.add_pp.value or form.renew_pp.value %}checked{% endif %}>
+                   {% if form.add_pp.value or form.renew_pp.value %} checked{% endif %}>
             <label class="form-check-label" for="id_add_pp_ui">
               Also add / renew Personal Programme on the <strong>same invoice</strong>
             </label>
@@ -410,12 +408,19 @@
 
 {% block extrajs %}
 <script src="{% static 'shg_payment_extras.js' %}"></script>
+<script type="application/json" id="renew-package-meta">{{ package_meta_json|default:"{}"|safe }}</script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
   var form = document.getElementById('renewal-sale-form');
   if (!form) return;
 
-  var PACKAGE_META = {{ package_meta_json|default:"{}"|safe }};
+  var PACKAGE_META = {};
+  try {
+    var metaEl = document.getElementById('renew-package-meta');
+    PACKAGE_META = JSON.parse((metaEl && metaEl.textContent) ? metaEl.textContent : '{}');
+  } catch (e) {
+    PACKAGE_META = {};
+  }
   var packageSelect = document.getElementById('id_renewal_package');
   var planSelect = document.getElementById('id_renewal_plan');
   var startDateInput = document.getElementById('id_renewal_start_date');
