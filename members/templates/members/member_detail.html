@@ -730,5 +730,23 @@
         var a = active.getBoundingClientRect(), s = strip.getBoundingClientRect();
         strip.scrollLeft += (a.left - s.left) - (s.width - a.width) / 2;
     });
+
+    /* Row menus live inside overflow:auto tables, which clip them.
+       Park the open menu on document.body so Invoice/Edit/Refund/Delete all show. */
+    document.addEventListener('show.bs.dropdown', function (event) {
+        var toggle = event.target;
+        if (!toggle || !toggle.closest || !toggle.closest('.membership-owl-table-wrap')) return;
+        var menu = toggle.parentElement && toggle.parentElement.querySelector('.dropdown-menu');
+        if (!menu || menu.parentElement === document.body) return;
+        menu._shgHome = menu.parentElement;
+        toggle._shgMenu = menu;
+        document.body.appendChild(menu);
+    });
+    document.addEventListener('hidden.bs.dropdown', function (event) {
+        var toggle = event.target;
+        var menu = toggle && toggle._shgMenu;
+        if (!menu || !menu._shgHome) return;
+        menu._shgHome.appendChild(menu);
+    });
 </script>
 {% endblock %}

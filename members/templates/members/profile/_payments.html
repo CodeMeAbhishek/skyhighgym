@@ -44,10 +44,10 @@
                     <td><span class="profile-status profile-status-{{ row.status|lower }}">{{ row.status }}</span></td>
                     <td class="text-end">
                         <div class="dropdown">
-                            <button class="btn btn-link text-dark p-1" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Payment actions">
+                            <button class="btn btn-link text-dark p-1" type="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" aria-label="Payment actions">
                                 <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
                             </button>
-                            <ul class="dropdown-menu dropdown-menu-end">
+                            <ul class="dropdown-menu dropdown-menu-end shg-actions-menu">
                                 {% if can_invoice_payment %}
                                 <li><a class="dropdown-item" href="{% url 'members:generate_invoice' member.pk p.pk %}" target="_blank" rel="noopener"><i class="fas fa-file-invoice fa-fw me-2" aria-hidden="true"></i>Invoice</a></li>
                                 {% endif %}
