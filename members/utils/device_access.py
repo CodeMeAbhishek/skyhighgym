@@ -26,23 +26,28 @@ def _next_cmd_id(device) -> int:
     return (last + 1) if last else 1
 
 
-def _push_to_all_devices(cmd_body: str, linked_log: DeviceCommandLog) -> int:
-    """Queue cmd_body to all active devices. Returns number of devices queued."""
+def queue_raw_command(device, cmd_body: str, linked_log: DeviceCommandLog | None = None):
+    """Append one ADMS command to a device's queue; served on its next getrequest poll."""
     from django.db import transaction
     from members.models import Device, DeviceCommandQueue
+    with transaction.atomic():
+        # Lock device row so concurrent callers can't race on the same cmd_id.
+        Device.objects.select_for_update().get(pk=device.pk)
+        return DeviceCommandQueue.objects.create(
+            device=device,
+            cmd_id=_next_cmd_id(device),
+            cmd_body=cmd_body,
+            linked_log=linked_log,
+        )
+
+
+def _push_to_all_devices(cmd_body: str, linked_log: DeviceCommandLog) -> int:
+    """Queue cmd_body to all active devices. Returns number of devices queued."""
+    from members.models import Device
     queued = 0
     for device in Device.objects.filter(is_active=True):
-        with transaction.atomic():
-            # Lock device row so concurrent callers can't race on the same cmd_id.
-            Device.objects.select_for_update().get(pk=device.pk)
-            last = DeviceCommandQueue.objects.filter(device=device).order_by('-cmd_id').values_list('cmd_id', flat=True).first()
-            DeviceCommandQueue.objects.create(
-                device=device,
-                cmd_id=(last + 1) if last else 1,
-                cmd_body=cmd_body,
-                linked_log=linked_log,
-            )
-            queued += 1
+        queue_raw_command(device, cmd_body, linked_log)
+        queued += 1
     return queued
 
 
@@ -84,9 +89,10 @@ def queue_device_command(
         # ZAM180-NF: DATA UPDATE user EndTime= confirmed ignored by firmware.
         # Only reliable block = delete user+template from device. Member must re-enroll after unblock.
         cmd_body = _delete_cmd_body(pin) if pin else ''
-        from members.models import DevicePinUser
+        from members.models import DeviceBioTemplate, DevicePinUser
         if pin:
             DevicePinUser.objects.filter(pin=pin).delete()
+            DeviceBioTemplate.objects.filter(pin=pin).delete()
         default_detail = f'Queued live BLOCK — user deleted from device ({cmd_body[:60]}). Re-enroll needed after unblock.' if live else 'Software block only (DEVICE_COMMANDS_LIVE off)'
 
     elif action == DeviceCommandLog.ACTION_UNBLOCK:
@@ -113,6 +119,9 @@ def queue_device_command(
         # Soft-deactivate any active mapping for this member
         DeviceUserMapping.objects.filter(member=member, is_active=True).update(is_active=False)
         cmd_body = _delete_cmd_body(pin) if pin else ''
+        if pin:
+            from members.models import DeviceBioTemplate
+            DeviceBioTemplate.objects.filter(pin=pin).delete()
         default_detail = 'Queued live DELETE to device' if live else 'Software mapping deactivated (DEVICE_COMMANDS_LIVE off)'
 
     else:

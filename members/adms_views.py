@@ -104,36 +104,58 @@ def adms_getrequest(request):
     return HttpResponse('OK', content_type='text/plain')
 
 
+def _devicecmd_results(request) -> list[tuple[str, str]]:
+    """
+    (ID, Return) pairs a device reported, one body line per command: ID=<id>&Return=<code>&CMD=<name>.
+
+    Devices send this as application/octet-stream, so Django leaves request.POST empty —
+    the raw body must be parsed.
+    """
+    from urllib.parse import parse_qs
+
+    results = []
+    for line in request.body.decode('utf-8', errors='replace').splitlines():
+        params = parse_qs(line.strip(), keep_blank_values=True)
+        if 'ID' in params:
+            results.append((params['ID'][0], params.get('Return', [''])[0]))
+    if not results:
+        cmd_id = request.GET.get('ID', '') or request.GET.get('CmdID', '')
+        if cmd_id:
+            results.append((cmd_id, request.GET.get('Return', '')))
+    return results
+
+
 @csrf_exempt
 def adms_devicecmd(request):
     """
-    Device reports command execution result here.
+    Device reports command results here: POST /iclock/devicecmd.aspx?SN=<sn>
 
-    Device POSTs with SN in query string, ID/Return/CMD in POST body:
-      POST /iclock/devicecmd.aspx?SN=<sn>
-      Body: ID=<cmd_id>&Return=<val>&CMD=DATA
-
-    Return >= 0 = success; negative = error.
-    Note: 'ID' not 'CmdID' — matches ADMS spec (s0x90/zkteco-adms reference).
+    Return >= 0 = success; negative = error (-1004 = command not supported by this firmware).
     """
     from django.utils import timezone
     from members.models import Device, DeviceCommandLog, DeviceCommandQueue
 
     sn = request.GET.get('SN', '')
-    # ID and Return come in the POST body; fall back to GET for older firmware variants
-    cmd_id_str = request.POST.get('ID', '') or request.GET.get('ID', '') or request.GET.get('CmdID', '')
-    ret_val_str = request.POST.get('Return', '') or request.GET.get('Return', '')
+    device = Device.objects.filter(serial_number=sn).first()
+    if device is None:
+        return HttpResponse('OK', content_type='text/plain')
 
-    try:
-        device = Device.objects.get(serial_number=sn)
-        cmd_id = int(cmd_id_str)
-        ret_val = int(ret_val_str)
-        entry = DeviceCommandQueue.objects.get(device=device, cmd_id=cmd_id)
+    for cmd_id_str, ret_val_str in _devicecmd_results(request):
+        try:
+            cmd_id, ret_val = int(cmd_id_str), int(ret_val_str)
+        except ValueError:
+            logger.warning('ADMS devicecmd SN=%s unrecognised result ID=%r Return=%r', sn, cmd_id_str, ret_val_str)
+            continue
+        entry = DeviceCommandQueue.objects.filter(device=device, cmd_id=cmd_id).first()
+        if entry is None:
+            logger.warning('ADMS devicecmd SN=%s result for unknown CmdID=%s Return=%s', sn, cmd_id, ret_val)
+            continue
         success = ret_val >= 0
         new_status = DeviceCommandQueue.STATUS_ACK if success else DeviceCommandQueue.STATUS_FAILED
         DeviceCommandQueue.objects.filter(pk=entry.pk).update(
             status=new_status,
             acked_at=timezone.now(),
+            return_code=ret_val,
         )
         if entry.linked_log_id:
             if not success:
@@ -151,10 +173,8 @@ def adms_devicecmd(request):
                     DeviceCommandLog.objects.filter(pk=entry.linked_log_id).update(
                         status=DeviceCommandLog.STATUS_SENT,
                     )
-        level = logger.info if success else logger.warning
-        level('ADMS devicecmd SN=%s CmdID=%s Return=%s → %s', sn, cmd_id, ret_val, new_status)
-    except (Device.DoesNotExist, DeviceCommandQueue.DoesNotExist, ValueError, TypeError):
-        pass
+        if not success:
+            logger.warning('ADMS devicecmd SN=%s CmdID=%s Return=%s FAILED: %.40s', sn, cmd_id, ret_val, entry.cmd_body)
 
     return HttpResponse('OK', content_type='text/plain')
 
@@ -183,22 +203,6 @@ def adms_trigger_userinfo(request):
     from members.models import Device
     updated = Device.objects.filter(is_active=True).update(pending_command='C:DATA:USERINFO')
     logger.info('ADMS trigger-userinfo queued for %d devices', updated)
-    return HttpResponse(f'queued:{updated}', content_type='text/plain')
-
-
-@csrf_exempt
-def adms_trigger_biodata(request):
-    """
-    POST /iclock/trigger-biodata/ — queue a BIODATA fetch for all active devices.
-
-    The device will push all stored face/fingerprint templates to /iclock/cdata.aspx?table=biodata.
-    Templates are then redistributed to all other devices automatically.
-    """
-    if request.method != 'POST':
-        return HttpResponse(status=405)
-    from members.models import Device
-    updated = Device.objects.filter(is_active=True).update(pending_command='C:DATA:BIODATA')
-    logger.info('ADMS trigger-biodata queued for %d devices', updated)
     return HttpResponse(f'queued:{updated}', content_type='text/plain')
 
 
@@ -278,66 +282,77 @@ def _handle_userinfo(body: str, sn: str) -> tuple[int, int]:
     return upserted, auto_matched
 
 
+def _kv_fields(line: str) -> dict:
+    """'Pin=1<TAB>Type=9<TAB>Tmp=..' → {'pin': '1', 'type': '9', 'tmp': '..'} (keys lower-cased)."""
+    fields = {}
+    for part in line.split('\t'):
+        key, sep, value = part.partition('=')
+        if sep:
+            fields[key.strip().lower()] = value.strip()
+    return fields
+
+
 def _handle_biodata(body: str, sn: str) -> int:
     """
-    Parse biodata lines pushed by the device and redistribute to other devices.
+    Store templates a device uploaded and relay each new one to every other active device.
 
-    Device pushes tab-separated lines: PIN\tType\tSize\tValid\tTmp
-    Type=9 = face template, Type=1 = fingerprint template.
-
-    Each template received from one device is immediately queued as
-    DATA UPDATE biodata to all OTHER active devices so the member
-    can authenticate everywhere without re-enrolling.
-
-    Returns number of templates stored+redistributed.
+    Line format (ZKTeco PUSH):
+      BIODATA Pin=..<TAB>No=..<TAB>Index=..<TAB>Valid=..<TAB>Duress=..<TAB>Type=..<TAB>MajorVer=..<TAB>MinorVer=..<TAB>Format=..<TAB>Tmp=..
+    The device's own field string is relayed verbatim as 'DATA UPDATE BIODATA <fields>'.
+    Members blocked in SHG are never relayed. Returns number of templates relayed.
     """
-    from members.models import Device, DeviceBioTemplate, DeviceCommandQueue
-    from members.utils.device_access import _next_cmd_id
+    import hashlib
 
-    source_device = _get_or_create_device(sn)
-    pushed = 0
+    from members.models import Device, DeviceBioTemplate
+    from members.utils.device_access import _enroll_cmd_body, queue_raw_command
+    from members.utils.punch_ingest import find_member_by_pin
+
+    # Registered readers only: /iclock/ is unauthenticated, so an unknown serial must not reach the door readers.
+    source = Device.objects.filter(serial_number=sn, is_active=True).first() if sn else None
+    if source is None:
+        logger.warning('ADMS BIODATA from unregistered sn=%r ignored', sn)
+        return 0
+    targets = list(Device.objects.filter(is_active=True).exclude(pk=source.pk))
+    relayed = 0
 
     for raw_line in body.splitlines():
-        raw_line = raw_line.strip()
-        if not raw_line:
-            continue
-        parts = raw_line.split('\t')
-        if len(parts) < 5:
-            continue
-        pin = parts[0].strip()
+        line = raw_line.strip()
+        if line[:8].upper() == 'BIODATA ':
+            line = line[8:].strip()
+        fields = _kv_fields(line)
+        pin, tmp = fields.get('pin', ''), fields.get('tmp', '')
         try:
-            bio_type = int(parts[1].strip())
-            size = int(parts[2].strip())
-            valid = int(parts[3].strip())
-        except (ValueError, IndexError):
-            continue
-        template = parts[4].strip()
-        if not pin or not template:
+            bio_type = int(fields.get('type', ''))
+            bio_no = int(fields.get('no') or 0)
+            bio_index = int(fields.get('index') or 0)
+        except ValueError:
+            bio_type = None
+        if not pin or not tmp or bio_type is None:
+            if line:
+                preview = line.split('Tmp=')[0].split('tmp=')[0]
+                logger.warning('ADMS BIODATA unparsed line sn=%s: %.150s', sn, preview)
             continue
 
-        # Store / update template from this device
+        digest = hashlib.sha1(tmp.encode('utf-8')).hexdigest()
+        key = dict(device=source, pin=pin, bio_type=bio_type, bio_no=bio_no, bio_index=bio_index)
+        if DeviceBioTemplate.objects.filter(template_hash=digest, **key).exists():
+            continue  # same template re-uploaded — already relayed
         DeviceBioTemplate.objects.update_or_create(
-            device=source_device,
-            pin=pin,
-            bio_type=bio_type,
-            defaults={'size': size, 'valid': valid, 'template': template},
+            **key, defaults={'raw_line': line, 'template_hash': digest},
         )
 
-        # Redistribute to all OTHER active devices
-        cmd_body = (
-            f'DATA UPDATE biodata PIN={pin}\tType={bio_type}'
-            f'\tSize={size}\tValid={valid}\tTmp={template}'
-        )
-        for target in Device.objects.filter(is_active=True).exclude(pk=source_device.pk if source_device else None):
-            DeviceCommandQueue.objects.create(
-                device=target,
-                cmd_id=_next_cmd_id(target),
-                cmd_body=cmd_body,
-            )
-        pushed += 1
-        logger.info('ADMS biodata pin=%s type=%s redistributed to other devices', pin, bio_type)
+        member = find_member_by_pin(pin)
+        if member is not None and member.is_device_blocked:
+            logger.warning('ADMS BIODATA pin=%s from sn=%s not relayed: member is blocked', pin, sn)
+            continue
+        for target in targets:
+            if member is not None:
+                # Template is rejected if the user record is missing on the target; upsert it first.
+                queue_raw_command(target, _enroll_cmd_body(pin, member.name))
+            queue_raw_command(target, f'DATA UPDATE BIODATA {line}')
+        relayed += 1
 
-    return pushed
+    return relayed
 
 
 @csrf_exempt
@@ -352,13 +367,12 @@ def adms_punch(request):
     sn = request.GET.get('SN', '')
 
     # ── BIODATA (face/fingerprint templates) ─────────────────────────────────
-    if table == 'biodata':
+    # Devices send table=BIODATA (uppercase) on their own right after an enrollment.
+    if table.upper() == 'BIODATA':
         try:
-            body = request.body.decode('utf-8', errors='replace')
-            pushed = _handle_biodata(body, sn)
-            logger.info('ADMS biodata sn=%s stored_and_pushed=%d', sn, pushed)
+            _handle_biodata(request.body.decode('utf-8', errors='replace'), sn)
         except Exception as exc:
-            logger.warning('ADMS biodata error sn=%s: %s', sn, exc)
+            logger.warning('ADMS BIODATA error sn=%s: %s', sn, exc)
         return HttpResponse('OK')
 
     # ── USERINFO ──────────────────────────────────────────────────────────────

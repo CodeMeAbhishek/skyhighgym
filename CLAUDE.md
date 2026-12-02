@@ -46,16 +46,19 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 - `DeviceCommandQueue` model: per-device queue, statuses PENDING→SENT→ACK|ASSUMED|FAILED
 - `STATUS_ACK` = real hardware confirmation via `devicecmd.aspx`
 - `STATUS_ASSUMED` = device re-polled after SENT — inferred success, not confirmed
-- **ACK param fix (critical):** device sends `ID=<cmd_id>` in **POST body**, not `CmdID` in GET — `adms_devicecmd` reads `request.POST.get('ID', '')` with GET fallbacks
+- **devicecmd results (fixed 2026-12-02):** device POSTs `ID=<id>&Return=<code>&CMD=<name>` (one line per command) as **`Content-Type: application/octet-stream`** → Django's `request.POST` is EMPTY. `_devicecmd_results()` parses `request.body`. Before the fix every result was dropped, so every command showed ASSUMED. `DeviceCommandQueue.return_code` stores the device's `Return` (`-1004` = not supported by firmware)
 - **BLOCK = `DATA DELETE USERINFO PIN=<pin>`** — removes user+biometric template from device
 - **ENROLL/UNBLOCK = `DATA UPDATE USERINFO PIN=<pin>\tName=<name>\tPrivilege=0\tCard=`**
 - After BLOCK + UNBLOCK: member must physically re-enroll biometric at the reader — hardware limitation
-- **Face templates do NOT sync between devices** — `DATA UPDATE USERINFO` pushes the user record to all devices, but the face/fingerprint template is stored locally on each device; member must enroll face physically at every device they use
+- **Face relay (2026-12-02):** devices do NOT sync templates to each other. After a face enrollment the device itself POSTs `cdata.aspx?table=BIODATA` (**uppercase**, `text/plain`), line `BIODATA Pin=..\tNo=..\tIndex=..\tValid=..\tDuress=..\tType=9\tMajorVer=..\tMinorVer=..\tFormat=..\tTmp=..` (seen in Cloudflare logs 3× from primary, each right after an enrollment). `_handle_biodata` stores it in `DeviceBioTemplate` and queues `DATA UPDATE USERINFO` (when the PIN maps to a member) + `DATA UPDATE BIODATA <device's own fields>` to every other active device. Blocked members are never relayed. BLOCK/DELETE forget stored templates for the PIN
+- **Broken, not yet fixed:** legacy `pending_command` values `C:DATA:USERINFO` / `C:DATA:ATTLOG` are malformed (ADMS = `C:<numeric id>:<command>`; real queries are `DATA QUERY USERINFO`, `DATA QUERY BIODATA Type=9`). `C:DATA:BIODATA` got a devicecmd reply but no upload (3×). That's why `DevicePinUser` has 0 rows / Roster page is empty. Devices also POST `table=OPERLOG` (~18/h: user records + `OPLOG` enrollment events), which `adms_punch` drops
+- **Inspecting device traffic:** Cloudflare Workers observability is ON for `adms-proxy` — MCP `POST /accounts/{id}/workers/observability/telemetry/query`, filter `$metadata.service = adms-proxy`, group by `$workers.event.path` / `$workers.event.search.table`. URLs + headers are logged, bodies are not
+- Reference implementation tested on real eSSL hardware: github.com/chorariagarvit/essl-sdk-nodejs (`server.js`)
 
 ## ZAM180-NF firmware limitations (confirmed 2026-12-01)
 - USERINFO fields via ADMS: **PIN, Name, Privilege, Card only** — no Enabled/AccGroup/TimeZone
 - `DATA QUERY TIMEZONE` returns -1004 "Table not supported" — zero access scheduling on this model
-- **`DATA UPDATE user EndTime=YYYYMMDD` confirmed IGNORED** (tested 2026-12-02 on real device) — device granted access despite past EndTime; the `user` (lowercase) access control table is not honoured by this firmware via ADMS push
+- **`DATA UPDATE user EndTime=YYYYMMDD` did not block access** (tested 2026-12-02 on real device) — device granted access despite past EndTime. The device's Return code was not captured (devicecmd parsing was broken at the time)
 - Disable-without-delete is **impossible** on this firmware via ADMS — `DATA DELETE USERINFO` is the only block mechanism
 - After BLOCK: member must physically re-enroll biometric at reader after UNBLOCK — unavoidable hardware limitation
 - TimeZone/AccGroup fields exist on higher-end ZKTeco models only (direct-TCP SDK, not ADMS)

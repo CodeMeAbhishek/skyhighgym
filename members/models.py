@@ -526,13 +526,13 @@ class DevicePinUser(models.Model):
 
 class DeviceBioTemplate(models.Model):
     """
-    Biometric template received from a device via ADMS biodata push.
+    Face/fingerprint template a device uploaded (POST cdata.aspx?table=BIODATA).
 
-    When a member enrolls their face/fingerprint on one device, that device
-    pushes the template here. We immediately redistribute it to all other active
-    devices so the member can authenticate on every reader without re-enrolling.
+    The device uploads by itself right after an enrollment. raw_line keeps the device's
+    own field string ('Pin=..<TAB>No=..<TAB>Index=..<TAB>Type=..<TAB>..<TAB>Tmp=..') so it
+    can be relayed verbatim to the other readers as 'DATA UPDATE BIODATA <raw_line>'.
 
-    Type codes: 1=fingerprint, 9=face (ZKTeco ADMS convention).
+    Type codes: 1=fingerprint, 9=visible-light face (ZKTeco PUSH protocol).
     """
     BIO_FACE = 9
     BIO_FINGER = 1
@@ -546,13 +546,14 @@ class DeviceBioTemplate(models.Model):
     )
     pin = models.CharField(max_length=50, db_index=True)
     bio_type = models.IntegerField(default=BIO_FACE)
-    size = models.IntegerField(default=0)
-    valid = models.IntegerField(default=1)
-    template = models.TextField()
+    bio_no = models.IntegerField(default=0)
+    bio_index = models.IntegerField(default=0)
+    raw_line = models.TextField(default='')
+    template_hash = models.CharField(max_length=40, default='')
     received_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        unique_together = [('device', 'pin', 'bio_type')]
+        unique_together = [('device', 'pin', 'bio_type', 'bio_no', 'bio_index')]
         ordering = ['pin', 'bio_type']
         verbose_name = 'Device Bio Template'
         verbose_name_plural = 'Device Bio Templates'
@@ -1838,6 +1839,8 @@ class DeviceCommandQueue(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     sent_at = models.DateTimeField(null=True, blank=True)
     acked_at = models.DateTimeField(null=True, blank=True)
+    # Device's Return= value from devicecmd.aspx (0 = OK, -1004 = command not supported by firmware).
+    return_code = models.IntegerField(null=True, blank=True)
 
     class Meta:
         unique_together = [('device', 'cmd_id')]
