@@ -13,8 +13,8 @@
                 {% if gym.address %}<div class="shg-inv__muted">{{ gym.address }}</div>{% endif %}
                 <div class="shg-inv__muted">
                     {% if gym.contact_line %}{{ gym.contact_line }}{% else %}
-                        {% if gym.gstin %}GSTIN: {{ gym.gstin }}{% endif %}
-                        {% if gym.gstin and gym.contact %} · {% endif %}
+                        {% if show_taxes and gym.gstin %}GSTIN: {{ gym.gstin }}{% endif %}
+                        {% if show_taxes and gym.gstin and gym.contact %} · {% endif %}
                         {% if gym.contact %}{{ gym.contact }}{% endif %}
                     {% endif %}
                 </div>
@@ -27,19 +27,19 @@
                         <dt>Invoice Date</dt>
                         <dd>{{ invoice_date }}</dd>
                     </div>
-                    {% if gym.gstin %}
+                    {% if show_taxes and gym.gstin %}
                     <div>
                         <dt>GST NO</dt>
                         <dd>{{ gym.gstin }}</dd>
                     </div>
                     {% endif %}
-                    {% if gym.sac_code %}
+                    {% if show_taxes and gym.sac_code %}
                     <div>
                         <dt>SAC CODE</dt>
                         <dd>{{ gym.sac_code }}</dd>
                     </div>
                     {% endif %}
-                    {% if gym.place_of_supply %}
+                    {% if show_taxes and gym.place_of_supply %}
                     <div>
                         <dt>Place of Supply</dt>
                         <dd>{{ gym.place_of_supply }}</dd>
@@ -69,7 +69,7 @@
             {% if client_firm %}<div class="shg-inv__party-line"><span class="shg-inv__k">Firm</span> {{ client_firm }}</div>{% endif %}
             <div class="shg-inv__party-line">Client ID: {% if client_id %}{{ client_id }}{% else %}--{% endif %}</div>
             {% if client_phone %}<div class="shg-inv__party-line">{{ client_phone }}</div>{% endif %}
-            {% if client_gstin %}<div class="shg-inv__party-line"><span class="shg-inv__k">GSTIN</span> {{ client_gstin }}</div>{% endif %}
+            {% if show_taxes and client_gstin %}<div class="shg-inv__party-line"><span class="shg-inv__k">GSTIN</span> {{ client_gstin }}</div>{% endif %}
         </div>
     </section>
 
@@ -102,7 +102,7 @@
                 {% if show_sessions_col %}<td>{{ line.sessions|default:"—" }}</td>{% endif %}
                 <td>{{ line.start_date|default:"—" }}</td>
                 <td>{{ line.end_date|default:"—" }}</td>
-                <td>{% if line.sac %}{{ line.sac }}{% elif gym.sac_code %}{{ gym.sac_code }}{% else %}—{% endif %}</td>
+                <td>{% if show_taxes %}{% if line.sac %}{{ line.sac }}{% elif gym.sac_code %}{{ gym.sac_code }}{% else %}—{% endif %}{% else %}—{% endif %}</td>
                 <td class="shg-inv__amt">₹{{ line.rate }}</td>
                 <td class="shg-inv__amt">₹{{ line.amount }}</td>
             </tr>
@@ -117,7 +117,7 @@
                 {% if show_sessions_col %}<td>—</td>{% endif %}
                 <td>{{ start_date|default:"—" }}</td>
                 <td>{{ end_date|default:"—" }}</td>
-                <td>{% if gym.sac_code %}{{ gym.sac_code }}{% else %}—{% endif %}</td>
+                <td>{% if show_taxes and gym.sac_code %}{{ gym.sac_code }}{% else %}—{% endif %}</td>
                 <td class="shg-inv__amt">₹{{ rate }}</td>
                 <td class="shg-inv__amt">₹{{ amount }}</td>
             </tr>
@@ -223,6 +223,13 @@
         Total refunded ₹{{ refund_info.total_refunded|floatformat:0 }}.
         Net after refunds ₹{{ refund_info.net_amount|floatformat:0 }}.
     </div>
+    {% endif %}
+
+    {% if comments %}
+    <section class="shg-inv__comments" aria-label="Comments">
+        <h2 class="shg-inv__comments-title">Comments</h2>
+        <div class="shg-inv__comments-body">{{ comments|linebreaksbr }}</div>
+    </section>
     {% endif %}
 
     {% if terms_text %}

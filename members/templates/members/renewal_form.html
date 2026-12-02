@@ -1,8 +1,9 @@
 {% extends 'base.html' %}
+{% load static %}
 {% load membership_tags %}
 {% load members_extras %}
 
-{% block title %}{% if is_resale %}Resale Plan{% else %}Renew Membership{% endif %} - {{ member.name }}{% endblock %}
+{% block title %}{{ sale_copy.page_title }} - {{ member.name }}{% endblock %}
 
 {% block content %}
 <style>
@@ -629,11 +630,9 @@
     <div class="renewal-container">
         <div class="main-card">
             <div class="card-header">
-                <h2 class="card-title">
-                    {% if is_resale %}Resale Plan for {{ member.name }}{% else %}Renew Membership for {{ member.name }}{% endif %}
-                </h2>
-                {% if is_resale %}
-                <p class="mb-0 mt-2 small opacity-75">New sale on this member file (tagged as resale). Overlap rules match renew.</p>
+                <h2 class="card-title">{{ sale_copy.heading }} for {{ member.name }}</h2>
+                {% if sale_copy.header_blurb %}
+                <p class="mb-0 mt-2 small opacity-75">{{ sale_copy.header_blurb }}</p>
                 {% endif %}
             </div>
             <div class="card-body">
@@ -784,7 +783,7 @@
                     </div>
                 </div>
             
-                <form method="post" novalidate class="renewal-form js-busy-on-submit" enctype="multipart/form-data">
+                <form method="post" novalidate class="renewal-form js-busy-on-submit" id="renewal-sale-form" enctype="multipart/form-data">
                     {% csrf_token %}
                     <div id="has-pp-flag" data-has-pp="{{ has_pp|yesno:'1,0' }}" style="display:none;"></div>
 
@@ -794,8 +793,8 @@
                     <div class="program-selection">
                         <div class="selection-header">
                             <h5 class="section-title">
-                                <i class="fas fa-sync-alt"></i>
-                                {% if is_resale %}Select Program for Resale{% else %}Select Program to Renew{% endif %}
+                                <i class="fas {{ sale_copy.program_section_icon }}" aria-hidden="true"></i>
+                                {{ sale_copy.program_section }}
                             </h5>
                         </div>
                         <div class="program-cards">
@@ -808,7 +807,7 @@
                                         </div>
                                         <div class="card-info">
                                             <h6 class="card-title">General Programme (GP)</h6>
-                                            <p class="card-description">Extend or renew an existing GP membership</p>
+                                            <p class="card-description">{{ sale_copy.gp_card_description }}</p>
                                             {% if membership_status.active_gp %}
                                                 <div class="card-status">
                                                     <span class="status-badge active">Currently Active</span>
@@ -844,7 +843,7 @@
                                         </div>
                                         <div class="card-info">
                                             <h6 class="card-title">Personal Programme (PP)</h6>
-                                            <p class="card-description">Add a new PP membership or renew an existing one</p>
+                                            <p class="card-description">{{ sale_copy.pp_card_description }}</p>
                                             {% if membership_status.active_pp %}
                                                 <div class="card-status">
                                                     <span class="status-badge active">Currently Active</span>
@@ -872,8 +871,8 @@
                             </div>
                         </div>
                         <div class="selection-help">
-                            <i class="fas fa-info-circle"></i>
-                            Choose which program to renew for this member. Active memberships will be extended, expired memberships will be renewed, and new memberships will be created.
+                            <i class="fas fa-info-circle" aria-hidden="true"></i>
+                            {{ sale_copy.selection_help }}
                         </div>
                     </div>
                     
@@ -1016,10 +1015,17 @@
                         <div class="form-fields">
                             <div class="field-row">
                                 {% for field in form %}
-                                    {% if field.name == 'payment_method' or field.name == 'transaction_id' %}
-                                        <div class="field-group">
-                                            <label class="field-label{% if field.field.required %} required{% endif %}" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                                            {{ field }}
+                                    {% if field.name in gp_payment_field_names %}
+                                        <div class="field-group{% if field.field.widget.input_type == 'checkbox' %} field-group--checkbox{% endif %}" data-field="{{ field.name }}">
+                                            {% if field.field.widget.input_type == 'checkbox' %}
+                                                <div class="form-check">
+                                                    {{ field }}
+                                                    <label class="form-check-label field-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                                                </div>
+                                            {% else %}
+                                                <label class="field-label{% if field.field.required %} required{% endif %}" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                                                {{ field }}
+                                            {% endif %}
                                             {% if field.errors %}
                                                 <div class="field-error">{{ field.errors }}</div>
                                             {% endif %}
@@ -1061,8 +1067,8 @@
                     
                     <!-- Other Fields -->
                     {% for field in form %}
-                        {% if field.name not in 'months_duration,renewal_start_date,renewal_end_date,plan,package,add_on_days,discount_amount,amount,rem_amount,coupon_code,notes,pp_plan,pp_package,pp_start_date,pp_end_date,pp_amount,pp_rem_amount,pp_notes,program_selection,renew_gp,renew_pp,add_pp,payment_method,transaction_id,pp_payment_method,pp_transaction_id,phone,email,emergency_contact_name,emergency_contact_number,aadhaar_number,blood_group,gstin,firm_name,firm_employee_name,firm_address,is_vaccinated,vaccination_document,aadhaar_document' %}
-                            <div class="field-group">
+                        {% if field.name not in 'months_duration,renewal_start_date,renewal_end_date,plan,package,add_on_days,discount_amount,amount,rem_amount,coupon_code,notes,pp_plan,pp_package,pp_start_date,pp_end_date,pp_amount,pp_rem_amount,pp_notes,program_selection,renew_gp,renew_pp,add_pp,pp_payment_method,pp_transaction_id,phone,email,emergency_contact_name,emergency_contact_number,aadhaar_number,blood_group,gstin,firm_name,firm_employee_name,firm_address,is_vaccinated,vaccination_document,aadhaar_document' and field.name not in gp_payment_field_names %}
+                            <div class="field-group" data-field="{{ field.name }}">
                                 <label class="field-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
                                 {{ field }}
                                 {% if field.errors %}
@@ -1076,9 +1082,9 @@
                     {% endfor %}
                     
                     <div class="form-actions">
-                        <button type="submit" class="btn btn-success" data-loading-text="{% if is_resale %}Saving resale…{% else %}Renewing…{% endif %}">
-                            <i class="fas {% if is_resale %}fa-retweet{% else %}fa-sync-alt{% endif %}" aria-hidden="true"></i>
-                            {% if is_resale %}Submit Resale{% else %}Renew Membership{% endif %}
+                        <button type="submit" class="btn btn-success" data-loading-text="{{ sale_copy.submit_loading }}">
+                            <i class="fas {{ sale_copy.submit_icon }}" aria-hidden="true"></i>
+                            {{ sale_copy.submit_label }}
                         </button>
                         <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-secondary">
                             <i class="fas fa-times"></i>
@@ -1089,6 +1095,7 @@
             </div>
         </div>
     </div>
+<script src="{% static 'shg_payment_extras.js' %}"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     // Get all elements
@@ -1202,6 +1209,8 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    var lastRenewPayable = 0;
+
     function refreshRenewSale() {
         if (!amountInput) return;
         var list = parseFloat(amountInput.dataset.listPrice || '0') || 0;
@@ -1211,12 +1220,24 @@ document.addEventListener('DOMContentLoaded', function() {
         if (isNaN(discount) || discount < 0) discount = 0;
         if (discount > list) discount = list;
         var payable = Math.round((list - discount) * 100) / 100;
-        if (!amountInput.dataset.touched) {
+
+        var paid = parseFloat(amountInput.value || '0') || 0;
+        var paidEmpty = amountInput.value === '';
+        var paidMatchesPrev = Math.abs(paid - lastRenewPayable) < 0.005;
+        if (!amountInput.dataset.touched && (paidEmpty || paidMatchesPrev)) {
             amountInput.value = payable.toFixed(2);
+            paid = payable;
         }
+        lastRenewPayable = payable;
+
         var remInput = document.getElementById('id_rem_amount');
         if (remInput && !remInput.dataset.touched) {
-            remInput.value = '0.00';
+            var remaining = Math.max(0, Math.round((payable - paid) * 100) / 100);
+            remInput.value = remaining.toFixed(2);
+        }
+        var renewForm = document.getElementById('renewal-sale-form');
+        if (typeof window.shgSyncRemDueDate === 'function') {
+            window.shgSyncRemDueDate(remInput, renewForm);
         }
     }
 
@@ -1576,11 +1597,37 @@ document.addEventListener('DOMContentLoaded', function() {
     var renewalDiscount = document.getElementById('id_renewal_discount');
     if (renewalDiscount) renewalDiscount.addEventListener('input', refreshRenewSale);
     if (amountInput) {
-        amountInput.addEventListener('input', function () { amountInput.dataset.touched = '1'; });
+        amountInput.addEventListener('input', function () {
+            amountInput.dataset.touched = '1';
+            var remInput = document.getElementById('id_rem_amount');
+            if (remInput && !remInput.dataset.touched && lastRenewPayable) {
+                var paid = parseFloat(amountInput.value || '0') || 0;
+                var remaining = Math.max(0, Math.round((lastRenewPayable - paid) * 100) / 100);
+                remInput.value = remaining.toFixed(2);
+            }
+            var renewForm = document.getElementById('renewal-sale-form');
+            if (typeof window.shgSyncRemDueDate === 'function') {
+                window.shgSyncRemDueDate(document.getElementById('id_rem_amount'), renewForm);
+            }
+        });
     }
     var remInputInit = document.getElementById('id_rem_amount');
     if (remInputInit) {
-        remInputInit.addEventListener('input', function () { remInputInit.dataset.touched = '1'; });
+        remInputInit.addEventListener('input', function () {
+            remInputInit.dataset.touched = '1';
+            var renewForm = document.getElementById('renewal-sale-form');
+            if (typeof window.shgSyncRemDueDate === 'function') {
+                window.shgSyncRemDueDate(remInputInit, renewForm);
+            }
+        });
+    }
+    var renewFormEl = document.getElementById('renewal-sale-form');
+    if (typeof window.shgInitPaymentExtras === 'function' && renewFormEl) {
+        window.shgInitPaymentExtras({
+            root: renewFormEl,
+            methodEl: document.getElementById('id_payment_method'),
+            remEl: remInputInit,
+        });
     }
     toggleFields();
     syncAutoCalculations();

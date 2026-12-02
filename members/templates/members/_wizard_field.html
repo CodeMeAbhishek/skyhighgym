@@ -6,6 +6,8 @@
     {% if field.name == 'add_pp' %}js-add-pp-toggle-field{% endif %}
     {% if field.name == 'pp_package' or field.name == 'pp_start_date' or field.name == 'pp_end_date' %}js-pp-extra-field{% endif %}
     {% if field.name == 'pp_amount' or field.name == 'pp_rem_amount' or field.name == 'pp_payment_method' or field.name == 'pp_transaction_id' %}js-pp-payment-field{% endif %}
+    {% if field.name == 'transaction_id' or field.name == 'bank_name' or field.name == 'cheque_number' or field.name == 'approve_code' or field.name == 'card_type' or field.name == 'upi_or_ref' %}js-payment-method-extra{% endif %}
+    {% if field.name == 'rem_amount_due_date' %}js-rem-due-date-field{% endif %}
     "
     data-field="{{ field.name }}">
     {% if field.field.widget.input_type == 'checkbox' %}

@@ -38,6 +38,40 @@ PAYMENT_METHOD_CHOICES = [
     ('OTHER', 'Other'),
 ]
 
+# Method-specific sale payment inputs (transaction_id is declared on each sale form).
+PAYMENT_METHOD_EXTRA_FIELD_NAMES = (
+    'transaction_id',
+    'bank_name',
+    'cheque_number',
+    'approve_code',
+    'card_type',
+    'upi_or_ref',
+)
+
+
+def visible_payment_extra_fields(payment_method):
+    """Field names shown for a payment method (UI + clean stripping)."""
+    method = (payment_method or '').strip().upper()
+    if method == 'CARD':
+        return frozenset({'card_type', 'approve_code', 'transaction_id'})
+    if method in {'UPI', 'ONLINE', 'WALLET'}:
+        return frozenset({'upi_or_ref', 'transaction_id'})
+    if method == 'BANK_TRANSFER':
+        return frozenset({'bank_name', 'transaction_id'})
+    if method == 'CHEQUE':
+        return frozenset({'cheque_number', 'bank_name'})
+    return frozenset()
+
+
+def strip_payment_extras_for_method(cleaned, payment_method):
+    """Drop values for extras that do not apply to the selected payment method."""
+    visible = visible_payment_extra_fields(payment_method)
+    for name in PAYMENT_METHOD_EXTRA_FIELD_NAMES:
+        if name not in visible and name in cleaned:
+            cleaned[name] = '' if name != 'card_type' else ''
+    return cleaned
+
+
 CARD_TYPE_CHOICES = [
     ('', 'Select type of card'),
     ('CREDIT', 'Credit Card'),
@@ -76,11 +110,11 @@ def payment_extra_fields():
             widget=forms.Select(attrs={'class': 'form-select'}),
         ),
         'upi_or_ref': forms.CharField(
-            label='Mobile No. / UPI Id / Aadhaar No.',
+            label='UPI ID / payment reference',
             required=False,
             widget=forms.TextInput(attrs={
                 'class': 'form-control',
-                'placeholder': 'Enter Mobile No./UPI Id/Aadhar No.',
+                'placeholder': 'e.g. name@upi or online reference',
             }),
         ),
         'invoice_date': forms.DateField(
@@ -258,9 +292,9 @@ class MemberForm(forms.ModelForm):
             self.fields['dob'].required = True
             self.fields['dob'].label = 'Birth Date'
         if 'emergency_contact_name' in self.fields:
-            self.fields['emergency_contact_name'].required = True
+            self.fields['emergency_contact_name'].required = False
         if 'emergency_contact_number' in self.fields:
-            self.fields['emergency_contact_number'].required = True
+            self.fields['emergency_contact_number'].required = False
         if 'client_id' in self.fields:
             self.fields['client_id'].label = 'Client ID'
             self.fields['client_id'].help_text = (
@@ -959,6 +993,18 @@ class RenewalForm(forms.Form):
                 self.add_error('pp_amount', 'This field is required.')
             if not cleaned_data.get('pp_payment_method'):
                 self.add_error('pp_payment_method', 'This field is required.')
+
+        if selected_program == 'GP':
+            method = cleaned_data.get('payment_method')
+            strip_payment_extras_for_method(cleaned_data, method)
+            if method == 'CHEQUE' and not (cleaned_data.get('cheque_number') or '').strip():
+                self.add_error('cheque_number', 'Cheque number is required for cheque payments.')
+            rem = cleaned_data.get('rem_amount') or Decimal('0')
+            if rem > 0 and not cleaned_data.get('rem_amount_due_date'):
+                self.add_error(
+                    'rem_amount_due_date',
+                    'Required when remaining amount is greater than 0.',
+                )
         
         return cleaned_data
 
@@ -1455,7 +1501,13 @@ class UpgradeMembershipForm(forms.Form):
         for name, field in sale_profile_fields().items():
             self.fields[name] = field
         today = timezone.localdate()
-        qs = MembershipPackage.objects.filter(is_active=True).order_by('category', 'sort_order', 'name')
+        prog = 'GP'
+        if membership and (membership.program_type or '').strip():
+            prog = membership.program_type.strip().upper()
+        qs = (
+            MembershipPackage.objects.filter(is_active=True, program_type=prog)
+            .order_by('category', 'sort_order', 'name')
+        )
         if membership and membership.package_id:
             qs = qs.exclude(pk=membership.package_id)
         self.fields['package'].queryset = qs
@@ -2273,7 +2325,9 @@ class MemberRegistrationPlanForm(forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        active = MembershipPackage.objects.filter(is_active=True).order_by('sort_order', 'name')
+        active = MembershipPackage.objects.filter(
+            is_active=True, program_type='GP'
+        ).order_by('sort_order', 'name')
         cat = None
         if self.data.get('package_category'):
             cat = self.data.get('package_category')
@@ -2470,6 +2524,7 @@ class MemberRegistrationPaymentForm(forms.Form):
     def clean(self):
         cleaned = super().clean()
         method = cleaned.get('payment_method')
+        strip_payment_extras_for_method(cleaned, method)
         if method in {'ONLINE', 'BANK_TRANSFER', 'CARD'} and not (cleaned.get('transaction_id') or '').strip():
             if cleaned.get('bank_name') and not cleaned.get('transaction_id'):
                 self.add_error('transaction_id', 'Transaction ID is required for this payment method.')
@@ -2477,10 +2532,12 @@ class MemberRegistrationPaymentForm(forms.Form):
             self.add_error('cheque_number', 'Cheque number is required for cheque payments.')
         if cleaned.get('apply_taxes') is None:
             cleaned['apply_taxes'] = True
-        rem = cleaned.get('rem_amount')
-        if rem not in (None, '', 0, Decimal('0')) and not cleaned.get('rem_amount_due_date'):
-            # Soft: allow without due date but recommend
-            pass
+        rem = cleaned.get('rem_amount') or Decimal('0')
+        if rem > 0 and not cleaned.get('rem_amount_due_date'):
+            self.add_error(
+                'rem_amount_due_date',
+                'Required when remaining amount is greater than 0.',
+            )
         discount = cleaned.get('discount_amount') or Decimal('0')
         list_total = getattr(self, 'sale_list_total', None)
         if list_total is not None and discount > list_total:

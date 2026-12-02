@@ -10,8 +10,9 @@ from django.test import TestCase
 from members.forms import (
     MemberRegistrationPersonalForm,
     MemberRegistrationPlanForm,
+    UpgradeMembershipForm,
 )
-from members.models import MembershipPackage
+from members.models import Member, MemberMembership, MembershipPackage
 from members.utils.member_create import create_member_from_cleaned_data
 
 
@@ -108,19 +109,34 @@ class PlanFormRedundancyTests(TestCase):
             sort_order=2,
         )
 
-    def test_program_synced_from_package(self):
+    def test_program_synced_from_gp_package(self):
         form = MemberRegistrationPlanForm(
             data={
-                'program_selection': 'GP',  # mismatch on purpose
-                'package': str(self.pp.pk),
+                'program_selection': 'PP',  # mismatch on purpose
+                'package': str(self.gp.pk),
                 'membership_start_date': date.today().isoformat(),
                 'add_on_days': '0',
                 'add_pp': '',
             }
         )
         self.assertTrue(form.is_valid(), form.errors)
-        self.assertEqual(form.cleaned_data['program_selection'], 'PP')
-        self.assertEqual(form.cleaned_data['membership_plan'], self.pp.legacy_plan_label())
+        self.assertEqual(form.cleaned_data['program_selection'], 'GP')
+        self.assertEqual(form.cleaned_data['membership_plan'], self.gp.legacy_plan_label())
+
+    def test_pp_selected_via_pp_package_field(self):
+        form = MemberRegistrationPlanForm(
+            data={
+                'program_selection': 'GP',
+                'package': str(self.gp.pk),
+                'membership_start_date': date.today().isoformat(),
+                'add_on_days': '0',
+                'add_pp': 'on',
+                'pp_package': str(self.pp.pk),
+                'pp_start_date': date.today().isoformat(),
+            }
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data['pp_package_id'], self.pp.pk)
 
     def test_custom_months_fields_are_hidden(self):
         form = MemberRegistrationPlanForm()
@@ -142,6 +158,58 @@ class PlanFormRedundancyTests(TestCase):
         self.assertNotIn('readonly', attrs)
         self.assertNotIn('min', attrs)
         self.assertNotIn('max', attrs)
+
+    def test_gp_package_picker_excludes_personal_training(self):
+        form = MemberRegistrationPlanForm()
+        package_ids = set(form.fields['package'].queryset.values_list('pk', flat=True))
+        self.assertIn(self.gp.pk, package_ids)
+        self.assertNotIn(self.pp.pk, package_ids)
+
+
+class UpgradePackagePickerTests(TestCase):
+    def setUp(self):
+        self.gp = MembershipPackage.objects.create(
+            name='GP Monthly',
+            category=MembershipPackage.CATEGORY_GENERAL,
+            program_type='GP',
+            duration_value=1,
+            duration_unit=MembershipPackage.UNIT_MONTHS,
+            rack_rate=Decimal('5000'),
+            base_rate=Decimal('4500'),
+            is_active=True,
+            sort_order=1,
+        )
+        self.pp = MembershipPackage.objects.create(
+            name='Personal Training',
+            category=MembershipPackage.CATEGORY_PT,
+            program_type='PP',
+            duration_value=1,
+            duration_unit=MembershipPackage.UNIT_MONTHS,
+            rack_rate=Decimal('9000'),
+            base_rate=Decimal('8000'),
+            is_active=True,
+            sort_order=2,
+        )
+        self.member = Member.objects.create(
+            name='Upgrader',
+            phone='9123456780',
+            reg_no='A8001',
+        )
+        self.membership = MemberMembership.objects.create(
+            member=self.member,
+            membership_type='Gym',
+            program_type='GP',
+            plan='Monthly',
+            package=self.gp,
+            start_date=date.today(),
+            end_date=date.today() + timedelta(days=30),
+        )
+
+    def test_upgrade_picker_excludes_personal_training(self):
+        form = UpgradeMembershipForm(membership=self.membership, member=self.member)
+        package_ids = set(form.fields['package'].queryset.values_list('pk', flat=True))
+        self.assertNotIn(self.gp.pk, package_ids)  # current package excluded
+        self.assertNotIn(self.pp.pk, package_ids)
 
 
 class CreateMemberClientIdFallbackTests(TestCase):

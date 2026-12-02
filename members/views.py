@@ -2434,7 +2434,10 @@ def renew_member(request, pk, sale_mode='renew'):
     _can_apply_discount = has_model_permission(request.user, 'PaymentHistory', 'discount')
 
     def _sale_form_context(form_obj):
+        from members.forms import PAYMENT_METHOD_EXTRA_FIELD_NAMES
         from members.package_picker import packages_by_category
+        from members.sale_ui import member_sale_copy, renew_gp_payment_field_names
+
         selected_pkg = None
         if form_obj.is_bound:
             selected_pkg = form_obj.data.get('package')
@@ -2452,6 +2455,9 @@ def renew_member(request, pk, sale_mode='renew'):
             ),
             'sale_mode': sale_mode,
             'is_resale': is_resale,
+            'sale_copy': member_sale_copy(is_resale),
+            'payment_extra_field_names': PAYMENT_METHOD_EXTRA_FIELD_NAMES,
+            'gp_payment_field_names': renew_gp_payment_field_names(),
             'can_apply_discount': _can_apply_discount,
         }
 
@@ -5437,10 +5443,7 @@ def _build_invoice_context(payment):
     )
     cgst = payment.cgst_amount
     sgst = payment.sgst_amount
-    show_taxes = bool(
-        getattr(payment, 'apply_taxes', False)
-        and ((cgst is not None and cgst > 0) or (sgst is not None and sgst > 0))
-    )
+    show_taxes = bool(getattr(payment, 'apply_taxes', False))
     taxable = None
     if show_taxes and display_amount is not None:
         tax_total = (cgst or Decimal('0')) + (sgst or Decimal('0'))

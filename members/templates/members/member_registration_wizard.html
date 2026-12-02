@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}Add Member — {{ step_title }} | {{ gym.short_name }}{% endblock %}
 
@@ -283,6 +284,7 @@
 {% endblock %}
 
 {% block extrajs %}
+<script src="{% static 'shg_payment_extras.js' %}"></script>
 <script>
 (function () {
   var form = document.getElementById('member-reg-wizard-form');
@@ -453,22 +455,61 @@
       return isNaN(n) ? 0 : n;
     }
 
+    var lastPayable = listTotal;
+
     function refreshSale() {
       var discount = Math.max(0, money(discountEl));
       if (discount > listTotal) discount = listTotal;
       var payable = Math.round((listTotal - discount) * 100) / 100;
       if (payableEl) payableEl.textContent = '₹' + payable.toFixed(2);
+
+      if (paidEl) {
+        var paid = money(paidEl);
+        var paidEmpty = paidEl.value === '';
+        var paidMatchesPrev = Math.abs(paid - lastPayable) < 0.005;
+        if (paidEmpty || paidMatchesPrev) {
+          paidEl.value = payable.toFixed(2);
+          delete paidEl.dataset.touched;
+          paid = payable;
+        }
+      }
+
+      lastPayable = payable;
+
       if (remEl && !remEl.dataset.touched) {
         var remaining = Math.max(0, Math.round((payable - money(paidEl)) * 100) / 100);
         remEl.value = remaining.toFixed(2);
       }
+      if (typeof window.shgSyncRemDueDate === 'function') {
+        window.shgSyncRemDueDate(remEl, form);
+      }
     }
 
     if (remEl) {
-      remEl.addEventListener('input', function () { remEl.dataset.touched = '1'; });
+      remEl.addEventListener('input', function () {
+        remEl.dataset.touched = '1';
+        if (typeof window.shgSyncRemDueDate === 'function') {
+          window.shgSyncRemDueDate(remEl, form);
+        }
+      });
     }
     if (discountEl) discountEl.addEventListener('input', refreshSale);
-    if (paidEl) paidEl.addEventListener('input', refreshSale);
+    if (paidEl) {
+      paidEl.addEventListener('input', function () {
+        paidEl.dataset.touched = '1';
+        if (remEl && !remEl.dataset.touched) {
+          var payableNow = lastPayable;
+          var remaining = Math.max(0, Math.round((payableNow - money(paidEl)) * 100) / 100);
+          remEl.value = remaining.toFixed(2);
+        }
+        if (typeof window.shgSyncRemDueDate === 'function') {
+          window.shgSyncRemDueDate(remEl, form);
+        }
+      });
+    }
+  if (typeof window.shgInitPaymentExtras === 'function') {
+      window.shgInitPaymentExtras({ root: form, methodEl: document.getElementById('id_payment_method'), remEl: remEl });
+    }
     refreshSale();
   }
 })();
