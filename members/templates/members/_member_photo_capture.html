@@ -1,0 +1,66 @@
+{% comment %}
+  Webcam + file photo capture. Expects form.photo / photo_data / clear_photo and
+  optional object (Member) for existing preview. Context: member_photos_enabled.
+{% endcomment %}
+{% load members_extras %}
+{% if member_photos_enabled and form.photo %}
+<div class="wizard-section" id="member-photo-block">
+  <h3 class="wizard-section-title">
+    <i class="fas fa-camera" aria-hidden="true"></i> Member photo
+    <span class="text-muted fw-normal">(optional)</span>
+  </h3>
+  <div class="row g-3 align-items-start">
+    <div class="col-md-5">
+      <div class="bg-light border rounded d-flex align-items-center justify-content-center overflow-hidden" style="min-height: 200px;">
+        {% if object %}
+          {% with photo_src=object|member_photo_url:400 %}
+          {% if photo_src %}
+          <img id="photo-preview" alt="Preview" src="{{ photo_src }}"
+               style="max-width: 100%; max-height: 240px; object-fit: cover;">
+          <span id="photo-placeholder" class="text-muted small d-none">No photo yet</span>
+          {% else %}
+          <img id="photo-preview" alt="Preview" class="d-none" src=""
+               style="max-width: 100%; max-height: 240px; object-fit: cover;">
+          <span id="photo-placeholder" class="text-muted small">No photo yet</span>
+          {% endif %}
+          {% endwith %}
+        {% else %}
+          <img id="photo-preview" alt="Preview" class="d-none" src=""
+               style="max-width: 100%; max-height: 240px; object-fit: cover;">
+          <span id="photo-placeholder" class="text-muted small">No photo yet</span>
+        {% endif %}
+        <video id="photo-webcam" class="d-none w-100" playsinline autoplay muted style="max-height: 240px; object-fit: cover;"></video>
+      </div>
+      <canvas id="photo-canvas" class="d-none"></canvas>
+    </div>
+    <div class="col-md-7">
+      <div class="d-flex flex-wrap gap-2 mb-2">
+        <button type="button" class="btn btn-outline-primary btn-sm" id="btn-start-webcam">
+          <i class="fas fa-video me-1" aria-hidden="true"></i>Start camera
+        </button>
+        <button type="button" class="btn btn-primary btn-sm d-none" id="btn-capture-photo">
+          <i class="fas fa-camera me-1" aria-hidden="true"></i>Capture
+        </button>
+        <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="btn-stop-webcam">
+          <i class="fas fa-video-slash" aria-hidden="true"></i> Stop camera
+        </button>
+      </div>
+      <label for="id_photo" class="form-label small mb-1">Or upload a file</label>
+      {{ form.photo }}
+      {{ form.photo_data }}
+      {{ form.clear_photo }}
+      <div class="mt-2">
+        <button type="button" class="btn btn-outline-danger btn-sm" id="btn-clear-photo">
+          <i class="fas fa-times-circle" aria-hidden="true"></i> Clear photo
+        </button>
+      </div>
+      <small class="form-text text-muted d-block mt-2">
+        Webcam or file. Stored on Cloudinary (path saved in the database).
+      </small>
+      {% if form.photo.errors %}
+      <div class="invalid-feedback d-block">{{ form.photo.errors|striptags }}</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}

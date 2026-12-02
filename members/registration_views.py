@@ -74,6 +74,16 @@ def _merge_cleaned(values: dict, cleaned: dict) -> dict:
     return out
 
 
+def _preserve_posted_fields(values: dict, post, field_names) -> dict:
+    """Keep typed values when staff hits Back (even if the step form is incomplete)."""
+    out = dict(values)
+    for name in field_names:
+        if name in post:
+            out[name] = post.get(name)
+    return out
+
+
+
 def _hydrate_cleaned(values: dict) -> dict:
     """Rebuild Python objects from session JSON for create_member_from_cleaned_data."""
     from decimal import Decimal, InvalidOperation
@@ -201,15 +211,11 @@ def member_registration_wizard(request):
             initial=initial if request.method == 'GET' else None,
         )
         if request.method == 'POST' and form.is_valid():
-            # Files cannot live in session — stash on request.session via temp paths is heavy;
-            # keep InMemory/UploadedFile only for final step by re-posting is not possible.
-            # Persist documents immediately onto a pending dict keyed in session as names only;
-            # actual File objects are saved when finishing if re-uploaded on payment is awkward.
-            # Solution: store uploaded files to temp and keep paths in session.
+            # Files cannot live in session — stash to storage and keep paths.
             merged = _merge_cleaned(values, form.cleaned_data)
-            for fkey in ('vaccination_document', 'aadhaar_document'):
+            for fkey in ('vaccination_document', 'aadhaar_document', 'photo'):
                 uploaded = form.cleaned_data.get(fkey)
-                if uploaded:
+                if uploaded and hasattr(uploaded, 'read'):
                     from django.core.files.storage import default_storage
                     from django.core.files.base import ContentFile
                     path = default_storage.save(
@@ -217,6 +223,10 @@ def member_registration_wizard(request):
                         ContentFile(uploaded.read()),
                     )
                     merged[fkey] = path
+            # Webcam capture is a data URL — keep in session for final create.
+            photo_data = (form.cleaned_data.get('photo_data') or '').strip()
+            if photo_data:
+                merged['photo_data'] = photo_data
             data['values'] = merged
             data['step'] = 'plan'
             _save_session(request, data)
@@ -238,6 +248,9 @@ def member_registration_wizard(request):
         )
         if request.method == 'POST':
             if request.POST.get('wizard_back'):
+                data['values'] = _preserve_posted_fields(
+                    values, request.POST, MemberRegistrationPlanForm.base_fields.keys()
+                )
                 data['step'] = 'personal'
                 _save_session(request, data)
                 return redirect('members:member_add')
@@ -265,6 +278,9 @@ def member_registration_wizard(request):
         )
         if request.method == 'POST':
             if request.POST.get('wizard_back'):
+                data['values'] = _preserve_posted_fields(
+                    values, request.POST, MemberRegistrationPaymentForm.base_fields.keys()
+                )
                 data['step'] = 'plan'
                 _save_session(request, data)
                 return redirect('members:member_add')
@@ -293,6 +309,9 @@ def member_registration_wizard(request):
         )
         if request.method == 'POST':
             if request.POST.get('wizard_back'):
+                data['values'] = _preserve_posted_fields(
+                    values, request.POST, MemberRegistrationDeviceForm.base_fields.keys()
+                )
                 data['step'] = 'payment'
                 _save_session(request, data)
                 return redirect('members:member_add')

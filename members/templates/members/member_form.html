@@ -2,1420 +2,390 @@
 {% load static %}
 {% load members_extras %}
 
-{% block title %}{% if object %}Edit Profile{% else %}Add Member{% endif %}{% endblock %}
+{% block title %}Edit Profile — {{ object.name }} | {{ gym.short_name }}{% endblock %}
 
 {% block extra_css %}
-{% if not object %}
-<link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet">
 <style>
-  .ts-wrapper.form-select { padding: 0; height: auto; min-height: calc(1.5em + 0.75rem + 2px); }
-  .ts-control { min-height: calc(1.5em + 0.75rem + 2px); }
-  /* Member info card must stack above GP/PP so Tom Select menu is not covered */
-  .member-info-card {
-    position: relative;
-    z-index: 5;
-    overflow: visible;
+  .wizard-section {
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 0.5rem;
+    padding: 1rem 1.1rem;
+    margin-bottom: 1rem;
+    background: var(--bg-lighter, #fff);
   }
-  .member-info-card .card-body,
-  .member-info-card .row,
-  .member-info-card .col-md-6,
-  .referred-by-field {
-    overflow: visible;
+  .wizard-section-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin: 0 0 0.85rem;
   }
-  .referred-by-field .ts-wrapper {
-    position: relative;
-    z-index: 6;
+  .wizard-section-hint {
+    font-size: 0.8rem;
+    color: var(--text-muted, #6c757d);
+    margin: -0.35rem 0 0.85rem;
   }
-  .referred-by-field .ts-wrapper.dropdown-active,
-  .referred-by-field .ts-wrapper.focus {
-    z-index: 1060;
+  .wizard-section details > summary {
+    cursor: pointer;
+    font-weight: 600;
+    list-style: none;
   }
-  .referred-by-field .ts-dropdown {
-    z-index: 1060 !important;
+  .wizard-section details > summary::-webkit-details-marker { display: none; }
+  .wizard-section details > summary::after {
+    content: 'Show';
+    float: right;
+    font-weight: 500;
+    font-size: 0.8rem;
+    color: var(--text-muted, #6c757d);
   }
-  .gp-fields.card,
-  .pp-fields.card {
-    position: relative;
-    z-index: 1;
+  .wizard-section details[open] > summary::after { content: 'Hide'; }
+  @media (prefers-reduced-motion: reduce) {
+    .wizard-section { transition: none !important; }
   }
 </style>
-{% endif %}
 {% endblock %}
 
 {% block content %}
-    <div class="card shadow mb-5">
-        <div class="card-header bg-primary text-white">
-            <h2 class="mb-0">{% if object %}Edit Profile: {{ object.name }}{% else %}Add New Member{% endif %}</h2>
-        </div>
-        <div class="card-body">
-            <form method="post" novalidate enctype="multipart/form-data" class="js-busy-on-submit" data-is-edit="{% if object %}true{% else %}false{% endif %}">
-                {% csrf_token %}
-
-                {% comment %} Display non-field errors, if any {% endcomment %}
-                {% if form.non_field_errors %}
-                    <div class="alert alert-danger" role="alert">
-                        {% for error in form.non_field_errors %}
-                            {{ error }}
-                        {% endfor %}
-                    </div>                {% endif %}
-                {% comment %} Registration numbers are now automatically generated in A-series format {% endcomment %}
-                {% if object %}
-                <div class="row mb-3">
-                    <div class="col-md-12">
-                        <div class="alert alert-info">
-                            <strong>Registration Number:</strong> {{ object.reg_no }}
-                            <div class="small text-muted">Registration numbers are automatically assigned in A-series format</div>
-                        </div>
-                        
-                        {% if object.memberships.all|length %}
-                        <div class="alert alert-info">
-                            <i class="fas fa-info-circle"></i> <strong>Note:</strong> This form is for editing personal information only. To edit membership details, use the "Edit Membership" button in the Membership History section.
-                        </div>
-                        {% endif %}
-                    </div>
-                </div>
-                {% endif %}
-                
-                {% if not object %}
-                {% comment %} Registration Number Series Selection - Only show for new members {% endcomment %}
-                <div class="card mb-4">
-                    <div class="card-header bg-light">
-                        <h5 class="mb-0"><i class="fas fa-hashtag me-2"></i>Registration Number Series</h5>
-                    </div>
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="{{ form.reg_no_series.id_for_label }}" class="form-label required-asterisk">
-                                        {{ form.reg_no_series.label }}
-                                    </label>
-                                    {{ form.reg_no_series }}
-                                    {% if form.reg_no_series.errors %}
-                                        <div class="text-danger small">
-                                            {% for error in form.reg_no_series.errors %}
-                                                {{ error }}
-                                            {% endfor %}
-                                        </div>
-                                    {% endif %}
-                                    <div class="form-text">
-                                        <i class="fas fa-info-circle me-1"></i>
-                                        Select the series for the registration number. The system will automatically assign the next available number in the selected series.
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                
-                {% comment %} Program Selection - Only show for new members {% endcomment %}
-                <div class="card mb-4">
-                    <div class="card-header bg-light">
-                        <h5 class="mb-0"><i class="fas fa-dumbbell me-2"></i>Select Program Type</h5>
-                    </div>
-                    <div class="card-body">
-                        {% with selected_program=form.program_selection.value %}
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="form-check form-check-card">
-                                    <input class="form-check-input" type="radio" name="program_selection" id="id_program_selection_0" value="GP" {% if selected_program == 'GP' or not selected_program %}checked{% endif %}>
-                                    <label class="form-check-label w-100" for="id_program_selection_0">
-                                        <div class="card h-100 border-2">
-                                            <div class="card-body text-center">
-                                                <i class="fas fa-users fa-3x text-primary mb-3"></i>
-                                                <h6 class="card-title">General Programme</h6>
-                                                <p class="card-text small text-muted">Gym access and basic facilities</p>
-                                            </div>
-                                        </div>
-                                    </label>
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                                <div class="form-check form-check-card">
-                                    <input class="form-check-input" type="radio" name="program_selection" id="id_program_selection_1" value="PP" {% if selected_program == 'PP' %}checked{% endif %}>
-                                    <label class="form-check-label w-100" for="id_program_selection_1">
-                                        <div class="card h-100 border-2">
-                                            <div class="card-body text-center">
-                                                <i class="fas fa-user-tie fa-3x text-success mb-3"></i>
-                                                <h6 class="card-title">Personal Programme</h6>
-                                                <p class="card-text small text-muted">One-on-one training sessions</p>
-                                            </div>
-                                        </div>
-                                    </label>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="form-text mt-3">
-                            <i class="fas fa-info-circle me-1"></i>
-                            Choose the type of membership program for this member.
-                        </div>
-                        {% endwith %}
-                    </div>
-                </div>
-                
-                <input type="hidden" name="add_pp" id="auto_add_pp" value="">
-                <input type="hidden" name="edit_pp" id="auto_edit_pp" value="">
-                {% endif %}
-
-                {% comment %} Basic member info - always show {% endcomment %}
-                <div class="card mb-4 member-info-card">
-                    <div class="card-header bg-light">
-                        <h5 class="mb-0"><i class="fas fa-user me-2"></i>Member Information</h5>
-                    </div>
-                    <div class="card-body">
-                        {{ form.name }}
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="{{ form.first_name.id_for_label }}" class="form-label required-asterisk">First Name</label>
-                                    {{ form.first_name }}
-                                    {% if form.first_name.errors %}<div class="invalid-feedback d-block">{{ form.first_name.errors|striptags }}</div>{% endif %}
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="{{ form.last_name.id_for_label }}" class="form-label required-asterisk">Last Name</label>
-                                    {{ form.last_name }}
-                                    {% if form.last_name.errors %}<div class="invalid-feedback d-block">{{ form.last_name.errors|striptags }}</div>{% endif %}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="{{ form.phone.id_for_label }}" class="form-label required-asterisk">
-                                        <i class="fas fa-phone me-1"></i>Mobile Number
-                                    </label>
-                                    {{ form.phone }}
-                                    <div class="form-text">10-digit mobile. Use the same number as the member ID on the door face reader.</div>
-                                    {% if form.phone.errors %}
-                                        <div class="invalid-feedback d-block">{% for error in form.phone.errors %}{{ error }}{% endfor %}</div>
-                                    {% endif %}
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="{{ form.email.id_for_label }}" class="form-label">
-                                        <i class="fas fa-envelope me-1"></i>Email Address
-                                    </label>
-                                    {{ form.email }}
-                                    <div id="member-email-status" class="form-text mt-1" aria-live="polite"></div>
-                                    {% if member_email_otp_enabled %}
-                                    <div id="member-email-otp-panel" class="mt-2 p-2 border rounded bg-light" style="display:none;">
-                                        <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
-                                            <button type="button" class="btn btn-sm btn-outline-primary" id="btn-send-member-email-otp">
-                                                <i class="fas fa-paper-plane me-1"></i>Send code
-                                            </button>
-                                            <span class="small text-muted">We email a short code to this address (from your gym invoice email).</span>
-                                        </div>
-                                        <div class="input-group input-group-sm" style="max-width: 280px;">
-                                            <input type="text" class="form-control" id="member-email-otp-input" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code">
-                                            <button type="button" class="btn btn-primary" id="btn-verify-member-email-otp"><i class="fas fa-check" aria-hidden="true"></i> Confirm</button>
-                                        </div>
-                                    </div>
-                                    {% endif %}
-                                    {% if form.email.errors %}
-                                        <div class="invalid-feedback d-block">{% for error in form.email.errors %}{{ error }}{% endfor %}</div>
-                                    {% endif %}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="row">
-                            <div class="col-md-4">
-                                <div class="mb-3">
-                                    <label for="{{ form.gender.id_for_label }}" class="form-label required-asterisk">{{ form.gender.label }}</label>
-                                    {{ form.gender }}
-                                    {% if form.gender.errors %}<div class="invalid-feedback d-block">{{ form.gender.errors|striptags }}</div>{% endif %}
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="mb-3">
-                                    <label for="{{ form.dob.id_for_label }}" class="form-label required-asterisk">Birth Date</label>
-                                    {{ form.dob }}
-                                    {% if form.dob.errors %}<div class="invalid-feedback d-block">{{ form.dob.errors|striptags }}</div>{% endif %}
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="mb-3">
-                                    <label for="{{ form.client_id.id_for_label }}" class="form-label">Client ID</label>
-                                    {{ form.client_id }}
-                                    <div class="form-text">
-                                        Door PIN / mobile (10 digits). Not the Reg No.
-                                        {% if object %} Current Reg No: <strong>{{ object.reg_no }}</strong>.{% endif %}
-                                    </div>
-                                    {% if form.client_id.errors %}<div class="invalid-feedback d-block">{{ form.client_id.errors|striptags }}</div>{% endif %}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="{{ form.emergency_contact_name.id_for_label }}" class="form-label">Emergency Contact Name</label>
-                                    {{ form.emergency_contact_name }}
-                                    {% if form.emergency_contact_name.errors %}<div class="invalid-feedback d-block">{{ form.emergency_contact_name.errors|striptags }}</div>{% endif %}
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="{{ form.emergency_contact_number.id_for_label }}" class="form-label">Emergency Contact Number</label>
-                                    {{ form.emergency_contact_number }}
-                                    {% if form.emergency_contact_number.errors %}<div class="invalid-feedback d-block">{{ form.emergency_contact_number.errors|striptags }}</div>{% endif %}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="row">
-                            <div class="col-md-4">
-                                <div class="mb-3">
-                                    <label for="{{ form.marital_status.id_for_label }}" class="form-label">Marital Status</label>
-                                    {{ form.marital_status }}
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="mb-3">
-                                    <label for="{{ form.anniversary_date.id_for_label }}" class="form-label">Anniversary Date</label>
-                                    {{ form.anniversary_date }}
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="mb-3">
-                                    <label for="{{ form.aadhaar_number.id_for_label }}" class="form-label">Aadhar No.</label>
-                                    {{ form.aadhaar_number }}
-                                    {% if form.aadhaar_number.errors %}<div class="invalid-feedback d-block">{{ form.aadhaar_number.errors|striptags }}</div>{% endif %}
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="mb-3">
-                                    <label for="{{ form.blood_group.id_for_label }}" class="form-label">Blood Group</label>
-                                    {{ form.blood_group }}
-                                    {% if form.blood_group.errors %}<div class="invalid-feedback d-block">{{ form.blood_group.errors|striptags }}</div>{% endif %}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="row">
-                            <div class="col-12">
-                                <div class="mb-3">
-                                    <label for="{{ form.address.id_for_label }}" class="form-label">Residential Address</label>
-                                    {{ form.address }}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="{{ form.is_vaccinated.id_for_label }}" class="form-label">Vaccination</label>
-                                    {{ form.is_vaccinated }}
-                                    {{ form.vaccination_document }}
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="{{ form.has_aadhaar_card.id_for_label }}" class="form-label">Aadhaar Card</label>
-                                    {{ form.has_aadhaar_card }}
-                                    {{ form.aadhaar_document }}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="row">
-                            <div class="col-md-4">
-                                <div class="mb-3">
-                                    <label for="{{ form.gstin.id_for_label }}" class="form-label">GSTIN No.</label>
-                                    {{ form.gstin }}
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="mb-3">
-                                    <label for="{{ form.firm_name.id_for_label }}" class="form-label">Firm Name</label>
-                                    {{ form.firm_name }}
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="mb-3">
-                                    <label for="{{ form.firm_employee_name.id_for_label }}" class="form-label">Firm Employee Name</label>
-                                    {{ form.firm_employee_name }}
-                                </div>
-                            </div>
-                            <div class="col-12">
-                                <div class="mb-3">
-                                    <label for="{{ form.firm_address.id_for_label }}" class="form-label">Firm Address</label>
-                                    {{ form.firm_address }}
-                                </div>
-                            </div>
-                        </div>
-                        {% if not object and form.referred_by and gym.allow_referral %}
-                        <div class="row">
-                            <div class="col-12">
-                                <div class="mb-3 referred-by-field">
-                                    <label for="{{ form.referred_by.id_for_label }}" class="form-label">
-                                        <i class="fas fa-user-friends me-1"></i>{{ form.referred_by.label }} <span class="text-muted">(optional)</span>
-                                    </label>
-                                    {{ form.referred_by }}
-                                    {% if form.referred_by.errors %}
-                                        <div class="invalid-feedback d-block">{% for error in form.referred_by.errors %}{{ error }}{% endfor %}</div>
-                                    {% endif %}
-                                    {% if form.referred_by.help_text %}
-                                    <small class="form-text text-muted">{{ form.referred_by.help_text }}</small>
-                                    {% endif %}
-                                </div>
-                            </div>
-                        </div>
-                        {% endif %}
-
-                        {% if member_photos_enabled and form.photo %}
-                        <div class="row">
-                            <div class="col-12">
-                                <div class="mb-3 border rounded p-3" id="member-photo-block">
-                                    <label class="form-label">
-                                        <i class="fas fa-camera me-1"></i>Member photo <span class="text-muted">(optional)</span>
-                                    </label>
-                                    <div class="row g-3 align-items-start">
-                                        <div class="col-md-5">
-                                            <div class="bg-light border rounded d-flex align-items-center justify-content-center overflow-hidden" style="min-height: 200px;">
-                                                {% with photo_src=object|member_photo_url:400 %}
-                                                {% if photo_src %}
-                                                <img id="photo-preview" alt="Preview" src="{{ photo_src }}"
-                                                     style="max-width: 100%; max-height: 240px; object-fit: cover;">
-                                                <span id="photo-placeholder" class="text-muted small d-none">No photo yet</span>
-                                                {% else %}
-                                                <img id="photo-preview" alt="Preview" class="d-none" src=""
-                                                     style="max-width: 100%; max-height: 240px; object-fit: cover;">
-                                                <span id="photo-placeholder" class="text-muted small">No photo yet</span>
-                                                {% endif %}
-                                                {% endwith %}
-                                                <video id="photo-webcam" class="d-none w-100" playsinline autoplay muted style="max-height: 240px; object-fit: cover;"></video>
-                                            </div>
-                                            <canvas id="photo-canvas" class="d-none"></canvas>
-                                        </div>
-                                        <div class="col-md-7">
-                                            <div class="d-flex flex-wrap gap-2 mb-2">
-                                                <button type="button" class="btn btn-outline-primary btn-sm" id="btn-start-webcam">
-                                                    <i class="fas fa-video me-1"></i>Start camera
-                                                </button>
-                                                <button type="button" class="btn btn-primary btn-sm d-none" id="btn-capture-photo">
-                                                    <i class="fas fa-camera me-1"></i>Capture
-                                                </button>
-                                                <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="btn-stop-webcam">
-                                                    <i class="fas fa-video-slash" aria-hidden="true"></i> Stop camera
-                                                </button>
-                                            </div>
-                                            <label for="id_photo" class="form-label small mb-1">Or upload a file</label>
-                                            {{ form.photo }}
-                                            {{ form.photo_data }}
-                                            {{ form.clear_photo }}
-                                            <div class="mt-2">
-                                                <button type="button" class="btn btn-outline-danger btn-sm" id="btn-clear-photo">
-                                                    <i class="fas fa-times-circle" aria-hidden="true"></i> Clear photo
-                                                </button>
-                                            </div>
-                                            <small class="form-text text-muted d-block mt-2">
-                                                Webcam or file. Stored on Cloudinary only (path saved in the database).
-                                            </small>
-                                            {% if form.photo.errors %}
-                                            <div class="invalid-feedback d-block">{{ form.photo.errors|striptags }}</div>
-                                            {% endif %}
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        {% endif %}
-                    </div>
-                </div>
-
-                {% if not object %}
-                {% comment %} GP Membership Fields - Only show for new members {% endcomment %}
-                <div class="card mb-4 gp-fields" style="display: none;">
-                    <div class="card-header bg-primary text-white">
-                        <h5 class="mb-0"><i class="fas fa-users me-2"></i>General Programme Details</h5>
-                    </div>
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="id_membership_plan" class="form-label required-asterisk">
-                                        <i class="fas fa-calendar-alt me-1"></i>Plan
-                                    </label>
-                                    {% with plan_value=form.membership_plan.value %}
-                                    <select name="membership_plan" class="form-select" id="id_membership_plan">
-                                        <option value="1 Day" {% if plan_value == '1 Day' %}selected{% endif %}>1 Day</option>
-                                        <option value="Monthly" {% if plan_value == 'Monthly' or not plan_value %}selected{% endif %}>Monthly</option>
-                                        <option value="Quarterly" {% if plan_value == 'Quarterly' %}selected{% endif %}>Quarterly</option>
-                                        <option value="Annual" {% if plan_value == 'Annual' %}selected{% endif %}>Annual</option>
-                                        <option value="Custom" {% if plan_value == 'Custom' %}selected{% endif %}>Custom</option>
-                                    </select>
-                                    {% endwith %}
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                                <div class="mb-3 gp-fields" id="months-duration-group" style="display: none;">
-                                    <label for="id_months_duration" class="form-label">
-                                        <i class="fas fa-clock me-1"></i>Months Duration
-                                    </label>
-                                    <input type="number" name="months_duration" class="form-control" id="id_months_duration" min="1" value="{{ form.months_duration.value|default_if_none:'' }}">
-                                    <div class="form-text">Number of months for the plan (only for Custom)</div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="id_membership_start_date" class="form-label required-asterisk">
-                                        <i class="fas fa-play me-1"></i>Start Date
-                                    </label>
-                                    <input type="date" name="membership_start_date" class="form-control" id="id_membership_start_date" required value="{{ form.membership_start_date.value|default_if_none:'' }}" {% if form.membership_start_date.field.disabled %}disabled{% endif %}>
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="id_membership_end_date" class="form-label">
-                                        <i class="fas fa-stop me-1"></i>End Date
-                                    </label>
-                                    <input type="date" name="membership_end_date" class="form-control" id="id_membership_end_date" value="{{ form.membership_end_date.value|default_if_none:'' }}" {% if form.membership_end_date.field.disabled %}disabled{% endif %}>
-                                    <div class="form-text">Can be edited manually or calculated automatically based on plan</div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="id_amount" class="form-label required-asterisk">
-                                        <i class="fas fa-rupee-sign me-1"></i>Amount
-                                    </label>
-                                    <input type="number" name="amount" class="form-control" id="id_amount" step="0.01" required value="{{ form.amount.value|default_if_none:'' }}">
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="id_rem_amount" class="form-label">
-                                        <i class="fas fa-coins me-1"></i>Remaining Amount
-                                    </label>
-                                    <input type="number" name="rem_amount" class="form-control" id="id_rem_amount" step="0.01" value="{{ form.rem_amount.value|default_if_none:'' }}">
-                                </div>
-                            </div>
-                        </div>
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="id_payment_method" class="form-label required-asterisk">
-                                        <i class="fas fa-credit-card me-1"></i>Payment Method
-                                    </label>
-                                    {% with payment_method_value=form.payment_method.value %}
-                                    <select name="payment_method" class="form-select" id="id_payment_method" required>
-                                        <option value="" {% if not payment_method_value %}selected{% endif %}>Select Payment Method</option>
-                                        <option value="CASH" {% if payment_method_value == 'CASH' %}selected{% endif %}>Cash</option>
-                                        <option value="CARD" {% if payment_method_value == 'CARD' %}selected{% endif %}>Card</option>
-                                        <option value="UPI" {% if payment_method_value == 'UPI' %}selected{% endif %}>UPI</option>
-                                        <option value="BANK_TRANSFER" {% if payment_method_value == 'BANK_TRANSFER' %}selected{% endif %}>Bank Transfer</option>
-                                    </select>
-                                    {% endwith %}
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                            <div class="mb-3">
-                                    <label for="id_transaction_id" class="form-label">
-                                        <i class="fas fa-receipt me-1"></i>Transaction ID
-                                    </label>
-                                    <input type="text" name="transaction_id" class="form-control" id="id_transaction_id" placeholder="Optional transaction reference" value="{{ form.transaction_id.value|default_if_none:'' }}">
-                                </div>
-                            </div>
-                            <div class="col-12">
-                                <div class="mb-3">
-                                    <label for="id_comments" class="form-label">
-                                        <i class="fas fa-comment me-1"></i>Comments
-                                    </label>
-                                    <textarea name="comments" class="form-control" id="id_comments" rows="2" placeholder="Shown on invoice (e.g. AXIS QR)">{{ form.comments.value|default_if_none:'' }}</textarea>
-                                    <div class="form-text">Optional free text printed under Comments on the invoice.</div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                {% endif %}
-
-                {% if not object %}
-                {% comment %} PP Membership Fields - Only show for new members {% endcomment %}
-                <div class="card mb-4 pp-fields" style="display: none;">
-                    <div class="card-header bg-success text-white">
-                        <h5 class="mb-0"><i class="fas fa-user-tie me-2"></i>Personal Programme Details</h5>
-                    </div>
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="id_pp_plan" class="form-label required-asterisk">
-                                        <i class="fas fa-calendar-alt me-1"></i>PP Plan
-                                    </label>
-                                    {% with pp_plan_value=form.pp_plan.value %}
-                                    <select name="pp_plan" class="form-select" id="id_pp_plan">
-                                        <option value="" {% if not pp_plan_value %}selected{% endif %}>Select Plan</option>
-                                        <option value="1 Day" {% if pp_plan_value == '1 Day' %}selected{% endif %}>1 Day</option>
-                                        <option value="Monthly" {% if pp_plan_value == 'Monthly' %}selected{% endif %}>Monthly</option>
-                                        <option value="Quarterly" {% if pp_plan_value == 'Quarterly' %}selected{% endif %}>Quarterly</option>
-                                        <option value="Annual" {% if pp_plan_value == 'Annual' %}selected{% endif %}>Annual</option>
-                                        <option value="Custom" {% if pp_plan_value == 'Custom' %}selected{% endif %}>Custom</option>
-                                    </select>
-                                    {% endwith %}
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                                <div class="mb-3" id="pp-months-duration-group" style="display: none;">
-                                    <label for="id_pp_months_duration" class="form-label">
-                                        <i class="fas fa-clock me-1"></i>Months Duration
-                                    </label>
-                                    <input type="number" name="pp_months_duration" class="form-control" id="id_pp_months_duration" min="1" value="{{ form.pp_months_duration.value|default_if_none:'' }}">
-                                    <div class="form-text">Number of months for the plan (only for Custom)</div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="id_pp_start_date" class="form-label required-asterisk">
-                                        <i class="fas fa-play me-1"></i>PP Start Date
-                                    </label>
-                                    <input type="date" name="pp_start_date" class="form-control" id="id_pp_start_date" value="{{ form.pp_start_date.value|default_if_none:'' }}" {% if form.pp_start_date.field.disabled %}disabled{% endif %}>
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                        <div class="mb-3">
-                                    <label for="id_pp_end_date" class="form-label">
-                                        <i class="fas fa-stop me-1"></i>PP End Date
-                                    </label>
-                                    <input type="date" name="pp_end_date" class="form-control" id="id_pp_end_date" value="{{ form.pp_end_date.value|default_if_none:'' }}" {% if form.pp_end_date.field.disabled %}disabled{% endif %}>
-                                    <div class="form-text">Can be edited manually or calculated automatically based on plan</div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="id_pp_amount" class="form-label required-asterisk">
-                                        <i class="fas fa-rupee-sign me-1"></i>PP Amount
-                                    </label>
-                                    <input type="number" name="pp_amount" class="form-control" id="id_pp_amount" step="0.01" required value="{{ form.pp_amount.value|default_if_none:'' }}">
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                        <div class="mb-3">
-                                    <label for="id_pp_rem_amount" class="form-label">
-                                        <i class="fas fa-coins me-1"></i>PP Remaining Amount
-                                    </label>
-                                    <input type="number" name="pp_rem_amount" class="form-control" id="id_pp_rem_amount" step="0.01" value="{{ form.pp_rem_amount.value|default_if_none:'' }}">
-                                </div>
-                            </div>
-                        </div>
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="mb-3">
-                                    <label for="id_pp_payment_method" class="form-label required-asterisk">
-                                        <i class="fas fa-credit-card me-1"></i>PP Payment Method
-                                    </label>
-                                    {% with pp_payment_method_value=form.pp_payment_method.value %}
-                                    <select name="pp_payment_method" class="form-select" id="id_pp_payment_method" required>
-                                        <option value="" {% if not pp_payment_method_value %}selected{% endif %}>Select Payment Method</option>
-                                        <option value="CASH" {% if pp_payment_method_value == 'CASH' %}selected{% endif %}>Cash</option>
-                                        <option value="CARD" {% if pp_payment_method_value == 'CARD' %}selected{% endif %}>Card</option>
-                                        <option value="UPI" {% if pp_payment_method_value == 'UPI' %}selected{% endif %}>UPI</option>
-                                        <option value="BANK_TRANSFER" {% if pp_payment_method_value == 'BANK_TRANSFER' %}selected{% endif %}>Bank Transfer</option>
-                                    </select>
-                                    {% endwith %}
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                        <div class="mb-3">
-                                    <label for="id_pp_transaction_id" class="form-label">
-                                        <i class="fas fa-receipt me-1"></i>PP Transaction ID
-                                    </label>
-                                    <input type="text" name="pp_transaction_id" class="form-control" id="id_pp_transaction_id" placeholder="Optional transaction reference" value="{{ form.pp_transaction_id.value|default_if_none:'' }}">
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                {% endif %}
-
-                {% if object %}
-                <div class="alert alert-info mt-3">
-                    <i class="fas fa-info-circle me-2"></i>
-                    <strong>Note:</strong> To edit membership details, please use the "Edit Membership" button in the Membership History section on the member detail page.
-                </div>
-                {% endif %}
-
-                <div class="d-flex justify-content-between align-items-center mt-4">
-                    <div>
-                        <button type="submit" class="btn btn-success btn-lg me-3"
-                                data-loading-text="{% if object %}Saving…{% else %}Adding member…{% endif %}">
-                            <i class="fas fa-save me-2"></i>
-                    {% if object %}Update Profile{% else %}Add Member{% endif %}
-                </button>
-                        <a href="{% if object %}{% url 'members:member_detail' object.pk %}{% else %}{% url 'members:member_list' %}{% endif %}" class="btn btn-outline-secondary btn-lg">
-                            <i class="fas fa-times me-2"></i>Cancel
-                        </a>
-                    </div>
-                    <div class="text-muted">
-                        <small><i class="fas fa-info-circle me-1"></i>Fields marked with * are required</small>
-                    </div>
-                </div>
-            </form>
-        </div>
+<div class="container" style="max-width: 760px;">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h2 class="mb-1">Edit Profile</h2>
+      <p class="text-muted mb-0">{{ object.name }}{% if object.reg_no %} · {{ object.reg_no }}{% endif %}</p>
     </div>
+    <a href="{% url 'members:member_detail' object.pk %}" class="btn btn-sm btn-outline-secondary">
+      <i class="fas fa-arrow-left" aria-hidden="true"></i> Back to member
+    </a>
+  </div>
 
-    <style>
-        .form-check-card .form-check-input {
-            position: absolute;
-            opacity: 0;
-        }
-        
-        .form-check-card .form-check-input:checked + .form-check-label .card {
-            border-color: #0d6efd !important;
-            box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
-        }
-        
-        .form-check-card .form-check-input:checked + .form-check-label .card .card-body {
-            background-color: var(--bg-hover, #f8f9fa);
-        }
-        
-        .form-check-card .form-check-label {
-            cursor: pointer;
-        }
-        
-        .form-check-card .form-check-label:hover .card {
-            border-color: #0d6efd;
-            transform: translateY(-2px);
-            transition: all 0.2s ease;
-        }
-        
-        .card-header h5 {
-            font-weight: 700;
-            color: var(--text-dark, #212529);
-        }
-        
-        .card-header.bg-light h5 {
-            color: var(--muted-text, #495057);
-        }
-        
-        .card-header.bg-primary h5,
-        .card-header.bg-success h5 {
-            color: #ffffff;
-        }
-        
-        .form-label {
-            font-weight: 500;
-        }
-        
-        .btn-lg {
-            padding: 0.75rem 1.5rem;
-            font-weight: 500;
-        }
-        
-        .gp-fields, .pp-fields {
-            transition: opacity 0.3s ease;
-        }
-        
-        .form-control:focus, .form-select:focus {
-            border-color: #0d6efd;
-            box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
-        }
-    </style>
+  <div class="alert alert-info py-2">
+    Personal information only. To change membership dates or packages, use
+    <strong>Edit Membership</strong> on the member page.
+  </div>
 
-    
-    {% if not object %}
-    <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
-    {% endif %}
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <form method="post" novalidate enctype="multipart/form-data" class="js-busy-on-submit" data-is-edit="true">
+        {% csrf_token %}
+        {{ form.name }}
 
-    <script>
-    const formElement = document.querySelector('form');
-    const isEditMode = formElement && formElement.dataset.isEdit === 'true';
+        {% if form.non_field_errors %}
+        <div class="alert alert-danger">
+          {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+        </div>
+        {% endif %}
 
-    // Clear form data when navigating back to prevent pre-filled forms (only for new member form)
-    window.addEventListener('pageshow', function(event) {
-        if (isEditMode) {
-            return;
-        }
-        // Check if this is a back/forward navigation (not initial load)
-        if (event.persisted || (window.performance && window.performance.navigation.type === 2)) {
-            // Clear all form inputs
-            var form = formElement || document.querySelector('form');
-            if (form) {
-                // Clear all text inputs, selects, and textareas
-                var inputs = form.querySelectorAll('input[type="text"], input[type="email"], input[type="tel"], input[type="number"], input[type="date"], select, textarea');
-                inputs.forEach(function(input) {
-                    if (input.type !== 'hidden' && input.name !== 'csrfmiddlewaretoken') {
-                        input.value = '';
-                    }
-                });
-                
-                // Uncheck all radio buttons and checkboxes
-                var radios = form.querySelectorAll('input[type="radio"], input[type="checkbox"]');
-                radios.forEach(function(radio) {
-                    radio.checked = false;
-                });
-                
-                // Reset form to initial state
-                form.reset();
-                
-                // Re-trigger form initialization
-                setTimeout(function() {
-                    // Set default values for new member form
-                    var startDateInput = document.getElementById('id_membership_start_date');
-                    if (startDateInput && !startDateInput.value) {
-                        var today = new Date();
-                        startDateInput.value = today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate());
-                    }
-                    
-                    var planSelect = document.getElementById('id_membership_plan');
-                    if (planSelect && !planSelect.value) {
-                        planSelect.value = 'Monthly';
-                    }
-                    
-                    // Force program selection to GP by default
-                    var gpRadio = document.getElementById('id_program_selection_0');
-                    if (gpRadio) {
-                        gpRadio.checked = true;
-                    }
-                }, 100);
-            }
-        }
-    });
+        <div class="wizard-section">
+          <h3 class="wizard-section-title">Basic details</h3>
+          <p class="wizard-section-hint">Door PIN / Client ID always follows the mobile number.</p>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label required-asterisk" for="{{ form.first_name.id_for_label }}">{{ form.first_name.label }}</label>
+              {{ form.first_name }}
+              {% if form.first_name.errors %}<div class="text-danger small">{{ form.first_name.errors }}</div>{% endif %}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label required-asterisk" for="{{ form.last_name.id_for_label }}">{{ form.last_name.label }}</label>
+              {{ form.last_name }}
+              {% if form.last_name.errors %}<div class="text-danger small">{{ form.last_name.errors }}</div>{% endif %}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label required-asterisk" for="{{ form.phone.id_for_label }}">{{ form.phone.label }}</label>
+              {{ form.phone }}
+              {% if form.phone.errors %}<div class="text-danger small">{{ form.phone.errors }}</div>{% endif %}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="{{ form.client_id.id_for_label }}">{{ form.client_id.label }}</label>
+              {{ form.client_id }}
+              {% if form.client_id.help_text %}<div class="form-text">{{ form.client_id.help_text }}</div>{% endif %}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+              {{ form.email }}
+              <div id="member-email-status" class="form-text mt-1" aria-live="polite"></div>
+              {% if member_email_otp_enabled %}
+              <div id="member-email-otp-panel" class="mt-2 p-2 border rounded bg-light" style="display:none;">
+                <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                  <button type="button" class="btn btn-sm btn-outline-primary" id="btn-send-member-email-otp">
+                    <i class="fas fa-paper-plane me-1" aria-hidden="true"></i>Send code
+                  </button>
+                  <span class="small text-muted">We email a short code to this address.</span>
+                </div>
+                <div class="input-group input-group-sm" style="max-width: 280px;">
+                  <input type="text" class="form-control" id="member-email-otp-input" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code">
+                  <button type="button" class="btn btn-primary" id="btn-verify-member-email-otp"><i class="fas fa-check" aria-hidden="true"></i> Confirm</button>
+                </div>
+              </div>
+              {% endif %}
+              {% if form.email.errors %}<div class="text-danger small">{{ form.email.errors }}</div>{% endif %}
+            </div>
+            <div class="col-md-4">
+              <label class="form-label required-asterisk" for="{{ form.gender.id_for_label }}">{{ form.gender.label }}</label>
+              {{ form.gender }}
+              {% if form.gender.errors %}<div class="text-danger small">{{ form.gender.errors }}</div>{% endif %}
+            </div>
+            <div class="col-md-4">
+              <label class="form-label required-asterisk" for="{{ form.dob.id_for_label }}">Birth Date</label>
+              {{ form.dob }}
+              {% if form.dob.errors %}<div class="text-danger small">{{ form.dob.errors }}</div>{% endif %}
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="{{ form.blood_group.id_for_label }}">{{ form.blood_group.label }}</label>
+              {{ form.blood_group }}
+            </div>
+          </div>
+        </div>
 
-    // Clear any pre-filled data on every page load (not just back navigation)
-    function clearFormData() {
-        if (isEditMode) {
-            return;
-        }
-        var form = formElement || document.querySelector('form');
-        if (form) {
-            // Clear all text inputs except CSRF token
-            var inputs = form.querySelectorAll('input[type=\"text\"], input[type=\"email\"], input[type=\"tel\"]');
-            inputs.forEach(function(input) {
-                if (input.name !== 'csrfmiddlewaretoken') {
-                    input.value = '';
-                }
-            });
-            
-            // Clear number inputs
-            var numberInputs = form.querySelectorAll('input[type=\"number\"]');
-            numberInputs.forEach(function(input) {
-                if (input.name !== 'csrfmiddlewaretoken') {
-                    input.value = '';
-                }
-            });
-            
-            // Reset selects to first option
-            var selects = form.querySelectorAll('select');
-            selects.forEach(function(select) {
-                if (select.name !== 'csrfmiddlewaretoken') {
-                    select.selectedIndex = 0;
-                }
-            });
-            
-            // Uncheck all radio buttons and checkboxes
-            var radios = form.querySelectorAll('input[type=\"radio\"], input[type=\"checkbox\"]');
-            radios.forEach(function(radio) {
-                radio.checked = false;
-            });
-        }
+        <div class="wizard-section">
+          <h3 class="wizard-section-title">Address &amp; emergency</h3>
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label" for="{{ form.address.id_for_label }}">{{ form.address.label }}</label>
+              {{ form.address }}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="{{ form.emergency_contact_name.id_for_label }}">{{ form.emergency_contact_name.label }}</label>
+              {{ form.emergency_contact_name }}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="{{ form.emergency_contact_number.id_for_label }}">{{ form.emergency_contact_number.label }}</label>
+              {{ form.emergency_contact_number }}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="{{ form.marital_status.id_for_label }}">{{ form.marital_status.label }}</label>
+              {{ form.marital_status }}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="{{ form.anniversary_date.id_for_label }}">{{ form.anniversary_date.label }}</label>
+              {{ form.anniversary_date }}
+            </div>
+          </div>
+        </div>
+
+        <div class="wizard-section">
+          <details{% if form.aadhaar_number.value or form.aadhaar_number.errors or form.is_vaccinated.value or form.is_vaccinated.errors %} open{% endif %}>
+            <summary>Aadhaar &amp; vaccination <span class="text-muted fw-normal">(optional)</span></summary>
+            <div class="row g-3 pt-3">
+              <div class="col-md-6">
+                <label class="form-label" for="{{ form.aadhaar_number.id_for_label }}">{{ form.aadhaar_number.label }}</label>
+                {{ form.aadhaar_number }}
+                {% if form.aadhaar_number.errors %}<div class="text-danger small">{{ form.aadhaar_number.errors }}</div>{% endif %}
+              </div>
+              <div class="col-md-6">
+                <label class="form-label" for="{{ form.aadhaar_document.id_for_label }}">{{ form.aadhaar_document.label }}</label>
+                {{ form.aadhaar_document }}
+                {% if object.aadhaar_document %}
+                <div class="form-text">On file:
+                  <a href="{{ object.aadhaar_document.url }}" target="_blank" rel="noopener">View current file</a>
+                </div>
+                {% endif %}
+              </div>
+              <div class="col-md-6">
+                <label class="form-label" for="{{ form.is_vaccinated.id_for_label }}">{{ form.is_vaccinated.label }}</label>
+                {{ form.is_vaccinated }}
+              </div>
+              <div class="col-md-6">
+                <label class="form-label" for="{{ form.vaccination_document.id_for_label }}">{{ form.vaccination_document.label }}</label>
+                {{ form.vaccination_document }}
+                {% if object.vaccination_document %}
+                <div class="form-text">On file:
+                  <a href="{{ object.vaccination_document.url }}" target="_blank" rel="noopener">View current file</a>
+                </div>
+                {% endif %}
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div class="wizard-section">
+          <details{% if form.gstin.value or form.firm_name.value or form.firm_employee_name.value or form.firm_address.value %} open{% endif %}>
+            <summary>Firm / GST details <span class="text-muted fw-normal">(optional)</span></summary>
+            <div class="row g-3 pt-3">
+              <div class="col-md-4">
+                <label class="form-label" for="{{ form.gstin.id_for_label }}">{{ form.gstin.label }}</label>
+                {{ form.gstin }}
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="{{ form.firm_name.id_for_label }}">{{ form.firm_name.label }}</label>
+                {{ form.firm_name }}
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="{{ form.firm_employee_name.id_for_label }}">{{ form.firm_employee_name.label }}</label>
+                {{ form.firm_employee_name }}
+              </div>
+              <div class="col-12">
+                <label class="form-label" for="{{ form.firm_address.id_for_label }}">{{ form.firm_address.label }}</label>
+                {{ form.firm_address }}
+              </div>
+            </div>
+          </details>
+        </div>
+
+        {% include "members/_member_photo_capture.html" with form=form object=object %}
+
+        {{ form.has_aadhaar_card.as_hidden }}
+
+        <div class="d-flex flex-wrap gap-2 justify-content-between mt-3">
+          <a href="{% url 'members:member_detail' object.pk %}" class="btn btn-outline-secondary">Cancel</a>
+          <button type="submit" class="btn btn-primary" data-loading-text="Saving…">
+            <i class="fas fa-save" aria-hidden="true"></i> Update Profile
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extrajs %}
+{% include "members/_member_photo_capture_js.html" %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var phoneEl = document.getElementById('id_phone');
+  var clientEl = document.getElementById('id_client_id');
+  function syncClientId() {
+    if (!phoneEl || !clientEl) return;
+    var digits = (phoneEl.value || '').replace(/\D/g, '');
+    if (digits.length >= 10) clientEl.value = digits.slice(-10);
+  }
+  if (phoneEl) {
+    phoneEl.addEventListener('input', syncClientId);
+    syncClientId();
+  }
+
+  var emailInput = document.getElementById('id_email');
+  var statusEl = document.getElementById('member-email-status');
+  if (!emailInput || !statusEl) return;
+
+  var otpEnabled = {{ member_email_otp_enabled|yesno:"true,false" }};
+  var initiallyVerified = {{ member_email_verified|yesno:"true,false" }};
+  var otpPanel = document.getElementById('member-email-otp-panel');
+  var sendBtn = document.getElementById('btn-send-member-email-otp');
+  var verifyBtn = document.getElementById('btn-verify-member-email-otp');
+  var otpInput = document.getElementById('member-email-otp-input');
+  var timer = null;
+  var lastChecked = '';
+  var otpVerified = initiallyVerified;
+
+  function csrfToken() {
+    var el = document.querySelector('[name=csrfmiddlewaretoken]');
+    return el ? el.value : '';
+  }
+  function setStatus(text, kind) {
+    statusEl.textContent = text || '';
+    statusEl.className = 'form-text mt-1';
+    if (kind === 'ok') statusEl.classList.add('text-success');
+    else if (kind === 'bad') statusEl.classList.add('text-danger');
+    else if (kind === 'warn') statusEl.classList.add('text-warning');
+    else statusEl.classList.add('text-muted');
+  }
+  function syncOtpPanel(show) {
+    if (!otpPanel) return;
+    otpPanel.style.display = show ? 'block' : 'none';
+  }
+  function runCheck() {
+    var email = (emailInput.value || '').trim();
+    if (!email) {
+      lastChecked = '';
+      otpVerified = false;
+      setStatus('', '');
+      syncOtpPanel(false);
+      return;
     }
-
-    document.addEventListener('DOMContentLoaded', function() {
-        // Only run membership-related JavaScript for new members
-        {% if not object %}
-        if (!isEditMode) {
-            // Clear form data first for new member creation
-            clearFormData();
+    if (email === lastChecked && statusEl.textContent) return;
+    lastChecked = email;
+    setStatus('Checking email…', 'muted');
+    fetch('{% url "members:validate_member_email" %}?email=' + encodeURIComponent(email), {
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      credentials: 'same-origin'
+    })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      if (!data.ok) {
+        otpVerified = false;
+        setStatus(data.message || 'Invalid email', 'bad');
+        syncOtpPanel(false);
+        return;
+      }
+      otpVerified = !!data.otp_verified;
+      if (otpEnabled) {
+        syncOtpPanel(true);
+        if (otpVerified) {
+          setStatus('Email confirmed — the member received the code.', 'ok');
+        } else if (initiallyVerified && email.toLowerCase() === (emailInput.defaultValue || '').trim().toLowerCase()) {
+          otpVerified = true;
+          setStatus('This email was already confirmed for this member.', 'ok');
+          syncOtpPanel(false);
+        } else {
+          setStatus('Looks valid. Send a code to confirm the inbox.', 'warn');
         }
-        var planSelect = document.getElementById('id_membership_plan');
-        var monthsGroup = document.getElementById('months-duration-group');
-        var monthsInput = document.getElementById('id_months_duration');
-        var startDateInput = document.getElementById('id_membership_start_date');
-        var endDateInput = document.getElementById('id_membership_end_date');
-        var addPP = document.getElementById('id_add_pp');
-        var editPP = document.getElementById('id_edit_pp');
-        var ppFields = document.querySelectorAll('.pp-fields');
-        var gpFields = document.querySelectorAll('.gp-fields');
-        var programRadios = document.getElementsByName('program_selection');
-        // Hidden auto flags to avoid redundant questions on creation
-        var autoAddPP = document.getElementById('auto_add_pp');
-        var autoEditPP = document.getElementById('auto_edit_pp');
-        var ppPlanSelect = document.getElementById('id_pp_plan');
-        var ppMonthsGroup = document.getElementById('pp-months-duration-group');
-        var ppMonthsInput = document.getElementById('id_pp_months_duration');
-        var ppStartDateInput = document.getElementById('id_pp_start_date');
-        var ppEndDateInput = document.getElementById('id_pp_end_date');
+      } else {
+        syncOtpPanel(false);
+        setStatus('Looks valid (inbox not proven).', 'warn');
+      }
+    })
+    .catch(function () { setStatus('Could not check email right now.', 'warn'); });
+  }
 
-        function toggleMonthsDuration() {
-            if (planSelect && planSelect.value === 'Custom') {
-                if (monthsGroup) monthsGroup.style.display = '';
-            } else {
-                if (monthsGroup) monthsGroup.style.display = 'none';
-            }
-        }
+  emailInput.addEventListener('input', function () {
+    otpVerified = false;
+    clearTimeout(timer);
+    timer = setTimeout(runCheck, 450);
+  });
+  emailInput.addEventListener('blur', runCheck);
 
-        function togglePPMonthsDuration() {
-            if (ppPlanSelect && ppPlanSelect.value === 'Custom') {
-                if (ppMonthsGroup) ppMonthsGroup.style.display = '';
-            } else {
-                if (ppMonthsGroup) ppMonthsGroup.style.display = 'none';
-            }
-        }
-
-        function pad(n) { return n < 10 ? '0' + n : n; }
-
-        function addMonths(date, months) {
-            var d = new Date(date.getTime());
-            var day = d.getDate();
-            d.setMonth(d.getMonth() + months);
-            // Handle month overflow (e.g., Jan 31 + 1 month = Feb 28/29)
-            if (d.getDate() < day) {
-                d.setDate(0);
-            }
-            return d;
-        }
-
-        function updateEndDate() {
-            // We'll calculate even if readonly - the form still needs the value
-            // Only skip if we're updating an existing member with renewals (where fields are disabled)
-            
-            var plan = planSelect.value;
-            var startDateStr = startDateInput.value;
-            if (!startDateStr) return;
-            
-            
-            // HTML5 date inputs always use YYYY-MM-DD format for their value
-            var startDate = new Date(startDateStr + 'T00:00:00'); // Add time to avoid timezone issues
-            
-            if (isNaN(startDate.getTime())) {
-                // Fallback: try parsing manually if the direct parsing fails
-                var parts = startDateStr.split('-');
-                if (parts.length === 3) {
-                    // Assume YYYY-MM-DD format for HTML5 date inputs
-                    var yyyy = parseInt(parts[0]);
-                    var mm = parseInt(parts[1]);
-                    var dd = parseInt(parts[2]);
-                    startDate = new Date(yyyy, mm - 1, dd);
-                }
-            }
-            
-            if (isNaN(startDate.getTime())) return; // Invalid date
-            
-            var endDate;
-            if (plan === '1 Day') {
-                endDate = new Date(startDate.getTime());
-                endDate.setDate(endDate.getDate() + 1);
-            } else {
-                var months = 1;
-                if (plan === 'Monthly') months = 1;
-                else if (plan === 'Quarterly') months = 3;
-                else if (plan === 'Annual') months = 12;
-                else if (plan === 'Custom') months = parseInt(monthsInput.value) || 1;
-                endDate = addMonths(startDate, months);
-            }
-            endDateInput.value = endDate.getFullYear() + '-' + pad(endDate.getMonth() + 1) + '-' + pad(endDate.getDate());
-        }
-
-        function togglePPFields() {
-            var selectedProgram = null;
-            if (programRadios && programRadios.length) {
-                for (var i = 0; i < programRadios.length; i++) {
-                    if (programRadios[i].checked) { selectedProgram = programRadios[i].value; break; }
-                }
-            }
-            
-            var showPP = (selectedProgram === 'PP') || (addPP && addPP.checked) || (editPP && editPP.checked);
-            ppFields.forEach(function(field) {
-                field.style.display = showPP ? '' : 'none'; 
-            });
-            
-            // Set default PP values when PP is selected
-            if (selectedProgram === 'PP') {
-                // Set default PP start date to today if not set
-                if (ppStartDateInput && !ppStartDateInput.value) {
-                    var today = new Date();
-                    ppStartDateInput.value = today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate());
-                }
-                
-                // Set default PP plan if not set
-                if (ppPlanSelect && !ppPlanSelect.value) {
-                    ppPlanSelect.value = '1 Day';
-                }
-                
-                // Calculate PP end date
-                updatePPEndDate();
-            }
-            togglePPMonthsDuration();
-            var showGP = (selectedProgram === 'GP');
-            gpFields.forEach(function(field) { 
-                field.style.display = showGP ? '' : 'none'; 
-            });
-            if (showGP) {
-                toggleMonthsDuration();
-            }            
-            // Set required attributes based on selected program
-            var ppPaymentMethod = document.getElementById('id_pp_payment_method');
-            var ppAmount = document.getElementById('id_pp_amount');
-            
-            if (ppPaymentMethod) {
-                if (selectedProgram === 'PP') {
-                    ppPaymentMethod.setAttribute('required', 'required');
-                } else {
-                    ppPaymentMethod.removeAttribute('required');
-                }
-            }
-            
-            if (ppAmount) {
-                if (selectedProgram === 'PP') {
-                    ppAmount.setAttribute('required', 'required');
-                } else {
-                    ppAmount.removeAttribute('required');
-                }
-            }
-            
-            // Set hidden flags so server knows the intent without extra checkboxes
-            if (!selectedProgram) {
-                if (autoAddPP) autoAddPP.value = '';
-                if (autoEditPP) autoEditPP.value = '';
-            } else if (selectedProgram === 'GP') {
-                if (autoAddPP) autoAddPP.value = '';
-                if (autoEditPP) autoEditPP.value = '';
-            } else if (selectedProgram === 'PP') {
-                if (autoAddPP) autoAddPP.value = 'on';
-                if (autoEditPP) autoEditPP.value = '';
-            }
-        }
-
-        function updatePPEndDate() {
-            var plan = ppPlanSelect ? ppPlanSelect.value : '';
-            var startDateStr = ppStartDateInput ? ppStartDateInput.value : '';
-            if (!plan || !startDateStr) return;
-            
-            // HTML5 date inputs always use YYYY-MM-DD format for their value
-            var startDate = new Date(startDateStr + 'T00:00:00'); // Add time to avoid timezone issues
-            
-            if (isNaN(startDate.getTime())) {
-                // Fallback: try parsing manually if the direct parsing fails
-                var parts = startDateStr.split('-');
-                if (parts.length === 3) {
-                    // Assume YYYY-MM-DD format for HTML5 date inputs
-                    var yyyy = parseInt(parts[0]);
-                    var mm = parseInt(parts[1]);
-                    var dd = parseInt(parts[2]);
-                    startDate = new Date(yyyy, mm - 1, dd);
-                }
-            }
-            
-            if (isNaN(startDate.getTime())) return; // Invalid date
-            
-            var endDate;
-            if (plan === '1 Day') {
-                endDate = new Date(startDate.getTime());
-                endDate.setDate(endDate.getDate() + 1);
-            } else {
-                var months = 1;
-                if (plan === 'Monthly') months = 1;
-                else if (plan === 'Quarterly') months = 3;
-                else if (plan === 'Annual') months = 12;
-                else if (plan === 'Custom') months = parseInt(ppMonthsInput && ppMonthsInput.value ? ppMonthsInput.value : 1) || 1;
-                endDate = addMonths(startDate, months);
-            }
-            if (ppEndDateInput) {
-                ppEndDateInput.value = endDate.getFullYear() + '-' + pad(endDate.getMonth() + 1) + '-' + pad(endDate.getDate());
-            }
-        }
-
-        // Always ensure we have a start date for new forms
-        if (startDateInput) {
-            // For new members, set today's date as the default start date if it's empty
-            if (!startDateInput.value) {
-                var today = new Date();
-                startDateInput.value = today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate());
-            }
-            
-            // Make sure we have a default plan selected
-            if (planSelect && !planSelect.value) {
-                planSelect.value = 'Monthly'; // Set a default plan if none selected
-            }
-            
-            // Calculate end date automatically (user can still edit manually)
-            if (endDateInput) {
-                updateEndDate();
-            }
-        }
-
-        // Add event listeners for future changes
-        planSelect.addEventListener('change', function() {
-            toggleMonthsDuration();
-            updateEndDate();
-        });
-        
-        if (monthsInput) {
-            monthsInput.addEventListener('input', function() {
-                updateEndDate();
-            });
-        }
-        
-        if (startDateInput) {
-            startDateInput.addEventListener('change', function() {
-                updateEndDate();
-            });
-        }
-        
-        if (addPP) {
-            addPP.addEventListener('change', togglePPFields);
-            togglePPFields();
-        }
-        
-        if (editPP) {
-            editPP.addEventListener('change', togglePPFields);
-            togglePPFields();
-        }
-        
-        if (ppPlanSelect) {
-            ppPlanSelect.addEventListener('change', function() {
-                togglePPMonthsDuration();
-                updatePPEndDate();
-            });
-        }
-        if (ppMonthsInput) {
-            ppMonthsInput.addEventListener('input', function() {
-                updatePPEndDate();
-            });
-        }
-        if (ppStartDateInput) ppStartDateInput.addEventListener('change', updatePPEndDate);
-        togglePPMonthsDuration();
-        
-        // Add event listeners for program selection
-        if (programRadios && programRadios.length) {
-            for (var i = 0; i < programRadios.length; i++) {
-                programRadios[i].addEventListener('change', togglePPFields);
-            }
-        }
-        
-        // Initial setup
-        toggleMonthsDuration();
-        // Respect server default selection (initial 'GP'); just reflect UI
-        togglePPFields();
-        
-        // Force GP selection by default if no program is selected
-        var selectedProgram = null;
-        if (programRadios && programRadios.length) {
-            for (var i = 0; i < programRadios.length; i++) {
-                if (programRadios[i].checked) { 
-                    selectedProgram = programRadios[i].value; 
-                    break; 
-                }
-            }
-        }
-        
-        if (!selectedProgram) {
-            // Default to GP if no program is selected
-            var gpRadio = document.getElementById('id_program_selection_0');
-            if (gpRadio) {
-                gpRadio.checked = true;
-                togglePPFields(); // Re-trigger field visibility
-            }
-        }
-        
-        // Calculate end date with fallback attempts
-        updateEndDate();
-        
-        // Recalculate after a short delay to ensure all values are set
-        setTimeout(function() {
-            updateEndDate();
-        }, 100);
-        {% endif %}
-
-        {% if not object %}
-        var referredSelect = document.getElementById('id_referred_by');
-        if (referredSelect && typeof TomSelect !== 'undefined' && !referredSelect.tomselect) {
-            new TomSelect(referredSelect, {
-                allowEmptyOption: true,
-                create: false,
-                maxOptions: null,
-                placeholder: 'Search name, phone, email, or reg no...',
-                sortField: { field: 'text', direction: 'asc' },
-                plugins: ['clear_button'],
-            });
-        }
-        {% endif %}
-
-        (function initMemberPhoto() {
-            var block = document.getElementById('member-photo-block');
-            if (!block) return;
-
-            var preview = document.getElementById('photo-preview');
-            var placeholder = document.getElementById('photo-placeholder');
-            var video = document.getElementById('photo-webcam');
-            var canvas = document.getElementById('photo-canvas');
-            var fileInput = document.getElementById('id_photo');
-            var dataInput = document.getElementById('id_photo_data');
-            var clearInput = document.getElementById('id_clear_photo');
-            var btnStart = document.getElementById('btn-start-webcam');
-            var btnCapture = document.getElementById('btn-capture-photo');
-            var btnStop = document.getElementById('btn-stop-webcam');
-            var btnClear = document.getElementById('btn-clear-photo');
-            var stream = null;
-
-            function showPreview(url) {
-                if (!preview) return;
-                preview.src = url || '';
-                preview.classList.toggle('d-none', !url);
-                if (placeholder) placeholder.classList.toggle('d-none', !!url);
-                if (video) video.classList.add('d-none');
-            }
-
-            function stopWebcam() {
-                if (stream) {
-                    stream.getTracks().forEach(function(t) { t.stop(); });
-                    stream = null;
-                }
-                if (video) {
-                    video.srcObject = null;
-                    video.classList.add('d-none');
-                }
-                if (btnCapture) btnCapture.classList.add('d-none');
-                if (btnStop) btnStop.classList.add('d-none');
-                if (btnStart) btnStart.classList.remove('d-none');
-                if (preview && preview.src && !preview.classList.contains('d-none')) {
-                    preview.classList.remove('d-none');
-                    if (placeholder) placeholder.classList.add('d-none');
-                } else if (placeholder && (!preview || !preview.src || preview.classList.contains('d-none'))) {
-                    placeholder.classList.remove('d-none');
-                }
-            }
-
-            if (btnStart) {
-                btnStart.addEventListener('click', function() {
-                    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                        alert('Camera is not supported in this browser.');
-                        return;
-                    }
-                    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false })
-                        .then(function(s) {
-                            stream = s;
-                            video.srcObject = s;
-                            video.classList.remove('d-none');
-                            preview.classList.add('d-none');
-                            if (placeholder) placeholder.classList.add('d-none');
-                            btnStart.classList.add('d-none');
-                            btnCapture.classList.remove('d-none');
-                            btnStop.classList.remove('d-none');
-                        })
-                        .catch(function() {
-                            alert('Could not access the camera. Check permissions or use file upload.');
-                        });
-                });
-            }
-
-            if (btnCapture) {
-                btnCapture.addEventListener('click', function() {
-                    if (!stream || !video.videoWidth) return;
-                    canvas.width = video.videoWidth;
-                    canvas.height = video.videoHeight;
-                    canvas.getContext('2d').drawImage(video, 0, 0);
-                    var dataUrl = canvas.toDataURL('image/jpeg', 0.9);
-                    if (dataInput) dataInput.value = dataUrl;
-                    if (clearInput) clearInput.value = '';
-                    if (fileInput) fileInput.value = '';
-                    showPreview(dataUrl);
-                    stopWebcam();
-                    showPreview(dataUrl);
-                });
-            }
-
-            if (btnStop) {
-                btnStop.addEventListener('click', stopWebcam);
-            }
-
-            if (fileInput) {
-                fileInput.addEventListener('change', function() {
-                    var file = fileInput.files && fileInput.files[0];
-                    if (!file) return;
-                    if (dataInput) dataInput.value = '';
-                    if (clearInput) clearInput.value = '';
-                    stopWebcam();
-                    var reader = new FileReader();
-                    reader.onload = function(e) { showPreview(e.target.result); };
-                    reader.readAsDataURL(file);
-                });
-            }
-
-            if (btnClear) {
-                btnClear.addEventListener('click', function() {
-                    stopWebcam();
-                    if (fileInput) fileInput.value = '';
-                    if (dataInput) dataInput.value = '';
-                    if (clearInput) clearInput.value = '1';
-                    showPreview('');
-                    if (placeholder) placeholder.classList.remove('d-none');
-                });
-            }
-
-            window.addEventListener('beforeunload', stopWebcam);
-            var form = block.closest('form');
-            if (form) {
-                form.addEventListener('submit', stopWebcam);
-            }
-        })();
+  if (sendBtn) {
+    sendBtn.addEventListener('click', function () {
+      var email = (emailInput.value || '').trim();
+      if (!email) { setStatus('Enter an email first.', 'bad'); return; }
+      sendBtn.disabled = true;
+      var body = new URLSearchParams();
+      body.set('email', email);
+      fetch('{% url "members:send_member_email_otp" %}', {
+        method: 'POST',
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-CSRFToken': csrfToken(),
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        credentials: 'same-origin',
+        body: body.toString()
+      })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        setStatus(res.d.message || (res.ok ? 'Code sent.' : 'Could not send the code.'), res.ok ? 'ok' : 'bad');
+      })
+      .catch(function () { setStatus('Could not send the code.', 'bad'); })
+      .finally(function () { sendBtn.disabled = false; });
     });
+  }
 
-    (function() {
-        var emailInput = document.getElementById('id_email');
-        var statusEl = document.getElementById('member-email-status');
-        if (!emailInput || !statusEl) return;
-
-        var otpEnabled = {{ member_email_otp_enabled|yesno:"true,false" }};
-        var initiallyVerified = {{ member_email_verified|yesno:"true,false" }};
-        var otpPanel = document.getElementById('member-email-otp-panel');
-        var sendBtn = document.getElementById('btn-send-member-email-otp');
-        var verifyBtn = document.getElementById('btn-verify-member-email-otp');
-        var otpInput = document.getElementById('member-email-otp-input');
-        var timer = null;
-        var lastChecked = '';
-        var otpVerified = initiallyVerified;
-
-        function csrfToken() {
-            var el = document.querySelector('[name=csrfmiddlewaretoken]');
-            return el ? el.value : '';
-        }
-
-        function setStatus(text, kind) {
-            statusEl.textContent = text || '';
-            statusEl.className = 'form-text mt-1';
-            if (kind === 'ok') statusEl.classList.add('text-success');
-            else if (kind === 'bad') statusEl.classList.add('text-danger');
-            else if (kind === 'warn') statusEl.classList.add('text-warning');
-            else statusEl.classList.add('text-muted');
-        }
-
-        function syncOtpPanel(show) {
-            if (!otpPanel) return;
-            otpPanel.style.display = show ? 'block' : 'none';
-        }
-
-        function runCheck() {
-            var email = (emailInput.value || '').trim();
-            if (!email) {
-                lastChecked = '';
-                otpVerified = false;
-                setStatus('', '');
-                syncOtpPanel(false);
-                return;
-            }
-            if (email === lastChecked && statusEl.textContent) return;
-            lastChecked = email;
-            setStatus('Checking email…', 'muted');
-
-            fetch('{% url "members:validate_member_email" %}?email=' + encodeURIComponent(email), {
-                headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                credentials: 'same-origin'
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-                if (!data.ok) {
-                    otpVerified = false;
-                    setStatus(data.message || 'Invalid email', 'bad');
-                    syncOtpPanel(false);
-                    return;
-                }
-                otpVerified = !!data.otp_verified;
-                if (otpEnabled) {
-                    syncOtpPanel(true);
-                    if (otpVerified) {
-                        setStatus('Email confirmed — the member received the code.', 'ok');
-                    } else if (initiallyVerified && email.toLowerCase() === (emailInput.defaultValue || '').trim().toLowerCase()) {
-                        otpVerified = true;
-                        setStatus('This email was already confirmed for this member.', 'ok');
-                        syncOtpPanel(false);
-                    } else {
-                        setStatus(
-                            'Looks valid, but that does not prove the inbox is real. Send a code to confirm.',
-                            'warn'
-                        );
-                    }
-                } else {
-                    syncOtpPanel(false);
-                    setStatus(
-                        'Looks valid, but that does not prove the inbox is real. Turn on email confirmation in Security Settings if you need proof.',
-                        'warn'
-                    );
-                }
-            })
-            .catch(function() {
-                setStatus('Could not check email right now.', 'warn');
-            });
-        }
-
-        emailInput.addEventListener('input', function() {
-            otpVerified = false;
-            clearTimeout(timer);
-            timer = setTimeout(runCheck, 450);
-        });
-        emailInput.addEventListener('blur', runCheck);
-
-        if (sendBtn) {
-            sendBtn.addEventListener('click', function() {
-                var email = (emailInput.value || '').trim();
-                if (!email) {
-                    setStatus('Enter an email first.', 'bad');
-                    return;
-                }
-                sendBtn.disabled = true;
-                var body = new URLSearchParams();
-                body.set('email', email);
-                fetch('{% url "members:send_member_email_otp" %}', {
-                    method: 'POST',
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'X-CSRFToken': csrfToken(),
-                        'Content-Type': 'application/x-www-form-urlencoded'
-                    },
-                    credentials: 'same-origin',
-                    body: body.toString()
-                })
-                .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, d: d }; }); })
-                .then(function(res) {
-                    setStatus(res.d.message || (res.ok ? 'Code sent.' : 'Could not send the code.'), res.ok ? 'ok' : 'bad');
-                })
-                .catch(function() { setStatus('Could not send the code.', 'bad'); })
-                .finally(function() { sendBtn.disabled = false; });
-            });
-        }
-
-        if (verifyBtn && otpInput) {
-            verifyBtn.addEventListener('click', function() {
-                var email = (emailInput.value || '').trim();
-                var otp = (otpInput.value || '').trim();
-                if (!otp) {
-                    setStatus('Enter the code from the email.', 'bad');
-                    return;
-                }
-                verifyBtn.disabled = true;
-                var body = new URLSearchParams();
-                body.set('email', email);
-                body.set('otp', otp);
-                fetch('{% url "members:verify_member_email_otp" %}', {
-                    method: 'POST',
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'X-CSRFToken': csrfToken(),
-                        'Content-Type': 'application/x-www-form-urlencoded'
-                    },
-                    credentials: 'same-origin',
-                    body: body.toString()
-                })
-                .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, d: d }; }); })
-                .then(function(res) {
-                    otpVerified = !!(res.ok && res.d.otp_verified);
-                    setStatus(res.d.message || (res.ok ? 'Email confirmed.' : 'Could not confirm the code.'), res.ok ? 'ok' : 'bad');
-                    if (otpVerified) syncOtpPanel(false);
-                })
-                .catch(function() { setStatus('Could not confirm the code.', 'bad'); })
-                .finally(function() { verifyBtn.disabled = false; });
-            });
-        }
-
-        if ((emailInput.value || '').trim()) {
-            runCheck();
-        }
-    })();
-    </script>
-{% endblock %} 
-
+  if (verifyBtn && otpInput) {
+    verifyBtn.addEventListener('click', function () {
+      var email = (emailInput.value || '').trim();
+      var code = (otpInput.value || '').trim();
+      if (!email || !code) { setStatus('Enter email and code.', 'bad'); return; }
+      verifyBtn.disabled = true;
+      var body = new URLSearchParams();
+      body.set('email', email);
+      body.set('code', code);
+      fetch('{% url "members:verify_member_email_otp" %}', {
+        method: 'POST',
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-CSRFToken': csrfToken(),
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        credentials: 'same-origin',
+        body: body.toString()
+      })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        otpVerified = !!res.ok;
+        setStatus(res.d.message || (res.ok ? 'Confirmed.' : 'Invalid code.'), res.ok ? 'ok' : 'bad');
+        if (res.ok) syncOtpPanel(false);
+      })
+      .catch(function () { setStatus('Could not verify the code.', 'bad'); })
+      .finally(function () { verifyBtn.disabled = false; });
+    });
+  }
+});
+</script>
+{% endblock %}

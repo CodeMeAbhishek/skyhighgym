@@ -298,15 +298,20 @@ class MemberForm(forms.ModelForm):
         if 'emergency_contact_number' in self.fields:
             self.fields['emergency_contact_number'].required = False
         if 'client_id' in self.fields:
-            self.fields['client_id'].label = 'Client ID'
+            self.fields['client_id'].label = 'Client ID / Door PIN'
+            self.fields['client_id'].required = False
             self.fields['client_id'].help_text = (
-                'Door PIN / mobile (10 digits). Not the Reg No.'
+                'Always matches the 10-digit mobile (read-only). Not the Reg No.'
                 + (
                     f' Current Reg No: {self.instance.reg_no}.'
                     if self.instance and self.instance.pk and self.instance.reg_no
                     else ''
                 )
             )
+            self.fields['client_id'].widget.attrs.update({
+                'readonly': 'readonly',
+                'tabindex': '-1',
+            })
         # When editing (instance has pk), remove/hide membership fields
         if self.instance and self.instance.pk:
             # Prefill first/last from name when empty
@@ -339,17 +344,6 @@ class MemberForm(forms.ModelForm):
                 'id': 'id_referred_by',
             })
             self.fields['referred_by'].label = 'Referred by / Member Referral'
-
-    def clean(self):
-        cleaned = super().clean()
-        first = (cleaned.get('first_name') or '').strip()
-        last = (cleaned.get('last_name') or '').strip()
-        if first or last:
-            cleaned['name'] = f'{first} {last}'.strip()
-        elif not cleaned.get('name'):
-            self.add_error('first_name', 'First name is required.')
-            self.add_error('last_name', 'Last name is required.')
-        return cleaned
 
     class Meta:
         model = Member
@@ -467,26 +461,43 @@ class MemberForm(forms.ModelForm):
         return aadhaar
 
     def clean(self):
-        from django.utils import timezone
+        from members.utils.phone import terminal_pin
+
         cleaned_data = super().clean()
-        
+
+        first = (cleaned_data.get('first_name') or '').strip()
+        last = (cleaned_data.get('last_name') or '').strip()
+        if first or last:
+            cleaned_data['name'] = f'{first} {last}'.strip()
+        elif not cleaned_data.get('name'):
+            self.add_error('first_name', 'First name is required.')
+            self.add_error('last_name', 'Last name is required.')
+
+        # Door PIN / Client ID always follows phone (same as Add / Renew).
+        try:
+            cleaned_data['client_id'] = terminal_pin(cleaned_data.get('phone')) or ''
+        except ValueError:
+            cleaned_data['client_id'] = cleaned_data.get('client_id') or ''
+
+        has_aadhaar = bool(cleaned_data.get('aadhaar_number')) or bool(
+            cleaned_data.get('aadhaar_document')
+            or getattr(self.instance, 'aadhaar_document', None)
+        )
+        cleaned_data['has_aadhaar_card'] = has_aadhaar
+
         # When editing (instance has pk), skip all membership validation
-        # Only validate personal information fields
         if self.instance and self.instance.pk:
-            # This is an edit - only validate personal info, skip membership fields
             return cleaned_data
-        
+
         # For new members only: validate membership fields
-        # Use centralized date validation from the model
         from .models import MemberMembership
-        
-        # Get selected program
+
         selected_program = cleaned_data.get('program_selection')
-        
+
         # Validate GP membership dates
         start_date = cleaned_data.get('membership_start_date')
         end_date = cleaned_data.get('membership_end_date')
-        
+
         if start_date and end_date:
             # Validate date range
             is_valid, error_msg = MemberMembership.validate_date_range(start_date, end_date)
@@ -2012,6 +2023,12 @@ class MemberRegistrationPersonalForm(forms.Form):
         required=False,
         widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
     )
+    blood_group = forms.ChoiceField(
+        required=False,
+        label='Blood Group',
+        choices=[('', '---------')] + list(Member.BLOOD_GROUP_CHOICES),
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
     is_vaccinated = forms.TypedChoiceField(
         required=False,
         label='Vaccination status (optional)',
@@ -2066,10 +2083,31 @@ class MemberRegistrationPersonalForm(forms.Form):
         empty_label='--------- (optional)',
         widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_referred_by'}),
     )
+    photo_data = forms.CharField(
+        required=False,
+        widget=forms.HiddenInput(attrs={'id': 'id_photo_data'}),
+    )
+    clear_photo = forms.BooleanField(
+        required=False,
+        widget=forms.HiddenInput(attrs={'id': 'id_clear_photo'}),
+    )
+    photo = forms.ImageField(
+        required=False,
+        label='Member photo',
+        widget=forms.FileInput(attrs={
+            'class': 'form-control',
+            'accept': 'image/*',
+            'id': 'id_photo',
+        }),
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['referred_by'].queryset = Member.objects.order_by('name', 'reg_no')
+        from django.conf import settings as dj_settings
+        if not getattr(dj_settings, 'MEMBER_PHOTOS_ENABLED', False):
+            for field_name in ('photo', 'photo_data', 'clear_photo'):
+                self.fields.pop(field_name, None)
 
     def clean_phone(self):
         from members.utils.phone import normalize_member_phone

@@ -1,0 +1,116 @@
+<script>
+(function initMemberPhoto() {
+  var block = document.getElementById('member-photo-block');
+  if (!block) return;
+
+  var preview = document.getElementById('photo-preview');
+  var placeholder = document.getElementById('photo-placeholder');
+  var video = document.getElementById('photo-webcam');
+  var canvas = document.getElementById('photo-canvas');
+  var fileInput = document.getElementById('id_photo');
+  var dataInput = document.getElementById('id_photo_data');
+  var clearInput = document.getElementById('id_clear_photo');
+  var btnStart = document.getElementById('btn-start-webcam');
+  var btnCapture = document.getElementById('btn-capture-photo');
+  var btnStop = document.getElementById('btn-stop-webcam');
+  var btnClear = document.getElementById('btn-clear-photo');
+  var stream = null;
+
+  function showPreview(url) {
+    if (!preview) return;
+    preview.src = url || '';
+    preview.classList.toggle('d-none', !url);
+    if (placeholder) placeholder.classList.toggle('d-none', !!url);
+    if (video) video.classList.add('d-none');
+  }
+
+  function stopWebcam() {
+    if (stream) {
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      stream = null;
+    }
+    if (video) {
+      video.srcObject = null;
+      video.classList.add('d-none');
+    }
+    if (btnCapture) btnCapture.classList.add('d-none');
+    if (btnStop) btnStop.classList.add('d-none');
+    if (btnStart) btnStart.classList.remove('d-none');
+    if (preview && preview.src && !preview.classList.contains('d-none')) {
+      preview.classList.remove('d-none');
+      if (placeholder) placeholder.classList.add('d-none');
+    } else if (placeholder && (!preview || !preview.src || preview.classList.contains('d-none'))) {
+      placeholder.classList.remove('d-none');
+    }
+  }
+
+  if (btnStart) {
+    btnStart.addEventListener('click', function () {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert('Camera is not supported in this browser.');
+        return;
+      }
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false })
+        .then(function (s) {
+          stream = s;
+          video.srcObject = s;
+          video.classList.remove('d-none');
+          preview.classList.add('d-none');
+          if (placeholder) placeholder.classList.add('d-none');
+          btnStart.classList.add('d-none');
+          btnCapture.classList.remove('d-none');
+          btnStop.classList.remove('d-none');
+        })
+        .catch(function () {
+          alert('Could not access the camera. Check permissions or use file upload.');
+        });
+    });
+  }
+
+  if (btnCapture) {
+    btnCapture.addEventListener('click', function () {
+      if (!stream || !video.videoWidth) return;
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      var dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      if (dataInput) dataInput.value = dataUrl;
+      if (clearInput) clearInput.value = '';
+      if (fileInput) fileInput.value = '';
+      showPreview(dataUrl);
+      stopWebcam();
+      showPreview(dataUrl);
+    });
+  }
+
+  if (btnStop) btnStop.addEventListener('click', stopWebcam);
+
+  if (fileInput) {
+    fileInput.addEventListener('change', function () {
+      var file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      if (dataInput) dataInput.value = '';
+      if (clearInput) clearInput.value = '';
+      stopWebcam();
+      var reader = new FileReader();
+      reader.onload = function (e) { showPreview(e.target.result); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  if (btnClear) {
+    btnClear.addEventListener('click', function () {
+      stopWebcam();
+      if (fileInput) fileInput.value = '';
+      if (dataInput) dataInput.value = '';
+      if (clearInput) clearInput.value = '1';
+      showPreview('');
+      if (placeholder) placeholder.classList.remove('d-none');
+    });
+  }
+
+  window.addEventListener('beforeunload', stopWebcam);
+  var form = block.closest('form');
+  if (form) form.addEventListener('submit', stopWebcam);
+})();
+</script>

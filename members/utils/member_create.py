@@ -87,6 +87,7 @@ def create_member_from_cleaned_data(
         emergency_contact_number=(cleaned.get('emergency_contact_number') or '').strip(),
         marital_status=(cleaned.get('marital_status') or '').strip(),
         anniversary_date=cleaned.get('anniversary_date'),
+        blood_group=(cleaned.get('blood_group') or '').strip(),
         is_vaccinated=cleaned.get('is_vaccinated'),
         has_aadhaar_card=cleaned.get('has_aadhaar_card'),
         gstin=(cleaned.get('gstin') or '').strip(),
@@ -124,6 +125,13 @@ def create_member_from_cleaned_data(
     _attach_stored_file('aadhaar_document', cleaned.get('aadhaar_document'))
     _apply_member_email_verification(request, member)
     member.save()
+
+    # Pending wizard uploads may be storage paths — open before photo helper.
+    photo_val = cleaned.get('photo')
+    if isinstance(photo_val, str) and photo_val:
+        from django.core.files.storage import default_storage
+        if default_storage.exists(photo_val):
+            cleaned['photo'] = default_storage.open(photo_val)
 
     # Photo helpers expect a form-like object with cleaned_data / files
     class _PhotoShim:

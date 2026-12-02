@@ -152,7 +152,10 @@
                     {% include 'members/_wizard_field.html' with field=form.emergency_contact_number %}
                     {% include 'members/_wizard_field.html' with field=form.marital_status %}
                     {% include 'members/_wizard_field.html' with field=form.anniversary_date %}
+                    {% if form.blood_group %}{% include 'members/_wizard_field.html' with field=form.blood_group %}{% endif %}
                 </div>
+
+                {% include "members/_member_photo_capture.html" with form=form object=None %}
 
                 <div class="wizard-section">
                     <details{% if form.aadhaar_number.value or form.aadhaar_document.value or form.is_vaccinated.value or form.vaccination_document.value or form.aadhaar_number.errors or form.aadhaar_document.errors or form.is_vaccinated.errors or form.vaccination_document.errors %} open{% endif %}>
@@ -284,6 +287,9 @@
 {% endblock %}
 
 {% block extrajs %}
+{% if step == 'personal' %}
+{% include "members/_member_photo_capture_js.html" %}
+{% endif %}
 <script src="{% static 'shg_payment_extras.js' %}"></script>
 <script>
 (function () {
