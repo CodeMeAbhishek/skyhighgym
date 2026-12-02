@@ -234,6 +234,9 @@ def _handle_operlog(body: str, sn: str) -> int:
                 'privilege': privilege,
                 'card_no': fields.get('card', '')[:64],
                 'matched_member': members.get(fields['pin']),
+                'device_fields': {
+                    k: v for k, v in fields.items() if k not in ('pin', 'name', 'pri', 'privilege', 'passwd', 'card')
+                },
             },
         )
     return len(users)

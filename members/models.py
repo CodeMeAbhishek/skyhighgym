@@ -504,6 +504,9 @@ class DevicePinUser(models.Model):
     name = models.CharField(max_length=100, blank=True, default='')
     card_no = models.CharField(max_length=64, blank=True, default='')
     privilege = models.IntegerField(default=0)
+    # Remaining fields the reader reported (Grp, TZ, Verify, Expires, StartDatetime, EndDatetime, ...),
+    # keys lower-cased. Passwd and Card are never stored here.
+    device_fields = models.JSONField(default=dict, blank=True)
     synced_at = models.DateTimeField(auto_now=True)
     # If a member was auto-matched from the name
     matched_member = models.ForeignKey(

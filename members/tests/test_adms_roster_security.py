@@ -77,6 +77,18 @@ class OperlogRosterTests(TestCase):
         self.assertEqual(row.device, self.device)
         self.assertEqual(row.matched_member, member)
 
+    def test_reader_access_fields_are_kept_without_password_or_card(self):
+        self._post(
+            'USER PIN=7\tName=Expired Guy\tPri=0\tPasswd=1234\tCard=99887766\tGrp=1\tTZ=0000000100000000'
+            '\tVerify=-1\tViceCard=\tExpires=1\tStartDatetime=2025-01-01 00:00:00\tEndDatetime=2025-06-30 23:59:59'
+        )
+        row = DevicePinUser.objects.get(device_sn=SN, pin='7')
+        self.assertEqual(row.device_fields['expires'], '1')
+        self.assertEqual(row.device_fields['enddatetime'], '2025-06-30 23:59:59')
+        self.assertEqual(row.device_fields['grp'], '1')
+        self.assertNotIn('passwd', row.device_fields)
+        self.assertNotIn('card', row.device_fields)
+
     def test_admin_privilege_is_recorded(self):
         self._post('USER PIN=1\tName=Owner\tPri=14\tPasswd=\tCard=\tGrp=1')
         self.assertEqual(DevicePinUser.objects.get(device_sn=SN, pin='1').privilege, 14)
