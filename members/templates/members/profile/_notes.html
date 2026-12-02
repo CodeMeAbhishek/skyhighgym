@@ -1,0 +1,51 @@
+{% load auth_extras members_extras %}
+{% has_permission request.user 'Member' 'change' as can_add_note %}
+<div class="membership-owl-panel profile-section-panel">
+    <div class="membership-owl-panel-title d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h6 fw-semibold mb-0">Notes</h2>
+        <div class="d-flex flex-wrap gap-2">
+            {% if can_view_member_logs %}
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#memberInfoModal">
+                <i class="fas fa-history me-1" aria-hidden="true"></i>Activity history
+            </button>
+            {% endif %}
+            {% if can_add_note or user.is_superuser %}
+            <button type="button" class="btn btn-sm profile-accent-btn" data-bs-toggle="collapse" data-bs-target="#addNoteForm" aria-expanded="false" aria-controls="addNoteForm">
+                <i class="fas fa-plus me-1" aria-hidden="true"></i>Add Note
+            </button>
+            {% endif %}
+        </div>
+    </div>
+    {% if can_add_note or user.is_superuser %}
+    <form id="addNoteForm" class="collapse border-bottom p-3" method="post" action="{% url 'members:member_note_add' member.pk %}">
+        {% csrf_token %}
+        <label for="noteRemark" class="form-label fw-semibold">Remark</label>
+        <textarea id="noteRemark" name="remark" class="form-control mb-2" rows="3" maxlength="5000" required></textarea>
+        <button type="submit" class="btn btn-sm profile-accent-btn">Save Note</button>
+    </form>
+    {% endif %}
+    <div class="table-responsive membership-owl-table-wrap">
+        <table class="table align-middle membership-gymowl-table mb-0">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Remark</th>
+                    <th>Created At</th>
+                    <th>Created By</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for note in member_notes %}
+                <tr>
+                    <td>{{ note.pk }}</td>
+                    <td class="text-break" style="white-space: pre-line;">{{ note.remark }}</td>
+                    <td class="text-nowrap">{{ note.created_at|date:"d M, Y H:i" }}</td>
+                    <td>{% if note.created_by %}{{ note.created_by.get_full_name|default:note.created_by.username }}{% endif %}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4" class="text-center text-muted py-5">No notes yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>

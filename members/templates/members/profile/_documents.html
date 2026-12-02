@@ -1,0 +1,53 @@
+{% load auth_extras members_extras %}
+{% has_permission request.user 'Member' 'change' as can_upload_doc %}
+<div class="membership-owl-panel profile-section-panel">
+    <div class="membership-owl-panel-title">
+        <h2 class="h6 fw-semibold mb-0">Documents</h2>
+    </div>
+    <div class="p-3">
+        <div class="row g-3">
+            {% for slot in document_slots %}
+            <div class="col-md-6">
+                <div class="profile-doc-slot h-100">
+                    <p class="fw-semibold mb-2" id="docLabel{{ slot.type }}">{{ slot.label }}<span class="text-danger">*</span></p>
+                    {% if slot.doc %}
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <i class="fas fa-file-alt text-muted" aria-hidden="true"></i>
+                        {% if slot.url %}
+                        <a href="{{ slot.url }}" target="_blank" rel="noopener" class="text-break">{{ slot.doc.filename|default:"View document" }}</a>
+                        {% else %}
+                        <span class="text-break">{{ slot.doc.filename }}</span>
+                        {% endif %}
+                        <span class="small text-muted">· {{ slot.doc.uploaded_at|date:"d M, Y" }}</span>
+                        {% if can_upload_doc or user.is_superuser %}
+                        <form method="post" action="{% url 'members:member_document_delete' member.pk slot.doc.pk %}" class="ms-auto"
+                              onsubmit="return confirm('Remove this document?');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                    {% if can_upload_doc or user.is_superuser %}
+                    <form method="post" enctype="multipart/form-data" action="{% url 'members:member_document_upload' member.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="doc_type" value="{{ slot.type }}">
+                        <div class="profile-upload-drop w-100" aria-hidden="true">
+                            <i class="fas fa-cloud-upload-alt fa-lg mb-1" aria-hidden="true"></i>
+                            <span class="d-block">{% if slot.doc %}Replace document{% else %}Upload Document{% endif %}</span>
+                            <span class="d-block small text-muted">jpg, jpeg, png, pdf · max 2 MB</span>
+                        </div>
+                        <label class="visually-hidden" for="docFile{{ slot.type }}">
+                            {% if slot.doc %}Replace{% else %}Upload{% endif %} {{ slot.label }} (jpg, jpeg, png or pdf, max 2 MB)
+                        </label>
+                        <input id="docFile{{ slot.type }}" type="file" name="file" accept="{{ document_accept }}"
+                               class="form-control form-control-sm mt-2" required>
+                        <button type="submit" class="btn btn-sm profile-accent-btn mt-2">Submit {{ slot.label }}</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>

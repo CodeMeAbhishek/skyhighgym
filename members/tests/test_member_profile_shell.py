@@ -25,6 +25,11 @@ class MemberProfileShellTests(TestCase):
     def test_rail_identity_is_horizontal_card(self):
         # GymOWl: avatar left, name + Client ID right, inside a tinted box
         self.assertIn('member-rail-identity', self.html)
+        # Phone / Client ID must not be clipped with ellipsis in the rail
+        self.assertIn('Client ID :', self.html)
+        self.assertIn(self.member.reg_no, self.html)
+        self.assertNotIn('member-rail-client mb-0 text-truncate', self.html)
+        self.assertIn('overflow-wrap: anywhere', self.html)
 
     def test_personal_info_is_bordered_cell_grid(self):
         self.assertIn('member-personal-cells', self.html)

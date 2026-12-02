@@ -3309,3 +3309,93 @@ class PunchLog(models.Model):
     def __str__(self):
         who = self.member.reg_no if self.member_id else 'unmapped'
         return f'{self.pin} @ {self.punched_at} ({who})'
+
+
+class MemberNote(models.Model):
+    """Staff remark on a member profile (GymOWl Member Notes)."""
+
+    member = models.ForeignKey('Member', on_delete=models.CASCADE, related_name='profile_notes')
+    remark = models.TextField()
+    created_by = models.ForeignKey(
+        'auth.User', null=True, blank=True, on_delete=models.SET_NULL, related_name='member_notes_created',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-pk']
+
+    def __str__(self):
+        return f'Note #{self.pk} for {self.member_id}'
+
+
+class MemberFollowUp(models.Model):
+    """Member-scoped follow-up (GymOWl Follow Ups). Also written by the CRM queue."""
+
+    KIND_RENEWAL = 'renewal'
+    KIND_BIRTHDAY = 'birthday'
+    KIND_EXPIRED = 'expired'
+    KIND_GENERAL = 'general'
+    KIND_CHOICES = [
+        (KIND_RENEWAL, 'Renewal'),
+        (KIND_BIRTHDAY, 'Birthday'),
+        (KIND_EXPIRED, 'Expired'),
+        (KIND_GENERAL, 'General'),
+    ]
+    STATUS_PENDING = 'pending'
+    STATUS_DONE = 'done'
+    STATUS_CHOICES = [(STATUS_PENDING, 'Pending'), (STATUS_DONE, 'Done')]
+
+    member = models.ForeignKey('Member', on_delete=models.CASCADE, related_name='profile_follow_ups')
+    membership = models.ForeignKey(
+        'MemberMembership', null=True, blank=True, on_delete=models.SET_NULL, related_name='follow_ups',
+    )
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES, default=KIND_GENERAL)
+    scheduled_on = models.DateTimeField()
+    assigned_trainer = models.ForeignKey(
+        'Employee', null=True, blank=True, on_delete=models.SET_NULL, related_name='member_follow_ups',
+    )
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True)
+    response = models.CharField(max_length=200, blank=True, default='')
+    remarks = models.TextField(blank=True, default='')
+    convertibility = models.CharField(max_length=10, blank=True, default='')
+    created_by = models.ForeignKey(
+        'auth.User', null=True, blank=True, on_delete=models.SET_NULL, related_name='member_follow_ups_created',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-scheduled_on', '-pk']
+
+    def __str__(self):
+        return f'Follow-up #{self.pk} ({self.kind}) for {self.member_id}'
+
+
+class MemberDocument(models.Model):
+    """Uploaded member document slot (GymOWl Upload Documents)."""
+
+    TYPE_AADHAAR = 'aadhaar'
+    TYPE_COVID = 'covid'
+    TYPE_CHOICES = [
+        (TYPE_AADHAAR, 'Aadhar Card'),
+        (TYPE_COVID, 'Covid Vaccination'),
+    ]
+
+    member = models.ForeignKey('Member', on_delete=models.CASCADE, related_name='documents')
+    doc_type = models.CharField(max_length=20, choices=TYPE_CHOICES)
+    file = models.FileField(upload_to='members/documents/', blank=True, null=True)
+    cloudinary_id = models.CharField(max_length=255, blank=True, default='')
+    cloudinary_resource_type = models.CharField(max_length=10, blank=True, default='')
+    filename = models.CharField(max_length=255, blank=True, default='')
+    uploaded_by = models.ForeignKey(
+        'auth.User', null=True, blank=True, on_delete=models.SET_NULL, related_name='member_documents_uploaded',
+    )
+    uploaded_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['member', 'doc_type'], name='uniq_member_document_slot'),
+        ]
+
+    def __str__(self):
+        return f'{self.get_doc_type_display()} for {self.member_id}'

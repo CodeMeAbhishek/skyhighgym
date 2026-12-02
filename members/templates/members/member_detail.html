@@ -4,7 +4,7 @@
 {% load auth_extras %}
 {% load members_extras %}
 
-{% block title %}Member Details: {{ member.name }}{% endblock %}
+{% block title %}{{ profile_title }} · {{ member.name }}{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -170,19 +170,39 @@
     }
 
     .member-profile-shell {
-        --member-rail-width: 240px;
+        --member-rail-width: 220px;
         --rail-accent: {{ gym.accent_color|default:'#f27a3d' }};
-        align-items: stretch;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 0;
+    }
+    .member-profile-rail-col {
+        flex: 0 0 var(--member-rail-width);
+        max-width: var(--member-rail-width);
+        align-self: flex-start;
+    }
+    .member-profile-main {
+        flex: 1 1 0;
+        min-width: 0; /* allow table to shrink/scroll inside */
     }
     .member-profile-rail {
         background: #fff;
         border: 0;
         border-right: 6px solid #e9ecef;
         border-radius: 0;
-        padding: 1.25rem 1rem 1.25rem 0.5rem;
+        padding: 1rem 0.75rem 1rem 0.25rem;
         position: sticky;
-        top: 1rem;
-        min-height: calc(100vh - 8rem);
+        top: 0.75rem;
+        max-height: calc(100vh - 5.5rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: transparent transparent;
+    }
+    .member-profile-rail:hover,
+    .member-profile-rail:focus-within {
+        scrollbar-color: #c1c1c1 transparent;
     }
     .member-rail-identity {
         background: #f4f4f4;
@@ -202,18 +222,20 @@
         color: #212529;
     }
     .member-rail-client {
-        font-size: 0.85rem;
+        font-size: 0.8rem;
         color: #212529;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        line-height: 1.35;
+        white-space: normal;
+        overflow: visible;
+        overflow-wrap: anywhere;
+        word-break: break-word;
     }
     .member-profile-rail .member-rail-nav .nav-link {
         color: #212529;
         border-radius: 0.5rem;
-        padding: 0.7rem 1rem;
+        padding: 0.55rem 0.85rem;
         cursor: pointer;
-        font-size: 0.95rem;
+        font-size: 0.92rem;
         display: flex;
         align-items: center;
         gap: 0.35rem;
@@ -259,6 +281,10 @@
         border-radius: 0;
         box-shadow: none;
         background: #fff;
+        height: auto;
+    }
+    .member-profile-main-card > .card-body {
+        padding: 1.25rem 1.25rem 1.5rem;
     }
     .member-personal-cells {
         display: grid;
@@ -269,44 +295,47 @@
         overflow: hidden;
     }
     .member-personal-cell {
-        padding: 1.1rem 1.5rem;
-        min-height: 6.5rem;
+        padding: 0.85rem 1.1rem;
+        min-height: 0;
         border-right: 1px solid #d6d6d6;
         border-bottom: 1px solid #d6d6d6;
     }
     .member-personal-cell:nth-child(3n) { border-right: 0; }
     .member-personal-cell:nth-last-child(-n+3) { border-bottom: 0; }
     .member-personal-cells .info-label {
-        font-size: 1rem;
-        font-weight: 600;
+        font-size: 0.95rem;
+        font-weight: 700;
         color: #212529;
-        margin-bottom: 0.6rem;
+        margin-bottom: 0.35rem;
+        line-height: 1.25;
     }
     .member-personal-cells .info-value {
-        font-size: 0.9rem;
+        font-size: 0.88rem;
         color: #212529;
-        min-height: 1.25rem;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+        min-height: 1.2rem;
     }
-    @media (max-width: 767.98px) {
-        .member-personal-cells { grid-template-columns: 1fr; }
-        .member-personal-cell { border-right: 0; border-bottom: 1px solid #d6d6d6; }
-        .member-personal-cell:last-child { border-bottom: 0; }
+    .member-personal-cells .info-value.is-phone {
+        font-variant-numeric: tabular-nums;
+        white-space: normal;
     }
     .membership-owl-tabs {
         border-bottom: 2px solid #e9ecef;
-        gap: 0.25rem;
+        gap: 0.15rem;
         overflow-x: auto;
         scrollbar-width: thin;
     }
     .membership-owl-tabs .nav-link {
         border: 0;
-        border-bottom: 4px solid transparent;
+        border-bottom: 3px solid transparent;
         border-radius: 3px 3px 0 0;
         color: #9e9e9e;
         background: transparent;
         white-space: nowrap;
-        padding: 0.8rem 1rem;
-        font-size: 0.95rem;
+        padding: 0.65rem 0.85rem;
+        font-size: 0.9rem;
         margin-bottom: -2px;
     }
     .membership-owl-tabs .nav-link:hover,
@@ -326,7 +355,7 @@
         border: 1px solid #e9ecef;
         border-top: 0;
         border-radius: 0 0 0.375rem 0.375rem;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
         background: #fff;
     }
     .membership-owl-panel-title {
@@ -334,7 +363,7 @@
         font-weight: 600;
         color: #212529;
         margin: 0;
-        padding: 1.4rem 1.25rem;
+        padding: 0.85rem 1rem;
         border-bottom: 1px solid #e9ecef;
     }
     .membership-owl-subtitle {
@@ -342,13 +371,15 @@
         font-weight: 600;
         color: #6c757d;
         margin: 0;
-        padding: 0.9rem 1.25rem 0.4rem;
+        padding: 0.75rem 1rem 0.35rem;
     }
     .membership-gymowl-table {
-        font-size: 0.9rem;
+        font-size: 0.85rem;
+        margin-bottom: 0;
+        width: 100%;
     }
     .member-profile-main .table.membership-gymowl-table thead th {
-        font-size: 0.9rem;
+        font-size: 0.8rem;
         font-weight: 600;
         color: #212529;
         white-space: nowrap;
@@ -356,24 +387,181 @@
         text-transform: none;
         letter-spacing: 0;
         background: #fff;
-        padding: 1.1rem 0.75rem;
+        padding: 0.65rem 0.4rem;
+        vertical-align: middle;
     }
     .membership-gymowl-table td {
         border-color: #f1f3f5;
         vertical-align: middle;
-        padding: 1.6rem 0.75rem;
+        padding: 0.7rem 0.4rem;
     }
     .membership-gymowl-table th:first-child,
-    .membership-gymowl-table td:first-child { padding-left: 2rem; }
+    .membership-gymowl-table td:first-child { padding-left: 0.85rem; }
+    .membership-gymowl-table th:last-child,
+    .membership-gymowl-table td:last-child { padding-right: 0.5rem; width: 2.5rem; }
+    .membership-gymowl-table .col-remark {
+        min-width: 10rem;
+        max-width: 14rem;
+        white-space: normal;
+        word-break: break-word;
+        line-height: 1.35;
+    }
+    .membership-gymowl-table .col-name {
+        white-space: nowrap;
+    }
     .membership-owl-table-wrap {
         border: 0;
         border-radius: 0;
+        overflow-x: auto;
+        scrollbar-width: thin;
+    }
+    .membership-owl-table-wrap::-webkit-scrollbar { height: 8px; }
+    .membership-owl-table-wrap::-webkit-scrollbar-thumb {
+        background: #ced4da;
+        border-radius: 4px;
+    }
+    .membership-gymowl-table tbody tr:hover {
+        background: #fafafa;
     }
     .member-profile-pane.is-hidden-pane {
         display: none !important;
     }
     .scroll-margin-top {
         scroll-margin-top: 1.5rem;
+    }
+    .member-profile-main .table thead th {
+        background: #fff;
+        color: #212529;
+        text-transform: none;
+        letter-spacing: 0;
+        font-weight: 600;
+        border-bottom: 1px solid #e9ecef;
+    }
+    .member-profile-title {
+        font-size: 1.75rem;
+        font-weight: 700;
+        color: #212529;
+        margin: 0;
+    }
+    .profile-accent-btn {
+        background-color: var(--rail-accent);
+        color: {{ gym.accent_text_color|default:'#ffffff' }};
+        border: none;
+        font-weight: 500;
+    }
+    .profile-accent-btn:hover,
+    .profile-accent-btn:focus-visible {
+        background-color: color-mix(in srgb, var(--rail-accent) 85%, #000);
+        color: {{ gym.accent_text_color|default:'#ffffff' }};
+    }
+    .profile-section-panel { border-top: 1px solid #e9ecef; border-radius: 0.375rem; }
+    .profile-section-panel .membership-owl-panel-title { padding: 1rem 1.25rem; }
+    .profile-empty { padding: 3rem 1rem; }
+    .profile-status {
+        display: inline-block;
+        font-size: 0.78rem;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        padding: 0.2rem 0.55rem;
+        border-radius: 999px;
+        background: #f1f3f5;
+        color: #495057;
+    }
+    .profile-status-paid, .profile-status-done { background: #e6f4ea; color: #1e7b34; }
+    .profile-status-partial, .profile-status-pending { background: #fff4e5; color: #a15c00; }
+    .profile-status-refund { background: #fdecea; color: #b02a37; }
+    .profile-doc-slot {
+        border: 1px solid #e9ecef;
+        border-radius: 0.5rem;
+        padding: 1rem;
+    }
+    .profile-upload-drop {
+        display: block;
+        text-align: center;
+        border: 1px dashed #ced4da;
+        border-radius: 0.5rem;
+        padding: 1rem;
+        cursor: pointer;
+        color: #495057;
+    }
+    .profile-legend { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.95rem; }
+    .profile-dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; display: inline-block; }
+    .profile-dot-present { background: #2e9d4b; }
+    .profile-dot-absent { background: #dc3545; }
+    .profile-month-calendar { width: 100%; max-width: 30rem; table-layout: fixed; border-collapse: separate; border-spacing: 0.25rem; }
+    .profile-month-calendar th { text-align: center; font-size: 0.8rem; font-weight: 600; color: #6c757d; }
+    .profile-month-calendar td { text-align: center; padding: 0; }
+    .profile-day {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.25rem;
+        height: 2.25rem;
+        border-radius: 50%;
+        font-size: 0.9rem;
+        color: #495057;
+    }
+    .profile-day-present { background: #2e9d4b; color: #fff; }
+    .profile-day-absent { background: #fdecea; color: #b02a37; }
+    .profile-day.is-today { box-shadow: 0 0 0 2px var(--rail-accent); font-weight: 700; }
+
+    /* Small screens: rail becomes a compact header + horizontal section chips */
+    @media (max-width: 991.98px) {
+        .member-profile-shell { flex-direction: column; }
+        .member-profile-rail-col {
+            flex: 1 1 auto;
+            max-width: 100%;
+            width: 100%;
+        }
+        .member-profile-main { width: 100%; padding-left: 0 !important; }
+        .member-profile-rail {
+            position: static;
+            max-height: none;
+            min-height: 0;
+            border-right: 0;
+            border-bottom: 1px solid #e9ecef;
+            padding: 0.75rem 0.25rem 0.5rem;
+            margin-bottom: 0.75rem;
+            scrollbar-color: #c1c1c1 transparent;
+        }
+        .member-rail-identity { margin-bottom: 0.75rem !important; }
+        .member-rail-cta { margin-bottom: 0.75rem !important; }
+        .member-profile-rail .member-rail-nav {
+            flex-direction: row !important;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            gap: 0.35rem;
+            scrollbar-width: thin;
+            padding-bottom: 0.35rem;
+        }
+        .member-profile-rail .member-rail-nav .nav-link {
+            white-space: nowrap;
+            padding: 0.45rem 0.8rem;
+            border: 1px solid #e9ecef;
+            border-radius: 999px;
+            font-size: 0.875rem;
+        }
+        .member-profile-main-card .card-body { padding: 1rem 0.75rem; }
+        .member-profile-title { font-size: 1.4rem; }
+        .member-personal-cells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .member-personal-cell { padding: 0.85rem 1rem; min-height: 0; border-right: 1px solid #d6d6d6; border-bottom: 1px solid #d6d6d6; }
+        .member-personal-cell:nth-child(3n) { border-right: 1px solid #d6d6d6; }
+        .member-personal-cell:nth-child(2n) { border-right: 0; }
+        .member-personal-cell:nth-last-child(-n+3) { border-bottom: 1px solid #d6d6d6; }
+        .member-personal-cell:nth-last-child(-n+2) { border-bottom: 0; }
+        .member-personal-cells .info-label { font-size: 0.9rem; margin-bottom: 0.3rem; }
+        .member-personal-cells { margin-bottom: 1rem !important; }
+        .membership-gymowl-table td { padding: 0.7rem 0.45rem; }
+        .membership-gymowl-table th:first-child,
+        .membership-gymowl-table td:first-child { padding-left: 0.75rem; }
+        .membership-gymowl-table .col-remark { max-width: 8rem; }
+    }
+    @media (max-width: 575.98px) {
+        .member-personal-cells { grid-template-columns: 1fr; }
+        .member-personal-cell,
+        .member-personal-cell:nth-child(n) { border-right: 0; border-bottom: 1px solid #d6d6d6; }
+        .member-personal-cell:last-child { border-bottom: 0; }
+        .profile-day { width: 2rem; height: 2rem; font-size: 0.8rem; }
     }
     @media (prefers-reduced-motion: reduce) {
         .payment-row,
@@ -384,6 +572,8 @@
 </style>
 {% endblock %}
 
+{% block body_class %} sidebar-drawer-mode{% endblock %}
+
 {% block content %}
     {% if request.GET.toast %}
         <div class="alert alert-success alert-dismissible fade show" role="alert">
@@ -391,330 +581,36 @@
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     {% endif %}
-    <div class="row member-profile-shell g-3">
-        <div class="col-lg-3 col-xl-3 col-xxl-2">
+    <div class="member-profile-shell">
+        <div class="member-profile-rail-col">
             {% include 'members/_member_profile_rail.html' %}
         </div>
-        <div class="col-lg-9 col-xl-9 col-xxl-10 member-profile-main">
-            {% include 'members/_member_detail_memberships_pane.html' %}
-    {% has_permission request.user 'PaymentHistory' 'view' as can_view_payment %}
-    {% if can_view_payment %}
-    <section id="payment-history" class="member-profile-pane is-hidden-pane mb-0 scroll-margin-top" data-profile-pane="payment-history">
-            <div class="card member-profile-main-card">
-                <div class="card-header bg-white border-bottom d-flex justify-content-between align-items-center">
-                    <div class="d-flex align-items-center">
-                        <i class="fas fa-credit-card me-2 text-muted"></i>
-                        <h1 class="h4 mb-0">Payment History</h1>
-                    </div>
-                    {% has_permission request.user 'PaymentHistory' 'add' as can_add_payment %}
-                    {% if can_add_payment %}
-                    <a href="{% url 'members:add_payment' member.pk %}" class="btn btn-sm"
-                       style="background-color: {{ gym.accent_color|default:'#f27a3d' }}; color: {{ gym.accent_text_color|default:'#ffffff' }};">
-                        <i class="fas fa-plus me-1"></i>Add Payment
-                    </a>
-                    {% endif %}
-                </div>
-                <div class="card-body p-0">
-                    {% if ordered_payments %}
-                        <!-- Payment Summary Stats -->
-                        <div class="bg-light p-3 border-bottom">
-                            <div class="row text-center">
-                                <div class="col-md-3">
-                                    <div class="d-flex flex-column">
-                                        <span class="text-muted small">Total Payments</span>
-                                        <span class="h6 mb-0 text-success">{{ payment_stats.total_count }}</span>
-                                    </div>
-                                </div>
-                                <div class="col-md-3">
-                                    <div class="d-flex flex-column">
-                                        <span class="text-muted small">Total Amount</span>
-                                        <span class="h6 mb-0 text-primary">₹{{ payment_stats.total_amount }}</span>
-                                    </div>
-                                </div>
-                                <div class="col-md-3">
-                                    <div class="d-flex flex-column">
-                                        <span class="text-muted small">Refunds</span>
-                                        <span class="h6 mb-0 text-warning">{{ payment_stats.refunds_count }}</span>
-                                    </div>
-                                </div>
-                                <div class="col-md-3">
-                                    <div class="d-flex flex-column">
-                                        <span class="text-muted small">Last Payment</span>
-                                        <span class="h6 mb-0 text-info">{% if payment_stats.last_payment_date %}{{ payment_stats.last_payment_date|date:"d-m-Y" }}{% else %}-{% endif %}</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="table-responsive shg-table-wrap">
-                            <table class="table table-hover mb-0 payment-table align-middle">
-                                <thead class="table-light">
-                                    <tr>
-                                        <th class="border-0">
-                                            <i class="fas fa-calendar-alt me-1 text-primary"></i>Date
-                                        </th>
-                                        <th class="border-0">
-                                            <i class="fas fa-rupee-sign me-1 text-success"></i>Amount
-                                        </th>
-                                        <th class="border-0">
-                                            <i class="fas fa-info-circle me-1 text-info"></i>Type
-                                        </th>
-                                        <th class="border-0">
-                                            <i class="fas fa-user-tie me-1 text-secondary"></i>Staff
-                                        </th>
-                                        <th class="border-0">
-                                            <i class="fas fa-sticky-note me-1 text-warning"></i>Notes
-                                        </th>
-                                        <th class="border-0">
-                                            <i class="fas fa-cogs me-1 text-secondary"></i>Actions
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for payment in ordered_payments %}
-                                        <tr class="payment-row {% if payment.refers_to %}table-warning{% endif %}">
-                                            <td>
-                                                <div class="payment-date">
-                                                    <div class="fw-medium">{{ payment.payment_date|date:"d-m-Y" }}</div>
-                                                    <div class="day-name">{{ payment.payment_date|date:"D" }}</div>
-                                                </div>
-                                            </td>
-                                            <td>
-                                                <div class="payment-amount">
-                                                    {% if payment.refers_to %}
-                                                        <span class="badge bg-danger me-1">Refund</span>
-                                                        <span class="text-danger fw-bold">-₹{{ payment.amount|default:"-" }}</span>
-                                                    {% else %}
-                                                        <span class="badge bg-success me-1">{{ payment.get_payment_method_display|default:"Cash" }}</span>
-                                                        <span class="text-success fw-bold">₹{{ payment.amount|default:"-" }}</span>
-                                                    {% endif %}
-                                                    {% if payment.rem_amount and payment.rem_amount != 0 %}
-                                                        <div class="text-muted small">Rem: ₹{{ payment.rem_amount }}</div>
-                                                    {% endif %}
-                                                </div>
-                                            </td>
-                                            <td>
-                                                <span class="badge bg-info">{{ payment.get_payment_type_display }}</span>
-                                                {% if payment.refers_to %}
-                                                    <span class="badge bg-warning ms-1">Refunded</span>
-                                                {% endif %}
-                                            </td>
-                                            <td class="text-muted small text-nowrap">
-                                                {% if payment.created_by %}{{ payment.created_by.get_full_name|default:payment.created_by.username }}{% else %}—{% endif %}
-                                            </td>
-                                            <td>
-                                                <div class="payment-notes">
-                                                    {% if payment.notes %}
-                                                        <span class="text-dark">{{ payment.notes|format_payment_notes }}</span>
-                                                    {% else %}
-                                                        <span class="text-muted">-</span>
-                                                    {% endif %}
-                                                    {% if payment.refers_to %}
-                                                        <div class="text-muted small">
-                                                            <i class="fas fa-undo me-1"></i>Refund for {{ payment.refers_to.payment_date|date:"d-m-Y" }}
-                                                        </div>
-                                                    {% endif %}
-                                                </div>
-                                            </td>
-                                            <td>
-                                                <div class="payment-actions">
-                                                    {% has_permission request.user 'PaymentHistory' 'change' as can_edit_payment %}
-                                                    {% has_permission request.user 'PaymentHistory' 'delete' as can_delete_payment %}
-                                                    {% has_permission request.user 'PaymentHistory' 'refund' as can_refund_payment %}
-                                                    {% has_permission request.user 'PaymentHistory' 'invoice' as can_invoice_payment %}
-                                                    {% if can_edit_payment %}
-                                                    <a href="{% url 'members:edit_payment' member.pk payment.pk %}" 
-                                                       class="btn btn-outline-primary btn-sm"
-                                                       title="Edit Payment">
-                                                        <i class="fas fa-edit"></i>
-                                                    </a>
-                                                    {% endif %}
-                                                    {% if can_refund_payment and not payment.refers_to %}
-                                                    <a href="{% url 'members:add_refund' member.pk payment.pk %}" 
-                                                       class="btn btn-outline-danger btn-sm"
-                                                       title="Process Refund">
-                                                        <i class="fas fa-undo"></i>
-                                                    </a>
-                                                    {% endif %}
-                                                    {% if can_delete_payment %}
-                                                    <a href="{% url 'members:delete_payment' member.pk payment.pk %}" 
-                                                       class="btn btn-outline-danger btn-sm"
-                                                       title="Delete Payment">
-                                                        <i class="fas fa-trash"></i>
-                                                    </a>
-                                                    {% endif %}
-                                                    {% if can_invoice_payment %}
-                                                    <a href="{% url 'members:generate_invoice' member.pk payment.pk %}" 
-                                                       class="btn btn-outline-success btn-sm" 
-                                                       target="_blank"
-                                                       title="Generate Invoice">
-                                                        <i class="fas fa-file-invoice"></i>
-                                                    </a>
-                                                    {% endif %}
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    {% empty %}
-                                        <tr>
-                                            <td colspan="5" class="text-center py-5">
-                                                <div class="text-muted">
-                                                    <i class="fas fa-credit-card fa-3x mb-3 d-block"></i>
-                                                    <h6>No payment history available</h6>
-                                                    <p class="mb-0">Start by adding a payment for this member.</p>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                        
-                        <!-- Pagination -->
-                        {% if ordered_payments.has_other_pages %}
-                        <div class="d-flex justify-content-between align-items-center mt-3 px-3 pb-3">
-                            <div class="text-muted small">
-                                Showing {{ ordered_payments.start_index }} to {{ ordered_payments.end_index }} of {{ ordered_payments.paginator.count }} payments
-                            </div>
-                            <nav aria-label="Payment pagination">
-                                <ul class="pagination pagination-sm mb-0">
-                                    {% if ordered_payments.has_previous %}
-                                        <li class="page-item">
-                                            <a class="page-link" href="?page=1" aria-label="First">
-                                                <span aria-hidden="true">&laquo;&laquo;</span>
-                                            </a>
-                                        </li>
-                                        <li class="page-item">
-                                            <a class="page-link" href="?page={{ ordered_payments.previous_page_number }}" aria-label="Previous">
-                                                <span aria-hidden="true">&laquo;</span>
-                                            </a>
-                                        </li>
-                                    {% endif %}
-                                    
-                                    {% for num in ordered_payments.paginator.page_range %}
-                                        {% if ordered_payments.number == num %}
-                                            <li class="page-item active">
-                                                <span class="page-link">{{ num }}</span>
-                                            </li>
-                                        {% elif num > ordered_payments.number|add:'-3' and num < ordered_payments.number|add:'3' %}
-                                            <li class="page-item">
-                                                <a class="page-link" href="?page={{ num }}">{{ num }}</a>
-                                            </li>
-                                        {% endif %}
-                                    {% endfor %}
-                                    
-                                    {% if ordered_payments.has_next %}
-                                        <li class="page-item">
-                                            <a class="page-link" href="?page={{ ordered_payments.next_page_number }}" aria-label="Next">
-                                                <span aria-hidden="true">&raquo;</span>
-                                            </a>
-                                        </li>
-                                        <li class="page-item">
-                                            <a class="page-link" href="?page={{ ordered_payments.paginator.num_pages }}" aria-label="Last">
-                                                <span aria-hidden="true">&raquo;&raquo;</span>
-                                            </a>
-                                        </li>
-                                    {% endif %}
-                                </ul>
-                            </nav>
-                        </div>
-                        {% endif %}
-                    {% else %}
-                        <div class="text-center py-5">
-                            <div class="text-muted">
-                                <i class="fas fa-credit-card fa-3x mb-3 d-block"></i>
-                                <h6>No payment history available</h6>
-                                <p class="mb-0">Start by adding a payment for this member.</p>
-                                {% has_permission request.user 'PaymentHistory' 'add' as can_add_first_payment %}
-                                {% if can_add_first_payment %}
-                                <a href="{% url 'members:add_payment' member.pk %}" class="btn btn-success mt-3">
-                                    <i class="fas fa-plus me-1"></i>Add First Payment
-                                </a>
-                                {% endif %}
-                            </div>
-                        </div>
-                    {% endif %}
-                </div>
-            </div>
-        </section>
-    {% endif %}
-
-    {% if can_view_attendance %}
-    <section id="attendance" class="member-profile-pane is-hidden-pane mb-0 scroll-margin-top" data-profile-pane="attendance">
-            <div class="card member-profile-main-card">
-                <div class="card-header bg-white border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <div class="d-flex align-items-center">
-                        <i class="fas fa-calendar-check me-2 text-muted"></i>
-                        <h1 class="h4 mb-0">Attendance</h1>
-                    </div>
-                    <a href="{% url 'members:attendance' %}?search={{ member.phone|default:member.reg_no|urlencode }}" class="btn btn-outline-secondary btn-sm">
-                        <i class="fas fa-desktop" aria-hidden="true"></i> Desk view
-                    </a>
-                </div>
+        <div class="member-profile-main ps-lg-3">
+            <section class="card member-profile-main-card" aria-labelledby="profileSectionTitle">
                 <div class="card-body">
-                    <div class="d-flex flex-wrap gap-2 gap-md-3 mb-3 align-items-center">
-                        <span class="badge bg-success fs-6">Present: {{ attendance_calendar.present_count }}</span>
-                        <span class="badge bg-danger fs-6">Absent: {{ attendance_calendar.absent_count }}</span>
-                        <span class="badge bg-dark fs-6">
-                            <i class="fas fa-fire me-1"></i>Max streak: {{ attendance_calendar.max_streak }} day{{ attendance_calendar.max_streak|pluralize }}
-                                            </span>
-                        <span class="badge bg-warning text-dark fs-6">
-                            Current streak: {{ attendance_calendar.current_streak }}
-                        </span>
-                        {% if device_pin %}
-                        <span class="badge bg-light text-dark border">Door PIN: {{ device_pin }}</span>
-                                            {% endif %}
-                                            </div>
-
-                    <div class="attendance-calendar mb-3" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;">
-                        {% for cell in attendance_calendar.cells %}
-                        <div class="text-center rounded-2 py-2 px-1 small
-                            {% if cell.status == 'present' %}bg-success text-white
-                            {% elif cell.status == 'absent' %}bg-danger-subtle text-danger border border-danger-subtle
-                            {% else %}bg-light text-muted border{% endif %}"
-                             title="{{ cell.title }}">
-                            <div class="fw-semibold">{{ cell.label }}</div>
-                            <div style="font-size:0.65rem;opacity:0.85;">{{ cell.weekday }}</div>
-                                                    </div>
-                                {% endfor %}
-                    </div>
-                    <p class="small text-muted mb-3">
-                        Green = present (checked in that day). Red = absent (no check-in). From the gym door reader.
-                    </p>
-
-                    <h6 class="mb-2"><i class="fas fa-fingerprint me-1"></i>Recent door check-ins</h6>
-                    {% if recent_punches %}
-                    <div class="table-responsive">
-                        <table class="table table-sm table-hover mb-0">
-                                <thead>
-                                    <tr>
-                                    <th>Time</th>
-                                    <th>Method</th>
-                                    <th>Reader</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                {% for punch in recent_punches %}
-                                <tr>
-                                    <td class="text-nowrap">{{ punch.punched_at|date:"d-m-Y H:i" }}</td>
-                                    <td><span class="badge bg-secondary">{{ punch.verify_label }}</span></td>
-                                    <td class="small text-muted text-nowrap">
-                                        {% if punch.device_role %}<span class="badge bg-dark me-1" title="{{ punch.device_label }}">{{ punch.device_role }}</span>{% endif %}
-                                        {{ punch.device_label|default:"—" }}
-                                        </td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    {% else %}
-                    <p class="text-muted mb-0 small">No door check-ins recorded yet.</p>
-                        {% endif %}
-                        </div>
+                    {% include 'members/profile/_header.html' %}
+                    {% if profile_section == 'memberships' %}
+                        {% include 'members/_member_detail_memberships_pane.html' %}
+                    {% elif profile_section == 'follow-ups' %}
+                        {% include 'members/profile/_follow_ups.html' %}
+                    {% elif profile_section == 'payments' %}
+                        {% include 'members/profile/_payments.html' %}
+                    {% elif profile_section == 'report-card' %}
+                        {% include 'members/profile/_report_card.html' %}
+                    {% elif profile_section == 'workout' or profile_section == 'diet' %}
+                        {% include 'members/profile/_plans.html' %}
+                    {% elif profile_section == 'documents' %}
+                        {% include 'members/profile/_documents.html' %}
+                    {% elif profile_section == 'attendance' %}
+                        {% include 'members/profile/_attendance.html' %}
+                    {% elif profile_section == 'biometric' %}
+                        {% include 'members/profile/_biometric.html' %}
+                    {% elif profile_section == 'notes' %}
+                        {% include 'members/profile/_notes.html' %}
+                    {% endif %}
                 </div>
-    </section>
-    {% endif %}
-
-                    </div>
+            </section>
+        </div>
     </div>
 
 {% if can_view_member_logs %}
@@ -811,34 +707,13 @@
 
 {% block extrajs %}
 <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const railLinks = document.querySelectorAll('[data-member-rail-section]');
-        const panes = document.querySelectorAll('[data-profile-pane]');
-        function showPane(id) {
-            panes.forEach(function(pane) {
-                const match = pane.getAttribute('data-profile-pane') === id;
-                pane.classList.toggle('is-hidden-pane', !match);
-            });
-            railLinks.forEach(function(link) {
-                link.classList.toggle('active', link.getAttribute('data-member-rail-section') === id);
-            });
-        }
-        railLinks.forEach(function(link) {
-            link.addEventListener('click', function(ev) {
-                const id = link.getAttribute('data-member-rail-section');
-                if (!id) return;
-                ev.preventDefault();
-                showPane(id);
-                if (history.replaceState) {
-                    history.replaceState(null, '', '#' + id);
-                }
-            });
-        });
-        const hash = (location.hash || '#memberships').replace('#', '');
-        const known = Array.prototype.some.call(panes, function(p) {
-            return p.getAttribute('data-profile-pane') === hash;
-        });
-        showPane(known ? hash : 'memberships');
+    // Small screens: the rail is a horizontal chip strip — bring the active section into view.
+    document.addEventListener('DOMContentLoaded', function () {
+        var active = document.querySelector('.member-rail-nav .nav-link.active');
+        var strip = active && active.parentElement;
+        if (!strip || strip.scrollWidth <= strip.clientWidth) return;
+        var a = active.getBoundingClientRect(), s = strip.getBoundingClientRect();
+        strip.scrollLeft += (a.left - s.left) - (s.width - a.width) / 2;
     });
 </script>
 {% endblock %}

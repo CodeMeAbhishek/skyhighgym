@@ -1,0 +1,71 @@
+{% with cal=attendance_month %}
+<div class="membership-owl-panel profile-section-panel">
+    <div class="membership-owl-panel-title d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h6 fw-semibold mb-0">General Training</h2>
+        <a href="{% url 'members:attendance' %}?search={{ member.phone|default:member.reg_no|urlencode }}" class="btn btn-sm btn-outline-secondary">
+            <i class="fas fa-desktop me-1" aria-hidden="true"></i>Desk view
+        </a>
+    </div>
+    <div class="p-3">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+            <div class="d-flex flex-wrap gap-3">
+                <span class="profile-legend"><span class="profile-dot profile-dot-present" aria-hidden="true"></span>Present Days ({{ cal.present_count }})</span>
+                <span class="profile-legend"><span class="profile-dot profile-dot-absent" aria-hidden="true"></span>Absent Days ({{ cal.absent_count }})</span>
+            </div>
+            <form method="get" class="d-flex align-items-center gap-2" aria-label="Choose month">
+                <a class="btn btn-sm btn-outline-secondary" href="?month={{ cal.prev.month }}&year={{ cal.prev.year }}" aria-label="Previous month"><i class="fas fa-chevron-left" aria-hidden="true"></i></a>
+                <label class="visually-hidden" for="attMonth">Month</label>
+                <select id="attMonth" name="month" class="form-select form-select-sm" onchange="this.form.submit()">
+                    {% for num, label in attendance_month_choices %}<option value="{{ num }}"{% if num == cal.month %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+                <label class="visually-hidden" for="attYear">Year</label>
+                <select id="attYear" name="year" class="form-select form-select-sm" onchange="this.form.submit()">
+                    {% for y in attendance_year_choices %}<option value="{{ y }}"{% if y == cal.year %} selected{% endif %}>{{ y }}</option>{% endfor %}
+                </select>
+                <a class="btn btn-sm btn-outline-secondary" href="?month={{ cal.next.month }}&year={{ cal.next.year }}" aria-label="Next month"><i class="fas fa-chevron-right" aria-hidden="true"></i></a>
+                <noscript><button type="submit" class="btn btn-sm btn-outline-secondary">Go</button></noscript>
+            </form>
+        </div>
+
+        <table class="profile-month-calendar" aria-label="Attendance {{ cal.label }}">
+            <thead>
+                <tr><th scope="col">Su</th><th scope="col">Mo</th><th scope="col">Tu</th><th scope="col">We</th><th scope="col">Th</th><th scope="col">Fr</th><th scope="col">Sa</th></tr>
+            </thead>
+            <tbody>
+                {% for week in cal.weeks %}
+                <tr>
+                    {% for cell in week %}
+                    {% if cell %}
+                    <td><span class="profile-day profile-day-{{ cell.status }}{% if cell.is_today %} is-today{% endif %}"
+                              title="{{ cell.date|date:'D, d M Y' }} — {{ cell.status }}">{{ cell.day }}</span></td>
+                    {% else %}
+                    <td></td>
+                    {% endif %}
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <h3 class="membership-owl-subtitle px-0 mt-4">Recent door check-ins</h3>
+        {% if recent_punches %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Time</th><th>Method</th><th>Reader</th></tr></thead>
+                <tbody>
+                    {% for punch in recent_punches %}
+                    <tr>
+                        <td class="text-nowrap">{{ punch.punched_at|date:"d M, Y H:i" }}</td>
+                        <td>{{ punch.verify_label }}</td>
+                        <td class="small text-muted text-nowrap">{% if punch.device_role %}{{ punch.device_role }} · {% endif %}{{ punch.device_label|default:"" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-muted small mb-0">No door check-ins recorded yet.</p>
+        {% endif %}
+    </div>
+</div>
+{% endwith %}

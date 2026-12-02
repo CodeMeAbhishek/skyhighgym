@@ -1,0 +1,53 @@
+{% load auth_extras members_extras %}
+{% has_permission request.user 'MemberReportCard' 'add' as can_add_card %}
+{% has_permission request.user 'MemberReportCard' 'change' as can_edit_card %}
+{% has_permission request.user 'MemberReportCard' 'delete' as can_delete_card %}
+<div class="membership-owl-panel profile-section-panel">
+    <div class="membership-owl-panel-title d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h6 fw-semibold mb-0">Report Card</h2>
+        {% if can_add_card or user.is_superuser %}
+        <a href="{% url 'members:member_report_card_add' member.pk %}" class="btn btn-sm profile-accent-btn">
+            <i class="fas fa-plus me-1" aria-hidden="true"></i>Add Report Card
+        </a>
+        {% endif %}
+    </div>
+    <div class="table-responsive membership-owl-table-wrap">
+        <table class="table align-middle membership-gymowl-table mb-0">
+            <thead>
+                <tr>
+                    <th>Height</th>
+                    <th>Weight</th>
+                    <th>Date</th>
+                    <th class="text-end"><span class="visually-hidden">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for card in report_cards %}
+                <tr>
+                    <td>{{ card.height_cm }} cm</td>
+                    <td>{{ card.weight_kg }} kg</td>
+                    <td class="text-nowrap">{{ card.recorded_on|date:"d M, Y" }}</td>
+                    <td class="text-end">
+                        <div class="dropdown">
+                            <button class="btn btn-link text-dark p-1" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Report card actions">
+                                <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end">
+                                <li><a class="dropdown-item" href="{% url 'members:report_card_detail' card.pk %}"><i class="fas fa-eye fa-fw me-2" aria-hidden="true"></i>View</a></li>
+                                {% if can_edit_card or user.is_superuser %}
+                                <li><a class="dropdown-item" href="{% url 'members:report_card_edit' card.pk %}"><i class="fas fa-edit fa-fw me-2" aria-hidden="true"></i>Edit</a></li>
+                                {% endif %}
+                                {% if can_delete_card or user.is_superuser %}
+                                <li><a class="dropdown-item text-danger" href="{% url 'members:report_card_delete' card.pk %}"><i class="fas fa-trash fa-fw me-2" aria-hidden="true"></i>Delete</a></li>
+                                {% endif %}
+                            </ul>
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4" class="text-center text-muted py-5">No report cards recorded yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>

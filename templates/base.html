@@ -678,6 +678,37 @@
             box-sizing: content-box;
         }
 
+        /* Drawer mode: page hides the app sidebar (GymOWl member profile); ☰ opens it as an overlay */
+        body.sidebar-drawer-mode .app-sidebar,
+        body.sidebar-drawer-mode.sidebar-collapsed .app-sidebar {
+            width: var(--sidebar-width);
+            transform: translateX(-105%);
+            transition: transform 0.2s ease;
+            box-shadow: 4px 0 24px rgba(0,0,0,.12);
+        }
+        body.sidebar-drawer-mode.sidebar-open .app-sidebar { transform: translateX(0); }
+        body.sidebar-drawer-mode.sidebar-collapsed .app-sidebar-section { display: block; }
+        body.sidebar-drawer-mode.sidebar-collapsed .app-sidebar .nav-link > span { display: inline; }
+        body.sidebar-drawer-mode.sidebar-collapsed .app-sidebar .nav-link {
+            justify-content: flex-start;
+            padding: 0.55rem 0.75rem !important;
+            gap: 0.65rem;
+        }
+        body.app-shell-auth.sidebar-drawer-mode .main-container,
+        body.app-shell-auth.sidebar-drawer-mode .footer,
+        body.app-shell-auth.sidebar-drawer-mode.sidebar-collapsed .main-container,
+        body.app-shell-auth.sidebar-drawer-mode.sidebar-collapsed .footer {
+            margin-left: 0;
+            width: 100%;
+            max-width: 100%;
+        }
+        body.app-shell-auth.sidebar-drawer-mode .main-container.container,
+        body.app-shell-auth.sidebar-drawer-mode .main-container.container-fluid {
+            max-width: 100% !important;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            body.sidebar-drawer-mode .app-sidebar { transition: none; }
+        }
         body:not(.app-shell-auth) {
             padding-top: 72px;
         }
@@ -1651,7 +1682,9 @@
         if (!toggle || !sidebar) return;
 
         function isMobile() {
-          return window.matchMedia('(max-width: 991.98px)').matches;
+          // Drawer mode (e.g. member profile): sidebar hidden, toggle opens it as a drawer at any width.
+          return document.body.classList.contains('sidebar-drawer-mode') ||
+            window.matchMedia('(max-width: 991.98px)').matches;
         }
 
         function syncToggleLabel() {
@@ -1674,12 +1707,26 @@
           syncToggleLabel();
         }
 
+        function syncDrawerInert() {
+          // Off-canvas drawer must not stay in the tab order / a11y tree when closed.
+          var drawer = isMobile();
+          var open = document.body.classList.contains('sidebar-open');
+          if (drawer && !open) {
+            sidebar.setAttribute('inert', '');
+            sidebar.setAttribute('aria-hidden', 'true');
+          } else {
+            sidebar.removeAttribute('inert');
+            sidebar.removeAttribute('aria-hidden');
+          }
+        }
+
         function setDrawerOpen(open) {
           document.body.classList.toggle('sidebar-open', !!open);
           if (backdrop) {
             if (open) backdrop.removeAttribute('hidden');
             else backdrop.setAttribute('hidden', '');
           }
+          syncDrawerInert();
           syncToggleLabel();
         }
 
@@ -1700,7 +1747,13 @@
             document.body.classList.add('sidebar-collapsed');
           }
         } catch (e) {}
-        syncToggleLabel();
+        // Profile / phone: start with the off-canvas nav closed and inert.
+        if (isMobile() && !document.body.classList.contains('sidebar-open')) {
+          setDrawerOpen(false);
+        } else {
+          syncDrawerInert();
+          syncToggleLabel();
+        }
 
         toggle.addEventListener('click', function () {
           if (isMobile()) {
@@ -1718,6 +1771,7 @@
           if (!isMobile()) {
             setDrawerOpen(false);
           }
+          syncDrawerInert();
           syncToggleLabel();
         });
       })();

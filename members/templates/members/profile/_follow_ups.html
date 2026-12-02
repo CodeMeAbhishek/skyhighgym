@@ -1,0 +1,93 @@
+{% load auth_extras members_extras %}
+{% has_permission request.user 'Member' 'change' as can_manage_fu %}
+<div class="membership-owl-panel profile-section-panel">
+    <div class="membership-owl-panel-title d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h6 fw-semibold mb-0">Follow Ups</h2>
+        {% if can_manage_fu or user.is_superuser %}
+        <button type="button" class="btn btn-sm profile-accent-btn" data-bs-toggle="collapse" data-bs-target="#addFollowUpForm" aria-expanded="false" aria-controls="addFollowUpForm">
+            <i class="fas fa-plus me-1" aria-hidden="true"></i>Add Follow Up
+        </button>
+        {% endif %}
+    </div>
+    {% if can_manage_fu or user.is_superuser %}
+    <form id="addFollowUpForm" class="collapse border-bottom p-3" method="post" action="{% url 'members:member_followup_add' member.pk %}">
+        {% csrf_token %}
+        <div class="row g-2">
+            <div class="col-sm-6 col-lg-3">
+                <label for="fuKind" class="form-label small fw-semibold">Type</label>
+                <select id="fuKind" name="kind" class="form-select form-select-sm" required>
+                    {% for value, label in follow_up_kinds %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <label for="fuWhen" class="form-label small fw-semibold">Schedule on</label>
+                <input id="fuWhen" type="datetime-local" name="scheduled_on" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <label for="fuMembership" class="form-label small fw-semibold">Membership</label>
+                <select id="fuMembership" name="membership" class="form-select form-select-sm">
+                    <option value="">—</option>
+                    {% for m in all_memberships %}
+                    <option value="{{ m.pk }}">{% if m.package %}{{ m.package.name }}{% else %}{{ m.plan }}{% endif %} ({{ m.start_date|date:"d M Y" }} → {{ m.end_date|date:"d M Y" }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <label for="fuTrainer" class="form-label small fw-semibold">Assigned Trainer</label>
+                <select id="fuTrainer" name="assigned_trainer" class="form-select form-select-sm">
+                    <option value="">From membership</option>
+                    {% for t in follow_up_trainers %}<option value="{{ t.pk }}">{{ t.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-12">
+                <label for="fuRemarks" class="form-label small fw-semibold">Remarks</label>
+                <textarea id="fuRemarks" name="remarks" class="form-control form-control-sm" rows="2" maxlength="2000"></textarea>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-sm profile-accent-btn mt-2">Schedule</button>
+    </form>
+    {% endif %}
+    <div class="table-responsive membership-owl-table-wrap">
+        <table class="table align-middle membership-gymowl-table mb-0">
+            <thead>
+                <tr>
+                    <th>Follow Up ID</th>
+                    <th>Schedule by</th>
+                    <th>Membership Type</th>
+                    <th>Schedule on</th>
+                    <th>Assigned Trainer</th>
+                    <th>Status</th>
+                    <th class="text-end"><span class="visually-hidden">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for fu in member_follow_ups %}
+                <tr>
+                    <td>
+                        {{ fu.pk }}
+                        <div class="small text-muted">{{ fu.get_kind_display }}{% if fu.response %} · {{ fu.response }}{% endif %}</div>
+                        {% if fu.remarks %}<div class="small text-muted text-break">{{ fu.remarks|truncatechars:120 }}</div>{% endif %}
+                    </td>
+                    <td>{% if fu.created_by %}{{ fu.created_by.get_full_name|default:fu.created_by.username }}{% endif %}</td>
+                    <td>{% if fu.membership %}{% if fu.membership.package %}{{ fu.membership.package.name }}{% else %}{{ fu.membership.plan }}{% endif %}{% endif %}</td>
+                    <td class="text-nowrap">{{ fu.scheduled_on|date:"d M, Y H:i" }}</td>
+                    <td>{% if fu.assigned_trainer %}{{ fu.assigned_trainer.name }}{% endif %}</td>
+                    <td><span class="profile-status profile-status-{{ fu.status }}">{{ fu.get_status_display }}</span></td>
+                    <td class="text-end">
+                        {% if fu.status == 'pending' and can_manage_fu or fu.status == 'pending' and user.is_superuser %}
+                        <form method="post" action="{% url 'members:member_followup_done' member.pk fu.pk %}" class="d-inline">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-outline-success text-nowrap">
+                                <i class="fas fa-check me-1" aria-hidden="true"></i>Mark done
+                            </button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="text-center text-muted py-5">No follow-ups for this member yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>

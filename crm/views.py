@@ -1502,6 +1502,24 @@ def synthetic_follow_up_response(request):
     request.session['fu_synthetic_history'] = hist
     request.session.modified = True
 
+    # Persist per member so the response survives logout and shows on the profile.
+    from members.models import MemberFollowUp
+    member_obj = Member.objects.filter(pk=member_id).first()
+    if member_obj is not None:
+        now = timezone.now()
+        done = bool(data.get('mark_done'))
+        MemberFollowUp.objects.create(
+            member=member_obj,
+            kind=kind,
+            scheduled_on=now,
+            status=MemberFollowUp.STATUS_DONE if done else MemberFollowUp.STATUS_PENDING,
+            response=(data['customer_response'] or '')[:200],
+            remarks=data['customer_remarks'] or '',
+            convertibility=data.get('convertibility') or '',
+            created_by=request.user,
+            completed_at=now if done else None,
+        )
+
     if data.get('mark_done'):
         _mark_synthetic_done(request.session, kind, member_id)
         messages.success(request, 'Response saved and follow-up marked done.')

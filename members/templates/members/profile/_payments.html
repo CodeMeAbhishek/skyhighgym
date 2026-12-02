@@ -1,0 +1,84 @@
+{% load auth_extras members_extras %}
+{% has_permission request.user 'PaymentHistory' 'add' as can_add_payment %}
+{% has_permission request.user 'PaymentHistory' 'change' as can_edit_payment %}
+{% has_permission request.user 'PaymentHistory' 'delete' as can_delete_payment %}
+{% has_permission request.user 'PaymentHistory' 'refund' as can_refund_payment %}
+{% has_permission request.user 'PaymentHistory' 'invoice' as can_invoice_payment %}
+<div class="membership-owl-panel profile-section-panel">
+    <div class="membership-owl-panel-title d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h6 fw-semibold mb-0">Payments History</h2>
+        {% if can_add_payment %}
+        <a href="{% url 'members:add_payment' member.pk %}" class="btn btn-sm profile-accent-btn">
+            <i class="fas fa-plus me-1" aria-hidden="true"></i>Add Payment
+        </a>
+        {% endif %}
+    </div>
+    <div class="table-responsive membership-owl-table-wrap">
+        <table class="table align-middle membership-gymowl-table mb-0">
+            <thead>
+                <tr>
+                    <th>Invoice No</th>
+                    <th>Invoice Date</th>
+                    <th>Total</th>
+                    <th>Discount</th>
+                    <th>Paid</th>
+                    <th>Balance</th>
+                    <th>Due Date</th>
+                    <th>Plan Type</th>
+                    <th>Status</th>
+                    <th class="text-end"><span class="visually-hidden">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in payment_rows %}
+                {% with p=row.payment %}
+                <tr>
+                    <td class="text-nowrap">{{ p.invoice_number|default:p.pk }}</td>
+                    <td class="text-nowrap">{% firstof p.invoice_date|date:"d M, Y" p.payment_date|date:"d M, Y" %}</td>
+                    <td class="text-nowrap">₹{{ row.total|floatformat:2 }}</td>
+                    <td class="text-nowrap">₹{{ row.discount|floatformat:2 }}</td>
+                    <td class="text-nowrap">₹{{ row.paid|floatformat:2 }}</td>
+                    <td class="text-nowrap">{{ row.balance|floatformat:"-2" }}</td>
+                    <td class="text-nowrap">{% if p.rem_amount_due_date %}{{ p.rem_amount_due_date|date:"d M, Y" }}{% endif %}</td>
+                    <td>{{ row.plan_type }}</td>
+                    <td><span class="profile-status profile-status-{{ row.status|lower }}">{{ row.status }}</span></td>
+                    <td class="text-end">
+                        <div class="dropdown">
+                            <button class="btn btn-link text-dark p-1" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Payment actions">
+                                <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end">
+                                {% if can_invoice_payment %}
+                                <li><a class="dropdown-item" href="{% url 'members:generate_invoice' member.pk p.pk %}" target="_blank" rel="noopener"><i class="fas fa-file-invoice fa-fw me-2" aria-hidden="true"></i>Invoice</a></li>
+                                {% endif %}
+                                {% if can_edit_payment %}
+                                <li><a class="dropdown-item" href="{% url 'members:edit_payment' member.pk p.pk %}"><i class="fas fa-edit fa-fw me-2" aria-hidden="true"></i>Edit</a></li>
+                                {% endif %}
+                                {% if can_refund_payment and not p.refers_to_id %}
+                                <li><a class="dropdown-item" href="{% url 'members:add_refund' member.pk p.pk %}"><i class="fas fa-undo fa-fw me-2" aria-hidden="true"></i>Refund</a></li>
+                                {% endif %}
+                                {% if can_delete_payment %}
+                                <li><a class="dropdown-item text-danger" href="{% url 'members:delete_payment' member.pk p.pk %}"><i class="fas fa-trash fa-fw me-2" aria-hidden="true"></i>Delete</a></li>
+                                {% endif %}
+                            </ul>
+                        </div>
+                    </td>
+                </tr>
+                {% endwith %}
+                {% empty %}
+                <tr><td colspan="10" class="text-center text-muted py-5">No payments recorded for this member yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if ordered_payments.has_other_pages %}
+    <nav class="d-flex justify-content-between align-items-center px-3 py-2 border-top" aria-label="Payment pages">
+        <span class="small text-muted">{{ ordered_payments.start_index }}–{{ ordered_payments.end_index }} of {{ ordered_payments.paginator.count }}</span>
+        <ul class="pagination pagination-sm mb-0">
+            {% if ordered_payments.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ ordered_payments.previous_page_number }}" aria-label="Previous">&laquo;</a></li>{% endif %}
+            <li class="page-item active"><span class="page-link">{{ ordered_payments.number }}</span></li>
+            {% if ordered_payments.has_next %}<li class="page-item"><a class="page-link" href="?page={{ ordered_payments.next_page_number }}" aria-label="Next">&raquo;</a></li>{% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+</div>

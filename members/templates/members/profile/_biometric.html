@@ -1,0 +1,52 @@
+<div class="membership-owl-panel profile-section-panel">
+    <div class="membership-owl-panel-title d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h6 fw-semibold mb-0">Biometric Details</h2>
+        <a href="{% url 'members:member_biometric' member.pk %}" class="btn btn-sm btn-outline-secondary">
+            <i class="fas fa-external-link-alt me-1" aria-hidden="true"></i>Full reader details
+        </a>
+    </div>
+    <div class="p-3">
+        <p class="mb-3">
+            Door PIN:
+            {% if device_pin %}<strong>{{ device_pin }}</strong>{% else %}<span class="text-danger">add a phone number first</span>{% endif %}
+        </p>
+        {% if can_change_member %}
+        <div class="d-flex flex-wrap gap-2 mb-4">
+            <form method="post" action="{% url 'members:member_biometric' member.pk %}">
+                {% csrf_token %}<input type="hidden" name="action" value="BLOCK"><input type="hidden" name="next" value="{{ request.path }}">
+                <button type="submit" class="btn btn-outline-danger" {% if not device_pin %}disabled{% endif %}><i class="fas fa-ban me-1" aria-hidden="true"></i>Block from Essl</button>
+            </form>
+            <form method="post" action="{% url 'members:member_biometric' member.pk %}">
+                {% csrf_token %}<input type="hidden" name="action" value="UNBLOCK"><input type="hidden" name="next" value="{{ request.path }}">
+                <button type="submit" class="btn btn-outline-success" {% if not device_pin %}disabled{% endif %}><i class="fas fa-unlock me-1" aria-hidden="true"></i>Unblock from Essl</button>
+            </form>
+            <form method="post" action="{% url 'members:member_biometric' member.pk %}">
+                {% csrf_token %}<input type="hidden" name="action" value="ENROLL"><input type="hidden" name="next" value="{{ request.path }}">
+                <button type="submit" class="btn btn-outline-primary" {% if not device_pin %}disabled{% endif %}><i class="fas fa-plus me-1" aria-hidden="true"></i>Add Biometric</button>
+            </form>
+            <button type="button" class="btn btn-outline-secondary" disabled title="Face/finger capture is done at the reader after Add Biometric">
+                <i class="fas fa-check me-1" aria-hidden="true"></i>Take FingerPrint (at reader)
+            </button>
+        </div>
+        {% endif %}
+
+        <h3 class="membership-owl-subtitle px-0">Recent reader commands</h3>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>When</th><th>Action</th><th>Status</th><th>By</th></tr></thead>
+                <tbody>
+                    {% for cmd in biometric_commands %}
+                    <tr>
+                        <td class="text-nowrap">{{ cmd.created_at|date:"d M, Y H:i" }}</td>
+                        <td>{{ cmd.get_action_display }}</td>
+                        <td>{{ cmd.get_status_display }}</td>
+                        <td>{% if cmd.requested_by %}{{ cmd.requested_by.get_full_name|default:cmd.requested_by.username }}{% endif %}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="4" class="text-muted text-center py-3">No reader commands yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

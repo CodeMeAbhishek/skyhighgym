@@ -1,5 +1,6 @@
 from django.urls import path
 from django.contrib.auth.views import LogoutView
+from . import profile_sections
 from .views import (
     MemberListView,
     MemberDetailView,
@@ -193,6 +194,12 @@ urlpatterns = [
     path('staff/shifts/add/', staff_shift_create, name='staff_shift_add'),
     path('staff/shifts/<int:pk>/edit/', staff_shift_edit, name='staff_shift_edit'),
     path('<int:pk>/', MemberDetailView.as_view(), name='member_detail'),
+    path('<int:pk>/profile/notes/add/', profile_sections.member_note_add, name='member_note_add'),
+    path('<int:pk>/profile/follow-ups/add/', profile_sections.member_followup_add, name='member_followup_add'),
+    path('<int:pk>/profile/follow-ups/<int:fu_pk>/done/', profile_sections.member_followup_done, name='member_followup_done'),
+    path('<int:pk>/profile/documents/upload/', profile_sections.member_document_upload, name='member_document_upload'),
+    path('<int:pk>/profile/documents/<int:doc_pk>/delete/', profile_sections.member_document_delete, name='member_document_delete'),
+    path('<int:pk>/profile/<slug:section>/', MemberDetailView.as_view(), name='member_profile_section'),
     path('add/', member_registration_wizard, name='member_add'),
     path('<int:pk>/edit/', MemberUpdateView.as_view(), name='member_edit'),
     path('<int:pk>/delete/', MemberDeleteView.as_view(), name='member_delete'),

@@ -1,0 +1,30 @@
+{# Shared profile header: H1 + GymOWl personal info grid #}
+<div class="mb-3">
+    <h1 class="member-profile-title" id="profileSectionTitle">{{ profile_title }}</h1>
+</div>
+<div class="member-personal-cells mb-3">
+    <div class="member-personal-cell">
+        <div class="info-label">Mobile Number</div>
+        <div class="info-value is-phone">{% if member.phone %}{{ member.phone }}{% endif %}</div>
+    </div>
+    <div class="member-personal-cell">
+        <div class="info-label">Email Address</div>
+        <div class="info-value text-break" id="memberEmailText">{% if member.email %}{{ member.email }}{% endif %}</div>
+    </div>
+    <div class="member-personal-cell">
+        <div class="info-label">DOB</div>
+        <div class="info-value">{% if member.dob %}{{ member.dob|date:"Y-m-d" }}{% endif %}</div>
+    </div>
+    <div class="member-personal-cell">
+        <div class="info-label">Anniversary Date</div>
+        <div class="info-value">{% if member.anniversary_date %}{{ member.anniversary_date|date:"Y-m-d" }}{% endif %}</div>
+    </div>
+    <div class="member-personal-cell">
+        <div class="info-label">Emergency Contact Name</div>
+        <div class="info-value">{{ member.emergency_contact_name|default:"" }}</div>
+    </div>
+    <div class="member-personal-cell">
+        <div class="info-label">Emergency Contact No</div>
+        <div class="info-value">{{ member.emergency_contact_number|default:"" }}</div>
+    </div>
+</div>

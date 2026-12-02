@@ -294,6 +294,8 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
     def dispatch(self, request, *args, **kwargs):
         if not has_model_permission(request.user, 'Member', 'view'):
             raise PermissionDenied("You do not have permission to view members.")
+        from members.profile_sections import resolve_section
+        self.profile_section = resolve_section(kwargs.get('section'))
         return super().dispatch(request, *args, **kwargs)
 
     def get_queryset(self):
@@ -641,6 +643,8 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
             .order_by('-created_at')[:20]
         )
 
+        from members.profile_sections import build_section_context
+        context.update(build_section_context(self.request, self.object, self.profile_section, context))
         return context
 
 def _apply_member_email_verification(request, member, *, previous_email=None):
@@ -4583,6 +4587,15 @@ def gym_configuration_settings(request):
     })
 
 
+def _biometric_redirect(request, pk):
+    """Return to a same-host `next` (e.g. member profile Biometric section) or the biometric page."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+    nxt = (request.POST.get('next') or '').strip()
+    if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return redirect(nxt)
+    return redirect('members:member_biometric', pk=pk)
+
+
 @login_required
 def member_biometric(request, pk):
     """Member biometric / Essl surface (GymOWl Biometric tab parity)."""
@@ -4620,7 +4633,7 @@ def member_biometric(request, pk):
                     status=DeviceCommandLog.STATUS_QUEUED,
                 ).update(status=DeviceCommandLog.STATUS_FAILED)
             messages.success(request, f'Flushed {flushed} in-flight command(s) for this member.')
-            return redirect('members:member_biometric', pk=pk)
+            return _biometric_redirect(request, pk)
 
         action_map = {
             'BLOCK': DeviceCommandLog.ACTION_BLOCK,
@@ -4647,7 +4660,7 @@ def member_biometric(request, pk):
                 messages.success(request, msg)
             except ValueError as exc:
                 messages.error(request, str(exc))
-        return redirect('members:member_biometric', pk=pk)
+        return _biometric_redirect(request, pk)
 
     mappings = list(
         DeviceUserMapping.objects.filter(member=member)

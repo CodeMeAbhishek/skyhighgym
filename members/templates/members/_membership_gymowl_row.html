@@ -1,10 +1,10 @@
 {% load membership_tags %}
 <tr>
     <td class="text-nowrap">{{ m.pk }}</td>
-    <td>
+    <td class="col-name text-nowrap">
         {% if m.package %}{{ m.package.name }}{% else %}{{ m.plan }}{% if m.program_type %} · {{ m.get_program_type_display }}{% endif %}{% endif %}
     </td>
-    <td>{{ m|duration_label }}</td>
+    <td class="text-nowrap">{{ m|duration_label }}</td>
     <td class="text-nowrap">
         {% if m.package and m.package.session_limit is not None %}
             {{ m.package.session_limit }}/{{ m.package.session_limit }}
@@ -12,8 +12,8 @@
     </td>
     <td class="text-nowrap">{% if m.start_date %}{{ m.start_date|date:"d M, Y" }}{% endif %}</td>
     <td class="text-nowrap">{% if m.end_date %}{{ m.end_date|date:"d M, Y" }}{% endif %}</td>
-    <td>{{ m.add_on_days|default:0 }}</td>
-    <td class="small text-muted">{% if m.notes %}{{ m.notes|truncatechars:48 }}{% endif %}</td>
+    <td class="text-nowrap">{{ m.add_on_days|default:0 }}</td>
+    <td class="col-remark small text-muted"{% if m.notes %} title="{{ m.notes }}"{% endif %}>{% if m.notes %}{{ m.notes|truncatechars:56 }}{% endif %}</td>
     <td>{% firstof m.assigned_trainer.name m.trainer.name "" %}</td>
     <td class="shg-status-cell">
         {% if m.get_status == 'Active' %}

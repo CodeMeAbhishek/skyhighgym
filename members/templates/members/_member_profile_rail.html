@@ -26,7 +26,11 @@
         {% endif %}
         <div class="min-w-0">
             <h2 class="member-rail-name mb-1 text-truncate">{{ member.name }}</h2>
-            <p class="member-rail-client mb-0">Client ID :{% if member.client_id or member.reg_no %} {% firstof member.client_id member.reg_no %}{% endif %}</p>
+            <p class="member-rail-client mb-0" title="{% firstof member.client_id member.reg_no member.phone '' %}">
+                Client ID :{% if member.client_id or member.reg_no or member.phone %}
+                <span class="d-inline">{% firstof member.client_id member.reg_no member.phone %}</span>
+                {% endif %}
+            </p>
         </div>
     </div>
 
@@ -39,70 +43,35 @@
     </a>
     {% endif %}
 
-    <nav class="member-rail-nav flex-column nav" role="navigation" aria-label="Profile sections">
+    <nav class="member-rail-nav flex-column nav" aria-label="Profile sections">
         {% has_permission request.user 'Member' 'change' as rail_can_edit %}
         {% has_permission request.user 'Member' 'edit_profile' as rail_can_edit_profile %}
-        {% if rail_can_edit_profile or gym.allow_edit_member_profile and rail_can_edit %}
-        <a class="nav-link" href="{% url 'members:member_edit' member.pk %}">
-            <i class="fas fa-user-edit fa-fw me-2" aria-hidden="true"></i> Edit Profile
-        </a>
-        {% endif %}
-        <a class="nav-link active" href="#memberships" data-member-rail-section="memberships">
-            <i class="fas fa-id-card fa-fw me-2" aria-hidden="true"></i> Memberships
-            <span class="visually-hidden">(Active)</span>
-        </a>
-        <a class="nav-link" href="{% url 'crm:follow_up_queue' %}" title="CRM follow-up queue">
-            <i class="fas fa-phone-alt fa-fw me-2" aria-hidden="true"></i> Follow Ups
-        </a>
-        <a class="nav-link" href="#payment-history" data-member-rail-section="payment-history">
-            <i class="fas fa-credit-card fa-fw me-2" aria-hidden="true"></i> Payment History
-        </a>
         {% has_permission request.user 'MemberReportCard' 'view' as rail_report_card %}
         {% has_permission request.user 'MemberPlan' 'view' as rail_view_plan %}
-        {% if rail_report_card or rail_view_plan or user.is_superuser %}
-        <a class="nav-link" href="{% url 'members:member_report_card_list' member.pk %}">
-            <i class="fas fa-clipboard-list fa-fw me-2" aria-hidden="true"></i> Report Card
-        </a>
-        {% endif %}
         {% has_permission request.user 'MemberPlan' 'generate' as rail_gen_plan %}
-        {% if rail_gen_plan or rail_view_plan %}
-        <a class="nav-link" href="{% url 'members:member_plan_generate' member.pk %}">
-            <i class="fas fa-dumbbell fa-fw me-2" aria-hidden="true"></i> Workout History
-        </a>
-        <a class="nav-link" href="{% url 'members:member_diet_generate' member.pk %}">
-            <i class="fas fa-utensils fa-fw me-2" aria-hidden="true"></i> Diet History
+        {% has_permission request.user 'PaymentHistory' 'view' as rail_view_payment %}
+        {% if rail_can_edit_profile or gym.allow_edit_member_profile and rail_can_edit %}
+        <a class="nav-link" href="{% url 'members:member_edit' member.pk %}">
+            <i class="fas fa-user-edit fa-fw me-2" aria-hidden="true"></i><span>Edit Profile</span>
         </a>
         {% endif %}
-        <span class="nav-link disabled text-muted" title="Coming soon" tabindex="-1" aria-disabled="true">
-            <i class="fas fa-file-upload fa-fw me-2" aria-hidden="true"></i> Upload Documents
-        </span>
+        {% include 'members/profile/_rail_link.html' with slug='memberships' label='Memberships' icon='fa-id-card' %}
+        {% include 'members/profile/_rail_link.html' with slug='follow-ups' label='Follow Ups' icon='fa-phone-alt' %}
+        {% if rail_view_payment %}
+        {% include 'members/profile/_rail_link.html' with slug='payments' label='Payment History' icon='fa-credit-card' %}
+        {% endif %}
+        {% if rail_report_card or rail_view_plan or user.is_superuser %}
+        {% include 'members/profile/_rail_link.html' with slug='report-card' label='Report Card' icon='fa-clipboard-list' %}
+        {% endif %}
+        {% if rail_gen_plan or rail_view_plan or user.is_superuser %}
+        {% include 'members/profile/_rail_link.html' with slug='workout' label='Workout Plan' icon='fa-dumbbell' %}
+        {% include 'members/profile/_rail_link.html' with slug='diet' label='Diet Plan' icon='fa-utensils' %}
+        {% endif %}
+        {% include 'members/profile/_rail_link.html' with slug='documents' label='Upload Documents' icon='fa-file-upload' %}
         {% if can_view_attendance %}
-        <a class="nav-link" href="#attendance" data-member-rail-section="attendance">
-            <i class="fas fa-calendar-check fa-fw me-2" aria-hidden="true"></i> Attendance
-        </a>
+        {% include 'members/profile/_rail_link.html' with slug='attendance' label='Attendance' icon='fa-calendar-check' %}
         {% endif %}
-        {% if gym.allow_edit_member_profile and rail_can_edit or rail_can_edit_profile %}
-        <a class="nav-link" href="{% url 'members:member_biometric' member.pk %}">
-            <i class="fas fa-fingerprint fa-fw me-2" aria-hidden="true"></i> Biometric
-        </a>
-        {% endif %}
-        {% if rail_report_card or user.is_superuser %}
-        <a class="nav-link" href="{% url 'members:member_report_card_list' member.pk %}" title="Health assessments via report cards">
-            <i class="fas fa-heartbeat fa-fw me-2" aria-hidden="true"></i> Health Assessment
-        </a>
-        {% else %}
-        <span class="nav-link disabled text-muted" title="Coming soon" tabindex="-1" aria-disabled="true">
-            <i class="fas fa-heartbeat fa-fw me-2" aria-hidden="true"></i> Health Assessment
-        </span>
-        {% endif %}
-        {% if can_view_member_logs %}
-        <button type="button" class="nav-link text-start border-0 bg-transparent w-100" data-bs-toggle="modal" data-bs-target="#memberInfoModal">
-            <i class="fas fa-sticky-note fa-fw me-2" aria-hidden="true"></i> Member Notes
-        </button>
-        {% else %}
-        <span class="nav-link disabled text-muted" title="Coming soon" tabindex="-1" aria-disabled="true">
-            <i class="fas fa-sticky-note fa-fw me-2" aria-hidden="true"></i> Member Notes
-        </span>
-        {% endif %}
+        {% include 'members/profile/_rail_link.html' with slug='biometric' label='Biometric' icon='fa-fingerprint' %}
+        {% include 'members/profile/_rail_link.html' with slug='notes' label='Member Notes' icon='fa-sticky-note' %}
     </nav>
 </aside>
