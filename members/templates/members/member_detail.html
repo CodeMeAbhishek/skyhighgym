@@ -748,5 +748,54 @@
         if (!menu || !menu._shgHome) return;
         menu._shgHome.appendChild(menu);
     });
+
+    /* Payment History actions stay on this member page (dialog, not a new screen). */
+    document.addEventListener('click', function (event) {
+        var link = event.target.closest && event.target.closest('.js-payment-panel');
+        if (!link) return;
+        var modalEl = document.getElementById('paymentActionModal');
+        if (!modalEl || !window.bootstrap) return;
+        event.preventDefault();
+        var modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        var body = document.getElementById('paymentActionModalBody');
+        var title = document.getElementById('paymentActionTitle');
+        if (title) title.textContent = link.getAttribute('data-title') || 'Payment';
+        body.innerHTML = '<p class="text-muted mb-0">Loading…</p>';
+        modal.show();
+        fetch(link.href, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+            .then(function (res) { return res.text(); })
+            .then(function (html) { body.innerHTML = html; })
+            .catch(function () { body.innerHTML = '<p class="text-danger mb-0">Could not open this action. Try again.</p>'; });
+    });
+    document.addEventListener('submit', function (event) {
+        var form = event.target;
+        if (!form || !form.classList || !form.classList.contains('js-payment-panel-form')) return;
+        if (!form.closest('#paymentActionModal')) return;
+        event.preventDefault();
+        var body = document.getElementById('paymentActionModalBody');
+        fetch(form.action, {
+            method: 'POST',
+            body: new FormData(form),
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'fetch' },
+        }).then(function (res) {
+            var ct = res.headers.get('content-type') || '';
+            if (ct.indexOf('application/json') !== -1) {
+                return res.json().then(function (data) {
+                    if (data && data.redirect) window.location.assign(data.redirect);
+                });
+            }
+            return res.text().then(function (html) { body.innerHTML = html; });
+        }).catch(function () {
+            body.innerHTML = '<p class="text-danger mb-0">Could not save. Try again.</p>';
+        });
+    });
+    var paymentModal = document.getElementById('paymentActionModal');
+    if (paymentModal) {
+        paymentModal.addEventListener('hidden.bs.modal', function () {
+            var body = document.getElementById('paymentActionModalBody');
+            if (body) body.innerHTML = '';
+        });
+    }
 </script>
 {% endblock %}

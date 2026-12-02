@@ -1,0 +1,25 @@
+<p class="mb-2">Member: <strong>{{ member.name }}</strong>{% if member.reg_no %} ({{ member.reg_no }}){% endif %}</p>
+<p class="mb-3">Original payment: ₹{{ payment.amount }} on {{ payment.payment_date }} ({{ payment.get_payment_type_display }})</p>
+<form method="post" action="{{ request.path }}" class="js-payment-panel-form js-busy-on-submit">
+    {% csrf_token %}
+    {% if panel %}<input type="hidden" name="panel" value="1">{% endif %}
+    <input type="hidden" name="next" value="{{ payments_next }}">
+    <div class="mb-3">
+        <label class="form-label" for="{{ form.amount.id_for_label }}">Refund amount</label>
+        {{ form.amount }}
+        {% if form.amount.errors %}<div class="invalid-feedback d-block">{{ form.amount.errors }}</div>{% endif %}
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="{{ form.notes.id_for_label }}">Notes</label>
+        {{ form.notes }}
+    </div>
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-danger" data-loading-text="Recording…"><i class="fas fa-undo me-1" aria-hidden="true"></i>Record refund</button>
+        {% if panel %}
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
+        {% else %}
+        <a href="{{ payments_next }}" class="btn btn-secondary"><i class="fas fa-times" aria-hidden="true"></i> Cancel</a>
+        {% endif %}
+    </div>
+</form>
+<p class="text-muted small mt-3 mb-0">Total refunds cannot exceed the original amount.</p>

@@ -8,7 +8,7 @@
     <div class="membership-owl-panel-title d-flex flex-wrap justify-content-between align-items-center gap-2">
         <h2 class="h6 fw-semibold mb-0">Payments History</h2>
         {% if can_add_payment %}
-        <a href="{% url 'members:add_payment' member.pk %}" class="btn btn-sm profile-accent-btn">
+        <a href="{% url 'members:add_payment' member.pk %}?panel=1" class="btn btn-sm profile-accent-btn js-payment-panel" data-panel="form" data-title="Add payment">
             <i class="fas fa-plus me-1" aria-hidden="true"></i>Add Payment
         </a>
         {% endif %}
@@ -49,16 +49,16 @@
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end shg-actions-menu">
                                 {% if can_invoice_payment %}
-                                <li><a class="dropdown-item" href="{% url 'members:generate_invoice' member.pk p.pk %}" target="_blank" rel="noopener"><i class="fas fa-file-invoice fa-fw me-2" aria-hidden="true"></i>Invoice</a></li>
+                                <li><a class="dropdown-item" href="{% url 'members:generate_invoice' member.pk p.pk %}"><i class="fas fa-file-invoice fa-fw me-2" aria-hidden="true"></i>Invoice</a></li>
                                 {% endif %}
                                 {% if can_edit_payment %}
-                                <li><a class="dropdown-item" href="{% url 'members:edit_payment' member.pk p.pk %}"><i class="fas fa-edit fa-fw me-2" aria-hidden="true"></i>Edit</a></li>
+                                <li><a class="dropdown-item js-payment-panel" data-panel="form" data-title="Edit payment" href="{% url 'members:edit_payment' member.pk p.pk %}?panel=1"><i class="fas fa-edit fa-fw me-2" aria-hidden="true"></i>Edit</a></li>
                                 {% endif %}
                                 {% if can_refund_payment and not p.refers_to_id %}
-                                <li><a class="dropdown-item" href="{% url 'members:add_refund' member.pk p.pk %}"><i class="fas fa-undo fa-fw me-2" aria-hidden="true"></i>Refund</a></li>
+                                <li><a class="dropdown-item js-payment-panel" data-panel="form" data-title="Refund" href="{% url 'members:add_refund' member.pk p.pk %}?panel=1"><i class="fas fa-undo fa-fw me-2" aria-hidden="true"></i>Refund</a></li>
                                 {% endif %}
                                 {% if can_delete_payment %}
-                                <li><a class="dropdown-item text-danger" href="{% url 'members:delete_payment' member.pk p.pk %}"><i class="fas fa-trash fa-fw me-2" aria-hidden="true"></i>Delete</a></li>
+                                <li><a class="dropdown-item text-danger js-payment-panel" data-panel="form" data-title="Delete payment" href="{% url 'members:delete_payment' member.pk p.pk %}?panel=1"><i class="fas fa-trash fa-fw me-2" aria-hidden="true"></i>Delete</a></li>
                                 {% endif %}
                             </ul>
                         </div>
@@ -81,4 +81,16 @@
         </ul>
     </nav>
     {% endif %}
+</div>
+
+<div class="modal fade" id="paymentActionModal" tabindex="-1" aria-labelledby="paymentActionTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="paymentActionTitle">Payment</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="paymentActionModalBody"></div>
+        </div>
+    </div>
 </div>

@@ -1709,6 +1709,46 @@ def landing_page(request):
     # This view simply renders the landing page template
     return render(request, 'landing_page.html')
 
+def _payments_home_url(member_pk):
+    return reverse(
+        'members:member_profile_section',
+        kwargs={'pk': member_pk, 'section': 'payments'},
+    )
+
+
+def _wants_payment_panel(request):
+    return request.POST.get('panel') == '1' or request.GET.get('panel') == '1'
+
+
+def _safe_member_payments_next(request, member_pk):
+    """Only this member's Payment History URL. Anything else is ignored."""
+    from urllib.parse import urlparse
+
+    expected = _payments_home_url(member_pk)
+    candidate = (request.POST.get('next') or request.GET.get('next') or '').strip()
+    if not candidate:
+        return expected
+    parsed = urlparse(candidate)
+    if parsed.scheme or parsed.netloc or not (parsed.path or '').startswith('/'):
+        return expected
+    if parsed.path.rstrip('/') != expected.rstrip('/'):
+        return expected
+    return expected
+
+
+def _payment_action_done(request, member_pk):
+    url = _safe_member_payments_next(request, member_pk)
+    if _wants_payment_panel(request):
+        return JsonResponse({'ok': True, 'redirect': url})
+    return redirect(url)
+
+
+def _payment_panel_context(request, member_pk, extra):
+    extra['payments_next'] = _payments_home_url(member_pk)
+    extra['panel'] = _wants_payment_panel(request)
+    return extra
+
+
 @login_required
 def edit_payment(request, pk, payment_pk):
     if not has_model_permission(request.user, 'PaymentHistory', 'change'):
@@ -1780,18 +1820,21 @@ def edit_payment(request, pk, payment_pk):
                             request=request
                         )
                         messages.success(request, "Payment record updated successfully")
-                return redirect('members:member_detail', pk=pk)
+                return _payment_action_done(request, pk)
             except Exception as e:
                 from members.utils.client_messages import client_safe_error
                 messages.error(request, client_safe_error(e, action='update this payment'))
     else:
         form = PaymentHistoryForm(instance=payment, member=payment.member, is_adding=False)
     
-    return render(request, 'members/payment_form.html', {
+    ctx = _payment_panel_context(request, pk, {
         'form': form,
         'member': payment.member,
-        'payment': payment
+        'payment': payment,
     })
+    template = 'members/payment_form_panel.html' if ctx['panel'] else 'members/payment_form.html'
+    status = 400 if request.method == 'POST' and ctx['panel'] else 200
+    return render(request, template, ctx, status=status)
 
 @login_required
 def collect_member_dues(request, pk):
@@ -1955,7 +1998,7 @@ def add_payment(request, pk):
                 )
                 
                 messages.success(request, "New payment record added successfully")
-                return redirect('members:member_detail', pk=pk)
+                return _payment_action_done(request, pk)
             except ValidationError:
                 # Validation errors are already added to form, just pass
                 pass
@@ -1963,15 +2006,19 @@ def add_payment(request, pk):
                 from members.utils.client_messages import client_safe_error
                 messages.error(request, client_safe_error(e, action='add this payment'))
         else:
-            from members.utils.client_messages import flash_form_errors
-            flash_form_errors(request, form)
+            if not _wants_payment_panel(request):
+                from members.utils.client_messages import flash_form_errors
+                flash_form_errors(request, form)
     else:
         form = PaymentHistoryForm(member=member, is_adding=True)
-    
-    return render(request, 'members/payment_form.html', {
+
+    ctx = _payment_panel_context(request, pk, {
         'form': form,
-        'member': member
+        'member': member,
     })
+    template = 'members/payment_form_panel.html' if ctx['panel'] else 'members/payment_form.html'
+    status = 400 if request.method == 'POST' and ctx['panel'] else 200
+    return render(request, template, ctx, status=status)
 
 @login_required
 def delete_payment(request, pk, payment_pk):
@@ -2041,16 +2088,17 @@ def delete_payment(request, pk, payment_pk):
             messages.success(request, f"Payment and {refund_count} linked refund(s) deleted successfully.")
         else:
             messages.success(request, "Payment deleted successfully.")
-        return redirect('members:member_detail', pk=pk)
-    
-    # For GET request, show confirmation page with related information
+        return _payment_action_done(request, pk)
+
     linked_refunds = PaymentHistory.objects.filter(refers_to=payment)
-    return render(request, 'members/payment_confirm_delete.html', {
+    ctx = _payment_panel_context(request, pk, {
         'member': member,
         'payment': payment,
         'linked_refunds': linked_refunds,
         'refund_count': linked_refunds.count(),
     })
+    template = 'members/payment_delete_panel.html' if ctx['panel'] else 'members/payment_confirm_delete.html'
+    return render(request, template, ctx)
 
 @login_required
 def add_refund(request, pk, payment_pk):
@@ -2110,18 +2158,21 @@ def add_refund(request, pk, payment_pk):
                 )
                 
                 messages.success(request, f"Refund of ₹{amount} recorded.")
-                return redirect('members:member_detail', pk=pk)
+                return _payment_action_done(request, pk)
             except Exception as e:
                 from members.utils.client_messages import client_safe_error
                 messages.error(request, client_safe_error(e, action='record this refund'))
     else:
         form = PaymentRefundForm()
 
-    return render(request, 'members/payment_refund_form.html', {
+    ctx = _payment_panel_context(request, pk, {
         'form': form,
         'member': original.member,
         'payment': original,
     })
+    template = 'members/payment_refund_panel.html' if ctx['panel'] else 'members/payment_refund_form.html'
+    status = 400 if request.method == 'POST' and ctx['panel'] else 200
+    return render(request, template, ctx, status=status)
 
 def _renewal_package_meta_json():
     import json
@@ -5583,6 +5634,26 @@ def _build_invoice_context(payment, balance_mode='issued'):
     else:
         invoice_data['gst_half_label'] = format(half_q.normalize(), 'f')
 
+    # CGST + SGST are the tax inside the discounted charge on this receipt
+    # (Amount + CGST + SGST = Amount Paid), not a slice of the pre-discount list price.
+    if show_taxes and not is_refund and tax_rate > 0:
+        receipt = Decimal(str(payment.amount or 0))
+        if receipt > 0:
+            tax_total = (
+                receipt - (receipt / (Decimal('1') + (tax_rate / Decimal('100'))))
+            ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            half = (tax_total / Decimal('2')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            face_cgst, face_sgst = half, (tax_total - half)
+            taxable_face = receipt - tax_total
+            invoice_data['cgst_amount'] = _inr(face_cgst)
+            invoice_data['sgst_amount'] = _inr(face_sgst)
+            invoice_data['taxable_amount'] = _inr(taxable_face)
+            if payment_log:
+                payment_log[0]['amount'] = _log_money(taxable_face)
+                payment_log[0]['cgst'] = _log_money(face_cgst)
+                payment_log[0]['sgst'] = _log_money(face_sgst)
+                payment_log[0]['amount_paid'] = _log_money(receipt)
+
     lines = invoice_data.get('invoice_lines') or []
     if len(lines) == 1:
         lines[0]['plan_amount'] = invoice_data['grand_total']
@@ -5655,7 +5726,12 @@ def generate_invoice(request, pk, payment_pk):
         request=request,
         reason='Invoice document opened',
     )
-    return render(request, 'members/invoice.html', invoice_data)
+    template = (
+        'members/payment_panel_invoice.html'
+        if _wants_payment_panel(request)
+        else 'members/invoice.html'
+    )
+    return render(request, template, invoice_data)
 
 
 @login_required

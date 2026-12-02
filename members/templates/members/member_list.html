@@ -444,10 +444,10 @@
                                         </a>
                                         {% endif %}
                                         <div class="btn-group">
-                                            <button type="button" class="btn btn-sm btn-outline-dark dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="More" aria-label="More actions for {{ member.name }}">
+                                            <button type="button" class="btn btn-sm btn-outline-dark dropdown-toggle" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="More" aria-label="More actions for {{ member.name }}">
                                                 <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
                                             </button>
-                                            <ul class="dropdown-menu dropdown-menu-end">
+                                            <ul class="dropdown-menu dropdown-menu-end shg-actions-menu">
                                                 <li><a class="dropdown-item" href="{% url 'crm:inquiry_intake' %}?phone={{ member.phone|urlencode }}&amp;first_name={{ member.name|urlencode }}">Schedule Followup (CRM)</a></li>
                                                 <li><a class="dropdown-item" href="{% url 'members:member_detail' member.pk %}#notes">Add Note</a></li>
                                                 {% if can_delete_member %}

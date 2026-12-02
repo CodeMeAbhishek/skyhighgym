@@ -1,0 +1,21 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>{{ document_title|default:"Invoice" }} {{ bill_no }}</title>
+    <link href="{% static 'shg_invoice.css' %}" rel="stylesheet">
+    <style>
+        @page { size: A4; margin: 7mm; }
+        html, body { margin: 0; background: #fff; }
+        .invoice-page { width: 100%; max-width: 210mm; margin: 0 auto; padding: 12px 14px 20px; }
+    </style>
+</head>
+<body class="shg-print-doc">
+    <div class="invoice-wrap" data-template-size="{{ template_size|default:'A4' }}">
+        <div class="invoice-page">
+            {% include "members/_invoice_document.html" %}
+        </div>
+    </div>
+</body>
+</html>

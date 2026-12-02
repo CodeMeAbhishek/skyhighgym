@@ -471,7 +471,7 @@
     padding: 0;
 }
 .shg-inv__auth-by { text-align: left; width: 60%; }
-.shg-inv__member-sign { text-align: right; white-space: nowrap; }
+.shg-inv__member-sign { text-align: right; white-space: normal; }
 .shg-inv__member-sign-line {
     display: inline;
     margin: 0 0 0 4px;
@@ -684,12 +684,14 @@
         width: 100% !important;
         padding: 0 !important;
     }
+    /* The page box is already A4. A 210mm sheet plus @page margin is wider
+       than the paper, so the right column is clipped and the height stays short. */
     .invoice-wrap {
-        margin: 0 auto !important;
+        margin: 0 !important;
         padding: 0 !important;
         box-shadow: none !important;
-        max-width: 210mm !important;
-        width: 210mm !important;
+        max-width: 100% !important;
+        width: 100% !important;
     }
     .invoice-wrap[data-template-size="A5"] {
         max-width: 148mm !important;
@@ -705,13 +707,17 @@
         top: auto;
         margin: 0 !important;
         box-shadow: none !important;
-        width: auto !important;
-        max-width: none !important;
+        width: 100% !important;
+        max-width: 100% !important;
         padding: 0 !important;
-        break-inside: avoid;
-        page-break-inside: avoid;
+        box-sizing: border-box !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
+    }
+    .shg-inv,
+    .shg-inv table {
+        width: 100% !important;
+        max-width: 100% !important;
     }
     .invoice-wrap[data-template-size="A5"] .invoice-page {
         width: 148mm !important;

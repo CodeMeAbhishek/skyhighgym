@@ -312,6 +312,52 @@ class InvoiceOwnPaymentTotalsTests(TestCase):
         self.assertIn('TOT/1', ctx['comments'])
         self._assert_adds_up(ctx)
 
+    def test_tax_is_taken_from_the_discounted_charge(self):
+        """CGST + SGST are the tax inside (grand − discount), so they add up to the amount paid."""
+        package = MembershipPackage.objects.create(
+            name='Invoice Tax GP',
+            category=MembershipPackage.CATEGORY_GENERAL,
+            duration_value=6,
+            duration_unit=MembershipPackage.UNIT_MONTHS,
+            rack_rate=Decimal('11000.00'),
+            base_rate=Decimal('11000.00'),
+            program_type='GP',
+            tax_rate_percent=Decimal('6.00'),
+            sort_order=97,
+            is_active=True,
+        )
+        member = _minimal_member()
+        period = _period(member, package)
+        on_list_c, on_list_s = package.tax_split(Decimal('11000.00'))
+        payment = PaymentHistory.objects.create(
+            member=member,
+            period=period,
+            payment_date=date.today(),
+            amount=Decimal('8500.00'),
+            rem_amount=Decimal('0'),
+            discount_amount=Decimal('2500.00'),
+            payment_type='GYM',
+            payment_method='CARD',
+            invoice_number='TAX/1',
+            apply_taxes=True,
+            cgst_amount=on_list_c,
+            sgst_amount=on_list_s,
+        )
+        ctx = _build_invoice_context(payment)
+        dec = lambda k: Decimal(ctx[k].replace(',', ''))
+        self._assert_adds_up(ctx)
+        self.assertEqual(self._totals(ctx), ('11,000.00', '2,500.00', '8,500.00', '8,500.00', '0.00'))
+        row = ctx['payment_log'][0]
+        taxable = Decimal(row['amount'].replace(',', ''))
+        cgst = Decimal(row['cgst'].replace(',', ''))
+        sgst = Decimal(row['sgst'].replace(',', ''))
+        paid = Decimal(row['amount_paid'].replace(',', ''))
+        self.assertEqual(taxable + cgst + sgst, paid)
+        self.assertEqual(paid, dec('payable_amount'))
+        self.assertEqual(cgst, Decimal(ctx['cgst_amount'].replace(',', '')))
+        self.assertEqual(sgst, Decimal(ctx['sgst_amount'].replace(',', '')))
+        self.assertLess(cgst + sgst, on_list_c + on_list_s)
+
     def test_negotiated_price_shows_as_discount(self):
         member = _minimal_member()
         payment = self._pay(member, _period(member, self.package), 1000, bill='TOT/NEG')

@@ -1,0 +1,31 @@
+<div class="alert alert-danger" role="alert">
+    <h3 class="h6 alert-heading">This cannot be undone</h3>
+    <p class="mb-1"><strong>Member:</strong> {{ member.name }}{% if member.reg_no %} ({{ member.reg_no }}){% endif %}</p>
+    <p class="mb-1"><strong>Amount:</strong> ₹{{ payment.amount|floatformat:2 }}</p>
+    <p class="mb-1"><strong>Date:</strong> {{ payment.payment_date|date:"d-m-Y" }}</p>
+    <p class="mb-1"><strong>Type:</strong> {{ payment.get_payment_type_display }}</p>
+    <p class="mb-1"><strong>Method:</strong> {{ payment.get_payment_method_display|default:"N/A" }}</p>
+    {% if payment.invoice_number %}<p class="mb-1"><strong>Invoice:</strong> {{ payment.invoice_number }}</p>{% endif %}
+    {% if refund_count > 0 %}
+    <hr>
+    <p class="mb-2"><strong>Linked refunds ({{ refund_count }})</strong> will also be deleted:</p>
+    <ul class="mb-0">
+        {% for refund in linked_refunds %}
+        <li>₹{{ refund.amount|floatformat:2 }} on {{ refund.payment_date|date:"d-m-Y" }}{% if refund.notes %} — {{ refund.notes }}{% endif %}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</div>
+<form method="post" action="{{ request.path }}" class="js-payment-panel-form">
+    {% csrf_token %}
+    {% if panel %}<input type="hidden" name="panel" value="1">{% endif %}
+    <input type="hidden" name="next" value="{{ payments_next }}">
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-danger"><i class="fas fa-trash me-1" aria-hidden="true"></i>Yes, delete payment</button>
+        {% if panel %}
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
+        {% else %}
+        <a href="{{ payments_next }}" class="btn btn-secondary"><i class="fas fa-arrow-left me-1" aria-hidden="true"></i> Cancel</a>
+        {% endif %}
+    </div>
+</form>
