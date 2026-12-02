@@ -134,6 +134,57 @@ def push_member_access(
     return queued
 
 
+def clear_pin_local_state(pin: str) -> None:
+    """Forget SHG-side roster + saved faces for a PIN (permanent remove / phone change)."""
+    if not pin:
+        return
+    from members.models import DeviceBioTemplate, DevicePinUser
+
+    DeviceBioTemplate.objects.filter(pin=pin).delete()
+    DevicePinUser.objects.filter(pin=pin).delete()
+
+
+def remove_member_from_readers(
+    member: Member,
+    *,
+    requested_by=None,
+    detail: str = '',
+    record_log: bool = True,
+) -> DeviceCommandLog | None:
+    """
+    Cancel expiry blocks and, when configured, queue DATA DELETE USERINFO to every
+    reader. Safe from UI, admin, shell, and Member pre_delete.
+
+    When called from pre_delete, pass record_log=False: Django's deletion collector
+    has already run, so a new DeviceCommandLog would be orphaned (not cascade-deleted).
+    """
+    from members.models import Device, DeviceUserMapping, GymProfileSettings
+    from members.utils.scheduled_blocks import cancel_scheduled_blocks
+
+    cancel_scheduled_blocks(member, reason=detail or 'member removed from software')
+    gym = GymProfileSettings.load()
+    pin = _member_pin(member)
+    if not (gym.allow_push_fingerprint and gym.auto_remove_on_member_delete and pin):
+        return None
+
+    if record_log:
+        return queue_device_command(
+            member,
+            action=DeviceCommandLog.ACTION_DELETE,
+            requested_by=requested_by,
+            detail=detail or f'auto: member removed from software (PIN {pin})',
+        )
+
+    # pre_delete / collector-safe path: no DeviceCommandLog row.
+    DeviceUserMapping.objects.filter(member=member, is_active=True).update(is_active=False)
+    clear_pin_local_state(pin)
+    if device_commands_live():
+        body = _delete_cmd_body(pin)
+        for device in Device.objects.filter(is_active=True):
+            queue_raw_command(device, body, None)
+    return None
+
+
 def queue_device_command(
     member: Member,
     *,
@@ -204,9 +255,7 @@ def queue_device_command(
         DeviceUserMapping.objects.filter(member=member, is_active=True).update(is_active=False)
         cmd_body = _delete_cmd_body(pin) if pin else ''
         if pin:
-            from members.models import DeviceBioTemplate, DevicePinUser
-            DeviceBioTemplate.objects.filter(pin=pin).delete()
-            DevicePinUser.objects.filter(pin=pin).delete()
+            clear_pin_local_state(pin)
         default_detail = 'Queued live DELETE to device' if live else 'Software mapping deactivated (DEVICE_COMMANDS_LIVE off)'
 
     else:

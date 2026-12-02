@@ -169,3 +169,31 @@ def on_user_logged_out(sender, request, user, **kwargs):
         send_login_logout_notification_email(user, 'LOGOUT', request)
     except Exception as e:
         logging.exception(f"Error in logout signal handler: {e}")
+
+
+from django.db.models.signals import pre_delete
+
+
+@receiver(pre_delete, sender=Member)
+def purge_member_readers_on_delete(sender, instance, **kwargs):
+    """
+    Catch every Member delete path (UI DeleteView, admin, shell, queryset.delete).
+
+    Django 5 DeleteView never calls view.delete() — it only deletes the model —
+    so reader cleanup must live here, not on the view.
+    """
+    import logging
+
+    try:
+        from members.utils.device_access import remove_member_from_readers
+
+        pin = getattr(instance, 'terminal_pin', '') or ''
+        remove_member_from_readers(
+            instance,
+            detail=f'auto: member deleted from software (PIN {pin})' if pin else 'auto: member deleted from software',
+            record_log=False,  # pre_delete: collector already ran — do not create DeviceCommandLog
+        )
+    except Exception:
+        logging.getLogger(__name__).exception(
+            'pre_delete reader purge failed for member pk=%s', getattr(instance, 'pk', None)
+        )

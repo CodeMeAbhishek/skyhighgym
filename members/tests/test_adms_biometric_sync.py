@@ -182,6 +182,24 @@ class MemberDeleteViewDeviceCleanupTests(TestCase):
         )
         self.assertCountEqual(bodies, ['NCD8250200429', 'NCD8250200425'])
 
+    def test_model_delete_also_purges_readers(self):
+        """Admin/shell Member.delete() must hit the same pre_delete purge."""
+        member = Member.objects.create(reg_no='DEL2', name='Shell Delete', phone='+919811122244')
+        DeviceBioTemplate.objects.create(
+            device=self.primary,
+            pin='9811122244',
+            bio_type=9,
+            bio_index=0,
+            raw_line='Pin=9811122244\tNo=0\tIndex=0\tValid=1\tDuress=0\tType=9\tTmp=QQ==',
+        )
+        member.delete()
+        self.assertFalse(DeviceBioTemplate.objects.filter(pin='9811122244').exists())
+        self.assertTrue(
+            DeviceCommandQueue.objects.filter(
+                cmd_body='DATA DELETE USERINFO PIN=9811122244',
+            ).exists()
+        )
+
 
 @override_settings(ADMS_PROXY_SECRET_SHA256='')
 class DeviceCmdResultTests(TestCase):

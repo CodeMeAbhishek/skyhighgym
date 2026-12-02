@@ -1067,7 +1067,13 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
                             # Must delete old PIN specifically — queue_device_command
                             # always uses current member.phone (new PIN), so build
                             # the delete command directly for the old PIN.
-                            from members.utils.device_access import _delete_cmd_body, _push_to_all_devices, device_commands_live
+                            from members.utils.device_access import (
+                                _delete_cmd_body,
+                                _push_to_all_devices,
+                                clear_pin_local_state,
+                                device_commands_live,
+                            )
+                            clear_pin_local_state(old_pin)
                             _del_body = _delete_cmd_body(old_pin)
                             _live = device_commands_live()
                             _del_log = DeviceCommandLog.objects.create(
@@ -1268,33 +1274,8 @@ class MemberDeleteView(LoginRequiredMixin, DeleteView):
             raise PermissionDenied("You do not have permission to delete members.")
         return super().dispatch(request, *args, **kwargs)
 
-    def form_valid(self, form):
-        # Django 5 DeleteView.post → form_valid → model.delete(). Overriding view.delete()
-        # is dead code here; door cleanup must run in form_valid before the row is gone.
-        member = self.object
-        _logger = logging.getLogger(__name__)
-        _pin = member.terminal_pin
-        _name = member.name
-        success_url = self.get_success_url()
-        try:
-            from members.models import DeviceCommandLog, GymProfileSettings
-            from members.utils.device_access import queue_device_command
-            from members.utils.scheduled_blocks import cancel_scheduled_blocks
-            _gym = GymProfileSettings.load()
-            cancel_scheduled_blocks(member, reason='member deleted from software')
-            if _gym.allow_push_fingerprint and _gym.auto_remove_on_member_delete and _pin:
-                # Clears saved faces + roster; queues DATA DELETE USERINFO when live.
-                # DeviceCommandLog cascades with the member; DeviceCommandQueue keeps wire cmds.
-                queue_device_command(
-                    member,
-                    action=DeviceCommandLog.ACTION_DELETE,
-                    requested_by=self.request.user,
-                    detail=f'auto: member deleted from software (PIN {_pin})',
-                )
-        except Exception:
-            _logger.exception('delete-member ADMS error for %s pin=%s', _name, _pin)
-        member.delete()
-        return redirect(success_url)
+    # Reader purge runs in members.signals.purge_member_readers_on_delete (pre_delete).
+    # Do not put it on view.delete() — Django 5 DeleteView never calls that method.
 
 def _build_dashboard_metrics(today):
     """Heavy dashboard aggregates — cached briefly to cut Mumbai SQL RTTs on repeat views."""
@@ -5042,6 +5023,50 @@ def delete_membership(request, pk, membership_pk):
         
         # Delete the membership itself
         membership.delete()
+
+        # If nothing active remains, remove door access (same contract as expiry).
+        try:
+            from django.utils import timezone as dj_tz
+            from members.models import DeviceCommandLog, GymProfileSettings
+            from members.utils.device_access import queue_device_command
+            from members.utils.scheduled_blocks import cancel_scheduled_blocks, schedule_block_for_membership
+
+            _gym = GymProfileSettings.load()
+            today = dj_tz.localdate()
+            still_active = MemberMembership.objects.filter(
+                member=member,
+                start_date__lte=today,
+                end_date__gte=today,
+                transferred_to__isnull=True,
+                is_suspended=False,
+            ).exists()
+            member.refresh_from_db(fields=['is_device_blocked'])
+            if still_active:
+                latest = (
+                    MemberMembership.objects.filter(member=member)
+                    .order_by('-end_date', '-pk')
+                    .first()
+                )
+                if latest:
+                    schedule_block_for_membership(latest)
+            else:
+                cancel_scheduled_blocks(member, reason='membership deleted — no active period')
+                if (
+                    _gym.allow_push_fingerprint
+                    and _gym.auto_block_on_expiry
+                    and not member.is_device_blocked
+                    and member.terminal_pin
+                ):
+                    queue_device_command(
+                        member,
+                        action=DeviceCommandLog.ACTION_BLOCK,
+                        requested_by=request.user,
+                        detail='auto: membership deleted — no active period left',
+                    )
+        except Exception:
+            logging.getLogger(__name__).exception(
+                'delete-membership device sync failed member=%s', member.pk
+            )
         
         if payment_count > 0:
             messages.success(request, f"Membership and {payment_count} related payment(s) deleted successfully for {member.name}.")

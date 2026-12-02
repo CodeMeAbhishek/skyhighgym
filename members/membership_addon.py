@@ -121,6 +121,40 @@ def remove_addon_days(membership: MemberMembership) -> dict:
     except Exception:
         pass
 
+    # Removing add-on can push end_date into the past — block doors like edit-to-past.
+    try:
+        from django.utils import timezone as dj_tz
+        from members.models import DeviceCommandLog, GymProfileSettings
+        from members.utils.device_access import queue_device_command
+
+        member = membership.member
+        gym = GymProfileSettings.load()
+        member.refresh_from_db(fields=['is_device_blocked'])
+        if (
+            gym.allow_push_fingerprint
+            and gym.auto_block_on_expiry
+            and membership.status == MemberMembership.STATUS_EXPIRED
+            and not member.is_device_blocked
+            and member.terminal_pin
+        ):
+            queue_device_command(
+                member,
+                action=DeviceCommandLog.ACTION_BLOCK,
+                detail='auto: add-on removed — membership now expired',
+            )
+        elif (
+            gym.allow_push_fingerprint
+            and membership.status == MemberMembership.STATUS_ACTIVE
+            and membership.end_date
+            and membership.end_date >= dj_tz.localdate()
+            and member.is_device_blocked
+            and member.terminal_pin
+        ):
+            # Unlikely after a shorten, but keep schedule/door state consistent.
+            pass
+    except Exception:
+        pass
+
     return {'before': before, 'after': {
         'end_date': membership.end_date.isoformat() if membership.end_date else None,
         'add_on_days': 0,

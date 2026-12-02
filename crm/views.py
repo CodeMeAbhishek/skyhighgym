@@ -360,10 +360,9 @@ class LeadDeleteView(LoginRequiredMixin, LeadPermissionMixin, DeleteView):
     def get_success_url(self):
         return reverse('crm:lead_list')
     
-    def delete(self, request, *args, **kwargs):
-        lead = self.get_object()
-        
-        # Capture data before deletion
+    def form_valid(self, form):
+        # Django 5 DeleteView never calls view.delete(); audit must run in form_valid.
+        lead = self.object
         before_data = {
             'lead_id': lead.lead_id,
             'first_name': lead.first_name,
@@ -375,29 +374,24 @@ class LeadDeleteView(LoginRequiredMixin, LeadPermissionMixin, DeleteView):
             'priority': lead.priority,
             'assigned_to_id': lead.assigned_to_id,
         }
-        
-        # Log the lead deletion
         log_audit(
             model_name='Lead',
             object_id=lead.pk,
             action='DELETE',
             before_data=before_data,
             after_data=None,
-            user=request.user,
-            request=request,
+            user=self.request.user,
+            request=self.request,
             reason='Lead deleted via CRM'
         )
-        
-        # Log activity
         log_activity(
-            user=request.user,
+            user=self.request.user,
             action='Lead Deleted',
             description=f'Deleted lead: {lead.full_name} ({lead.lead_id})',
-            request=request
+            request=self.request
         )
-        
-        messages.success(request, f'Enquiry for {lead.full_name} deleted.')
-        return super().delete(request, *args, **kwargs)
+        messages.success(self.request, f'Enquiry for {lead.full_name} deleted.')
+        return super().form_valid(form)
 
 
 @login_required
