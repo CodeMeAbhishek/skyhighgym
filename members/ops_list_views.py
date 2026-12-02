@@ -358,7 +358,6 @@ def cron_block_expired(request, token):
     from members.utils.scheduled_blocks import execute_pending_scheduled_blocks
     from members.models import DeviceCommandLog, GymProfileSettings, Member, MemberMembership
     from members.utils.device_access import queue_device_command
-    from datetime import timedelta
 
     # Layer 3: pre-scheduled blocks
     sched = execute_pending_scheduled_blocks()
@@ -369,7 +368,8 @@ def cron_block_expired(request, token):
     if gym.auto_block_on_expiry and gym.allow_push_fingerprint:
         grace_days = gym.device_block_grace_days or 0
         from django.utils import timezone
-        cutoff = timezone.now().date() - timedelta(days=grace_days)
+        from members.utils.punch_ingest import member_should_skip_expiry_block
+        today = timezone.localdate()
         candidates = Member.objects.filter(
             is_device_blocked=False,
             phone__isnull=False,
@@ -377,18 +377,13 @@ def cron_block_expired(request, token):
         for member in candidates.iterator():
             if not member.terminal_pin:
                 continue
-            latest = (
-                MemberMembership.objects.filter(member=member)
-                .order_by('-start_date', '-pk')
-                .first()
-            )
-            if latest is None:
+            memberships = list(MemberMembership.objects.filter(member=member))
+            if not memberships:
                 # Never had a membership — skip (nothing to expire)
                 continue
-            latest.refresh_status(save=True)
-            if latest.status in (MemberMembership.STATUS_ACTIVE, MemberMembership.STATUS_FROZEN):
-                continue
-            elif latest.end_date and latest.end_date >= cutoff:
+            for mm in memberships:
+                mm.refresh_status(save=True)
+            if member_should_skip_expiry_block(member, today, grace_days=grace_days):
                 continue
             try:
                 queue_device_command(

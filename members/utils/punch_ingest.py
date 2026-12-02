@@ -144,6 +144,24 @@ def member_has_frozen_membership(member: Member, on_date) -> bool:
     ).exists()
 
 
+def member_should_skip_expiry_block(member: Member, on_date, *, grace_days: int = 0) -> bool:
+    """True if auto expiry-block must not run for this member.
+
+    Looks at *any* non-transferred membership whose end_date is still within the
+    grace window — not merely the row with the newest start_date / highest pk.
+    Same-start sibling packages (active long term + expired short term) used to
+    make the sweep pick the expired pk and wrongly BLOCK door access.
+    """
+    from datetime import timedelta
+
+    cutoff = on_date - timedelta(days=int(grace_days or 0))
+    return MemberMembership.objects.filter(
+        member=member,
+        transferred_to__isnull=True,
+        end_date__gte=cutoff,
+    ).exists()
+
+
 def _duplicate_result(punch: PunchLog | None, *, dedup_window: bool = False) -> dict[str, Any]:
     return {
         'created': False,

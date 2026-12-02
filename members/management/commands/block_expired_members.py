@@ -15,8 +15,6 @@ Run on Render: add a cron job for 19:00 UTC (00:30 IST) daily.
 
 from __future__ import annotations
 
-from datetime import timedelta
-
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
@@ -34,6 +32,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         from members.models import DeviceCommandLog, GymProfileSettings, Member, MemberMembership
         from members.utils.device_access import device_commands_live, queue_device_command
+        from members.utils.punch_ingest import member_should_skip_expiry_block
         from members.utils.scheduled_blocks import execute_pending_scheduled_blocks
 
         dry_run = options['dry_run']
@@ -52,7 +51,7 @@ class Command(BaseCommand):
         )
 
         grace_days = gym.device_block_grace_days or 0
-        cutoff = timezone.now().date() - timedelta(days=grace_days)
+        today = timezone.localdate()
 
         # Members not already blocked, with a phone
         candidates = Member.objects.filter(
@@ -62,34 +61,23 @@ class Command(BaseCommand):
 
         blocked = 0
         skipped_active = 0
-        skipped_frozen = 0
         skipped_no_pin = 0
+        skipped_no_membership = 0
 
         for member in candidates.iterator():
             if not member.terminal_pin:
                 skipped_no_pin += 1
                 continue
 
-            # Check latest membership (refresh so edited past end_dates become EXPIRED)
-            latest = (
-                MemberMembership.objects.filter(member=member)
-                .order_by('-start_date', '-pk')
-                .first()
-            )
+            # Refresh statuses so edited past end_dates become EXPIRED before the skip check
+            for mm in MemberMembership.objects.filter(member=member).iterator():
+                mm.refresh_status(save=True)
 
-            if latest is None:
-                # Never had a membership — skip (nothing to expire)
-                skipped_active += 1
+            if not MemberMembership.objects.filter(member=member).exists():
+                skipped_no_membership += 1
                 continue
-            latest.refresh_status(save=True)
-            if latest.status == MemberMembership.STATUS_ACTIVE:
-                skipped_active += 1
-                continue
-            elif latest.status == MemberMembership.STATUS_FROZEN:
-                skipped_frozen += 1
-                continue
-            elif latest.end_date and latest.end_date >= cutoff:
-                # Within grace period
+
+            if member_should_skip_expiry_block(member, today, grace_days=grace_days):
                 skipped_active += 1
                 continue
 
@@ -111,7 +99,7 @@ class Command(BaseCommand):
         live = device_commands_live()
         self.stdout.write(
             f'{mode}block_expired_members done: blocked={blocked} '
-            f'skipped_active={skipped_active} skipped_frozen={skipped_frozen} '
+            f'skipped_active={skipped_active} skipped_no_membership={skipped_no_membership} '
             f'skipped_no_pin={skipped_no_pin} '
             f'live_commands={live} grace_days={grace_days}'
         )
