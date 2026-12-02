@@ -46,25 +46,23 @@ def _enroll_cmd_body(pin: str, name: str) -> str:
 
 
 def _soft_block_cmd_body(pin: str, name: str) -> str:
-    """Soft-block — sets Enable=0 to deny access while keeping biometric template on device.
-    ZKTeco PUSH Protocol §12.1.1 documents Enable=0 as 'suspended'. Whether ZAM180-NF
-    firmware honours it via ADMS is unconfirmed — test on real hardware after deploy."""
+    """Soft-block via native User Expiration Rule — sets EndTime to a past date.
+    Uses the access-control 'user' table (not 'USERINFO') per ZKTeco PUSH Protocol.
+    Device UI shows this as 'User Expiration Rule → Expired Date'.
+    Biometric template stays on device; no re-enroll needed after unblock."""
     name_safe = (name or '').replace('\t', ' ')[:50]
     return (
-        f'DATA UPDATE USERINFO PIN={pin}\tName={name_safe}'
-        f'\tPrivilege=0\tPassword=\tCard=\tGroupID=1'
-        f'\tTimeZone=1\tVerifyStyle=0\tEnable=0'
+        f'DATA UPDATE user PIN={pin}\tName={name_safe}'
+        f'\tPrivilege=0\tCard=\tStartTime=0\tEndTime=20200101'
     )
 
 
 def _soft_unblock_cmd_body(pin: str, name: str) -> str:
-    """Restore access after soft-block — sets Enable=1. Biometric template stays on device,
-    no re-enrollment needed."""
+    """Restore access — clears EndTime restriction. Biometric template intact."""
     name_safe = (name or '').replace('\t', ' ')[:50]
     return (
-        f'DATA UPDATE USERINFO PIN={pin}\tName={name_safe}'
-        f'\tPrivilege=0\tPassword=\tCard=\tGroupID=1'
-        f'\tTimeZone=1\tVerifyStyle=0\tEnable=1'
+        f'DATA UPDATE user PIN={pin}\tName={name_safe}'
+        f'\tPrivilege=0\tCard=\tStartTime=0\tEndTime=0'
     )
 
 
@@ -98,7 +96,7 @@ def queue_device_command(
         # Soft-block: Enable=0 denies access while keeping biometric template on device.
         # If firmware ignores Enable=0 (grants access anyway), fall back to _delete_cmd_body.
         cmd_body = _soft_block_cmd_body(pin, member.name) if pin else ''
-        default_detail = f'Queued live SOFT-BLOCK ({cmd_body[:60]}) — access denied, template kept' if live else 'Software block only (DEVICE_COMMANDS_LIVE off)'
+        default_detail = f'Queued live SOFT-BLOCK via EndTime=20200101 ({cmd_body[:60]}) — access denied, template kept' if live else 'Software block only (DEVICE_COMMANDS_LIVE off)'
 
     elif action == DeviceCommandLog.ACTION_UNBLOCK:
         member.is_device_blocked = False
