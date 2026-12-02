@@ -516,6 +516,10 @@ PUNCH_WEBHOOK_TOKEN = os.environ.get('PUNCH_WEBHOOK_TOKEN', '').strip()
 # Biometric device live push (default off; set True in Render env to enable)
 DEVICE_COMMANDS_LIVE = os.environ.get('DEVICE_COMMANDS_LIVE', '').strip().lower() in ('true', '1', 'yes')
 
+# Shared secret the adms-proxy Cloudflare Worker sends as X-ADMS-Proxy-Secret.
+# When set, /iclock/ device endpoints reject requests without it (blocks direct hits on onrender.com).
+ADMS_PROXY_SECRET = os.environ.get('ADMS_PROXY_SECRET', '').strip()
+
 # Secret token for the internal cron webhook called by Supabase pg_cron
 CRON_SECRET_TOKEN = os.environ.get('CRON_SECRET_TOKEN', '').strip()
 

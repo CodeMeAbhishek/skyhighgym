@@ -158,26 +158,22 @@ def unmapped_punches(request):
 @login_required
 @require_POST
 def sync_device_names(request):
-    """
-    Queue a USERINFO fetch for every active biometric device.
-
-    Each device receives C:DATA:USERINFO on its next /iclock/getrequest.aspx
-    poll (every ~30 s), then immediately POSTs its full enrolled-user list.
-    The command is stored in the Device row so it survives server restarts
-    and each device gets its own independent command.
-    """
+    """Ask every active reader for its user list so unmapped PINs can be shown with the reader's names."""
     if not _can_mark_attendance(request.user):
         raise PermissionDenied('You do not have permission to perform this action.')
 
     from members.models import Device
-    updated = Device.objects.filter(is_active=True).update(pending_command='C:DATA:USERINFO')
+    from members.utils.device_access import request_reader_roster
+
+    devices = list(Device.objects.filter(is_active=True))
+    for device in devices:
+        request_reader_roster(device)
+    updated = len(devices)
 
     if updated:
         messages.success(
             request,
-            f'Name sync queued for {updated} device(s). '
-            'Each device will upload its user list on its next poll (~30 s). '
-            'Refresh this page after a minute.',
+            f'Asked {updated} reader(s) for their user lists. Refresh this page after a minute.',
         )
     else:
         messages.warning(

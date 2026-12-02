@@ -19,6 +19,7 @@ FACE_FIELDS = (
 FACE_LINE = f'BIODATA {FACE_FIELDS}'
 
 
+@override_settings(ADMS_PROXY_SECRET='')
 class BiodataRelayTests(TestCase):
     def setUp(self):
         self.primary = Device.objects.create(serial_number='NCD8250200429', name='Main Entrance', is_active=True)
@@ -87,6 +88,7 @@ class BiodataRelayTests(TestCase):
         self.assertFalse(DeviceBioTemplate.objects.filter(pin=PIN).exists())
 
 
+@override_settings(ADMS_PROXY_SECRET='')
 class DeviceCmdResultTests(TestCase):
     def setUp(self):
         self.device = Device.objects.create(serial_number='NCD8250200429', is_active=True)

@@ -41,6 +41,28 @@ def queue_raw_command(device, cmd_body: str, linked_log: DeviceCommandLog | None
         )
 
 
+def request_reader_roster(device) -> None:
+    """
+    Ask a reader to upload its full user list (arrives as table=OPERLOG 'USER ...' lines).
+
+    The stored roster is cleared first so users removed on the reader don't linger.
+    """
+    from members.models import DevicePinUser
+    DevicePinUser.objects.filter(device_sn=device.serial_number).delete()
+    queue_raw_command(device, 'DATA QUERY USERINFO')
+
+
+def request_punch_reupload(device, hours: int = 24) -> None:
+    """Ask a reader to re-send its punches for the last `hours`; already-ingested punches are skipped."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+    end = timezone.localtime()  # reader clocks run on local time (IST)
+    start = end - timedelta(hours=hours)
+    fmt = '%Y-%m-%d %H:%M:%S'
+    queue_raw_command(device, f'DATA QUERY ATTLOG StartTime={start.strftime(fmt)}\tEndTime={end.strftime(fmt)}')
+
+
 def _push_to_all_devices(cmd_body: str, linked_log: DeviceCommandLog) -> int:
     """Queue cmd_body to all active devices. Returns number of devices queued."""
     from members.models import Device

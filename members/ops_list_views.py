@@ -6,6 +6,7 @@ from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from .enhanced_permissions import has_model_permission
 from .models import Device, DeviceUserMapping, MemberMembership
@@ -242,62 +243,94 @@ def device_roster(request, pk):
 
 
 @login_required
+@require_POST
+def device_roster_refresh(request, pk):
+    """Ask the reader for its full user list; the Roster page fills in about a minute."""
+    _require_device_staff(request.user)
+    from django.contrib import messages
+    from django.shortcuts import get_object_or_404, redirect
+
+    from members.utils.device_access import request_reader_roster
+
+    device = get_object_or_404(Device, pk=pk)
+    request_reader_roster(device)
+    messages.success(
+        request,
+        f'Asked {device.name or device.serial_number} for its user list. Reload this page in about a minute.',
+    )
+    return redirect('members:device_roster', pk=device.pk)
+
+
+@login_required
+@require_POST
+def device_resend_punches(request, pk):
+    """Ask the reader to re-send the last 24 h of punches (recovers punches missed during an outage)."""
+    _require_device_staff(request.user)
+    from django.contrib import messages
+    from django.shortcuts import get_object_or_404, redirect
+
+    from members.utils.device_access import request_punch_reupload
+
+    device = get_object_or_404(Device, pk=pk)
+    request_punch_reupload(device, hours=24)
+    messages.success(
+        request,
+        f'Asked {device.name or device.serial_number} to re-send the last 24 hours of punches. '
+        'Punches already recorded are skipped.',
+    )
+    return redirect('members:device_list')
+
+
+PUSH_BATCH_SIZE = 50  # readers take one command per poll; keeps BLOCK commands from waiting behind a long queue
+
+
+@login_required
+@require_POST
 def device_push_all(request, pk):
     """
-    POST: Queue ENROLL commands for all active, non-blocked members with a
-    terminal_pin and an active mapping to this device.
-    Returns JSON for fetch-based UI.
+    Queue ENROLL for non-blocked members who are missing from this reader's user list, at most
+    PUSH_BATCH_SIZE per click. Needs a roster from the reader first. Returns JSON for the fetch-based UI.
     """
     from django.http import JsonResponse
     from django.shortcuts import get_object_or_404
-    from django.views.decorators.http import require_POST
-
-    if request.method != 'POST':
-        return JsonResponse({'error': 'POST only'}, status=405)
 
     _require_device_staff(request.user)
 
-    from members.models import GymProfileSettings
-    from members.utils.device_access import _enroll_cmd_body, _next_cmd_id, device_commands_live
+    from members.models import DeviceCommandLog, DevicePinUser, GymProfileSettings, Member
+    from members.utils.device_access import _enroll_cmd_body, device_commands_live, queue_raw_command
 
-    gym = GymProfileSettings.load()
-    if not gym.allow_push_fingerprint:
+    if not GymProfileSettings.load().allow_push_fingerprint:
         return JsonResponse({'error': 'Biometric push is disabled in Configuration.'}, status=403)
 
     device = get_object_or_404(Device, pk=pk)
+    on_reader = set(DevicePinUser.objects.filter(device_sn=device.serial_number).values_list('pin', flat=True))
+    if not on_reader:
+        return JsonResponse(
+            {'error': 'This reader has not sent its user list yet. Click "Refresh from reader", wait a minute, then try again.'},
+            status=409,
+        )
 
-    from members.models import DeviceCommandLog, DeviceCommandQueue, Member
-
-    members_qs = (
-        Member.objects.filter(is_device_blocked=False, phone__isnull=False)
-        .exclude(phone='')
-        .select_related()
-    )
-
-    queued = 0
-    for member in members_qs:
+    missing = []
+    for member in Member.objects.filter(is_device_blocked=False).exclude(phone__isnull=True).exclude(phone='').order_by('pk'):
         pin = member.terminal_pin
-        if not pin:
-            continue
-        cmd_body = _enroll_cmd_body(pin, member.name)
+        if pin and pin not in on_reader:
+            missing.append((member, pin))
+    batch = missing[:PUSH_BATCH_SIZE]
+
+    live = device_commands_live()
+    for member, pin in batch:
         log = DeviceCommandLog.objects.create(
             member=member,
             action=DeviceCommandLog.ACTION_ENROLL,
-            status=DeviceCommandLog.STATUS_QUEUED if device_commands_live() else DeviceCommandLog.STATUS_DRY_RUN,
+            status=DeviceCommandLog.STATUS_QUEUED if live else DeviceCommandLog.STATUS_DRY_RUN,
             device_user_id=pin,
             detail=f'Bulk push to {device.name or device.serial_number}',
             requested_by=request.user,
         )
-        if device_commands_live():
-            DeviceCommandQueue.objects.create(
-                device=device,
-                cmd_id=_next_cmd_id(device),
-                cmd_body=cmd_body,
-                linked_log=log,
-            )
-            queued += 1
+        if live:
+            queue_raw_command(device, _enroll_cmd_body(pin, member.name), log)
 
-    return JsonResponse({'queued': queued, 'live': device_commands_live()})
+    return JsonResponse({'queued': len(batch) if live else 0, 'remaining': len(missing) - len(batch), 'live': live})
 
 
 # ── Cron webhook ─────────────────────────────────────────────────────────────
@@ -305,7 +338,6 @@ def device_push_all(request, pk):
 from django.conf import settings
 from django.http import HttpResponseForbidden
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST
 
 
 @csrf_exempt

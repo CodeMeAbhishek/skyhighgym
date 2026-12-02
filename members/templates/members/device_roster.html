@@ -14,15 +14,23 @@
         <i class="fas fa-id-card me-2"></i>{{ device.name|default:device.serial_number }}
         <span class="fs-6 fw-normal text-muted ms-2">{{ device.serial_number }}</span>
       </h2>
-      <p class="text-muted mb-0 small">{{ total_enrolled }} user{{ total_enrolled|pluralize }} enrolled on this reader (from last USERINFO sync)</p>
+      <p class="text-muted mb-0 small">{{ total_enrolled }} user{{ total_enrolled|pluralize }} on this reader (from its last user-list upload)</p>
     </div>
-    {% if gym.allow_push_fingerprint %}
-    <button type="button" class="btn btn-primary btn-sm js-push-all-btn"
-            data-push-url="{% url 'members:device_push_all' device.pk %}"
-            data-device-name="{{ device.name|default:device.serial_number|escapejs }}">
-      <i class="fas fa-upload me-1"></i>Push all active members
-    </button>
-    {% endif %}
+    <div class="d-flex flex-wrap gap-2">
+      <form method="post" action="{% url 'members:device_roster_refresh' device.pk %}" class="d-inline">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-primary btn-sm" title="Ask this reader to upload its full user list">
+          <i class="fas fa-sync me-1" aria-hidden="true"></i>Refresh from reader
+        </button>
+      </form>
+      {% if gym.allow_push_fingerprint %}
+      <button type="button" class="btn btn-primary btn-sm js-push-all-btn"
+              data-push-url="{% url 'members:device_push_all' device.pk %}"
+              data-device-name="{{ device.name|default:device.serial_number|escapejs }}">
+        <i class="fas fa-upload me-1" aria-hidden="true"></i>Push missing members
+      </button>
+      {% endif %}
+    </div>
   </div>
 
   <div class="card shadow-sm mb-3">
@@ -39,16 +47,16 @@
     </div>
   </div>
 
-  {# Members with mapping but not seen in last USERINFO sync #}
+  {# Members with mapping but not in the reader's last user list #}
   {% if missing_members %}
   <div class="alert alert-warning mb-3">
-    <strong><i class="fas fa-exclamation-triangle me-1"></i>{{ missing_members|length }} member{{ missing_members|length|pluralize }} mapped but not seen in last sync:</strong>
+    <strong><i class="fas fa-exclamation-triangle me-1"></i>{{ missing_members|length }} member{{ missing_members|length|pluralize }} mapped but not in this reader's last user list:</strong>
     {% for mm in missing_members %}
     <a href="{% url 'members:member_biometric' mm.member.pk %}" class="ms-2 badge bg-warning text-dark text-decoration-none">
       {{ mm.member.name }} ({{ mm.device_user_id }})
     </a>
     {% endfor %}
-    <div class="small mt-1 text-muted">These members are mapped in software but their PIN hasn't appeared in a USERINFO sync. Use Push to Reader on each member's biometric page, then trigger a USERINFO sync.</div>
+    <div class="small mt-1 text-muted">Use <strong>Register on reader</strong> on each member's biometric page, then <strong>Refresh from reader</strong> here.</div>
   </div>
   {% endif %}
 
@@ -59,7 +67,7 @@
           <th>PIN</th>
           <th>Name on device</th>
           <th>Member match</th>
-          <th>Face / finger</th>
+          <th>Access level</th>
           <th>Last synced</th>
           <th></th>
         </tr>
@@ -79,10 +87,12 @@
             {% endif %}
           </td>
           <td>
-            {% if row.privilege > 0 %}
-            <span class="badge bg-success">{{ row.privilege }}</span>
+            {% if row.privilege == 14 %}
+            <span class="badge bg-warning text-dark">Admin</span>
+            {% elif row.privilege > 0 %}
+            <span class="badge bg-info text-dark">Level {{ row.privilege }}</span>
             {% else %}
-            <span class="text-muted small">None</span>
+            <span class="text-muted small">User</span>
             {% endif %}
           </td>
           <td class="text-muted small text-nowrap">{{ row.synced_at|date:"d M Y, H:i" }}</td>
@@ -97,7 +107,7 @@
         {% empty %}
         <tr>
           <td colspan="6" class="text-center text-muted py-4">
-            {% if q %}No results for "{{ q }}".{% else %}No USERINFO data yet. Trigger a sync from the device list.{% endif %}
+            {% if q %}No results for "{{ q }}".{% else %}No user list from this reader yet. Click <strong>Refresh from reader</strong>, then reload in about a minute.{% endif %}
           </td>
         </tr>
         {% endfor %}
@@ -128,7 +138,7 @@ var pushBtn = document.querySelector('.js-push-all-btn');
 if (pushBtn) {
   pushBtn.addEventListener('click', function () {
     var deviceName = pushBtn.dataset.deviceName;
-    if (!confirm('Push all active members to ' + deviceName + '?\n\nThis queues an ENROLL command for every active, non-blocked member. The reader will process them one by one on each poll cycle.')) return;
+    if (!confirm('Push members who are missing from ' + deviceName + '?\n\nQueues up to 50 non-blocked members that are not in this reader\'s user list. Click again for the next 50 once these finish.')) return;
     pushBtn.disabled = true;
     pushBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Queuing…';
     var csrfToken = document.cookie.match(/csrftoken=([^;]+)/);
@@ -138,8 +148,10 @@ if (pushBtn) {
       credentials: 'same-origin',
     }).then(function (r) { return r.json(); }).then(function (data) {
       if (data.queued !== undefined) {
-        if (typeof notifySuccess === 'function') notifySuccess(data.queued + ' member(s) queued for push' + (data.live ? '' : ' (software only — live mode off)') + '.');
-        else alert(data.queued + ' queued.');
+        var msg = data.queued + ' member(s) queued for push' + (data.live ? '' : ' (software only — live mode off)') + '.';
+        if (data.remaining) msg += ' ' + data.remaining + ' more still missing — click again after these finish.';
+        if (typeof notifySuccess === 'function') notifySuccess(msg);
+        else alert(msg);
       } else {
         if (typeof notifyError === 'function') notifyError(data.error || 'Push failed.');
       }
@@ -147,7 +159,7 @@ if (pushBtn) {
       if (typeof notifyError === 'function') notifyError('Network error.');
     }).finally(function () {
       pushBtn.disabled = false;
-      pushBtn.innerHTML = '<i class="fas fa-upload me-1"></i>Push all active members';
+      pushBtn.innerHTML = '<i class="fas fa-upload me-1" aria-hidden="true"></i>Push missing members';
     });
   });
 }

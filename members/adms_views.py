@@ -1,23 +1,22 @@
 """
-ADMS endpoint for eSSL X2008 biometric device.
+ADMS (PUSH protocol) endpoints for the eSSL X2008 readers, reached only via the adms-proxy Worker.
 
-ATTLOG push format (tab-separated):
-  PIN  DateTime  Status  Verify  WorkCode  Reserved
-  e.g. 9876543210  2026-11-30 09:15:03  0  1  0  0
+Device → server uploads (POST cdata.aspx?table=...):
+  ATTLOG   PIN<TAB>DateTime<TAB>Status<TAB>Verify<TAB>WorkCode<TAB>Reserved
+  OPERLOG  'USER PIN=..<TAB>Name=..<TAB>Pri=..<TAB>Card=..' lines (+ 'OPLOG ...' operation-log lines)
+  BIODATA  'BIODATA Pin=..<TAB>No=..<TAB>Index=..<TAB>..<TAB>Type=9<TAB>..<TAB>Tmp=..' (sent by itself after an enrollment)
 
-USERINFO push format (tab-separated):
-  PIN  Name  Privilege  Password  Card  GroupID  TimeZone  VerifyStyle
-  e.g. 9876543210  Rahul Sharma  0        0     1       1       0
-
-The server queues a command per Device row (pending_command field).
-On the device's next getrequest poll, we serve and clear the command for that
-specific SN — so each device gets its own instruction independently.
+Server → device: DeviceCommandQueue rows served as 'C:<cmd_id>:<command>' on getrequest polls;
+results come back on devicecmd.aspx.
 """
 
 from __future__ import annotations
 
+import hmac
 import logging
+from functools import wraps
 
+from django.conf import settings
 from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 
@@ -26,28 +25,28 @@ from members.utils.punch_ingest import ingest_punch
 logger = logging.getLogger(__name__)
 
 
-def _get_or_create_device(sn: str):
-    """Return Device for this SN (create a placeholder if unknown)."""
-    from members.models import Device
-    if not sn:
-        return None
-    device, _ = Device.objects.get_or_create(
-        serial_number=sn,
-        defaults={'name': sn, 'is_active': True},
-    )
-    return device
+def _from_proxy(view):
+    """
+    Reject device traffic that did not come through the adms-proxy Worker (it adds X-ADMS-Proxy-Secret).
+
+    Answers 403, not 'OK', so a real reader keeps its data and retries if the secret is ever misconfigured.
+    Not enforced while ADMS_PROXY_SECRET is unset.
+    """
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        expected = getattr(settings, 'ADMS_PROXY_SECRET', '')
+        given = request.headers.get('X-ADMS-Proxy-Secret', '')
+        if expected and not hmac.compare_digest(given.encode(), expected.encode()):
+            logger.warning('ADMS %s %s rejected: missing/invalid proxy secret', request.method, request.path)
+            return HttpResponse('Forbidden', status=403, content_type='text/plain')
+        return view(request, *args, **kwargs)
+    return wrapper
 
 
 @csrf_exempt
+@_from_proxy
 def adms_getrequest(request):
-    """
-    Device polls this endpoint every ~30s.
-
-    Priority:
-    1. Oldest PENDING row in DeviceCommandQueue (live push commands — user enroll/delete/block)
-    2. pending_command field on Device (legacy pull commands — C:DATA:ATTLOG, C:DATA:USERINFO)
-    3. Return OK if nothing pending.
-    """
+    """Device polls here every few seconds; serve the oldest PENDING DeviceCommandQueue row, else OK."""
     from django.utils import timezone
     from members.models import Device, DeviceCommandQueue
 
@@ -61,10 +60,8 @@ def adms_getrequest(request):
 
     Device.objects.filter(pk=device.pk).update(last_seen_at=timezone.now())
 
-    # Mark SENT commands as ASSUMED when device polls again after picking them up.
-    # This firmware doesn't call devicecmd.aspx for USERINFO commands — no real ACK.
-    # STATUS_ASSUMED = "device re-polled so command was likely executed, but unconfirmed."
-    # To verify actual device state, trigger a USERINFO sync from the Devices page.
+    # Fallback only: readers normally report every result on devicecmd.aspx within ~1 s.
+    # A SENT row still without a result when the reader polls again becomes ASSUMED (unconfirmed).
     now = timezone.now()
     from members.models import DeviceCommandLog
     stale_sent = DeviceCommandQueue.objects.filter(
@@ -83,23 +80,13 @@ def adms_getrequest(request):
                     status=DeviceCommandLog.STATUS_SENT
                 )
 
-    # 1. Check DeviceCommandQueue first (push commands with per-command tracking)
     queued = DeviceCommandQueue.objects.filter(device=device, status=DeviceCommandQueue.STATUS_PENDING).first()
     if queued:
         DeviceCommandQueue.objects.filter(pk=queued.pk).update(
             status=DeviceCommandQueue.STATUS_SENT,
             sent_at=timezone.now(),
         )
-        response_text = f'C:{queued.cmd_id}:{queued.cmd_body}'
-        logger.info('ADMS getrequest SN=%s → queue cmd_id=%s: %s', sn, queued.cmd_id, queued.cmd_body[:60])
-        return HttpResponse(response_text, content_type='text/plain')
-
-    # 2. Fall back to legacy single-slot pending_command (pull commands)
-    if device.pending_command:
-        command = device.pending_command
-        Device.objects.filter(pk=device.pk).update(pending_command='')
-        logger.info('ADMS getrequest SN=%s → pending_command: %s', sn, command)
-        return HttpResponse(command, content_type='text/plain')
+        return HttpResponse(f'C:{queued.cmd_id}:{queued.cmd_body}', content_type='text/plain')
 
     return HttpResponse('OK', content_type='text/plain')
 
@@ -126,6 +113,7 @@ def _devicecmd_results(request) -> list[tuple[str, str]]:
 
 
 @csrf_exempt
+@_from_proxy
 def adms_devicecmd(request):
     """
     Device reports command results here: POST /iclock/devicecmd.aspx?SN=<sn>
@@ -179,107 +167,73 @@ def adms_devicecmd(request):
     return HttpResponse('OK', content_type='text/plain')
 
 
-@csrf_exempt
-def adms_trigger_upload(request):
-    """POST /iclock/trigger-upload/ — queue a full ATTLOG dump for all active devices."""
-    if request.method != 'POST':
-        return HttpResponse(status=405)
+def _registered_device(sn: str):
+    """Active Device for this serial, or None — /iclock/ is unauthenticated, so unknown serials are ignored."""
     from members.models import Device
-    updated = Device.objects.filter(is_active=True).update(pending_command='C:DATA:ATTLOG')
-    logger.warning('ADMS trigger-upload queued for %d devices', updated)
-    return HttpResponse(f'queued:{updated}', content_type='text/plain')
+    return Device.objects.filter(serial_number=sn, is_active=True).first() if sn else None
 
 
-@csrf_exempt
-def adms_trigger_userinfo(request):
+def _members_by_pin(pins: list[str]) -> dict:
+    """Batch version of find_member_by_pin: active PIN mapping first, then phone number."""
+    from members.models import DeviceUserMapping, Member
+    from members.utils.phone import phone_lookup_candidates
+
+    found = {}
+    for mapping in DeviceUserMapping.objects.filter(
+        device_user_id__in=pins, is_active=True, member__isnull=False,
+    ).select_related('member'):
+        found.setdefault(mapping.device_user_id, mapping.member)
+    candidates = {c for pin in pins if pin not in found for c in phone_lookup_candidates(pin)}
+    for member in Member.objects.filter(phone__in=candidates):
+        pin = member.terminal_pin
+        if pin and pin not in found:
+            found[pin] = member
+    return found
+
+
+def _handle_operlog(body: str, sn: str) -> int:
     """
-    POST /iclock/trigger-userinfo/ — queue a USERINFO fetch for all active devices.
+    Store the reader's user records from an OPERLOG upload ('USER PIN=..<TAB>Name=..<TAB>Pri=..<TAB>Card=..').
 
-    The next time each device polls /iclock/getrequest.aspx it will receive
-    C:DATA:USERINFO and immediately POST all its enrolled users.
+    Readers send these after 'DATA QUERY USERINFO' and when a user changes on the reader.
+    'OPLOG ...' operation-log lines are ignored. Returns number of users stored.
     """
-    if request.method != 'POST':
-        return HttpResponse(status=405)
-    from members.models import Device
-    updated = Device.objects.filter(is_active=True).update(pending_command='C:DATA:USERINFO')
-    logger.info('ADMS trigger-userinfo queued for %d devices', updated)
-    return HttpResponse(f'queued:{updated}', content_type='text/plain')
+    from members.models import DevicePinUser
 
+    device = _registered_device(sn)
+    if device is None:
+        logger.warning('ADMS OPERLOG from unregistered sn=%r ignored', sn)
+        return 0
 
-def _handle_userinfo(body: str, sn: str) -> tuple[int, int]:
-    """
-    Parse and store USERINFO lines pushed by the device.
-
-    Returns (upserted, auto_matched).
-    """
-    from members.models import Device, DevicePinUser, Member
-    from members.utils.device_mapping import ensure_member_device_mapping
-
-    device = _get_or_create_device(sn)
-    upserted = 0
-    auto_matched = 0
-
+    users = []
     for raw_line in body.splitlines():
-        raw_line = raw_line.strip()
-        if not raw_line:
+        line = raw_line.strip()
+        if line[:5].upper() != 'USER ':
             continue
-        parts = raw_line.split('\t')
-        pin = (parts[0] or '').strip()
-        name = (parts[1] if len(parts) > 1 else '').strip()
+        fields = _kv_fields(line[5:])
+        if fields.get('pin'):
+            users.append(fields)
+    if not users:
+        return 0
+
+    members = _members_by_pin([u['pin'] for u in users])
+    for fields in users:
         try:
-            privilege = int(parts[2]) if len(parts) > 2 and parts[2].strip().isdigit() else 0
-        except (ValueError, IndexError):
+            privilege = int(fields.get('pri') or fields.get('privilege') or 0)
+        except ValueError:
             privilege = 0
-        card_no = (parts[4] if len(parts) > 4 else '').strip()
-
-        if not pin:
-            continue
-
-        obj, _ = DevicePinUser.objects.update_or_create(
-            device_sn=sn,
-            pin=pin,
+        DevicePinUser.objects.update_or_create(
+            device_sn=device.serial_number,
+            pin=fields['pin'],
             defaults={
                 'device': device,
-                'name': name,
-                'card_no': card_no,
+                'name': fields.get('name', '')[:100],
                 'privilege': privilege,
+                'card_no': fields.get('card', '')[:64],
+                'matched_member': members.get(fields['pin']),
             },
         )
-        upserted += 1
-
-        # Auto-match by name if not already linked
-        if name and not obj.matched_member_id:
-            parts_name = name.strip().split(None, 1)
-            first = parts_name[0]
-            last = parts_name[1] if len(parts_name) > 1 else ''
-            member = None
-            if last:
-                member = Member.objects.filter(
-                    first_name__iexact=first,
-                    last_name__iexact=last,
-                ).first()
-            if not member:
-                # Try combined 'name' field if model has it
-                member = Member.objects.filter(name__iexact=name).first()
-            if member:
-                obj.matched_member = member
-                obj.save(update_fields=['matched_member'])
-                try:
-                    ensure_member_device_mapping(
-                        member,
-                        device_user_id=pin,
-                        device=device,
-                        source='DEVICE_SYNC',
-                    )
-                    auto_matched += 1
-                    logger.info(
-                        'ADMS USERINFO auto-linked pin=%s name=%s → member #%s',
-                        pin, name, member.pk,
-                    )
-                except Exception as exc:
-                    logger.warning('ADMS USERINFO auto-link failed pin=%s: %s', pin, exc)
-
-    return upserted, auto_matched
+    return len(users)
 
 
 def _kv_fields(line: str) -> dict:
@@ -307,8 +261,7 @@ def _handle_biodata(body: str, sn: str) -> int:
     from members.utils.device_access import _enroll_cmd_body, queue_raw_command
     from members.utils.punch_ingest import find_member_by_pin
 
-    # Registered readers only: /iclock/ is unauthenticated, so an unknown serial must not reach the door readers.
-    source = Device.objects.filter(serial_number=sn, is_active=True).first() if sn else None
+    source = _registered_device(sn)
     if source is None:
         logger.warning('ADMS BIODATA from unregistered sn=%r ignored', sn)
         return 0
@@ -347,7 +300,7 @@ def _handle_biodata(body: str, sn: str) -> int:
             continue
         for target in targets:
             if member is not None:
-                # Template is rejected if the user record is missing on the target; upsert it first.
+                # User record first, so the template has a user to attach to on the target.
                 queue_raw_command(target, _enroll_cmd_body(pin, member.name))
             queue_raw_command(target, f'DATA UPDATE BIODATA {line}')
         relayed += 1
@@ -356,8 +309,9 @@ def _handle_biodata(body: str, sn: str) -> int:
 
 
 @csrf_exempt
+@_from_proxy
 def adms_punch(request):
-    """Handle ADMS ATTLOG and USERINFO POST from eSSL device."""
+    """Reader uploads (POST cdata.aspx?table=ATTLOG|OPERLOG|BIODATA)."""
     if request.method == 'GET':
         return HttpResponse('OK')
     if request.method != 'POST':
@@ -375,20 +329,14 @@ def adms_punch(request):
             logger.warning('ADMS BIODATA error sn=%s: %s', sn, exc)
         return HttpResponse('OK')
 
-    # ── USERINFO ──────────────────────────────────────────────────────────────
-    if table == 'USERINFO':
+    # ── OPERLOG (user records + operation log) ───────────────────────────────
+    if table.upper() == 'OPERLOG':
         try:
-            body = request.body.decode('utf-8', errors='replace')
-            upserted, matched = _handle_userinfo(body, sn)
-            logger.info(
-                'ADMS USERINFO sn=%s upserted=%d auto_matched=%d',
-                sn, upserted, matched,
-            )
+            _handle_operlog(request.body.decode('utf-8', errors='replace'), sn)
         except Exception as exc:
-            logger.warning('ADMS USERINFO error sn=%s: %s', sn, exc)
+            logger.warning('ADMS OPERLOG error sn=%s: %s', sn, exc)
         return HttpResponse('OK')
 
-    # ── Other tables (OPERLOG etc.) ───────────────────────────────────────────
     if table != 'ATTLOG':
         return HttpResponse('OK')
 

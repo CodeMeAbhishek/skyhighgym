@@ -59,6 +59,13 @@
                     <a href="{% url 'members:device_roster' d.pk %}" class="btn btn-sm btn-outline-secondary" title="View enrolled users">
                         <i class="fas fa-id-card" aria-hidden="true"></i> Roster
                     </a>
+                    <form method="post" action="{% url 'members:device_resend_punches' d.pk %}" class="d-inline"
+                          onsubmit="return confirm('Ask {{ d.name|default:d.serial_number|escapejs }} to re-send the last 24 hours of punches? Punches already recorded are skipped.');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-outline-secondary" title="Recover punches missed during an outage (last 24 hours)">
+                            <i class="fas fa-redo" aria-hidden="true"></i> Re-send punches
+                        </button>
+                    </form>
                     <a href="{% url 'members:device_edit' d.pk %}" class="btn btn-sm btn-outline-primary" title="Edit {{ d.serial_number }}">
                         <i class="fas fa-pen" aria-hidden="true"></i><span class="visually-hidden">Edit</span>
                     </a>

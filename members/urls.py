@@ -92,7 +92,10 @@ from .coupon_views import (
     coupon_export_verify,
     coupon_report,
 )
-from .ops_list_views import membership_list, device_list, device_create, device_edit, device_roster, device_push_all, cron_block_expired
+from .ops_list_views import (
+    membership_list, device_list, device_create, device_edit, device_roster, device_roster_refresh,
+    device_resend_punches, device_push_all, cron_block_expired,
+)
 from .staff_views import (
     access_control,
     employee_accept_invite,
@@ -149,6 +152,8 @@ urlpatterns = [
     path('devices/add/', device_create, name='device_create'),
     path('devices/<int:pk>/edit/', device_edit, name='device_edit'),
     path('devices/<int:pk>/roster/', device_roster, name='device_roster'),
+    path('devices/<int:pk>/roster/refresh/', device_roster_refresh, name='device_roster_refresh'),
+    path('devices/<int:pk>/resend-punches/', device_resend_punches, name='device_resend_punches'),
     path('devices/<int:pk>/push-all/', device_push_all, name='device_push_all'),
     path('internal/cron/<str:token>/block-expired/', cron_block_expired, name='cron_block_expired'),
     path('expenses/', expense_list, name='expense_list'),
