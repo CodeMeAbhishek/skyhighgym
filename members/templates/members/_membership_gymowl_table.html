@@ -1,0 +1,28 @@
+<div class="table-responsive membership-owl-table-wrap">
+    <table class="table align-middle membership-gymowl-table mb-0">
+        <thead>
+            <tr>
+                <th>Membership ID</th>
+                <th>Name</th>
+                <th>Duration</th>
+                <th>Sessions</th>
+                <th>Start Date</th>
+                <th>End Date</th>
+                <th>Add On Days</th>
+                <th>Add On Days Remark</th>
+                <th>Assigned Trainer</th>
+                <th>Status</th>
+                <th class="text-end"><span class="visually-hidden">Actions</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for m in membership_rows %}
+                {% include 'members/_membership_gymowl_row.html' with m=m member=member %}
+            {% empty %}
+            <tr>
+                <td colspan="11" class="text-center text-muted py-4">{{ empty_message|default:"No memberships in this category." }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

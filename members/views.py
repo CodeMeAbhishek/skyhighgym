@@ -551,6 +551,33 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
             reverse=True,
         )
         context['all_memberships'] = all_memberships
+        active_bucket = []
+        past_bucket = []
+        upcoming_bucket = []
+        freeze_bucket = []
+        for m in all_memberships:
+            if m.transferred_to_id or m.transferred_from_id:
+                continue
+            status_label = m.get_status()
+            if status_label == 'Upcoming':
+                upcoming_bucket.append(m)
+            elif status_label == 'Expired':
+                past_bucket.append(m)
+            elif m.is_suspended or m.freeze_pending or status_label == 'Frozen':
+                freeze_bucket.append(m)
+            elif status_label in ('Active', 'Expiring Soon'):
+                start_ok = not m.start_date or m.start_date <= today
+                end_ok = not m.end_date or m.end_date >= today
+                if start_ok and end_ok:
+                    active_bucket.append(m)
+                elif m.end_date and m.end_date < today:
+                    past_bucket.append(m)
+            elif status_label == 'Unknown':
+                active_bucket.append(m)
+        context['membership_tabs_active'] = active_bucket
+        context['membership_tabs_past'] = past_bucket
+        context['membership_tabs_upcoming'] = upcoming_bucket
+        context['membership_tabs_freeze'] = freeze_bucket
         transferred_away = [m for m in all_memberships if m.transferred_to_id]
         transferred_in = [m for m in all_memberships if m.transferred_from_id]
         context['transferred_away_memberships'] = transferred_away

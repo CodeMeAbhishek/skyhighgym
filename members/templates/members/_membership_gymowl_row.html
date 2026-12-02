@@ -1,0 +1,39 @@
+{% load membership_tags %}
+<tr>
+    <td class="text-nowrap">{{ m.pk }}</td>
+    <td>
+        {% if m.package %}{{ m.package.name }}{% else %}{{ m.plan }}{% if m.program_type %} · {{ m.get_program_type_display }}{% endif %}{% endif %}
+    </td>
+    <td>{{ m|duration_label }}</td>
+    <td class="text-nowrap">
+        {% if m.package and m.package.session_limit is not None %}
+            {{ m.package.session_limit }}/{{ m.package.session_limit }}
+        {% endif %}
+    </td>
+    <td class="text-nowrap">{% if m.start_date %}{{ m.start_date|date:"d M, Y" }}{% endif %}</td>
+    <td class="text-nowrap">{% if m.end_date %}{{ m.end_date|date:"d M, Y" }}{% endif %}</td>
+    <td>{{ m.add_on_days|default:0 }}</td>
+    <td class="small text-muted">{% if m.notes %}{{ m.notes|truncatechars:48 }}{% endif %}</td>
+    <td>{% firstof m.assigned_trainer.name m.trainer.name "" %}</td>
+    <td class="shg-status-cell">
+        {% if m.get_status == 'Active' %}
+        {# GymOWl leaves Active status blank in the Active tab #}
+        {% elif m.get_status == 'Frozen' %}
+        <span class="badge bg-info text-dark">{{ m.get_status }}</span>
+        {% elif m.get_status == 'Expiring Soon' %}
+        <span class="badge bg-warning text-dark">{{ m.get_status }}</span>
+        {% elif m.get_status == 'Expired' or m.get_status == 'Expired - Transferred' %}
+        <span class="badge bg-danger">{{ m.get_status }}</span>
+        {% elif m.get_status == 'Upcoming' %}
+        <span class="badge bg-primary">{{ m.get_status }}</span>
+        {% elif m.get_status %}
+        <span class="badge bg-secondary">{{ m.get_status }}</span>
+        {% endif %}
+        {% if m.is_suspended and m.suspension_end_date %}
+        <div class="small text-muted mt-1">Until {{ m.suspension_end_date|date:"d-m-Y" }}</div>
+        {% endif %}
+    </td>
+    <td class="shg-actions-cell text-end">
+        {% include 'members/_membership_kebab_actions.html' with m=m member=member %}
+    </td>
+</tr>

@@ -6,7 +6,7 @@
 
 {% block title %}Member Details: {{ member.name }}{% endblock %}
 
-{% block content %}
+{% block extra_css %}
 <style>
     /* Enhanced Payment History Styling */
     .payment-row {
@@ -168,562 +168,248 @@
     .empty-state i {
         opacity: 0.3;
     }
+
+    .member-profile-shell {
+        --member-rail-width: 240px;
+        --rail-accent: {{ gym.accent_color|default:'#f27a3d' }};
+        align-items: stretch;
+    }
+    .member-profile-rail {
+        background: #fff;
+        border: 0;
+        border-right: 6px solid #e9ecef;
+        border-radius: 0;
+        padding: 1.25rem 1rem 1.25rem 0.5rem;
+        position: sticky;
+        top: 1rem;
+        min-height: calc(100vh - 8rem);
+    }
+    .member-rail-identity {
+        background: #f4f4f4;
+        border-radius: 0.5rem;
+        padding: 0.75rem;
+    }
+    .member-rail-avatar {
+        width: 64px;
+        height: 64px;
+        background: #e0e0e0;
+        color: #9e9e9e;
+        border: 2px solid #d6d6d6;
+    }
+    .member-rail-name {
+        font-size: 1rem;
+        font-weight: 600;
+        color: #212529;
+    }
+    .member-rail-client {
+        font-size: 0.85rem;
+        color: #212529;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .member-profile-rail .member-rail-nav .nav-link {
+        color: #212529;
+        border-radius: 0.5rem;
+        padding: 0.7rem 1rem;
+        cursor: pointer;
+        font-size: 0.95rem;
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+    .member-profile-rail .member-rail-nav .nav-link i {
+        font-size: 1.1rem;
+        color: #424242;
+    }
+    .member-profile-rail .member-rail-nav .nav-link:hover,
+    .member-profile-rail .member-rail-nav .nav-link:focus-visible {
+        background-color: #f4f4f4;
+        color: #212529;
+        outline: none;
+    }
+    .member-profile-rail .member-rail-nav .nav-link:focus-visible {
+        box-shadow: 0 0 0 2px var(--rail-accent);
+    }
+    .member-profile-rail .member-rail-nav .nav-link.active {
+        background-color: #f4f4f4;
+        color: var(--rail-accent);
+        font-weight: 600;
+    }
+    .member-profile-rail .member-rail-nav .nav-link.active i {
+        color: var(--rail-accent);
+    }
+    .member-profile-rail .member-rail-nav .nav-link.disabled {
+        pointer-events: none;
+        opacity: 0.55;
+    }
+    .member-rail-cta {
+        border: none;
+        font-weight: 500;
+        font-size: 1rem;
+        border-radius: 0.375rem;
+        padding: 0.6rem 1.1rem;
+    }
+    .member-rail-back {
+        color: var(--rail-accent);
+        font-size: 1rem;
+    }
+    .member-profile-main-card {
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+        background: #fff;
+    }
+    .member-personal-cells {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        border: 1px solid #d6d6d6;
+        border-radius: 0.5rem;
+        background: #f4f4f4;
+        overflow: hidden;
+    }
+    .member-personal-cell {
+        padding: 1.1rem 1.5rem;
+        min-height: 6.5rem;
+        border-right: 1px solid #d6d6d6;
+        border-bottom: 1px solid #d6d6d6;
+    }
+    .member-personal-cell:nth-child(3n) { border-right: 0; }
+    .member-personal-cell:nth-last-child(-n+3) { border-bottom: 0; }
+    .member-personal-cells .info-label {
+        font-size: 1rem;
+        font-weight: 600;
+        color: #212529;
+        margin-bottom: 0.6rem;
+    }
+    .member-personal-cells .info-value {
+        font-size: 0.9rem;
+        color: #212529;
+        min-height: 1.25rem;
+    }
+    @media (max-width: 767.98px) {
+        .member-personal-cells { grid-template-columns: 1fr; }
+        .member-personal-cell { border-right: 0; border-bottom: 1px solid #d6d6d6; }
+        .member-personal-cell:last-child { border-bottom: 0; }
+    }
+    .membership-owl-tabs {
+        border-bottom: 2px solid #e9ecef;
+        gap: 0.25rem;
+        overflow-x: auto;
+        scrollbar-width: thin;
+    }
+    .membership-owl-tabs .nav-link {
+        border: 0;
+        border-bottom: 4px solid transparent;
+        border-radius: 3px 3px 0 0;
+        color: #9e9e9e;
+        background: transparent;
+        white-space: nowrap;
+        padding: 0.8rem 1rem;
+        font-size: 0.95rem;
+        margin-bottom: -2px;
+    }
+    .membership-owl-tabs .nav-link:hover,
+    .membership-owl-tabs .nav-link:focus-visible {
+        color: #212529;
+    }
+    .membership-owl-tabs .nav-link:focus-visible {
+        outline: 2px solid var(--rail-accent);
+        outline-offset: -2px;
+    }
+    .membership-owl-tabs .nav-link.active {
+        color: #212529;
+        border-bottom-color: var(--rail-accent);
+        background: transparent;
+    }
+    .membership-owl-panel {
+        border: 1px solid #e9ecef;
+        border-top: 0;
+        border-radius: 0 0 0.375rem 0.375rem;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+        background: #fff;
+    }
+    .membership-owl-panel-title {
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: #212529;
+        margin: 0;
+        padding: 1.4rem 1.25rem;
+        border-bottom: 1px solid #e9ecef;
+    }
+    .membership-owl-subtitle {
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: #6c757d;
+        margin: 0;
+        padding: 0.9rem 1.25rem 0.4rem;
+    }
+    .membership-gymowl-table {
+        font-size: 0.9rem;
+    }
+    .member-profile-main .table.membership-gymowl-table thead th {
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: #212529;
+        white-space: nowrap;
+        border-bottom: 1px solid #e9ecef;
+        text-transform: none;
+        letter-spacing: 0;
+        background: #fff;
+        padding: 1.1rem 0.75rem;
+    }
+    .membership-gymowl-table td {
+        border-color: #f1f3f5;
+        vertical-align: middle;
+        padding: 1.6rem 0.75rem;
+    }
+    .membership-gymowl-table th:first-child,
+    .membership-gymowl-table td:first-child { padding-left: 2rem; }
+    .membership-owl-table-wrap {
+        border: 0;
+        border-radius: 0;
+    }
+    .member-profile-pane.is-hidden-pane {
+        display: none !important;
+    }
+    .scroll-margin-top {
+        scroll-margin-top: 1.5rem;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .payment-row,
+        .member-profile-rail .member-rail-nav .nav-link {
+            transition: none !important;
+        }
+    }
 </style>
+{% endblock %}
+
+{% block content %}
     {% if request.GET.toast %}
         <div class="alert alert-success alert-dismissible fade show" role="alert">
             {{ request.GET.toast }}
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     {% endif %}
-    <a href="{% url 'members:member_list' %}" class="shg-back-link" title="Back to all members">
-        <i class="fas fa-chevron-left" aria-hidden="true"></i> Members
-    </a>
-    <div class="card mb-3">
-        <div class="row g-0">
-            <div class="col-md-12">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-start">
-                        <div class="d-flex gap-3 align-items-start">
-                            {% if member.has_photo or member_photos_enabled %}
-                            <div class="flex-shrink-0">
-                                {% with photo_src=member|member_photo_url:200 %}
-                                {% if photo_src %}
-                                <img src="{{ photo_src }}" alt="{{ member.name }}"
-                                     class="rounded border"
-                                     style="width: 96px; height: 96px; object-fit: cover;">
-                                {% else %}
-                                <div class="rounded border bg-light d-flex align-items-center justify-content-center text-muted"
-                                     style="width: 96px; height: 96px;" title="No photo">
-                                    <i class="fas fa-user fa-2x"></i>
-                                </div>
-                                {% endif %}
-                                {% endwith %}
-                            </div>
-                            {% endif %}
-                            <div>
-                                <h2 class="card-title mb-0">{{ member.name }}</h2>
-                            </div>
-                        </div>
-                        <div>
-                            {% if can_view_member_logs %}
-                            <button type="button" class="btn btn-outline-info btn-sm" data-bs-toggle="modal" data-bs-target="#memberInfoModal" title="View Member Information & Activity History">
-                                <i class="fas fa-history"></i>
-                            </button>
-                            {% endif %}
-                        </div>
-                    </div>
-                    <div class="text-muted" style="margin-top:-0.25rem;">
-                        <small><strong>Reg No:</strong> {{ member.reg_no }}</small>
-                        {% if member.client_id %}
-                        <small class="ms-2"><strong>Client ID:</strong> {{ member.client_id }}</small>
-                        {% endif %}
-                    </div>
-                    <p class="card-text"><strong>Contact:</strong>
-                        {% if member.phone %}
-                            <a href="tel:{{ member.phone }}" id="memberPhone">{{ member.phone }}</a>
-                            <button type="button"
-                                    class="btn btn-sm btn-outline-secondary ms-2 js-allow-copy"
-                                    data-copy-text="{{ member.phone }}"
-                                    data-copy-label="Copy"><i class="fas fa-copy" aria-hidden="true"></i> Copy</button>
-                            <span class="badge bg-light text-dark border ms-2" title="Door face reader User ID (same as Client ID / 10-digit mobile)">
-                                Door PIN: {% firstof device_pin member.client_id member.phone %}
-                            </span>
-                        {% else %}
-                            <span class="text-muted">Not provided</span>
-                            <span class="badge bg-warning text-dark ms-1">Add phone to link door check-ins</span>
-                        {% endif %}
-                    </p>
-                    {% if can_view_attendance and membership_frozen_today %}
-                    <p class="mb-2"><span class="badge bg-info text-dark">Frozen — no gym entry</span>
-                        <span class="small text-muted">Membership dates are paused; check-ins still record until you unfreeze.</span>
-                    </p>
-                    {% elif can_view_attendance and not membership_active_today %}
-                    <p class="mb-2"><span class="badge bg-danger">No active membership today</span>
-                        <span class="small text-muted">Check-ins still record. Use Biometric → Block if you need to stop door entry.</span>
-                    </p>
-                    {% endif %}
-                    {% if member.email %}
-                        <p class="card-text"><strong>Email:</strong> <span id="memberEmailText">{{ member.email }}</span>
-                            {% if member.email_verified %}
-                                <span class="badge bg-success ms-1" title="Confirmed with email code"><i class="fas fa-check-circle"></i> Confirmed</span>
-                            {% endif %}
-                        </p>
-                    {% endif %}
-                    {% if member.gender %}
-                        <p class="card-text"><strong>Gender:</strong> {{ member.get_gender_display }}</p>
-                    {% endif %}
-                    {% if member.dob %}
-                        <p class="card-text"><strong>Date of Birth:</strong> {{ member.dob|date:"d-m-Y" }}
-                            <span class="text-muted">(Age: {{ member.dob|calculate_age }})</span>
-                        </p>
-                    {% endif %}
-                    {% if member.address %}
-                        <p class="card-text"><strong>Address:</strong> {{ member.address }}</p>
-                    {% endif %}
-                    {% if member.emergency_contact_name or member.emergency_contact_number %}
-                        <p class="card-text"><strong>Emergency:</strong> {{ member.emergency_contact_name|default:"—" }}{% if member.emergency_contact_number %} · {{ member.emergency_contact_number }}{% endif %}</p>
-                    {% endif %}
-                    {% if member.aadhaar_number %}
-                        <p class="card-text"><strong>Aadhaar Number:</strong> {{ member.aadhaar_number }}</p>
-                    {% endif %}
-                    {% if referred_by %}
-                        <p class="card-text"><strong>Referred by:</strong>
-                            <a href="{% url 'members:member_detail' referred_by.pk %}">
-                                {{ referred_by.name }} ({{ referred_by.reg_no }})
-                                — {{ referred_by.phone|default:"—" }} / {{ referred_by.email|default:"—" }}
-                            </a>
-                            {% if own_referral_reward %}
-                                {% if own_referral_reward.status == 'applied' %}
-                                    <span class="badge bg-success ms-1">Referral bonus applied</span>
-                                {% elif own_referral_reward.status == 'skipped_short_term' %}
-                                    <span class="badge bg-warning text-dark ms-1">Bonus skipped (membership under 12 months)</span>
-                                {% else %}
-                                    <span class="badge bg-warning text-dark ms-1">Bonus skipped (no active membership)</span>
-                                {% endif %}
-                            {% endif %}
-                        </p>
-                    {% endif %}
-
-                    {% if referrals_made %}
-                    <div class="mt-3">
-                        <h6 class="mb-2"><i class="fas fa-user-friends me-1"></i>Referrals made</h6>
-                        <ul class="list-unstyled small mb-0">
-                            {% for r in referrals_made %}
-                            <li class="mb-1">
-                                <a href="{% url 'members:member_detail' r.pk %}">
-                                    {{ r.name }} ({{ r.reg_no }}) — {{ r.phone|default:"—" }} / {{ r.email|default:"—" }}
-                                </a>
-                                {% if r.referral_reward %}
-                                    {% if r.referral_reward.status == 'applied' %}
-                                        <span class="text-success">— +1 month granted</span>
-                                    {% elif r.referral_reward.status == 'skipped_short_term' %}
-                                        <span class="text-muted">— bonus skipped (under 12 months)</span>
-                                    {% else %}
-                                        <span class="text-muted">— bonus skipped</span>
-                                    {% endif %}
-                                {% endif %}
-                            </li>
-                            {% endfor %}
-                        </ul>
-                    </div>
-                    {% endif %}
-                    
-                    {% has_permission request.user 'MemberMembership' 'view' as can_view_membership %}
-                    {% if can_view_membership %}
-                    <!-- Professional Membership Programs Table -->
-                    {% if membership_status.has_active_any or membership_status.latest_any %}
-                    <div class="mt-3">
-                        <h6 class="text-muted mb-2">Membership Programs</h6>
-                        <div class="table-responsive">
-                            <table class="table table-sm table-bordered membership-programs-table">
-                                <thead class="table-light">
-                                    <tr>
-                                        <th>Program</th>
-                                        <th>Status</th>
-                                        <th>Duration</th>
-                                        <th>Start Date</th>
-                                        <th>End Date</th>
-                                        <th>Remaining Days</th>
-                                        <th>Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <!-- GP Program Row -->
-                                    {% if membership_status.active_gp or membership_status.latest_expired_gp %}
-                                    <tr>
-                                        <td>
-                                            <strong>General Programme (GP)</strong>
-                                        </td>
-                                        <td>
-                                            {% if membership_status.active_gp %}
-                                                {% with gp=membership_status.active_gp.0 %}
-                                                    {% if gp.is_current %}
-                                                        <span class="badge bg-success">Active</span>
-                                                    {% else %}
-                                                        <span class="badge bg-primary">Upcoming</span>
-                                                    {% endif %}
-                                                {% endwith %}
-                                            {% elif membership_status.latest_expired_gp %}
-                                                <span class="badge bg-danger">Expired</span>
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            {% if membership_status.active_gp %}
-                                                {{ membership_status.active_gp.0|duration_label }}
-                                            {% elif membership_status.latest_expired_gp %}
-                                                {{ membership_status.latest_expired_gp|duration_label }}
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            {% if membership_status.active_gp %}
-                                                {{ membership_status.active_gp.0.start_date|date:"d-m-Y" }}
-                                            {% elif membership_status.latest_expired_gp %}
-                                                {{ membership_status.latest_expired_gp.start_date|date:"d-m-Y" }}
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            {% if membership_status.active_gp %}
-                                                {{ membership_status.active_gp.0.end_date|date:"d-m-Y" }}
-                                            {% elif membership_status.latest_expired_gp %}
-                                                {{ membership_status.latest_expired_gp.end_date|date:"d-m-Y" }}
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            {% if membership_status.active_gp %}
-                                                {% with gp=membership_status.active_gp.0 %}
-                                                    {% if gp.is_current %}
-                                                        {% with days_text=gp.end_date|remaining_days %}
-                                                            {% if "Expires today" in days_text %}
-                                                                <span class="badge bg-warning">{{ days_text }}</span>
-                                                            {% elif "Expired" in days_text %}
-                                                                <span class="badge bg-danger">{{ days_text }}</span>
-                                                            {% else %}
-                                                                <span class="badge bg-info">{{ days_text }}</span>
-                                                            {% endif %}
-                                                        {% endwith %}
-                                                    {% else %}
-                                                        <span class="text-muted">Upcoming</span>
-                                                    {% endif %}
-                                                {% endwith %}
-                                            {% elif membership_status.latest_expired_gp %}
-                                                {% with days_text=membership_status.latest_expired_gp.end_date|remaining_days %}
-                                                    <span class="badge bg-secondary">{{ days_text }}</span>
-                                                {% endwith %}
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            {% has_permission request.user 'PaymentHistory' 'invoice' as can_invoice_gp %}
-                                            {% if can_invoice_gp %}
-                                            {% if membership_status.active_gp or membership_status.latest_expired_gp %}
-                                                {% with gp_membership=membership_status.active_gp.0|default:membership_status.latest_expired_gp %}
-                                                    {% with gp_payment=member.payments.all|get_payment_for_membership:gp_membership %}
-                                                        {% if gp_payment %}
-                                                            <a href="{% url 'members:generate_invoice' member.pk gp_payment.pk %}" class="btn btn-outline-primary btn-sm" target="_blank" title="Print tax invoice (includes all plans on this bill)">
-                                                                <i class="fas fa-file-invoice"></i>
-                                                            </a>
-                                                        {% else %}
-                                                            <button class="btn btn-outline-secondary btn-sm" disabled title="No payment available for GP">
-                                                                <i class="fas fa-file-invoice"></i>
-                                                            </button>
-                                                        {% endif %}
-                                                    {% endwith %}
-                                                {% endwith %}
-                                            {% endif %}
-                                            {% endif %}
-                                        </td>
-                                    </tr>
-                                    {% endif %}
-                                    
-                                    <!-- PP Program Row -->
-                                    {% if membership_status.active_pp or membership_status.latest_expired_pp %}
-                                    <tr>
-                                        <td>
-                                            <strong>Personal Programme (PP)</strong>
-                                        </td>
-                                        <td>
-                                            {% if membership_status.active_pp %}
-                                                {% with pp=membership_status.active_pp.0 %}
-                                                    {% if pp.is_current %}
-                                                        <span class="badge bg-success">Active</span>
-                                                    {% else %}
-                                                        <span class="badge bg-primary">Upcoming</span>
-                                                    {% endif %}
-                                                {% endwith %}
-                                            {% elif membership_status.latest_expired_pp %}
-                                                <span class="badge bg-danger">Expired</span>
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            {% if membership_status.active_pp %}
-                                                {{ membership_status.active_pp.0|duration_label }}
-                                            {% elif membership_status.latest_expired_pp %}
-                                                {{ membership_status.latest_expired_pp|duration_label }}
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            {% if membership_status.active_pp %}
-                                                {{ membership_status.active_pp.0.start_date|date:"d-m-Y" }}
-                                            {% elif membership_status.latest_expired_pp %}
-                                                {{ membership_status.latest_expired_pp.start_date|date:"d-m-Y" }}
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            {% if membership_status.active_pp %}
-                                                {{ membership_status.active_pp.0.end_date|date:"d-m-Y" }}
-                                            {% elif membership_status.latest_expired_pp %}
-                                                {{ membership_status.latest_expired_pp.end_date|date:"d-m-Y" }}
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            {% if membership_status.active_pp %}
-                                                {% with pp=membership_status.active_pp.0 %}
-                                                    {% if pp.is_current %}
-                                                        {% with days_text=pp.end_date|remaining_days %}
-                                                            {% if "Expires today" in days_text %}
-                                                                <span class="badge bg-warning">{{ days_text }}</span>
-                                                            {% elif "Expired" in days_text %}
-                                                                <span class="badge bg-danger">{{ days_text }}</span>
-                                                            {% else %}
-                                                                <span class="badge bg-info">{{ days_text }}</span>
-                                                            {% endif %}
-                                                        {% endwith %}
-                                                    {% else %}
-                                                        <span class="text-muted">Upcoming</span>
-                                                    {% endif %}
-                                                {% endwith %}
-                                            {% elif membership_status.latest_expired_pp %}
-                                                {% with days_text=membership_status.latest_expired_pp.end_date|remaining_days %}
-                                                    <span class="badge bg-secondary">{{ days_text }}</span>
-                                                {% endwith %}
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            {% has_permission request.user 'PaymentHistory' 'invoice' as can_invoice_pp %}
-                                            {% if can_invoice_pp %}
-                                            {% if membership_status.active_pp or membership_status.latest_expired_pp %}
-                                                {% with pp_membership=membership_status.active_pp.0|default:membership_status.latest_expired_pp %}
-                                                    {% with pp_payment=member.payments.all|get_payment_for_membership:pp_membership %}
-                                                        {% if pp_payment %}
-                                                            <a href="{% url 'members:generate_invoice' member.pk pp_payment.pk %}" class="btn btn-outline-primary btn-sm" target="_blank" title="Print tax invoice (includes all plans on this bill)">
-                                                                <i class="fas fa-file-invoice"></i>
-                                                            </a>
-                                                        {% else %}
-                                                            <button class="btn btn-outline-secondary btn-sm" disabled title="No payment available for PP">
-                                                                <i class="fas fa-file-invoice"></i>
-                                                            </button>
-                                                        {% endif %}
-                                                    {% endwith %}
-                                                {% endwith %}
-                                            {% endif %}
-                                            {% endif %}
-                                        </td>
-                                    </tr>
-                                    {% endif %}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    {% endif %}
-                    {% endif %}
-                    
-                    <p class="card-text mt-3">
-                        <strong>Total Memberships:</strong>
-                        <span class="badge bg-info">{{ member.memberships.count }}</span>
-                    </p>
-                    <div class="member-detail-actions d-flex flex-wrap gap-2 align-items-center">
-                    {% has_permission request.user 'Member' 'change' as can_edit_member %}
-                    {% has_permission request.user 'Member' 'edit_profile' as can_edit_profile %}
-                    {% if gym.allow_edit_member_profile and can_edit_member or can_edit_profile %}
-                    <a href="{% url 'members:member_edit' member.pk %}" class="btn btn-primary" title="Edit Profile">
-                        <i class="fas fa-user-edit" aria-hidden="true"></i> Edit Profile
-                    </a>
-                    <a href="{% url 'members:member_biometric' member.pk %}" class="btn btn-outline-secondary" title="Biometric / door access">
-                        <i class="fas fa-fingerprint" aria-hidden="true"></i> Biometric
-                    </a>
-                    {% endif %}
-
-                    {% has_permission request.user 'Member' 'delete' as can_delete_member %}
-                    {% if can_delete_member %}
-                    <a href="{% url 'members:member_delete' member.pk %}" class="btn btn-danger" title="Delete Member">
-                        <i class="fas fa-trash-alt" aria-hidden="true"></i> Delete Member
-                    </a>
-                    {% endif %}
-
-                    {% has_permission request.user 'Member' 'renew' as can_renew_member %}
-                    {% if can_renew_member %}
-                    <a href="{% url 'members:renew_member' member.pk %}" class="btn btn-success">
-                        <i class="fas fa-sync-alt" aria-hidden="true"></i> Renew Membership
-                    </a>
-                    {% endif %}
-
-                    {% has_permission request.user 'MemberPlan' 'view' as can_view_plan %}
-                    {% has_permission request.user 'MemberPlan' 'generate' as can_generate_plan %}
-                    {% if can_generate_plan %}
-                    <a href="{% url 'members:member_plan_generate' member.pk %}" class="btn btn-warning">
-                        <i class="fas fa-dumbbell" aria-hidden="true"></i> Workout Plan
-                    </a>
-                    <a href="{% url 'members:member_diet_generate' member.pk %}" class="btn btn-outline-warning">
-                        <i class="fas fa-utensils" aria-hidden="true"></i> Diet Plan
-                    </a>
-                    {% elif can_view_plan %}
-                    <a href="{% url 'members:member_plan_generate' member.pk %}" class="btn btn-outline-warning">
-                        <i class="fas fa-dumbbell" aria-hidden="true"></i> View Workout Plans
-                    </a>
-                    <a href="{% url 'members:member_diet_generate' member.pk %}" class="btn btn-outline-warning">
-                        <i class="fas fa-utensils" aria-hidden="true"></i> View Diet Plans
-                    </a>
-                    {% endif %}
-                    {% has_permission request.user 'MemberReportCard' 'view' as can_view_report_card %}
-                    {% if can_view_report_card or can_view_plan or user.is_superuser %}
-                    <a href="{% url 'members:member_report_card_list' member.pk %}" class="btn btn-outline-info">
-                        <i class="fas fa-clipboard-list" aria-hidden="true"></i> Report cards
-                    </a>
-                    {% endif %}
-                    </div>
-                </div>
-            </div>
+    <div class="row member-profile-shell g-3">
+        <div class="col-lg-3 col-xl-3 col-xxl-2">
+            {% include 'members/_member_profile_rail.html' %}
         </div>
-    </div>
-
-
-    {% has_permission request.user 'MemberMembership' 'view' as can_view_membership_sections %}
-    {% if can_view_membership_sections %}
-    <h4 class="mt-4">Upcoming Memberships</h4>
-    <!-- Upcoming Memberships Section -->
-    <div class="table-responsive mb-3">
-        <table class="table table-bordered table-striped">
-            <thead>
-                <tr>
-                    <th>Duration</th>
-                    <th>Start Date</th>
-                    <th>End Date</th>
-                    <th>Type</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody id="upcoming-memberships-tbody">
-                {% for mship in member.memberships.all %}
-                    {% if mship.start_date > today %}
-                        <tr>
-                            <td>{{ mship|duration_label }}</td>
-                            <td>{{ mship.start_date|date:"d-m-Y" }}</td>
-                            <td>{{ mship.end_date|date:"d-m-Y" }}</td>
-                            <td>
-                                {% if mship.program_type == 'PP' or mship.membership_type == 'Personal Programme' %}
-                                    Personal Programme (PP)
-                                {% else %}
-                                    General Programme (GP)
-                                {% endif %}
-                            </td>
-                            <td>
-                                <span class="badge bg-primary">Upcoming</span>
-                            </td>
-                            <td>
-                                {% has_permission request.user 'PaymentHistory' 'invoice' as can_invoice_upcoming %}
-                                {% with up_payment=member.payments.all|get_payment_for_membership:mship %}
-                                    {% if can_invoice_upcoming and up_payment %}
-                                        <a href="{% url 'members:generate_invoice' member.pk up_payment.pk %}" 
-                                           class="btn btn-outline-primary btn-sm" target="_blank" 
-                                           title="Print Invoice">
-                                            <i class="fas fa-file-invoice"></i>
-                                        </a>
-                                    {% elif can_invoice_upcoming %}
-                                        <button class="btn btn-outline-secondary btn-sm" disabled title="No payment found">
-                                            <i class="fas fa-file-invoice"></i>
-                                        </button>
-                                    {% else %}
-                                        <span class="text-muted">—</span>
-                                    {% endif %}
-                                {% endwith %}
-                            </td>
-                        </tr>
-                    {% endif %}
-                {% endfor %}
-                <tr id="no-upcoming-message" style="display: none;">
-                    <td colspan="6" class="text-center text-muted py-4">
-                        <i class="fas fa-calendar-plus fa-2x mb-2 d-block text-muted"></i>
-                        <strong>No Upcoming Memberships</strong><br>
-                        <small>This member has no future memberships scheduled.</small>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-    {% endif %}
-
-    {% if can_view_attendance %}
-    <div class="row">
-        <div class="col-md-12 mb-4">
-            <div class="card shadow-sm">
-                <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <div class="d-flex align-items-center">
-                        <i class="fas fa-calendar-check me-2"></i>
-                        <h5 class="card-title mb-0 text-white">Attendance (last 30 days)</h5>
-                    </div>
-                    <a href="{% url 'members:attendance' %}?search={{ member.phone|default:member.reg_no|urlencode }}" class="btn btn-light btn-sm">
-                        <i class="fas fa-desktop" aria-hidden="true"></i> Desk view
-                    </a>
-                </div>
-                <div class="card-body">
-                    <div class="d-flex flex-wrap gap-2 gap-md-3 mb-3 align-items-center">
-                        <span class="badge bg-success fs-6">Present: {{ attendance_calendar.present_count }}</span>
-                        <span class="badge bg-danger fs-6">Absent: {{ attendance_calendar.absent_count }}</span>
-                        <span class="badge bg-dark fs-6">
-                            <i class="fas fa-fire me-1"></i>Max streak: {{ attendance_calendar.max_streak }} day{{ attendance_calendar.max_streak|pluralize }}
-                        </span>
-                        <span class="badge bg-warning text-dark fs-6">
-                            Current streak: {{ attendance_calendar.current_streak }}
-                        </span>
-                        {% if device_pin %}
-                        <span class="badge bg-light text-dark border">Door PIN: {{ device_pin }}</span>
-                        {% endif %}
-                    </div>
-
-                    <div class="attendance-calendar mb-3" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;">
-                        {% for cell in attendance_calendar.cells %}
-                        <div class="text-center rounded-2 py-2 px-1 small
-                            {% if cell.status == 'present' %}bg-success text-white
-                            {% elif cell.status == 'absent' %}bg-danger-subtle text-danger border border-danger-subtle
-                            {% else %}bg-light text-muted border{% endif %}"
-                             title="{{ cell.title }}">
-                            <div class="fw-semibold">{{ cell.label }}</div>
-                            <div style="font-size:0.65rem;opacity:0.85;">{{ cell.weekday }}</div>
-                        </div>
-                        {% endfor %}
-                    </div>
-                    <p class="small text-muted mb-3">
-                        Green = present (checked in that day). Red = absent (no check-in). From the gym door reader.
-                    </p>
-
-                    <h6 class="mb-2"><i class="fas fa-fingerprint me-1"></i>Recent door check-ins</h6>
-                    {% if recent_punches %}
-                    <div class="table-responsive">
-                        <table class="table table-sm table-hover mb-0">
-                            <thead>
-                                <tr>
-                                    <th>Time</th>
-                                    <th>Method</th>
-                                    <th>Reader</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for punch in recent_punches %}
-                                <tr>
-                                    <td class="text-nowrap">{{ punch.punched_at|date:"d-m-Y H:i" }}</td>
-                                    <td><span class="badge bg-secondary">{{ punch.verify_label }}</span></td>
-                                    <td class="small text-muted text-nowrap">
-                                        {% if punch.device_role %}<span class="badge bg-dark me-1" title="{{ punch.device_label }}">{{ punch.device_role }}</span>{% endif %}
-                                        {{ punch.device_label|default:"—" }}
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                    {% else %}
-                    <p class="text-muted mb-0 small">No door check-ins recorded yet.</p>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-    </div>
-    {% endif %}
-
+        <div class="col-lg-9 col-xl-9 col-xxl-10 member-profile-main">
+            {% include 'members/_member_detail_memberships_pane.html' %}
     {% has_permission request.user 'PaymentHistory' 'view' as can_view_payment %}
     {% if can_view_payment %}
-    <div class="row">
-        <!-- Payment History -->
-        <div class="col-md-12 mb-4">
-            <div class="card shadow-sm">
-                <div class="card-header bg-gradient-success text-white d-flex justify-content-between align-items-center">
+    <section id="payment-history" class="member-profile-pane is-hidden-pane mb-0 scroll-margin-top" data-profile-pane="payment-history">
+            <div class="card member-profile-main-card">
+                <div class="card-header bg-white border-bottom d-flex justify-content-between align-items-center">
                     <div class="d-flex align-items-center">
-                        <i class="fas fa-credit-card me-2"></i>
-                        <h5 class="card-title mb-0">Payment History</h5>
+                        <i class="fas fa-credit-card me-2 text-muted"></i>
+                        <h1 class="h4 mb-0">Payment History</h1>
                     </div>
                     {% has_permission request.user 'PaymentHistory' 'add' as can_add_payment %}
                     {% if can_add_payment %}
-                    <a href="{% url 'members:add_payment' member.pk %}" class="btn btn-light btn-sm">
+                    <a href="{% url 'members:add_payment' member.pk %}" class="btn btn-sm"
+                       style="background-color: {{ gym.accent_color|default:'#f27a3d' }}; color: {{ gym.accent_text_color|default:'#ffffff' }};">
                         <i class="fas fa-plus me-1"></i>Add Payment
                     </a>
                     {% endif %}
@@ -949,372 +635,86 @@
                     {% endif %}
                 </div>
             </div>
-        </div>
-    </div>
+        </section>
     {% endif %}
 
-        {% if can_view_membership_sections %}
-        <!-- Membership History (replaces Renewal History) -->
-        <div class="col-md-12 mb-3">
-            <div class="card">
-                <div class="card-header bg-info text-white">
-                    <h5 class="card-title mb-0">Membership History (General &amp; Personal Programme)</h5>
+    {% if can_view_attendance %}
+    <section id="attendance" class="member-profile-pane is-hidden-pane mb-0 scroll-margin-top" data-profile-pane="attendance">
+            <div class="card member-profile-main-card">
+                <div class="card-header bg-white border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div class="d-flex align-items-center">
+                        <i class="fas fa-calendar-check me-2 text-muted"></i>
+                        <h1 class="h4 mb-0">Attendance</h1>
+                    </div>
+                    <a href="{% url 'members:attendance' %}?search={{ member.phone|default:member.reg_no|urlencode }}" class="btn btn-outline-secondary btn-sm">
+                        <i class="fas fa-desktop" aria-hidden="true"></i> Desk view
+                    </a>
                 </div>
                 <div class="card-body">
-                    <ul class="nav nav-tabs mb-3" id="membershipHistoryTabs" role="tablist">
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link active" id="membership-all-tab" data-bs-toggle="tab"
-                                    data-bs-target="#membership-all-pane" type="button" role="tab"
-                                    aria-controls="membership-all-pane" aria-selected="true">
-                                All
-                            </button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link" id="membership-transferred-tab" data-bs-toggle="tab"
-                                    data-bs-target="#membership-transferred-pane" type="button" role="tab"
-                                    aria-controls="membership-transferred-pane" aria-selected="false">
-                                Transferred
-                                {% if transferred_memberships_count %}
-                                <span class="badge text-bg-secondary ms-1">{{ transferred_memberships_count }}</span>
-                                {% endif %}
-                            </button>
-                        </li>
-                    </ul>
-                    <div class="tab-content" id="membershipHistoryTabContent">
-                    <div class="tab-pane fade show active" id="membership-all-pane" role="tabpanel"
-                         aria-labelledby="membership-all-tab" tabindex="0">
-                    <div class="table-responsive shg-table-wrap">
-                        <table class="table table-striped table-hover align-middle">
-                            <thead>
-                                <tr>
-                                    <th>Start Date</th>
-                                    <th>End Date</th>
-                                    <th>Duration</th>
-                                    <th>Add-on</th>
-                                    <th>Type</th>
-                                    <th>Trainer</th>
-                                    <th>Status</th>
-                                    <th>Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for m in all_memberships %}
-                                    <tr>
-                                        <td>{{ m.start_date|date:"d-m-Y" }}</td>
-                                        <td>{{ m.end_date|date:"d-m-Y" }}</td>
-                                        <td>{{ m|duration_label }}</td>
-                                        <td>{% if m.add_on_days %}{{ m.add_on_days }}d{% else %}—{% endif %}</td>
-                                        <td>
-                                            {% if m.program_type == 'PP' or m.membership_type == 'Personal Programme' %}Personal Programme{% else %}General Programme{% endif %}
-                                        </td>
-                                        <td>{% firstof m.assigned_trainer.name m.trainer.name "—" %}</td>
-                                        <td class="shg-status-cell">
-                                            <span class="badge 
-                                                {% if m.get_status == 'Active' %}bg-success
-                                                {% elif m.get_status == 'Frozen' %}bg-info text-dark
-                                                {% elif m.get_status == 'Expiring Soon' %}bg-warning text-dark
-                                                {% elif m.get_status == 'Expired' %}bg-danger
-                                                {% elif m.get_status == 'Expired - Transferred' %}bg-danger
-                                                {% else %}bg-secondary{% endif %}">
-                                                {{ m.get_status }}
+                    <div class="d-flex flex-wrap gap-2 gap-md-3 mb-3 align-items-center">
+                        <span class="badge bg-success fs-6">Present: {{ attendance_calendar.present_count }}</span>
+                        <span class="badge bg-danger fs-6">Absent: {{ attendance_calendar.absent_count }}</span>
+                        <span class="badge bg-dark fs-6">
+                            <i class="fas fa-fire me-1"></i>Max streak: {{ attendance_calendar.max_streak }} day{{ attendance_calendar.max_streak|pluralize }}
                                             </span>
-                                            {% if m.is_suspended and m.suspension_end_date %}
-                                            <div class="small text-muted mt-1">Until {{ m.suspension_end_date|date:"d-m-Y" }}</div>
+                        <span class="badge bg-warning text-dark fs-6">
+                            Current streak: {{ attendance_calendar.current_streak }}
+                        </span>
+                        {% if device_pin %}
+                        <span class="badge bg-light text-dark border">Door PIN: {{ device_pin }}</span>
                                             {% endif %}
-                                            {% if m.transferred_to %}
-                                            <div class="shg-xfer-meta">
-                                                <a href="{% url 'members:member_detail' m.transferred_to.pk %}"
-                                                   class="shg-xfer-link"
-                                                   title="Transferred to {{ m.transferred_to.name }}">
-                                                    <i class="fas fa-arrow-right" aria-hidden="true"></i>
-                                                    <span class="shg-xfer-name">{{ m.transferred_to.name }}</span>
-                                                </a>
                                             </div>
-                                            {% elif m.transferred_from %}
-                                            <div class="shg-xfer-meta">
-                                                <a href="{% url 'members:member_detail' m.transferred_from.pk %}"
-                                                   class="shg-xfer-link"
-                                                   title="Transferred from {{ m.transferred_from.name }}">
-                                                    <i class="fas fa-arrow-left" aria-hidden="true"></i>
-                                                    <span class="shg-xfer-name">{{ m.transferred_from.name }}</span>
-                                                </a>
-                                            </div>
-                                            {% endif %}
-                                        </td>
-                                        <td class="shg-actions-cell">
-                                            {% has_permission request.user 'MemberMembership' 'change' as can_edit_membership %}
-                                            {% has_permission request.user 'MemberMembership' 'delete' as can_delete_membership %}
-                                            {% has_permission request.user 'MemberMembership' 'convert' as can_convert_membership %}
-                                            {% with whatsapp_link=membership_whatsapp_links|get_item:m.pk %}
-                                            {% if can_edit_membership or can_delete_membership or can_convert_membership or can_renew_member or whatsapp_link or can_view_membership_sections %}
-                                                {% with m_active=m.get_status %}
-                                                {# Primary: frequent / status-critical. Secondary: Options menu (progressive disclosure). #}
-                                                <div class="shg-row-actions shg-row-actions--primary">
-                                                    {% if can_edit_membership %}
-                                                    <a href="{% url 'members:edit_membership' member.pk m.pk %}" class="btn btn-sm btn-primary" title="Edit membership">
-                                                        <i class="fas fa-edit" aria-hidden="true"></i> Edit
-                                                    </a>
-                                                    {% endif %}
 
-                                                    {% if can_edit_membership and not m.transferred_to and m_active != 'Expired' and m_active != 'Expired - Transferred' and m_active != 'Unknown' %}
-                                                        {% if m.is_suspended or m.freeze_pending %}
-                                                        <a href="{% url 'members:unfreeze_membership' member.pk m.pk %}"
-                                                           class="btn btn-sm btn-success"
-                                                           title="{% if m.freeze_pending and not m.is_suspended %}Cancel scheduled freeze{% else %}Unfreeze this membership{% endif %}">
-                                                            <i class="fas fa-play" aria-hidden="true"></i>
-                                                            {% if m.freeze_pending and not m.is_suspended %}Cancel freeze{% else %}Unfreeze{% endif %}
-                                                        </a>
-                                                        {% endif %}
-                                                    {% endif %}
-
-                                                    {% if whatsapp_api_ready and member.phone %}
-                                                    <form method="post" action="{% url 'members:send_whatsapp_reminder' member.pk %}" class="d-inline"
-                                                          onsubmit="return confirm('Send WhatsApp reminder for this membership to {{ member.name|escapejs }}?');">
-                                                        {% csrf_token %}
-                                                        <input type="hidden" name="membership_pk" value="{{ m.pk }}">
-                                                        <button type="submit" class="btn btn-sm btn-success"
-                                                                title="Send WhatsApp reminder for this membership"
-                                                                aria-label="Send WhatsApp reminder for this membership">
-                                                            <i class="fab fa-whatsapp" aria-hidden="true"></i> WhatsApp
-                                                        </button>
-                                                    </form>
-                                                    {% elif whatsapp_link %}
-                                                    <a href="javascript:void(0)"
-                                                       {% if 'javascript:alert' in whatsapp_link %}
-                                                           class="btn btn-sm btn-secondary"
-                                                           title="Contact information issue"
-                                                           onclick="alert('Contact information issue');"
-                                                       {% else %}
-                                                           class="btn btn-sm btn-success"
-                                                           onclick="(function(url) {
-                                                               const popupWidth = 834;
-                                                               const popupHeight = 1194;
-                                                               const left = Math.round((window.innerWidth - popupWidth) / 2);
-                                                               const top = Math.round((window.innerHeight - popupHeight) / 2);
-                                                               try {
-                                                                   const popup = window.open(url, 'WhatsAppReminder',
-                                                                     `width=${popupWidth},height=${popupHeight},left=${left},top=${top},resizable=yes,scrollbars=yes,status=yes`);
-                                                                   if (!popup) window.location.href = url;
-                                                               } catch (e) { window.location.href = url; }
-                                                               return false;
-                                                           })('{{ whatsapp_link|escapejs }}');"
-                                                           title="Send WhatsApp reminder for this membership"
-                                                       {% endif %}>
-                                                        <i class="fab fa-whatsapp" aria-hidden="true"></i> WhatsApp
-                                                    </a>
-                                                    {% endif %}
-
-                                                    {% if can_edit_membership or can_delete_membership or can_convert_membership or can_renew_member or can_view_membership_sections %}
-                                                    <div class="dropdown">
-                                                        <button type="button"
-                                                                class="btn btn-sm btn-outline-secondary dropdown-toggle"
-                                                                id="membershipActions{{ m.pk }}"
-                                                                data-bs-toggle="dropdown"
-                                                                data-bs-auto-close="true"
-                                                                data-bs-popper-config='{"strategy":"fixed"}'
-                                                                aria-expanded="false"
-                                                                aria-haspopup="true"
-                                                                aria-label="More actions for this membership">
-                                                            <i class="fas fa-ellipsis-v" aria-hidden="true"></i> Options
-                                                        </button>
-                                                        <ul class="dropdown-menu dropdown-menu-end shg-actions-menu" aria-labelledby="membershipActions{{ m.pk }}">
-                                                            {% if can_view_membership_sections and not m.transferred_to %}
-                                                            <li>
-                                                                <a class="dropdown-item" href="{% url 'members:member_id_card' member.pk m.pk %}" target="_blank" rel="noopener">
-                                                                    <i class="fas fa-id-card fa-fw me-2" aria-hidden="true"></i> Print ID Card
-                                                                </a>
-                                                            </li>
-                                                            {% endif %}
-                                                            {% if can_edit_membership and not m.transferred_to and m_active != 'Expired - Transferred' and m_active != 'Unknown' %}
-                                                            {% if m_active != 'Expired' %}
-                                                            {% if gym.allow_upgrade_membership %}
-                                                            <li>
-                                                                <a class="dropdown-item" href="{% url 'members:upgrade_membership' member.pk m.pk %}">
-                                                                    <i class="fas fa-level-up-alt fa-fw me-2" aria-hidden="true"></i> Upgrade
-                                                                </a>
-                                                            </li>
-                                                            {% endif %}
-                                                            {% if membership_settings.allow_freeze_membership and not m.is_suspended and not m.freeze_pending %}
-                                                            <li>
-                                                                <a class="dropdown-item" href="{% url 'members:freeze_membership' member.pk m.pk %}">
-                                                                    <i class="fas fa-snowflake fa-fw me-2" aria-hidden="true"></i> Freeze
-                                                                </a>
-                                                            </li>
-                                                            {% endif %}
-                                                            {% endif %}
-                                                            {% if gym.allow_addon_days %}
-                                                            <li>
-                                                                <a class="dropdown-item" href="{% url 'members:addon_membership_days' member.pk m.pk %}">
-                                                                    <i class="fas fa-calendar-plus fa-fw me-2" aria-hidden="true"></i> Add-On Days
-                                                                </a>
-                                                            </li>
-                                                            {% endif %}
-                                                            {% endif %}
-                                                            {% if can_renew_member %}
-                                                            <li>
-                                                                <a class="dropdown-item" href="{% url 'members:renew_member' member.pk %}">
-                                                                    <i class="fas fa-sync-alt fa-fw me-2" aria-hidden="true"></i> Renew Membership
-                                                                </a>
-                                                            </li>
-                                                            {% endif %}
-                                                            {% if can_edit_membership and not m.transferred_to and gym.allow_transfer_membership %}
-                                                            <li>
-                                                                <a class="dropdown-item" href="{% url 'members:transfer_membership' member.pk m.pk %}">
-                                                                    <i class="fas fa-arrow-right fa-fw me-2" aria-hidden="true"></i> Transfer
-                                                                </a>
-                                                            </li>
-                                                            {% endif %}
-                                                            {% if can_convert_membership %}
-                                                            <li>
-                                                                <a class="dropdown-item" href="{% url 'members:convert_membership' member.pk m.pk %}">
-                                                                    <i class="fas fa-exchange-alt fa-fw me-2" aria-hidden="true"></i>
-                                                                    {% if m.program_type == 'GP' or m.membership_type == 'Gym' %}Convert to Personal Programme{% else %}Convert to General Programme{% endif %}
-                                                                </a>
-                                                            </li>
-                                                            {% endif %}
-                                                            {% if can_delete_membership and gym.allow_delete_membership %}
-                                                            <li><hr class="dropdown-divider"></li>
-                                                            <li>
-                                                                <a class="dropdown-item text-danger" href="{% url 'members:delete_membership' member.pk m.pk %}">
-                                                                    <i class="fas fa-trash fa-fw me-2" aria-hidden="true"></i> Delete
-                                                                </a>
-                                                            </li>
-                                                            {% endif %}
-                                                        </ul>
+                    <div class="attendance-calendar mb-3" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;">
+                        {% for cell in attendance_calendar.cells %}
+                        <div class="text-center rounded-2 py-2 px-1 small
+                            {% if cell.status == 'present' %}bg-success text-white
+                            {% elif cell.status == 'absent' %}bg-danger-subtle text-danger border border-danger-subtle
+                            {% else %}bg-light text-muted border{% endif %}"
+                             title="{{ cell.title }}">
+                            <div class="fw-semibold">{{ cell.label }}</div>
+                            <div style="font-size:0.65rem;opacity:0.85;">{{ cell.weekday }}</div>
                                                     </div>
-                                                    {% endif %}
-                                                </div>
-                                                {% endwith %}
-                                            {% endif %}
-                                            {% endwith %}
-                                        </td>
-                                    </tr>
-                                {% empty %}
-                                    <tr><td colspan="8" class="text-center text-muted">No membership history.</td></tr>
                                 {% endfor %}
-                            </tbody>
-                        </table>
                     </div>
-                    </div>{# /membership-all-pane #}
+                    <p class="small text-muted mb-3">
+                        Green = present (checked in that day). Red = absent (no check-in). From the gym door reader.
+                    </p>
 
-                    <div class="tab-pane fade" id="membership-transferred-pane" role="tabpanel"
-                         aria-labelledby="membership-transferred-tab" tabindex="0">
-                        {% if not has_transferred_memberships %}
-                        <div class="text-center text-muted py-4">
-                            <i class="fas fa-exchange-alt fa-2x mb-2 d-block" aria-hidden="true"></i>
-                            <p class="mb-0">No transferred memberships for this member yet.</p>
-                            <p class="small mb-0">Plans moved away or received will show here.</p>
-                        </div>
-                        {% else %}
-                        {% if transferred_away_memberships %}
-                        <h3 class="h6 text-muted mb-2">Transferred away</h3>
-                        <div class="table-responsive shg-table-wrap mb-4">
-                            <table class="table table-sm table-striped align-middle">
+                    <h6 class="mb-2"><i class="fas fa-fingerprint me-1"></i>Recent door check-ins</h6>
+                    {% if recent_punches %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover mb-0">
                                 <thead>
                                     <tr>
-                                        <th>Period</th>
-                                        <th>Plan</th>
-                                        <th>Trainer</th>
-                                        <th>Transferred to</th>
-                                        <th>When</th>
+                                    <th>Time</th>
+                                    <th>Method</th>
+                                    <th>Reader</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {% for m in transferred_away_memberships %}
-                                    <tr>
-                                        <td>{{ m.start_date|date:"d-m-Y" }} → {{ m.end_date|date:"d-m-Y" }}</td>
-                                        <td>{% if m.package %}{{ m.package.name }}{% else %}{{ m.plan }}{% endif %}</td>
-                                        <td>{% firstof m.assigned_trainer.name m.trainer.name "—" %}</td>
-                                        <td>
-                                            {% if m.transferred_to %}
-                                            <a href="{% url 'members:member_detail' m.transferred_to.pk %}">{{ m.transferred_to.name }}</a>
-                                            <span class="text-muted small">({{ m.transferred_to.reg_no }})</span>
-                                            {% else %}—{% endif %}
+                                {% for punch in recent_punches %}
+                                <tr>
+                                    <td class="text-nowrap">{{ punch.punched_at|date:"d-m-Y H:i" }}</td>
+                                    <td><span class="badge bg-secondary">{{ punch.verify_label }}</span></td>
+                                    <td class="small text-muted text-nowrap">
+                                        {% if punch.device_role %}<span class="badge bg-dark me-1" title="{{ punch.device_label }}">{{ punch.device_role }}</span>{% endif %}
+                                        {{ punch.device_label|default:"—" }}
                                         </td>
-                                        <td>{% if m.transferred_at %}{{ m.transferred_at|date:"d-m-Y H:i" }}{% else %}—{% endif %}</td>
                                     </tr>
                                     {% endfor %}
                                 </tbody>
                             </table>
                         </div>
+                    {% else %}
+                    <p class="text-muted mb-0 small">No door check-ins recorded yet.</p>
                         {% endif %}
-                        {% if transferred_in_memberships %}
-                        <h3 class="h6 text-muted mb-2">Transferred in</h3>
-                        <div class="table-responsive shg-table-wrap">
-                            <table class="table table-sm table-striped align-middle">
-                                <thead>
-                                    <tr>
-                                        <th>Period</th>
-                                        <th>Plan</th>
-                                        <th>Trainer</th>
-                                        <th>Transferred from</th>
-                                        <th>When</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for m in transferred_in_memberships %}
-                                    <tr>
-                                        <td>{{ m.start_date|date:"d-m-Y" }} → {{ m.end_date|date:"d-m-Y" }}</td>
-                                        <td>{% if m.package %}{{ m.package.name }}{% else %}{{ m.plan }}{% endif %}</td>
-                                        <td>{% firstof m.assigned_trainer.name m.trainer.name "—" %}</td>
-                                        <td>
-                                            {% if m.transferred_from %}
-                                            <a href="{% url 'members:member_detail' m.transferred_from.pk %}">{{ m.transferred_from.name }}</a>
-                                            <span class="text-muted small">({{ m.transferred_from.reg_no }})</span>
-                                            {% else %}—{% endif %}
-                                        </td>
-                                        <td>{% if m.transferred_at %}{{ m.transferred_at|date:"d-m-Y H:i" }}{% else %}—{% endif %}</td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
                         </div>
-                        {% endif %}
-                        {% endif %}
-                    </div>{# /membership-transferred-pane #}
-                    </div>{# /tab-content #}
                 </div>
+    </section>
+    {% endif %}
 
-                {% if freeze_events %}
-                <div class="card mt-3">
-                    <div class="card-header">
-                        <h5 class="mb-0 text-light"><i class="fas fa-snowflake me-1" aria-hidden="true"></i>Freeze history</h5>
                     </div>
-                    <div class="card-body p-0">
-                        <div class="table-responsive shg-table-wrap">
-                            <table class="table table-sm mb-0 align-middle">
-                                <thead>
-                                    <tr>
-                                        <th>Start</th>
-                                        <th>End</th>
-                                        <th>Status</th>
-                                        <th>Fee</th>
-                                        <th>Days applied</th>
-                                        <th>Device block</th>
-                                        <th>Reason</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for fe in freeze_events %}
-                                    <tr>
-                                        <td>{{ fe.start_date|date:"d-m-Y" }}</td>
-                                        <td>{{ fe.end_date|date:"d-m-Y"|default:"—" }}</td>
-                                        <td>{{ fe.get_status_display }}</td>
-                                        <td>{% if fe.fee_amount %}₹{{ fe.fee_amount }}{% else %}—{% endif %}</td>
-                                        <td>{{ fe.days_applied }}</td>
-                                        <td>{% if fe.also_blocked_device %}Yes{% else %}No{% endif %}</td>
-                                        <td>{{ fe.reason|default:"—"|truncatechars:40 }}</td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-                {% endif %}
-            </div>
-        </div>
-        {% endif %}
     </div>
 
 {% if can_view_member_logs %}
@@ -1412,15 +812,33 @@
 {% block extrajs %}
 <script>
     document.addEventListener('DOMContentLoaded', function() {
-        // Check if there are any upcoming memberships
-        const tbody = document.getElementById('upcoming-memberships-tbody');
-        const upcomingRows = tbody.querySelectorAll('tr:not(#no-upcoming-message)');
-        const noUpcomingMessage = document.getElementById('no-upcoming-message');
-        
-        // If no upcoming membership rows exist, show the empty message
-        if (upcomingRows.length === 0) {
-            noUpcomingMessage.style.display = '';
+        const railLinks = document.querySelectorAll('[data-member-rail-section]');
+        const panes = document.querySelectorAll('[data-profile-pane]');
+        function showPane(id) {
+            panes.forEach(function(pane) {
+                const match = pane.getAttribute('data-profile-pane') === id;
+                pane.classList.toggle('is-hidden-pane', !match);
+            });
+            railLinks.forEach(function(link) {
+                link.classList.toggle('active', link.getAttribute('data-member-rail-section') === id);
+            });
         }
+        railLinks.forEach(function(link) {
+            link.addEventListener('click', function(ev) {
+                const id = link.getAttribute('data-member-rail-section');
+                if (!id) return;
+                ev.preventDefault();
+                showPane(id);
+                if (history.replaceState) {
+                    history.replaceState(null, '', '#' + id);
+                }
+            });
+        });
+        const hash = (location.hash || '#memberships').replace('#', '');
+        const known = Array.prototype.some.call(panes, function(p) {
+            return p.getAttribute('data-profile-pane') === hash;
+        });
+        showPane(known ? hash : 'memberships');
     });
 </script>
 {% endblock %}

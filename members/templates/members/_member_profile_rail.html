@@ -1,0 +1,108 @@
+{% load auth_extras %}
+{% load members_extras %}
+{# GymOWl-style left member rail for member detail #}
+<aside class="member-profile-rail" aria-label="Member profile navigation"
+       style="--rail-accent: {{ gym.accent_color|default:'#f27a3d' }}; --rail-accent-text: {{ gym.accent_text_color|default:'#ffffff' }};">
+    <a href="{% url 'members:member_list' %}" class="member-rail-back text-decoration-none d-inline-flex align-items-center gap-1 mb-3">
+        <i class="fas fa-chevron-left fa-xs" aria-hidden="true"></i>
+        <span>Member Profile</span>
+    </a>
+
+    <div class="member-rail-identity d-flex align-items-center gap-3 mb-4">
+        {% if member.has_photo or member_photos_enabled %}
+        {% with photo_src=member|member_photo_url:120 %}
+        {% if photo_src %}
+        <img src="{{ photo_src }}" alt="" class="rounded-circle member-rail-avatar flex-shrink-0" width="64" height="64" style="object-fit: cover;">
+        {% else %}
+        <div class="rounded-circle member-rail-avatar flex-shrink-0 d-inline-flex align-items-center justify-content-center">
+            <i class="fas fa-user fa-lg" aria-hidden="true"></i>
+        </div>
+        {% endif %}
+        {% endwith %}
+        {% else %}
+        <div class="rounded-circle member-rail-avatar flex-shrink-0 d-inline-flex align-items-center justify-content-center">
+            <i class="fas fa-user fa-lg" aria-hidden="true"></i>
+        </div>
+        {% endif %}
+        <div class="min-w-0">
+            <h2 class="member-rail-name mb-1 text-truncate">{{ member.name }}</h2>
+            <p class="member-rail-client mb-0">Client ID :{% if member.client_id or member.reg_no %} {% firstof member.client_id member.reg_no %}{% endif %}</p>
+        </div>
+    </div>
+
+    {% has_permission request.user 'Member' 'renew' as rail_can_renew %}
+    {% if rail_can_renew %}
+    <a href="{% url 'members:renew_member' member.pk %}"
+       class="btn member-rail-cta mb-4 text-nowrap"
+       style="background-color: var(--rail-accent); color: var(--rail-accent-text);">
+        <i class="fas fa-plus me-1" aria-hidden="true"></i> Add to New Sale
+    </a>
+    {% endif %}
+
+    <nav class="member-rail-nav flex-column nav" role="navigation" aria-label="Profile sections">
+        {% has_permission request.user 'Member' 'change' as rail_can_edit %}
+        {% has_permission request.user 'Member' 'edit_profile' as rail_can_edit_profile %}
+        {% if rail_can_edit_profile or gym.allow_edit_member_profile and rail_can_edit %}
+        <a class="nav-link" href="{% url 'members:member_edit' member.pk %}">
+            <i class="fas fa-user-edit fa-fw me-2" aria-hidden="true"></i> Edit Profile
+        </a>
+        {% endif %}
+        <a class="nav-link active" href="#memberships" data-member-rail-section="memberships">
+            <i class="fas fa-id-card fa-fw me-2" aria-hidden="true"></i> Memberships
+            <span class="visually-hidden">(Active)</span>
+        </a>
+        <a class="nav-link" href="{% url 'crm:follow_up_queue' %}" title="CRM follow-up queue">
+            <i class="fas fa-phone-alt fa-fw me-2" aria-hidden="true"></i> Follow Ups
+        </a>
+        <a class="nav-link" href="#payment-history" data-member-rail-section="payment-history">
+            <i class="fas fa-credit-card fa-fw me-2" aria-hidden="true"></i> Payment History
+        </a>
+        {% has_permission request.user 'MemberReportCard' 'view' as rail_report_card %}
+        {% has_permission request.user 'MemberPlan' 'view' as rail_view_plan %}
+        {% if rail_report_card or rail_view_plan or user.is_superuser %}
+        <a class="nav-link" href="{% url 'members:member_report_card_list' member.pk %}">
+            <i class="fas fa-clipboard-list fa-fw me-2" aria-hidden="true"></i> Report Card
+        </a>
+        {% endif %}
+        {% has_permission request.user 'MemberPlan' 'generate' as rail_gen_plan %}
+        {% if rail_gen_plan or rail_view_plan %}
+        <a class="nav-link" href="{% url 'members:member_plan_generate' member.pk %}">
+            <i class="fas fa-dumbbell fa-fw me-2" aria-hidden="true"></i> Workout History
+        </a>
+        <a class="nav-link" href="{% url 'members:member_diet_generate' member.pk %}">
+            <i class="fas fa-utensils fa-fw me-2" aria-hidden="true"></i> Diet History
+        </a>
+        {% endif %}
+        <span class="nav-link disabled text-muted" title="Coming soon" tabindex="-1" aria-disabled="true">
+            <i class="fas fa-file-upload fa-fw me-2" aria-hidden="true"></i> Upload Documents
+        </span>
+        {% if can_view_attendance %}
+        <a class="nav-link" href="#attendance" data-member-rail-section="attendance">
+            <i class="fas fa-calendar-check fa-fw me-2" aria-hidden="true"></i> Attendance
+        </a>
+        {% endif %}
+        {% if gym.allow_edit_member_profile and rail_can_edit or rail_can_edit_profile %}
+        <a class="nav-link" href="{% url 'members:member_biometric' member.pk %}">
+            <i class="fas fa-fingerprint fa-fw me-2" aria-hidden="true"></i> Biometric
+        </a>
+        {% endif %}
+        {% if rail_report_card or user.is_superuser %}
+        <a class="nav-link" href="{% url 'members:member_report_card_list' member.pk %}" title="Health assessments via report cards">
+            <i class="fas fa-heartbeat fa-fw me-2" aria-hidden="true"></i> Health Assessment
+        </a>
+        {% else %}
+        <span class="nav-link disabled text-muted" title="Coming soon" tabindex="-1" aria-disabled="true">
+            <i class="fas fa-heartbeat fa-fw me-2" aria-hidden="true"></i> Health Assessment
+        </span>
+        {% endif %}
+        {% if can_view_member_logs %}
+        <button type="button" class="nav-link text-start border-0 bg-transparent w-100" data-bs-toggle="modal" data-bs-target="#memberInfoModal">
+            <i class="fas fa-sticky-note fa-fw me-2" aria-hidden="true"></i> Member Notes
+        </button>
+        {% else %}
+        <span class="nav-link disabled text-muted" title="Coming soon" tabindex="-1" aria-disabled="true">
+            <i class="fas fa-sticky-note fa-fw me-2" aria-hidden="true"></i> Member Notes
+        </span>
+        {% endif %}
+    </nav>
+</aside>

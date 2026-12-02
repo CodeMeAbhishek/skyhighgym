@@ -1,0 +1,159 @@
+{# Kebab actions for membership table rows — all actions in one dropdown (GymOWl parity) #}
+{% load auth_extras %}
+{% load payment_tags %}
+{% load members_extras %}
+{% load membership_tags %}
+{% has_permission request.user 'MemberMembership' 'change' as can_edit_membership %}
+{% has_permission request.user 'MemberMembership' 'delete' as can_delete_membership %}
+{% has_permission request.user 'MemberMembership' 'convert' as can_convert_membership %}
+{% has_permission request.user 'Member' 'renew' as can_renew_member %}
+{% has_permission request.user 'MemberMembership' 'view' as can_view_membership_sections %}
+{% with whatsapp_link=membership_whatsapp_links|get_item:m.pk %}
+{% with m_active=m.get_status %}
+{% if can_edit_membership or can_delete_membership or can_convert_membership or can_renew_member or whatsapp_link or can_view_membership_sections %}
+<div class="dropdown d-inline-block">
+    <button type="button"
+            class="btn btn-sm btn-link text-secondary px-2"
+            id="membershipActions{{ m.pk }}"
+            data-bs-toggle="dropdown"
+            data-bs-auto-close="true"
+            data-bs-popper-config='{"strategy":"fixed"}'
+            aria-expanded="false"
+            aria-haspopup="true"
+            aria-label="More actions for this membership">
+        <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
+    </button>
+    <ul class="dropdown-menu dropdown-menu-end shg-actions-menu" aria-labelledby="membershipActions{{ m.pk }}">
+        {% if can_edit_membership %}
+        <li>
+            <a class="dropdown-item" href="{% url 'members:edit_membership' member.pk m.pk %}">
+                <i class="fas fa-edit fa-fw me-2" aria-hidden="true"></i> Edit
+            </a>
+        </li>
+        {% endif %}
+        {% if can_edit_membership and not m.transferred_to and m_active != 'Expired' and m_active != 'Expired - Transferred' and m_active != 'Unknown' %}
+            {% if m.is_suspended or m.freeze_pending %}
+            <li>
+                <a class="dropdown-item" href="{% url 'members:unfreeze_membership' member.pk m.pk %}">
+                    <i class="fas fa-play fa-fw me-2" aria-hidden="true"></i>
+                    {% if m.freeze_pending and not m.is_suspended %}Cancel freeze{% else %}Unfreeze{% endif %}
+                </a>
+            </li>
+            {% endif %}
+        {% endif %}
+        {% if whatsapp_api_ready and member.phone %}
+        <li>
+            <form method="post" action="{% url 'members:send_whatsapp_reminder' member.pk %}" class="px-0"
+                  onsubmit="return confirm('Send WhatsApp reminder for this membership to {{ member.name|escapejs }}?');">
+                {% csrf_token %}
+                <input type="hidden" name="membership_pk" value="{{ m.pk }}">
+                <button type="submit" class="dropdown-item">
+                    <i class="fab fa-whatsapp fa-fw me-2" aria-hidden="true"></i> WhatsApp
+                </button>
+            </form>
+        </li>
+        {% elif whatsapp_link %}
+        <li>
+            <a class="dropdown-item"
+               href="javascript:void(0)"
+               {% if 'javascript:alert' in whatsapp_link %}
+                   onclick="alert('Contact information issue');"
+               {% else %}
+                   onclick="(function(url) {
+                       const popupWidth = 834;
+                       const popupHeight = 1194;
+                       const left = Math.round((window.innerWidth - popupWidth) / 2);
+                       const top = Math.round((window.innerHeight - popupHeight) / 2);
+                       try {
+                           const popup = window.open(url, 'WhatsAppReminder',
+                             `width=${popupWidth},height=${popupHeight},left=${left},top=${top},resizable=yes,scrollbars=yes,status=yes`);
+                           if (!popup) window.location.href = url;
+                       } catch (e) { window.location.href = url; }
+                       return false;
+                   })('{{ whatsapp_link|escapejs }}');"
+               {% endif %}>
+                <i class="fab fa-whatsapp fa-fw me-2" aria-hidden="true"></i> WhatsApp
+            </a>
+        </li>
+        {% endif %}
+        {% if can_view_membership_sections and not m.transferred_to %}
+        <li>
+            <a class="dropdown-item" href="{% url 'members:member_id_card' member.pk m.pk %}" target="_blank" rel="noopener">
+                <i class="fas fa-id-card fa-fw me-2" aria-hidden="true"></i> Print ID Card
+            </a>
+        </li>
+        {% endif %}
+        {% if can_edit_membership and not m.transferred_to and m_active != 'Expired - Transferred' and m_active != 'Unknown' %}
+        {% if m_active != 'Expired' %}
+        {% if gym.allow_upgrade_membership %}
+        <li>
+            <a class="dropdown-item" href="{% url 'members:upgrade_membership' member.pk m.pk %}">
+                <i class="fas fa-level-up-alt fa-fw me-2" aria-hidden="true"></i> Upgrade
+            </a>
+        </li>
+        {% endif %}
+        {% if membership_settings.allow_freeze_membership and not m.is_suspended and not m.freeze_pending %}
+        <li>
+            <a class="dropdown-item" href="{% url 'members:freeze_membership' member.pk m.pk %}">
+                <i class="fas fa-snowflake fa-fw me-2" aria-hidden="true"></i> Freeze
+            </a>
+        </li>
+        {% endif %}
+        {% endif %}
+        {% if gym.allow_addon_days %}
+        <li>
+            <a class="dropdown-item" href="{% url 'members:addon_membership_days' member.pk m.pk %}">
+                <i class="fas fa-calendar-plus fa-fw me-2" aria-hidden="true"></i> Add-On Days
+            </a>
+        </li>
+        {% endif %}
+        {% endif %}
+        {% if can_renew_member %}
+        <li>
+            <a class="dropdown-item" href="{% url 'members:renew_member' member.pk %}">
+                <i class="fas fa-sync-alt fa-fw me-2" aria-hidden="true"></i> Renew Membership
+            </a>
+        </li>
+        {% endif %}
+        {% if can_edit_membership and not m.transferred_to and gym.allow_transfer_membership %}
+        <li>
+            <a class="dropdown-item" href="{% url 'members:transfer_membership' member.pk m.pk %}">
+                <i class="fas fa-arrow-right fa-fw me-2" aria-hidden="true"></i> Transfer
+            </a>
+        </li>
+        {% endif %}
+        {% if can_convert_membership %}
+        <li>
+            <a class="dropdown-item" href="{% url 'members:convert_membership' member.pk m.pk %}">
+                <i class="fas fa-exchange-alt fa-fw me-2" aria-hidden="true"></i>
+                {% if m.program_type == 'GP' or m.membership_type == 'Gym' %}Convert to Personal Programme{% else %}Convert to General Programme{% endif %}
+            </a>
+        </li>
+        {% endif %}
+        {% has_permission request.user 'PaymentHistory' 'invoice' as can_invoice_row %}
+        {% if can_invoice_row %}
+        {% with row_payment=member.payments.all|get_payment_for_membership:m %}
+        {% if row_payment %}
+        <li>
+            <a class="dropdown-item" href="{% url 'members:generate_invoice' member.pk row_payment.pk %}" target="_blank" rel="noopener">
+                <i class="fas fa-file-invoice fa-fw me-2" aria-hidden="true"></i> Invoice
+            </a>
+        </li>
+        {% endif %}
+        {% endwith %}
+        {% endif %}
+        {% if can_delete_membership and gym.allow_delete_membership %}
+        <li><hr class="dropdown-divider"></li>
+        <li>
+            <a class="dropdown-item text-danger" href="{% url 'members:delete_membership' member.pk m.pk %}">
+                <i class="fas fa-trash fa-fw me-2" aria-hidden="true"></i> Delete
+            </a>
+        </li>
+        {% endif %}
+    </ul>
+</div>
+{% else %}
+<span class="text-muted">—</span>
+{% endif %}
+{% endwith %}
+{% endwith %}

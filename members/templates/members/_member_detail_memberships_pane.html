@@ -1,0 +1,243 @@
+{% load auth_extras %}
+{% load members_extras %}
+{% load membership_tags %}
+
+<section id="memberships" class="member-profile-pane card member-profile-main-card mb-0 scroll-margin-top" data-profile-pane="memberships">
+    <div class="card-body">
+        <h1 class="h4 fw-bold mb-3">Memberships</h1>
+
+        <div class="member-personal-cells mb-5">
+            <div class="member-personal-cell">
+                <div class="info-label">Mobile Number</div>
+                <div class="info-value">{% if member.phone %}{{ member.phone }}{% endif %}</div>
+            </div>
+            <div class="member-personal-cell">
+                <div class="info-label">Email Address</div>
+                <div class="info-value text-break" id="memberEmailText">{% if member.email %}{{ member.email }}{% endif %}</div>
+            </div>
+            <div class="member-personal-cell">
+                <div class="info-label">DOB</div>
+                <div class="info-value">{% if member.dob %}{{ member.dob|date:"Y-m-d" }}{% endif %}</div>
+            </div>
+            <div class="member-personal-cell">
+                <div class="info-label">Anniversary Date</div>
+                <div class="info-value">{% if member.anniversary_date %}{{ member.anniversary_date|date:"Y-m-d" }}{% endif %}</div>
+            </div>
+            <div class="member-personal-cell">
+                <div class="info-label">Emergency Contact Name</div>
+                <div class="info-value">{{ member.emergency_contact_name|default:"" }}</div>
+            </div>
+            <div class="member-personal-cell">
+                <div class="info-label">Emergency Contact No</div>
+                <div class="info-value">{{ member.emergency_contact_number|default:"" }}</div>
+            </div>
+        </div>
+
+        {% if can_view_attendance and membership_frozen_today %}
+        <p class="mb-2"><span class="badge bg-info text-dark">Frozen — no gym entry</span>
+            <span class="small text-muted">Membership dates are paused; check-ins still record until you unfreeze.</span>
+        </p>
+        {% elif can_view_attendance and not membership_active_today %}
+        <p class="mb-2"><span class="badge bg-danger">No active membership today</span>
+            <span class="small text-muted">Check-ins still record. Use Biometric → Block if you need to stop door entry.</span>
+        </p>
+        {% endif %}
+
+        {% has_permission request.user 'MemberMembership' 'view' as can_view_membership_sections %}
+        {% if can_view_membership_sections %}
+        <ul class="nav membership-owl-tabs mb-0 flex-nowrap" id="membershipStatusTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="tab-active" data-bs-toggle="tab" data-bs-target="#pane-active" type="button" role="tab" aria-controls="pane-active" aria-selected="true">
+                    Active Membership
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-past" data-bs-toggle="tab" data-bs-target="#pane-past" type="button" role="tab" aria-controls="pane-past" aria-selected="false">
+                    Past Membership
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-upcoming" data-bs-toggle="tab" data-bs-target="#pane-upcoming" type="button" role="tab" aria-controls="pane-upcoming" aria-selected="false">
+                    Upcoming Membership
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-transferred" data-bs-toggle="tab" data-bs-target="#pane-transferred" type="button" role="tab" aria-controls="pane-transferred" aria-selected="false">
+                    <i class="fas fa-exchange-alt me-1" aria-hidden="true"></i>Transferred
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-freeze" data-bs-toggle="tab" data-bs-target="#pane-freeze" type="button" role="tab" aria-controls="pane-freeze" aria-selected="false">
+                    <i class="fas fa-snowflake me-1" aria-hidden="true"></i>Freeze
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-referral-pt" data-bs-toggle="tab" data-bs-target="#pane-referral-pt" type="button" role="tab" aria-controls="pane-referral-pt" aria-selected="false">
+                    Referral PT
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-group" data-bs-toggle="tab" data-bs-target="#pane-group" type="button" role="tab" aria-controls="pane-group" aria-selected="false">
+                    <i class="fas fa-users me-1" aria-hidden="true"></i>Group Members
+                </button>
+            </li>
+        </ul>
+
+        <div class="tab-content membership-owl-tab-content" id="membershipStatusTabContent">
+            <div class="tab-pane fade show active" id="pane-active" role="tabpanel" aria-labelledby="tab-active" tabindex="0">
+                <div class="membership-owl-panel">
+                <h2 class="membership-owl-panel-title">Active Membership</h2>
+                {% include 'members/_membership_gymowl_table.html' with membership_rows=membership_tabs_active empty_message="No active memberships." %}
+                </div>
+            </div>
+            <div class="tab-pane fade" id="pane-past" role="tabpanel" aria-labelledby="tab-past" tabindex="0">
+                <div class="membership-owl-panel">
+                <h2 class="membership-owl-panel-title">Past Membership</h2>
+                {% include 'members/_membership_gymowl_table.html' with membership_rows=membership_tabs_past empty_message="No past memberships." %}
+                </div>
+            </div>
+            <div class="tab-pane fade" id="pane-upcoming" role="tabpanel" aria-labelledby="tab-upcoming" tabindex="0">
+                <div class="membership-owl-panel">
+                <h2 class="membership-owl-panel-title">Upcoming Membership</h2>
+                {% include 'members/_membership_gymowl_table.html' with membership_rows=membership_tabs_upcoming empty_message="No upcoming memberships scheduled." %}
+                </div>
+            </div>
+            <div class="tab-pane fade" id="pane-transferred" role="tabpanel" aria-labelledby="tab-transferred" tabindex="0">
+                <div class="membership-owl-panel">
+                <h2 class="membership-owl-panel-title">Transferred</h2>
+                {% if not has_transferred_memberships %}
+                <div class="text-center text-muted py-4">
+                    <i class="fas fa-exchange-alt fa-2x mb-2 d-block" aria-hidden="true"></i>
+                    <p class="mb-0">No transferred memberships for this member yet.</p>
+                </div>
+                {% else %}
+                {% if transferred_away_memberships %}
+                <h3 class="membership-owl-subtitle">Transferred away</h3>
+                <div class="table-responsive mb-4">
+                    <table class="table table-sm align-middle membership-gymowl-table mb-0">
+                        <thead>
+                            <tr>
+                                <th>Period</th>
+                                <th>Plan</th>
+                                <th>Trainer</th>
+                                <th>Transferred to</th>
+                                <th>When</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for m in transferred_away_memberships %}
+                            <tr>
+                                <td>{{ m.start_date|date:"d-m-Y" }} → {{ m.end_date|date:"d-m-Y" }}</td>
+                                <td>{% if m.package %}{{ m.package.name }}{% else %}{{ m.plan }}{% endif %}</td>
+                                <td>{% firstof m.assigned_trainer.name m.trainer.name "" %}</td>
+                                <td>
+                                    {% if m.transferred_to %}
+                                    <a href="{% url 'members:member_detail' m.transferred_to.pk %}">{{ m.transferred_to.name }}</a>
+                                    {% endif %}
+                                </td>
+                                <td>{% if m.transferred_at %}{{ m.transferred_at|date:"d-m-Y H:i" }}{% endif %}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endif %}
+                {% if transferred_in_memberships %}
+                <h3 class="membership-owl-subtitle">Transferred in</h3>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle membership-gymowl-table mb-0">
+                        <thead>
+                            <tr>
+                                <th>Period</th>
+                                <th>Plan</th>
+                                <th>Trainer</th>
+                                <th>Transferred from</th>
+                                <th>When</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for m in transferred_in_memberships %}
+                            <tr>
+                                <td>{{ m.start_date|date:"d-m-Y" }} → {{ m.end_date|date:"d-m-Y" }}</td>
+                                <td>{% if m.package %}{{ m.package.name }}{% else %}{{ m.plan }}{% endif %}</td>
+                                <td>{% firstof m.assigned_trainer.name m.trainer.name "" %}</td>
+                                <td>
+                                    {% if m.transferred_from %}
+                                    <a href="{% url 'members:member_detail' m.transferred_from.pk %}">{{ m.transferred_from.name }}</a>
+                                    {% endif %}
+                                </td>
+                                <td>{% if m.transferred_at %}{{ m.transferred_at|date:"d-m-Y H:i" }}{% endif %}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endif %}
+                {% endif %}
+                </div>
+            </div>
+            <div class="tab-pane fade" id="pane-freeze" role="tabpanel" aria-labelledby="tab-freeze" tabindex="0">
+                <div class="membership-owl-panel">
+                <h2 class="membership-owl-panel-title">Freeze</h2>
+                {% if membership_tabs_freeze %}
+                {% include 'members/_membership_gymowl_table.html' with membership_rows=membership_tabs_freeze empty_message="No frozen memberships." %}
+                {% else %}
+                <p class="text-muted text-center py-4 mb-0">No frozen membership periods on file.</p>
+                {% endif %}
+                {% if freeze_events %}
+                <h3 class="membership-owl-subtitle">Freeze history</h3>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0 align-middle">
+                        <thead>
+                            <tr>
+                                <th>Start</th>
+                                <th>End</th>
+                                <th>Status</th>
+                                <th>Fee</th>
+                                <th>Days applied</th>
+                                <th>Device block</th>
+                                <th>Reason</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for fe in freeze_events %}
+                            <tr>
+                                <td>{{ fe.start_date|date:"d-m-Y" }}</td>
+                                <td>{{ fe.end_date|date:"d-m-Y"|default:"" }}</td>
+                                <td>{{ fe.get_status_display }}</td>
+                                <td>{% if fe.fee_amount %}₹{{ fe.fee_amount }}{% endif %}</td>
+                                <td>{{ fe.days_applied }}</td>
+                                <td>{% if fe.also_blocked_device %}Yes{% else %}No{% endif %}</td>
+                                <td>{{ fe.reason|default:""|truncatechars:40 }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endif %}
+                </div>
+            </div>
+            <div class="tab-pane fade" id="pane-referral-pt" role="tabpanel" aria-labelledby="tab-referral-pt" tabindex="0">
+                <div class="membership-owl-panel">
+                <h2 class="membership-owl-panel-title">Referral PT</h2>
+                <div class="text-center text-muted py-4 empty-state">
+                    <i class="fas fa-user-friends fa-2x mb-2 d-block" aria-hidden="true"></i>
+                    <p class="mb-0">Referral personal training packages will appear here.</p>
+                    <p class="small">No Referral PT rows are linked to this profile yet.</p>
+                </div>
+                </div>
+            </div>
+            <div class="tab-pane fade" id="pane-group" role="tabpanel" aria-labelledby="tab-group" tabindex="0">
+                <div class="membership-owl-panel">
+                <h2 class="membership-owl-panel-title">Group Members</h2>
+                <div class="text-center text-muted py-4 empty-state">
+                    <i class="fas fa-users fa-2x mb-2 d-block" aria-hidden="true"></i>
+                    <p class="mb-0">Group class memberships will appear here.</p>
+                    <p class="small">Connect group packages to show members in this panel.</p>
+                </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</section>
