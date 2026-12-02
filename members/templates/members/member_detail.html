@@ -292,13 +292,16 @@
         border: 1px solid #d6d6d6;
         border-radius: 0.5rem;
         background: #f4f4f4;
-        overflow: hidden;
+        /* Do NOT use overflow:hidden here — it clips the last-row phone/values against the rounded border. */
+        overflow: visible;
     }
     .member-personal-cell {
-        padding: 0.85rem 1.1rem;
-        min-height: 0;
+        padding: 1rem 1.15rem 1.2rem;
+        min-height: 4.75rem;
         border-right: 1px solid #d6d6d6;
         border-bottom: 1px solid #d6d6d6;
+        overflow: visible;
+        box-sizing: border-box;
     }
     .member-personal-cell:nth-child(3n) { border-right: 0; }
     .member-personal-cell:nth-last-child(-n+3) { border-bottom: 0; }
@@ -306,16 +309,17 @@
         font-size: 0.95rem;
         font-weight: 700;
         color: #212529;
-        margin-bottom: 0.35rem;
-        line-height: 1.25;
+        margin-bottom: 0.45rem;
+        line-height: 1.3;
     }
     .member-personal-cells .info-value {
-        font-size: 0.88rem;
+        font-size: 0.9rem;
         color: #212529;
-        line-height: 1.35;
+        line-height: 1.5;
         overflow-wrap: anywhere;
         word-break: break-word;
-        min-height: 1.2rem;
+        min-height: 1.5rem;
+        padding-bottom: 0.15rem; /* keep glyph bottoms clear of the cell edge */
     }
     .member-personal-cells .info-value.is-phone {
         font-variant-numeric: tabular-nums;
@@ -543,14 +547,13 @@
         }
         .member-profile-main-card .card-body { padding: 1rem 0.75rem; }
         .member-profile-title { font-size: 1.4rem; }
-        .member-personal-cells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .member-personal-cell { padding: 0.85rem 1rem; min-height: 0; border-right: 1px solid #d6d6d6; border-bottom: 1px solid #d6d6d6; }
+        .member-personal-cells { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 1rem !important; }
+        .member-personal-cell { padding: 1rem 1.05rem 1.15rem; min-height: 4.5rem; border-right: 1px solid #d6d6d6; border-bottom: 1px solid #d6d6d6; }
         .member-personal-cell:nth-child(3n) { border-right: 1px solid #d6d6d6; }
         .member-personal-cell:nth-child(2n) { border-right: 0; }
         .member-personal-cell:nth-last-child(-n+3) { border-bottom: 1px solid #d6d6d6; }
         .member-personal-cell:nth-last-child(-n+2) { border-bottom: 0; }
-        .member-personal-cells .info-label { font-size: 0.9rem; margin-bottom: 0.3rem; }
-        .member-personal-cells { margin-bottom: 1rem !important; }
+        .member-personal-cells .info-label { font-size: 0.9rem; margin-bottom: 0.4rem; }
         .membership-gymowl-table td { padding: 0.7rem 0.45rem; }
         .membership-gymowl-table th:first-child,
         .membership-gymowl-table td:first-child { padding-left: 0.75rem; }
