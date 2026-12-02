@@ -50,6 +50,7 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 - **BLOCK = `DATA DELETE USERINFO PIN=<pin>`** — removes user+biometric template from device
 - **ENROLL/UNBLOCK = `DATA UPDATE USERINFO PIN=<pin>\tName=<name>\tPrivilege=0\tCard=`**
 - After BLOCK + UNBLOCK: member must physically re-enroll biometric at the reader — hardware limitation
+- **Face templates do NOT sync between devices** — `DATA UPDATE USERINFO` pushes the user record to all devices, but the face/fingerprint template is stored locally on each device; member must enroll face physically at every device they use
 
 ## ZAM180-NF firmware limitations (confirmed 2026-12-01)
 - USERINFO fields via ADMS: **PIN, Name, Privilege, Card only** — no Enabled/AccGroup/TimeZone
