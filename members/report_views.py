@@ -90,6 +90,7 @@ def payment_list(request):
         invoice_from = invoice_to = due_from = due_to = None
         payment_method = ''
         payment_type = ''
+        created_by = ''
         kpi_raw = request.GET.get('kpi') or request.GET.get('payment_type_hub') or ''
     else:
         date_from = parse_report_date(request.GET.get('date_from') or request.GET.get('from'), default_from)
@@ -117,6 +118,11 @@ def payment_list(request):
 
         payment_method = (request.GET.get('payment_method') or request.GET.get('method') or '').strip()
         payment_type = (request.GET.get('payment_type') or request.GET.get('type') or '').strip()
+        created_by = (
+            request.GET.get('created_by')
+            or request.GET.get('staff')
+            or ''
+        ).strip()
         kpi_raw = request.GET.get('kpi') or request.GET.get('payment_type_hub') or ''
 
     base_qs = sales_payments_qs(
@@ -128,6 +134,7 @@ def payment_list(request):
         due_to=due_to,
         payment_method=payment_method,
         payment_type=payment_type,
+        created_by=created_by,
         search='',
     )
     kpis = payment_hub_kpis(base_qs)
@@ -140,6 +147,15 @@ def payment_list(request):
         'payment_count': kpis['revenue_count'],
         **kpis,
     }
+
+    from django.contrib.auth import get_user_model
+
+    User = get_user_model()
+    staff_choices = (
+        User.objects.filter(recorded_payments__isnull=False)
+        .distinct()
+        .order_by('first_name', 'last_name', 'username')
+    )
 
     paginator = Paginator(qs, 50)
     page_obj = paginator.get_page(request.GET.get('page'))
@@ -159,6 +175,8 @@ def payment_list(request):
             'due_to': due_to,
             'payment_method': payment_method,
             'payment_type': payment_type,
+            'created_by': created_by,
+            'staff_choices': staff_choices,
             'method_choices': PaymentHistory._meta.get_field('payment_method').choices,
             'type_choices': PaymentHistory.PAYMENT_TYPE_CHOICES,
         },

@@ -101,7 +101,28 @@ class Phase4ReportsTests(TestCase):
         resp = self.client.get(reverse('members:payment_list'))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'Staff')
+        self.assertContains(resp, 'Created by')
         self.assertContains(resp, 'Report Admin')
+
+    def test_payment_list_filters_by_created_by(self):
+        other = User.objects.create_user('other_staff', password='pass')
+        PaymentHistory.objects.create(
+            member=self.active,
+            payment_date=date.today(),
+            amount=Decimal('50.00'),
+            rem_amount=Decimal('0'),
+            payment_type='GYM',
+            payment_method='CASH',
+            invoice_number='INV-OTHER',
+            created_by=other,
+        )
+        resp = self.client.get(
+            reverse('members:payment_list'),
+            {'created_by': str(self.user.pk)},
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'INV-R1')
+        self.assertNotContains(resp, 'INV-OTHER')
 
     def test_balance_due_report(self):
         resp = self.client.get(reverse('members:report_balance_due'))

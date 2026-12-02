@@ -61,6 +61,7 @@ def sales_payments_qs(
     due_to: Optional[date] = None,
     payment_method: str = '',
     payment_type: str = '',
+    created_by: str | int | None = None,
     search: str = '',
 ):
     """
@@ -70,6 +71,7 @@ def sales_payments_qs(
     - payment_date: date_from / date_to
     - invoice: invoice_from / invoice_to on Coalesce(invoice_date, payment_date)
     - due: due_from / due_to on rem_amount_due_date (GymOWl Due Date)
+    - created_by: staff user id who recorded the payment
     """
     date_from, date_to = normalize_date_bounds(date_from, date_to)
     invoice_from, invoice_to = normalize_date_bounds(invoice_from, invoice_to)
@@ -106,6 +108,9 @@ def sales_payments_qs(
     ptype = (payment_type or '').strip().upper()
     if ptype in {'GYM', 'PP'}:
         qs = qs.filter(payment_type=ptype)
+    created_by_raw = str(created_by or '').strip()
+    if created_by_raw.isdigit():
+        qs = qs.filter(created_by_id=int(created_by_raw))
     term = (search or '').strip()
     if term:
         qs = qs.filter(

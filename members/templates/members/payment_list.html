@@ -251,6 +251,17 @@
                     </select>
                 </div>
                 <div class="col-6 col-md-3">
+                    <label class="form-label" for="created_by">Created by</label>
+                    <select class="form-select" id="created_by" name="created_by">
+                        <option value="">All staff</option>
+                        {% for u in staff_choices %}
+                        <option value="{{ u.pk }}" {% if created_by == u.pk|stringformat:"s" %}selected{% endif %}>
+                            {{ u.get_full_name|default:u.username }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-6 col-md-3">
                     <button type="submit" class="btn btn-primary w-100">
                         <i class="fas fa-check" aria-hidden="true"></i> Apply
                     </button>
