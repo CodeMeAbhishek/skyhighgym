@@ -13,7 +13,7 @@
     {% elif template_size == 'DOUBLE_A5' %}
     @page { size: A4 landscape; margin: 0; }
     {% else %}
-    @page { size: A4; margin: 0; }
+    @page { size: A4; margin: 7mm; }
     {% endif %}
     .shg-inv {
         --inv-brand-override: {{ gym.accent_color|default:'#1a1a1a' }};
@@ -263,5 +263,29 @@
     })();
     {% endif %}
 })();
+
+/* Chromium zoom changes layout size, so print pagination shrinks with it.
+   transform:scale does not, and would still spill onto page 2. */
+function fitInvoiceSheet() {
+    var wrap = document.querySelector('.invoice-wrap');
+    var page = document.querySelector('.invoice-page');
+    if (!wrap || !page) return;
+    var size = wrap.getAttribute('data-template-size') || 'A4';
+    if (size === 'DOUBLE_A5') return;
+    var pageMm = size === 'A5' ? 210 : 297;
+    var printable = (pageMm - 14) * 96 / 25.4;
+    page.style.zoom = '1';
+    var needed = page.scrollHeight;
+    if (needed > printable + 1) {
+        page.style.zoom = String(Math.max(0.68, printable / needed));
+    }
+}
+window.addEventListener('beforeprint', fitInvoiceSheet);
+window.addEventListener('afterprint', function () {
+    var page = document.querySelector('.invoice-page');
+    if (page) page.style.zoom = '';
+});
+if (document.readyState === 'complete') fitInvoiceSheet();
+else window.addEventListener('load', fitInvoiceSheet);
 </script>
 {% endblock %}

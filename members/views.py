@@ -5255,7 +5255,7 @@ def _build_invoice_context(payment):
         'rate': f"{display_amount:,.0f}",
         'amount': f"{display_amount:,.0f}",
         'invoice_amount': f"{display_amount:,.0f}",
-        'invoice_date': inv_date.strftime('%d/%m/%Y') if hasattr(inv_date, 'strftime') else str(inv_date),
+        'invoice_date': inv_date.strftime('%d-%m-%Y') if hasattr(inv_date, 'strftime') else str(inv_date),
         'is_refund': is_refund,
         'refund_info': refund_info,
         'member': member,
@@ -5287,27 +5287,49 @@ def _build_invoice_context(payment):
 
     # Staff who recorded the payment (created_by) is internal-only — never print on invoices.
 
-    # GymOWl-style Payment log (one row for this face payment).
-    pay_date = payment.payment_date or inv_date
-    pay_date_str = (
-        pay_date.strftime('%d-%m-%Y') if hasattr(pay_date, 'strftime') else str(pay_date or '')
-    )
-    log_amount = (
-        f"{taxable:,.2f}" if (show_taxes and taxable is not None) else f"{display_amount:,.2f}"
-    )
+    # GymOWl payment log: every receipt on this membership, not only the open bill.
+    def _log_money(value):
+        return f'{Decimal(str(value or 0)):,.2f}'
+
+    if is_refund:
+        log_payments = [payment]
+    else:
+        log_qs = PaymentHistory.objects.filter(member=member, refers_to__isnull=True)
+        if period is not None:
+            log_qs = log_qs.filter(period=period)
+        else:
+            log_qs = log_qs.filter(pk=payment.pk)
+        log_payments = list(log_qs.order_by('payment_date', 'pk'))
+        if not any(row.pk == payment.pk for row in log_payments):
+            log_payments.append(payment)
+
+    payment_log = []
+    for row in log_payments:
+        row_paid = Decimal(str(row.amount or 0))
+        row_taxes = bool(getattr(row, 'apply_taxes', False))
+        row_cgst = Decimal(str(row.cgst_amount or 0)) if row_taxes else Decimal('0')
+        row_sgst = Decimal(str(row.sgst_amount or 0)) if row_taxes else Decimal('0')
+        row_taxable = row_paid - row_cgst - row_sgst if row_taxes else row_paid
+        row_date = row.payment_date or inv_date
+        row_bill = (row.invoice_number or '').strip() or f'{row.pk:03d}'
+        payment_log.append({
+            'id': row.pk,
+            'receipt_no': row_bill,
+            'amount': _log_money(row_taxable),
+            'cgst': _log_money(row_cgst) if row_taxes else '—',
+            'sgst': _log_money(row_sgst) if row_taxes else '—',
+            'amount_paid': _log_money(row_paid),
+            'mode': (
+                row.get_payment_method_display()
+                if row.payment_method
+                else (row.payment_method or '')
+            ) or '—',
+            'date': row_date.strftime('%d-%m-%Y') if hasattr(row_date, 'strftime') else str(row_date or ''),
+            # GymOWl prints a counter label, not the staff username.
+            'received_by': 'Admin',
+        })
     invoice_data['show_payment_log'] = True
-    invoice_data['payment_log'] = [
-        {
-            'id': payment.pk,
-            'receipt_no': bill_no,
-            'amount': log_amount,
-            'cgst': f"{(cgst or Decimal('0')):,.2f}" if show_taxes else '—',
-            'sgst': f"{(sgst or Decimal('0')):,.2f}" if show_taxes else '—',
-            'amount_paid': f"{display_amount:,.2f}",
-            'mode': payment_mode_label,
-            'date': pay_date_str,
-        }
-    ]
+    invoice_data['payment_log'] = payment_log
 
     try:
         duration_text = None
@@ -5470,6 +5492,48 @@ def _build_invoice_context(payment):
         (line.get('start_date') or line.get('end_date'))
         for line in (invoice_data.get('invoice_lines') or [])
     )
+
+    # GymOWl face totals. Plan / Grand / Payable are the sale, not this installment.
+    # Discount is the sale discount only — unpaid balance is its own line.
+    paid = Decimal(str(display_amount or 0))
+    balance = Decimal(str(payment.rem_amount or 0))
+    if balance < 0:
+        balance = Decimal('0')
+    sale_total = list_price if list_price > 0 else paid
+    if sale_total < paid + balance:
+        sale_total = paid + balance
+    face_discount = coupon_disc if coupon_disc > 0 else Decimal('0')
+    face_surcharge = Decimal(str(getattr(payment, 'surcharge_amount', 0) or 0))
+    payable = sale_total - face_discount + face_surcharge
+    if payable < 0:
+        payable = Decimal('0')
+
+    def _inr(value):
+        return f'{Decimal(str(value or 0)):,.2f}'
+
+    invoice_data['grand_total'] = _inr(sale_total)
+    invoice_data['discount_display'] = _inr(face_discount)
+    invoice_data['surcharge_display'] = _inr(face_surcharge)
+    invoice_data['payable_amount'] = _inr(payable)
+    invoice_data['amount_paid'] = _inr(paid)
+    invoice_data['balance_amount'] = _inr(balance)
+    half = (tax_rate / Decimal('2')) if tax_rate and tax_rate > 0 else Decimal('0')
+    half_q = half.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    if half_q == half_q.to_integral_value():
+        invoice_data['gst_half_label'] = str(int(half_q))
+    else:
+        invoice_data['gst_half_label'] = format(half_q.normalize(), 'f')
+
+    lines = invoice_data.get('invoice_lines') or []
+    if len(lines) == 1:
+        lines[0]['plan_amount'] = invoice_data['grand_total']
+    else:
+        for line in lines:
+            raw = str(line.get('amount') or '0').replace(',', '')
+            try:
+                line['plan_amount'] = _inr(Decimal(raw))
+            except Exception:
+                line['plan_amount'] = line.get('amount') or '0.00'
 
     return invoice_data
 

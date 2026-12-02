@@ -121,9 +121,13 @@ class InvoicePrintingTests(TestCase):
         ctx = _build_invoice_context(payment)
         html = render_to_string('members/_invoice_document.html', ctx)
 
-        self.assertIn('GST NO', html)
+        self.assertIn('GST No', html)
         self.assertIn('₹90.00', html)
-        self.assertIn('Paid amount (incl. GST)', html)
+        self.assertIn('Amount Paid', html)
+        self.assertIn('Payable Amount', html)
+        self.assertIn('BILL FROM', html)
+        self.assertIn('BILL TO', html)
+        self.assertIn('Plan Amount', html)
         self.assertIn('AXIS QR', html)
 
     def test_invoice_html_shows_member_email(self):
@@ -144,9 +148,9 @@ class InvoicePrintingTests(TestCase):
         payment.save(update_fields=['created_by'])
         ctx = _build_invoice_context(payment)
         html = render_to_string('members/_invoice_document.html', ctx)
-        self.assertNotIn('Received by', html)
+        self.assertIn('Received by', html)
         self.assertNotIn('inv_staff', html)
-        self.assertNotIn('received_by', ctx.get('payment_log', [{}])[0])
+        self.assertEqual(ctx.get('payment_log', [{}])[0].get('received_by'), 'Admin')
 
     def test_wizard_comments_persist_to_payment_notes(self):
         from django.contrib.auth import get_user_model

@@ -22,13 +22,13 @@
         {% elif template_size == 'DOUBLE_A5' %}
         @page { size: A4 landscape; margin: 0; }
         {% else %}
-        @page { size: A4; margin: 0; }
+        @page { size: A4; margin: 7mm; }
         {% endif %}
         .invoice-page {
             width: 100%;
             max-width: {% if template_size == 'A5' or template_size == 'DOUBLE_A5' %}148mm{% else %}210mm{% endif %};
             margin: {% if for_email %}0{% else %}20px auto{% endif %};
-            padding: {% if for_email %}{% if template_size == 'A5' or template_size == 'DOUBLE_A5' %}8mm 8mm 10mm{% else %}15mm 12mm 18mm{% endif %}{% else %}{% if template_size == 'A5' or template_size == 'DOUBLE_A5' %}14px 12px 18px{% else %}22px 20px 28px{% endif %}{% endif %};
+            padding: {% if for_email %}0{% else %}{% if template_size == 'A5' or template_size == 'DOUBLE_A5' %}14px 12px 18px{% else %}22px 20px 28px{% endif %}{% endif %};
             background: #fff;
             box-shadow: {% if for_email %}none{% else %}0 2px 14px rgba(15,23,42,0.08){% endif %};
         }
@@ -143,6 +143,21 @@
         .shg-inv__sign-img { max-width: 180px; max-height: 70px; display: block; margin-left: auto; }
         .shg-inv__sign-img--inline { margin: 0.35rem 0 0; margin-left: 0; max-height: 48px; max-width: 140px; }
         .shg-inv__sign-line { border-bottom: 1px solid #1a2332; height: 0.35rem; margin-bottom: 0.25rem; }
+        .shg-inv { font-size: 10px; line-height: 1.3; }
+        .shg-inv__head, .shg-inv__parties, .shg-inv__summary, .shg-inv__signoff, .shg-inv__kv,
+        .shg-inv__items, .shg-inv__paylog-table { width: 100%; border-collapse: collapse; }
+        .shg-inv__title-cell { text-align: center; font-size: 14px; font-weight: 700; }
+        .shg-inv__bill-cell { text-align: right; font-size: 10px; }
+        .shg-inv__logo { height: 42px; max-width: 120px; }
+        .shg-inv__party-label { font-size: 11px; font-weight: 800; margin: 0 0 3px; }
+        .shg-inv__kv th { text-align: left; font-weight: 700; width: 108px; vertical-align: top; padding: 1px 6px 1px 0; }
+        .shg-inv__kv td, .shg-inv__head td, .shg-inv__summary td, .shg-inv__signoff td { vertical-align: top; padding: 1px 4px; }
+        .shg-inv__items th, .shg-inv__paylog-table th { background: #333; color: #fff; font-weight: 700; text-align: left; padding: 3px 4px; }
+        .shg-inv__items td, .shg-inv__paylog-table td { padding: 2px 4px; border-bottom: 1px solid #ddd; }
+        .shg-inv__amt, .shg-inv__summary-due, .shg-inv__member-sign { text-align: right; }
+        .shg-inv__paylog-title, .shg-inv__terms-title { text-align: center; font-size: 12px; font-weight: 700; margin: 6px 0 3px; }
+        .shg-inv__terms-body { font-size: 8px; line-height: 1.25; }
+        .shg-inv__auth-by { text-align: left; }
         .visually-hidden {
             position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
             overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
