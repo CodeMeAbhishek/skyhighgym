@@ -61,7 +61,8 @@ class Command(BaseCommand):
             qs = qs.filter(pk__in=id_filter)
 
         affected = []
-        for member in qs.iterator():
+        # list() — Supabase transaction pooler cannot keep server-side cursors (iterator)
+        for member in list(qs):
             if not member_should_skip_expiry_block(member, today, grace_days=0):
                 continue
             latest = None
