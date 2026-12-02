@@ -189,24 +189,25 @@
 
         <div class="wizard-section js-gp-block">
           <h3 class="wizard-section-title">GP package &amp; dates</h3>
-          <div class="mb-3">
-            <span class="form-label required-asterisk">{{ form.package.label }}</span>
-            {% include "members/_package_category_picker.html" with field=form.package packages_by_category=gp_packages_by_category selected_package_id=form.package.value input_name="package" picker_id="renewPkgPicker" %}
-            {{ form.package }}
-          </div>
           <div class="row g-3">
-            <div class="col-md-4">
+            <div class="col-md-6">
+              <label class="form-label required-asterisk" for="{{ form.package.id_for_label }}">{{ form.package.label }}</label>
+              {{ form.package }}
+              {% if form.package.help_text %}<div class="form-text">{{ form.package.help_text }}</div>{% endif %}
+              {% if form.package.errors %}<div class="field-error">{{ form.package.errors }}</div>{% endif %}
+            </div>
+            <div class="col-md-3">
               <label class="form-label required-asterisk" for="{{ form.renewal_start_date.id_for_label }}">{{ form.renewal_start_date.label }}</label>
               {{ form.renewal_start_date }}
               {% if form.renewal_start_date.help_text %}<div class="form-text">{{ form.renewal_start_date.help_text }}</div>{% endif %}
               {% if form.renewal_start_date.errors %}<div class="field-error">{{ form.renewal_start_date.errors }}</div>{% endif %}
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3">
               <label class="form-label" for="{{ form.renewal_end_date.id_for_label }}">{{ form.renewal_end_date.label }}</label>
               {{ form.renewal_end_date }}
               {% if form.renewal_end_date.help_text %}<div class="form-text">{{ form.renewal_end_date.help_text }}</div>{% endif %}
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3">
               <label class="form-label" for="{{ form.add_on_days.id_for_label }}">{{ form.add_on_days.label }}</label>
               {{ form.add_on_days }}
             </div>
@@ -219,7 +220,7 @@
           </div>
           <div class="form-check mt-3">
             <input class="form-check-input" type="checkbox" name="add_pp_ui" id="id_add_pp_ui"
-                   {% if form.add_pp.value %}checked{% endif %}>
+                   {% if form.add_pp.value or form.renew_pp.value %}checked{% endif %}>
             <label class="form-check-label" for="id_add_pp_ui">
               Also add / renew Personal Programme on the <strong>same invoice</strong>
             </label>
@@ -450,8 +451,6 @@ document.addEventListener('DOMContentLoaded', function () {
     return checked ? checked.value : 'GP';
   }
   function selectedGpPackageId() {
-    var checked = document.querySelector('#renewPkgPicker input[name="package"]:checked');
-    if (checked && checked.value) return checked.value;
     return packageSelect && packageSelect.value ? packageSelect.value : '';
   }
   function money(el) {
@@ -459,8 +458,15 @@ document.addEventListener('DOMContentLoaded', function () {
     var n = parseFloat(el.value);
     return isNaN(n) ? 0 : n;
   }
+  function ensureToday(input) {
+    if (!input || input.value) return;
+    var now = new Date();
+    input.value = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+  }
   function calcEndFromPackage(packageId, startInput, addOnEl, endInput, legacyPlanInput) {
-    if (!startInput || !endInput || !startInput.value || !packageId) return;
+    if (!startInput || !endInput || !packageId) return;
+    ensureToday(startInput);
+    if (!startInput.value) return;
     var meta = PACKAGE_META[String(packageId)];
     if (!meta) return;
     var parts = startInput.value.split('-');
@@ -482,6 +488,15 @@ document.addEventListener('DOMContentLoaded', function () {
     if (addOn) endDate.setDate(endDate.getDate() + addOn);
     endInput.value = endDate.getFullYear() + '-' + pad(endDate.getMonth() + 1) + '-' + pad(endDate.getDate());
     if (legacyPlanInput && meta.legacy_plan) legacyPlanInput.value = meta.legacy_plan;
+  }
+
+  function syncRem(payable) {
+    if (!remInput || remInput.dataset.touched === '1') return;
+    var paid = money(amountInput);
+    remInput.value = Math.max(0, Math.round((payable - paid) * 100) / 100).toFixed(2);
+    if (typeof window.shgSyncRemDueDate === 'function') {
+      window.shgSyncRemDueDate(remInput, form);
+    }
   }
 
   function refreshSale() {
@@ -515,9 +530,10 @@ document.addEventListener('DOMContentLoaded', function () {
         paid = payable;
       }
       lastPayable = payable;
-      if (remInput && !remInput.dataset.touched) {
-        remInput.value = Math.max(0, Math.round((payable - paid) * 100) / 100).toFixed(2);
-      }
+      syncRem(payable);
+    } else if (program === 'PP') {
+      lastPayable = list;
+      if (salePayable) salePayable.textContent = '₹' + list.toFixed(2);
     }
     if (typeof window.shgSyncRemDueDate === 'function') {
       window.shgSyncRemDueDate(remInput, form);
@@ -562,7 +578,7 @@ document.addEventListener('DOMContentLoaded', function () {
   function syncEnds() {
     calcEndFromPackage(selectedGpPackageId(), startDateInput, addOnInput, endDateInput, planSelect);
     calcEndFromPackage(ppPackageSelect && ppPackageSelect.value, ppStartDate, null, ppEndDate, ppPlan);
-    if (ppAmountInput && ppPackageSelect && ppPackageSelect.value && !ppAmountInput.dataset.touched) {
+    if (ppAmountInput && ppPackageSelect && ppPackageSelect.value && ppAmountInput.dataset.touched !== '1') {
       var meta = PACKAGE_META[String(ppPackageSelect.value)];
       if (meta && meta.base_rate) ppAmountInput.value = meta.base_rate;
     }
@@ -577,18 +593,16 @@ document.addEventListener('DOMContentLoaded', function () {
   });
   if (addPpUi) addPpUi.addEventListener('change', function () { toggleBlocks(); syncEnds(); });
 
-  document.querySelectorAll('#renewPkgPicker input[name="package"]').forEach(function (radio) {
-    radio.addEventListener('change', function () {
-      if (packageSelect) packageSelect.value = radio.value;
+  if (packageSelect) {
+    packageSelect.addEventListener('change', function () {
       if (amountInput) {
         delete amountInput.dataset.touched;
         delete amountInput.dataset.listPrice;
       }
+      if (remInput) delete remInput.dataset.touched;
       syncEnds();
     });
-    if (radio.checked && packageSelect) packageSelect.value = radio.value;
-  });
-  if (packageSelect) packageSelect.addEventListener('change', syncEnds);
+  }
   if (ppPackageSelect) {
     ppPackageSelect.addEventListener('change', function () {
       if (ppAmountInput) delete ppAmountInput.dataset.touched;
@@ -598,14 +612,17 @@ document.addEventListener('DOMContentLoaded', function () {
   if (addOnInput) addOnInput.addEventListener('input', syncEnds);
   if (startDateInput) startDateInput.addEventListener('change', syncEnds);
   if (ppStartDate) ppStartDate.addEventListener('change', syncEnds);
-  if (discountEl) discountEl.addEventListener('input', refreshSale);
+  if (discountEl) {
+    discountEl.addEventListener('input', function () {
+      if (remInput) delete remInput.dataset.touched;
+      refreshSale();
+    });
+  }
   if (amountInput) {
     amountInput.addEventListener('input', function () {
       amountInput.dataset.touched = '1';
-      if (remInput && !remInput.dataset.touched) {
-        remInput.value = Math.max(0, Math.round((lastPayable - money(amountInput)) * 100) / 100).toFixed(2);
-      }
-      if (typeof window.shgSyncRemDueDate === 'function') window.shgSyncRemDueDate(remInput, form);
+      if (remInput) delete remInput.dataset.touched;
+      syncRem(lastPayable);
     });
   }
   if (remInput) {

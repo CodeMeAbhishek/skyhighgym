@@ -126,5 +126,23 @@ class RenewFormShellTests(TestCase):
         self.assertIn('id_add_pp_ui', body)
         self.assertIn('program_selection', body)
         self.assertIn('shg_payment_extras.js', body)
+        self.assertIn('id_renewal_package', body)
+        self.assertNotIn('renewPkgPicker', body)
+        self.assertIn('sale-member-profile', body)
         self.assertNotIn('@keyframes bounce', body)
         self.assertNotIn('renewal-form .btn-primary', body)
+
+    def test_renew_page_defaults_dates_and_collapses_optional_profile(self):
+        url = reverse('members:renew_member', args=[self.member.pk])
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        body = resp.content.decode()
+        # Outer member/billing block starts collapsed (no open attr on outer details)
+        self.assertRegex(
+            body,
+            r'<details class="sale-profile-section sale-member-profile mb-3">',
+        )
+        form = resp.context['form']
+        self.assertIsNotNone(form.fields['renewal_start_date'].initial)
+        self.assertIsNotNone(form.fields['pp_start_date'].initial)
+        self.assertEqual(form.fields['payment_method'].initial, 'CASH')

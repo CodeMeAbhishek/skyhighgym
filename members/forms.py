@@ -120,11 +120,13 @@ def payment_extra_fields():
         'invoice_date': forms.DateField(
             label='Invoice Date',
             required=False,
+            initial=timezone.localdate(),
             widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date', **_min_date}),
         ),
         'payment_date': forms.DateField(
             label='Payment Date',
             required=False,
+            initial=timezone.localdate(),
             widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date', **_min_date}),
         ),
         'rem_amount_due_date': forms.DateField(
@@ -730,11 +732,9 @@ class RenewalForm(forms.Form):
         label='Membership package',
         queryset=MembershipPackage.objects.none(),
         required=False,
-        # Radios come from `_package_category_picker.html` — keep select hidden for JS/meta.
         widget=forms.Select(attrs={
-            'class': 'd-none',
+            'class': 'form-select',
             'id': 'id_renewal_package',
-            'aria-hidden': 'true',
         }),
         help_text='Duration and suggested price come from the package.',
     )
@@ -814,6 +814,7 @@ class RenewalForm(forms.Form):
         label='Payment Method',
         choices=PAYMENT_METHOD_CHOICES,
         required=False,
+        initial='CASH',
         widget=forms.Select(attrs={'class': 'form-select'})
     )
     transaction_id = forms.CharField(
@@ -917,11 +918,14 @@ class RenewalForm(forms.Form):
                     self.fields[key].initial = value
         from django.utils import timezone as _tz
         from .models import GymProfileSettings
-        _today_str = str(_tz.localdate())
+        _today = _tz.localdate()
+        _today_str = str(_today)
         _allow_past_start = GymProfileSettings.load().allow_change_package_start_date
         for _fname in ('renewal_start_date', 'pp_start_date'):
             if _fname not in self.fields:
                 continue
+            if not self.is_bound and self.fields[_fname].initial is None:
+                self.fields[_fname].initial = _today
             _attrs = self.fields[_fname].widget.attrs
             # Keep calendar usable — do not set readonly/max=today.
             _attrs.pop('readonly', None)
