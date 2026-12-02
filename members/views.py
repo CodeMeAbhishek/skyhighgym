@@ -1044,6 +1044,20 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
                 changes.append('Photo updated')
             elif photo_result == 'failed':
                 changes.append('Photo update failed (Cloudinary)')
+
+            # Keep reader verify-circle portrait in sync with Cloudinary photo.
+            if photo_result in ('updated', 'cleared'):
+                try:
+                    from members.models import GymProfileSettings
+                    from members.utils.device_access import clear_member_userpic, push_member_userpic
+                    _gym = GymProfileSettings.load()
+                    if _gym.allow_push_fingerprint and member.terminal_pin:
+                        if photo_result == 'updated':
+                            push_member_userpic(member)
+                        else:
+                            clear_member_userpic(member.terminal_pin)
+                except Exception:
+                    pass
             
             change_summary = ", ".join(changes) if changes else "Profile information updated"
 

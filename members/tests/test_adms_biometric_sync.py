@@ -145,6 +145,43 @@ class BiodataRelayTests(TestCase):
 
 
 @override_settings(ADMS_PROXY_SECRET_SHA256='', DEVICE_COMMANDS_LIVE=True)
+class UserPicPushTests(TestCase):
+    def setUp(self):
+        from members.models import GymProfileSettings
+        self.primary = Device.objects.create(serial_number='NCD8250200429', is_active=True)
+        self.secondary = Device.objects.create(serial_number='NCD8250200425', is_active=True)
+        gym = GymProfileSettings.load()
+        gym.allow_push_fingerprint = True
+        gym.save()
+
+    def test_userpic_cmd_body_shape(self):
+        from members.utils.device_access import _userpic_cmd_body
+        jpeg = b'\xff\xd8\xff\xd9'  # minimal JPEG markers
+        body = _userpic_cmd_body('9586212310', jpeg)
+        self.assertTrue(body.startswith('DATA UPDATE USERPIC PIN=9586212310\tFileName=9586212310.jpg\t'))
+        self.assertIn('Content=', body)
+
+    def test_enroll_queues_userpic_when_photo_present(self):
+        from unittest.mock import patch
+        from members.utils.device_access import queue_device_command
+
+        member = Member.objects.create(
+            reg_no='PIC1', name='Photo Person', phone='+919811155566',
+            photo_cloudinary_id='sky-high-gym/members/photos/PIC1_1',
+        )
+        fake_jpeg = b'\xff\xd8' + (b'\x00' * 800) + b'\xff\xd9'
+        with patch('members.utils.device_access.member_userpic_jpeg_bytes', return_value=fake_jpeg):
+            queue_device_command(member, action=DeviceCommandLog.ACTION_ENROLL)
+        bodies = list(DeviceCommandQueue.objects.order_by('id').values_list('cmd_body', flat=True))
+        self.assertTrue(any(b.startswith('DATA UPDATE USERINFO PIN=9811155566') for b in bodies))
+        self.assertTrue(any(b.startswith('DATA UPDATE USERPIC PIN=9811155566') for b in bodies))
+        self.assertEqual(
+            sum(1 for b in bodies if b.startswith('DATA UPDATE USERPIC PIN=9811155566')),
+            2,  # both devices
+        )
+
+
+@override_settings(ADMS_PROXY_SECRET_SHA256='', DEVICE_COMMANDS_LIVE=True)
 class MemberDeleteViewDeviceCleanupTests(TestCase):
     """Django 5 DeleteView must clean doors in form_valid — view.delete() is never called."""
 

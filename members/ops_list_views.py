@@ -330,6 +330,8 @@ def device_push_all(request, pk):
         )
         if live:
             push_member_access(pin, member.name, log, devices=[device], include_biodata=True)
+            from members.utils.device_access import push_member_userpic
+            push_member_userpic(member, log, devices=[device])
 
     return JsonResponse({'queued': len(batch) if live else 0, 'remaining': len(missing) - len(batch), 'live': live})
 

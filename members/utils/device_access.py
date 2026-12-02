@@ -134,6 +134,113 @@ def push_member_access(
     return queued
 
 
+# ZK/eSSL Photo ID: JPG under ~15KB shows in the verify circle when Display User Photo is ON.
+_USERPIC_MAX_BYTES = 14_000
+
+
+def _jpeg_under_limit(image, max_bytes: int = _USERPIC_MAX_BYTES) -> bytes | None:
+    """Square JPEG small enough for reader Photo ID."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    im = image.convert('RGB')
+    for edge in (120, 100, 80, 64):
+        frame = im.copy()
+        frame.thumbnail((edge, edge), Image.Resampling.LANCZOS)
+        w, h = frame.size
+        side = min(w, h)
+        if side <= 0:
+            continue
+        left, top = (w - side) // 2, (h - side) // 2
+        frame = frame.crop((left, top, left + side, top + side)).resize((edge, edge), Image.Resampling.LANCZOS)
+        for quality in (85, 70, 55, 40):
+            buf = BytesIO()
+            frame.save(buf, format='JPEG', quality=quality, optimize=True)
+            data = buf.getvalue()
+            if len(data) <= max_bytes:
+                return data
+    return None
+
+
+def member_userpic_jpeg_bytes(member: Member) -> bytes | None:
+    """Download Cloudinary (or legacy) member photo and shrink for USERPIC."""
+    import logging
+    from io import BytesIO
+    from urllib.request import Request, urlopen
+
+    from PIL import Image, ImageOps
+
+    from members.utils.member_photos import member_photo_display_url
+
+    url = member_photo_display_url(member, width=400)
+    if not url:
+        return None
+    try:
+        with urlopen(Request(url, headers={'User-Agent': 'SHG-USERPIC/1'}), timeout=20) as resp:
+            raw = resp.read()
+        img = ImageOps.exif_transpose(Image.open(BytesIO(raw)))
+        return _jpeg_under_limit(img)
+    except Exception:
+        logging.getLogger(__name__).exception(
+            'USERPIC jpeg build failed member=%s', getattr(member, 'pk', None)
+        )
+        return None
+
+
+def _userpic_cmd_body(pin: str, jpeg: bytes) -> str:
+    import base64
+
+    b64 = base64.b64encode(jpeg).decode('ascii')
+    return f'DATA UPDATE USERPIC PIN={pin}\tFileName={pin}.jpg\tSize={len(b64)}\tContent={b64}'
+
+
+def push_member_userpic(
+    member: Member,
+    linked_log: DeviceCommandLog | None = None,
+    *,
+    devices=None,
+) -> int:
+    """
+    Queue Cloudinary profile photo as USERPIC to active readers.
+    Requires DEVICE_COMMANDS_LIVE and a photo on the member. Returns queue rows.
+    """
+    from members.models import Device, GymProfileSettings
+
+    if not device_commands_live():
+        return 0
+    gym = GymProfileSettings.load()
+    if not gym.allow_push_fingerprint:
+        return 0
+    pin = _member_pin(member)
+    if not pin or not (getattr(member, 'photo_cloudinary_id', None) or '').strip():
+        return 0
+    jpeg = member_userpic_jpeg_bytes(member)
+    if not jpeg:
+        return 0
+    body = _userpic_cmd_body(pin, jpeg)
+    targets = list(devices) if devices is not None else list(Device.objects.filter(is_active=True))
+    queued = 0
+    for device in targets:
+        queue_raw_command(device, body, linked_log)
+        queued += 1
+    return queued
+
+
+def clear_member_userpic(pin: str, linked_log: DeviceCommandLog | None = None) -> int:
+    """Queue DATA DELETE USERPIC for a PIN on all active readers."""
+    from members.models import Device
+
+    if not device_commands_live() or not pin:
+        return 0
+    body = f'DATA DELETE USERPIC PIN={pin}'
+    queued = 0
+    for device in Device.objects.filter(is_active=True):
+        queue_raw_command(device, body, linked_log)
+        queued += 1
+    return queued
+
+
 def clear_pin_local_state(pin: str) -> None:
     """Forget SHG-side roster + saved faces for a PIN (permanent remove / phone change)."""
     if not pin:
@@ -274,6 +381,11 @@ def queue_device_command(
     if live and pin:
         if push_access:
             push_member_access(pin, member.name, log, include_biodata=include_biodata)
+            # Profile portrait for the verify-screen circle (Display User Photo must be ON).
+            try:
+                push_member_userpic(member, log)
+            except Exception:
+                pass
         elif cmd_body:
             _push_to_all_devices(cmd_body, log)
 
