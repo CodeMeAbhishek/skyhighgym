@@ -383,7 +383,8 @@ def cron_block_expired(request, token):
             if latest is None:
                 # Never had a membership — skip (nothing to expire)
                 continue
-            elif latest.status in (MemberMembership.STATUS_ACTIVE, MemberMembership.STATUS_FROZEN):
+            latest.refresh_status(save=True)
+            if latest.status in (MemberMembership.STATUS_ACTIVE, MemberMembership.STATUS_FROZEN):
                 continue
             elif latest.end_date and latest.end_date >= cutoff:
                 continue

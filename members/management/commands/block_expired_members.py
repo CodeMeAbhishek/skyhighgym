@@ -70,7 +70,7 @@ class Command(BaseCommand):
                 skipped_no_pin += 1
                 continue
 
-            # Check latest membership
+            # Check latest membership (refresh so edited past end_dates become EXPIRED)
             latest = (
                 MemberMembership.objects.filter(member=member)
                 .order_by('-start_date', '-pk')
@@ -81,7 +81,8 @@ class Command(BaseCommand):
                 # Never had a membership — skip (nothing to expire)
                 skipped_active += 1
                 continue
-            elif latest.status == MemberMembership.STATUS_ACTIVE:
+            latest.refresh_status(save=True)
+            if latest.status == MemberMembership.STATUS_ACTIVE:
                 skipped_active += 1
                 continue
             elif latest.status == MemberMembership.STATUS_FROZEN:

@@ -69,3 +69,28 @@ class AddonRescheduleTests(TestCase):
             member=self.member, status=ScheduledDeviceBlock.STATUS_PENDING,
         )
         self.assertEqual(pending.scheduled_at, _block_time_for(self.membership.end_date))
+
+    @override_settings(DEVICE_COMMANDS_LIVE=True)
+    def test_addon_on_expired_blocked_member_restores_door(self):
+        from members.models import Device, DeviceCommandLog, DeviceCommandQueue
+        from members.utils.device_access import queue_device_command
+
+        Device.objects.create(serial_number='NCD8250200429', is_active=True)
+        Device.objects.create(serial_number='NCD8250200425', is_active=True)
+        self.membership.end_date = date.today() - timedelta(days=1)
+        self.membership.save(update_fields=['end_date'])
+        self.membership.refresh_status(save=True)
+        queue_device_command(self.member, action=DeviceCommandLog.ACTION_BLOCK)
+        self.member.refresh_from_db()
+        self.assertTrue(self.member.is_device_blocked)
+
+        apply_addon_days(self.membership, 5, unit='days')
+        self.member.refresh_from_db()
+        self.membership.refresh_from_db()
+        self.assertFalse(self.member.is_device_blocked)
+        self.assertEqual(self.membership.status, MemberMembership.STATUS_ACTIVE)
+        self.assertTrue(
+            DeviceCommandQueue.objects.filter(
+                cmd_body__startswith='DATA UPDATE USERINFO PIN=9811100001',
+            ).exists()
+        )

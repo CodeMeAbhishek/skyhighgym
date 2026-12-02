@@ -1275,28 +1275,22 @@ class MemberDeleteView(LoginRequiredMixin, DeleteView):
         _pin = member.terminal_pin
         _name = member.name
         try:
-            from members.models import DeviceCommandLog, GymProfileSettings
-            from members.utils.device_access import (
-                _delete_cmd_body, _push_to_all_devices, device_commands_live,
-            )
+            from members.models import GymProfileSettings
+            from members.utils.device_access import queue_device_command
             from members.utils.scheduled_blocks import cancel_scheduled_blocks
+            from members.models import DeviceCommandLog
             _gym = GymProfileSettings.load()
             cancel_scheduled_blocks(member, reason='member deleted from software')
             if _gym.allow_push_fingerprint and _gym.auto_remove_on_member_delete and _pin:
-                # Build and queue the DATA DELETE BEFORE super().delete() so the
-                # member row still exists for the FK on DeviceCommandLog. The log
-                # will be cascade-deleted with the member, but DeviceCommandQueue
-                # entries use SET_NULL so the wire command survives.
-                _live = device_commands_live()
-                _del_body = _delete_cmd_body(_pin)
-                _del_log = DeviceCommandLog.objects.create(
-                    member=member,
+                # Use shared DELETE helper BEFORE super().delete(): clears saved faces
+                # + roster rows, and queues DATA DELETE USERINFO when live. The log
+                # cascades with the member; DeviceCommandQueue keeps the wire cmds.
+                queue_device_command(
+                    member,
                     action=DeviceCommandLog.ACTION_DELETE,
-                    status=DeviceCommandLog.STATUS_QUEUED if _live else DeviceCommandLog.STATUS_DRY_RUN,
+                    requested_by=request.user,
                     detail=f'auto: member deleted from software (PIN {_pin})',
                 )
-                if _live:
-                    _push_to_all_devices(_del_body, _del_log)
         except Exception:
             _logger.exception('delete-member ADMS error for %s pin=%s', _name, _pin)
         return super().delete(request, *args, **kwargs)
@@ -3434,7 +3428,55 @@ def edit_membership(request, pk, membership_pk):
             
             # Save the updated membership
             membership = form.save()
-            
+            # Keep status + door schedule in sync with edited dates.
+            membership.refresh_status(save=True)
+            try:
+                from members.models import DeviceCommandLog, GymProfileSettings
+                from members.utils.device_access import queue_device_command
+                from members.utils.scheduled_blocks import schedule_block_for_membership
+                from django.utils import timezone as dj_tz
+
+                schedule_block_for_membership(membership)
+                _gym = GymProfileSettings.load()
+                member.refresh_from_db(fields=['is_device_blocked'])
+                today = dj_tz.localdate()
+                if (
+                    _gym.allow_push_fingerprint
+                    and _gym.auto_block_on_expiry
+                    and membership.end_date
+                    and membership.end_date < today
+                    and membership.status == membership.STATUS_EXPIRED
+                    and not member.is_device_blocked
+                    and member.terminal_pin
+                ):
+                    queue_device_command(
+                        member,
+                        action=DeviceCommandLog.ACTION_BLOCK,
+                        requested_by=request.user,
+                        detail='auto: membership end date edited into the past',
+                    )
+                elif (
+                    _gym.allow_push_fingerprint
+                    and membership.status == membership.STATUS_ACTIVE
+                    and membership.start_date
+                    and membership.end_date
+                    and membership.start_date <= today <= membership.end_date
+                    and member.is_device_blocked
+                    and member.terminal_pin
+                ):
+                    queue_device_command(
+                        member,
+                        action=DeviceCommandLog.ACTION_UNBLOCK,
+                        requested_by=request.user,
+                        detail='auto: membership dates edited back to active',
+                    )
+            except Exception:
+                logging.getLogger(__name__).exception(
+                    'edit-membership device sync failed member=%s membership=%s',
+                    member.pk,
+                    membership.pk,
+                )
+
             # Handle payment update if provided — always prefer the period-linked payment
             # so editing dates does not create duplicate payments.
             amount = form.cleaned_data.get('amount')

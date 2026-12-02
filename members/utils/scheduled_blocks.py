@@ -123,6 +123,8 @@ def execute_pending_scheduled_blocks(*, dry_run: bool = False) -> dict:
             .order_by('-start_date', '-pk')
             .first()
         )
+        if latest:
+            latest.refresh_status(save=True)
         if latest and latest.status in (MemberMembership.STATUS_ACTIVE, MemberMembership.STATUS_FROZEN):
             row.status = ScheduledDeviceBlock.STATUS_CANCELLED
             row.save(update_fields=['status'])

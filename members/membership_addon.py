@@ -45,10 +45,44 @@ def apply_addon_days(
         note_line = f'{note_line} Remark: {remark.strip()}'
     membership.notes = ((membership.notes or '').strip() + '\n' + note_line).strip()
     membership.save(update_fields=['end_date', 'add_on_days', 'notes'])
+    membership.refresh_status(save=True)
 
     try:
         from members.utils.scheduled_blocks import schedule_block_for_membership
         schedule_block_for_membership(membership)
+    except Exception:
+        pass
+
+    # If doors were blocked for expiry and this extension makes the period active again,
+    # restore name + saved face (same contract as renew).
+    try:
+        from django.utils import timezone as dj_tz
+        from members.models import DeviceCommandLog, GymProfileSettings
+        from members.utils.device_access import queue_device_command
+
+        member = membership.member
+        gym = GymProfileSettings.load()
+        member.refresh_from_db(fields=['is_device_blocked'])
+        today = dj_tz.localdate()
+        period_active = (
+            membership.status == MemberMembership.STATUS_ACTIVE
+            and membership.start_date
+            and membership.end_date
+            and membership.start_date <= today <= membership.end_date
+            and not membership.is_suspended
+            and not membership.transferred_to_id
+        )
+        if (
+            gym.allow_push_fingerprint
+            and member.is_device_blocked
+            and member.terminal_pin
+            and period_active
+        ):
+            queue_device_command(
+                member,
+                action=DeviceCommandLog.ACTION_UNBLOCK,
+                detail='auto: add-on days restored active membership',
+            )
     except Exception:
         pass
 
@@ -79,6 +113,7 @@ def remove_addon_days(membership: MemberMembership) -> dict:
         note_line += f' End date → {membership.end_date.isoformat()}.'
     membership.notes = ((membership.notes or '').strip() + '\n' + note_line).strip()
     membership.save(update_fields=['end_date', 'add_on_days', 'notes'])
+    membership.refresh_status(save=True)
 
     try:
         from members.utils.scheduled_blocks import schedule_block_for_membership
