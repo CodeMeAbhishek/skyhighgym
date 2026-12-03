@@ -5,7 +5,7 @@
 {% block body_class %} shg-print-doc{% endblock %}
 
 {% block extra_css %}
-<link href="{% static 'shg_invoice.css' %}?v=20261203i" rel="stylesheet">
+<link href="{% static 'shg_invoice.css' %}?v=20261203k" rel="stylesheet">
 <style>
     {# Named @page rules are unreliable in Chromium; emit the active size inline. #}
     {% if template_size == 'A5' %}
@@ -237,105 +237,108 @@
 {% block extrajs %}
 <script>
 (function () {
-    /* Scale invoice to one printable sheet when content would overflow. */
+    /*
+     * Fill one sheet like GymOWl: grow (or shrink) every font/padding through
+     * --inv-k until the invoice's natural height meets the sheet. Stretching
+     * Terms alone left a blank band under small text.
+     */
     (function () {
         var page = document.querySelector('.invoice-page');
         var wrap = document.querySelector('.invoice-wrap');
         var printBtn = document.getElementById('invoicePrintBtn');
         if (!page || !wrap) return;
 
-        function pageMaxMm() {
+        var MM = 96 / 25.4;
+        var K_MIN = 0.55;
+        var K_MAX = 1.6;
+        var docs = page.querySelectorAll('.shg-inv');
+        var inv = docs[0];
+        var terms = inv ? inv.querySelector('.shg-inv__terms') : null;
+        if (!inv) return;
+
+        function sheetMm() {
             var size = (wrap.getAttribute('data-template-size') || 'A4').toUpperCase();
             if (size === 'A5') return { w: 148, h: 210 };
             if (size === 'DOUBLE_A5') return { w: 297, h: 210 };
             return { w: 210, h: 297 };
         }
 
-        var terms = page.querySelector('.shg-inv__terms');
-        var inv = page.querySelector('.shg-inv');
-        var sign = page.querySelector('.shg-inv__signoff');
-
-        function clearPrintLayout() {
-            page.style.zoom = '';
-            page.style.transform = '';
-            page.style.width = '';
-            page.style.height = '';
-            page.style.minHeight = '';
-            page.style.maxHeight = '';
-            page.style.marginBottom = '';
-            if (terms) {
-                terms.style.minHeight = '';
-                terms.style.height = '';
-                terms.style.flex = '';
-            }
+        function setK(k) {
+            Array.prototype.forEach.call(docs, function (d) {
+                d.style.setProperty('--inv-k', k.toFixed(4));
+            });
         }
 
-        /**
-         * Chrome print often ignores flex-grow when flex-basis is auto, and
-         * margin-top:auto on the footer then leaves a blank band under Terms.
-         * Standard fix: measure remaining A4 height and set Terms min-height in px.
-         * (See SO: flex-basis:0 / explicit height for print fill.)
-         */
-        function fillTermsToSheet() {
-            if (!inv || !terms || !sign) return;
-            var max = pageMaxMm();
-            var pageHpx = max.h * (96 / 25.4);
-            clearPrintLayout();
-            page.style.boxSizing = 'border-box';
-            page.style.height = pageHpx + 'px';
-            page.style.minHeight = pageHpx + 'px';
-            page.style.maxHeight = pageHpx + 'px';
-            terms.style.minHeight = '0px';
-            terms.style.height = 'auto';
-            terms.style.flex = '0 0 auto';
-            /* Force layout, then give Terms every leftover pixel above the signoff. */
-            void page.offsetHeight;
-            var others = 0;
-            Array.prototype.forEach.call(inv.children, function (el) {
-                if (el === terms) return;
-                others += el.getBoundingClientRect().height;
-            });
+        function clearLayout() {
+            ['zoom', 'transform', 'width', 'height', 'min-height', 'max-height', 'margin-bottom']
+                .forEach(function (p) { page.style.removeProperty(p); });
+            inv.style.removeProperty('flex');
+            inv.style.removeProperty('height');
+            if (terms) terms.style.removeProperty('flex');
+        }
+
+        function naturalHeight() {
+            return inv.getBoundingClientRect().height;
+        }
+
+        function fitSheet(forPrint) {
+            var sheet = sheetMm();
+            clearLayout();
+            if (forPrint) {
+                /* beforeprint still lays out with screen media: pin paper width. */
+                page.style.setProperty('width', (sheet.w * MM) + 'px', 'important');
+            }
+            var hPx = sheet.h * MM;
+            page.style.setProperty('height', hPx + 'px', 'important');
+            page.style.setProperty('min-height', hPx + 'px', 'important');
+            page.style.setProperty('max-height', hPx + 'px', 'important');
+
+            /* Measure at content height: nothing stretches while we search. */
+            inv.style.setProperty('flex', '0 0 auto', 'important');
+            inv.style.setProperty('height', 'auto', 'important');
+            if (terms) terms.style.setProperty('flex', '0 0 auto', 'important');
+
             var cs = window.getComputedStyle(page);
             var padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
-            var avail = Math.floor(page.clientHeight - padY - others);
-            if (avail > 40) {
-                terms.style.minHeight = avail + 'px';
-                terms.style.height = avail + 'px';
-            }
-        }
+            var avail = (page.clientHeight - padY) * 0.985;
 
-        function fitToOnePage() {
-            fillTermsToSheet();
-            var max = pageMaxMm();
-            var maxHpx = (max.h - 0.5) * (96 / 25.4);
-            var maxWpx = (max.w - 0.5) * (96 / 25.4);
-            var h = page.scrollHeight;
-            var w = page.scrollWidth;
-            if (h <= maxHpx + 2 && w <= maxWpx + 2) return 1;
-            var scale = Math.min(1, maxHpx / Math.max(h, 1), maxWpx / Math.max(w, 1));
-            if (scale < 0.999) {
-                if ('zoom' in page.style) {
-                    page.style.zoom = String(scale);
-                } else {
-                    page.style.transformOrigin = 'top left';
-                    page.style.transform = 'scale(' + scale.toFixed(4) + ')';
-                    page.style.width = (100 / scale).toFixed(2) + '%';
-                    page.style.marginBottom = ((scale - 1) * h) + 'px';
+            var k = K_MAX;
+            setK(k);
+            if (naturalHeight() > avail) {
+                var lo = K_MIN, hi = K_MAX;
+                for (var i = 0; i < 14; i++) {
+                    var mid = (lo + hi) / 2;
+                    setK(mid);
+                    if (naturalHeight() <= avail) lo = mid; else hi = mid;
                 }
+                k = lo;
+                setK(k);
             }
-            return scale;
+
+            /* Terms takes the last few px so the signoff sits on the bottom edge. */
+            inv.style.removeProperty('flex');
+            inv.style.removeProperty('height');
+            if (terms) terms.style.removeProperty('flex');
+
+            /* Still too tall at the smallest type (very long payment log): zoom out. */
+            if (forPrint && naturalHeight() > avail + 2 && k <= K_MIN + 0.001) {
+                var scale = avail / Math.max(page.scrollHeight, 1);
+                if (scale < 0.999) page.style.zoom = String(scale);
+            }
+            return k;
         }
 
-        fillTermsToSheet();
-        window.addEventListener('resize', fillTermsToSheet);
-        window.addEventListener('beforeprint', fitToOnePage);
-        window.addEventListener('afterprint', function () {
-            clearPrintLayout();
-            fillTermsToSheet();
-        });
+        function fitScreen() { fitSheet(false); }
+
+        fitScreen();
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitScreen);
+        window.addEventListener('load', fitScreen);
+        window.addEventListener('resize', fitScreen);
+        window.addEventListener('beforeprint', function () { fitSheet(true); });
+        window.addEventListener('afterprint', fitScreen);
         if (printBtn) {
             printBtn.addEventListener('click', function () {
-                fitToOnePage();
+                fitSheet(true);
                 window.print();
             });
         }
