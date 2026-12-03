@@ -1900,11 +1900,12 @@ class DeviceCommandQueue(models.Model):
 
 class ScheduledDeviceBlock(models.Model):
     """
-    Pre-scheduled BLOCK command for when a membership expires.
+    Pre-scheduled BLOCK for membership expiry or unpaid remaining balance.
 
-    Created at membership sale time (end_date known). The block_expired_members
-    cron/webhook picks up rows where scheduled_at <= now() and executed_at is null.
-    Three independent layers check this table, so a missed run is always recovered.
+    Membership expiry: created at sale (end_date + 1 day 05:00 IST).
+    Payment due: created when rem_amount > 0 with rem_amount_due_date (due date 05:00 IST).
+    Cron/webhook/punch layers pick up PENDING rows where scheduled_at <= now().
+    Payment-due rows are cancelled and access restored when rem_amount is cleared.
     """
 
     STATUS_PENDING = 'PENDING'
@@ -1914,6 +1915,13 @@ class ScheduledDeviceBlock(models.Model):
         (STATUS_PENDING, 'Pending'),
         (STATUS_DONE, 'Executed'),
         (STATUS_CANCELLED, 'Cancelled (membership renewed/transferred)'),
+    ]
+
+    KIND_MEMBERSHIP_EXPIRY = 'MEMBERSHIP_EXPIRY'
+    KIND_PAYMENT_DUE = 'PAYMENT_DUE'
+    KIND_CHOICES = [
+        (KIND_MEMBERSHIP_EXPIRY, 'Membership expiry'),
+        (KIND_PAYMENT_DUE, 'Payment remaining due'),
     ]
 
     member = models.ForeignKey(
@@ -1927,6 +1935,19 @@ class ScheduledDeviceBlock(models.Model):
         blank=True,
         on_delete=models.SET_NULL,
         related_name='scheduled_blocks',
+    )
+    payment = models.ForeignKey(
+        'PaymentHistory',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='scheduled_blocks',
+    )
+    kind = models.CharField(
+        max_length=20,
+        choices=KIND_CHOICES,
+        default=KIND_MEMBERSHIP_EXPIRY,
+        db_index=True,
     )
     scheduled_at = models.DateTimeField()
     executed_at = models.DateTimeField(null=True, blank=True)
@@ -1944,10 +1965,11 @@ class ScheduledDeviceBlock(models.Model):
         ordering = ['scheduled_at']
         indexes = [
             models.Index(fields=['status', 'scheduled_at']),
+            models.Index(fields=['kind', 'status', 'scheduled_at']),
         ]
 
     def __str__(self):
-        return f'ScheduledBlock for {self.member} at {self.scheduled_at} [{self.status}]'
+        return f'ScheduledBlock({self.kind}) for {self.member} at {self.scheduled_at} [{self.status}]'
 
 
 class BackupEvent(models.Model):

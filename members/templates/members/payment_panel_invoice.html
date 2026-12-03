@@ -4,11 +4,18 @@
 <head>
     <meta charset="utf-8">
     <title>{{ document_title|default:"Invoice" }} {{ bill_no }}</title>
-    <link href="{% static 'shg_invoice.css' %}" rel="stylesheet">
+    <link href="{% static 'shg_invoice.css' %}?v=20261203h" rel="stylesheet">
     <style>
-        @page { size: A4; margin: 7mm; }
+        @page { size: A4; margin: 0; }
         html, body { margin: 0; background: #fff; }
-        .invoice-page { width: 100%; max-width: 210mm; margin: 0 auto; padding: 12px 14px 20px; }
+        .invoice-page {
+            width: 100%;
+            max-width: 210mm;
+            margin: 0 auto;
+            padding: 5mm 7mm;
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
     </style>
 </head>
 <body class="shg-print-doc">

@@ -1892,6 +1892,12 @@ def edit_payment(request, pk, payment_pk):
                             except SplitValidationError:
                                 pass
 
+                        try:
+                            from members.utils.scheduled_blocks import sync_payment_due_device_access
+                            sync_payment_due_device_access(payment, requested_by=request.user)
+                        except Exception:
+                            pass
+
                         changes = []
                         if before_amount != payment.amount:
                             changes.append(f"Amount: ₹{before_amount} → ₹{payment.amount}")
@@ -1981,6 +1987,11 @@ def collect_member_dues(request, pk):
                 balance_payment.save()
                 original.rem_amount = 0
                 original.save(update_fields=['rem_amount'])
+                try:
+                    from members.utils.scheduled_blocks import sync_payment_due_device_access
+                    sync_payment_due_device_access(original, requested_by=request.user)
+                except Exception:
+                    pass
                 total_collected += balance
                 created_count += 1
 
@@ -2072,6 +2083,12 @@ def add_payment(request, pk):
                             save_splits(payment, splits)
                     except SplitValidationError:
                         pass  # client-side JS validates; silently ignore malformed server posts
+
+                try:
+                    from members.utils.scheduled_blocks import sync_payment_due_device_access
+                    sync_payment_due_device_access(payment, requested_by=request.user)
+                except Exception:
+                    pass
 
                 # Log the payment creation
                 log_audit(
@@ -2781,18 +2798,38 @@ def renew_member(request, pk):
                                     created_by=request.user,
                                 )
                 
-                # Auto-unblock device if member was previously blocked and renewal activates them
+                # Expiry schedule + payment-due schedule/block; then restore access only if no overdue rem
                 try:
                     from members.models import DeviceCommandLog, GymProfileSettings
                     from members.utils.device_access import queue_device_command
-                    from members.utils.scheduled_blocks import cancel_scheduled_blocks, schedule_block_for_membership
+                    from members.utils.scheduled_blocks import (
+                        member_has_overdue_payment_due,
+                        schedule_block_for_membership,
+                        sync_payment_due_device_access,
+                    )
                     _gym = GymProfileSettings.load()
+                    # Cancel old scheduled membership block; schedule new one for the new end date
+                    _new_period = locals().get('new_gp_period') or locals().get('new_pp_period')
+                    if _new_period:
+                        schedule_block_for_membership(_new_period)
+                    # Rem due date → block from that date until rem cleared
+                    _due_payments = []
+                    if locals().get('invoice_payment'):
+                        _due_payments.append(invoice_payment)
+                    if locals().get('pp_payment'):
+                        _due_payments.append(pp_payment)
+                    for _pay in _due_payments:
+                        try:
+                            sync_payment_due_device_access(_pay, requested_by=request.user)
+                        except Exception:
+                            pass
                     member.refresh_from_db(fields=['is_device_blocked'])
                     if (
                         _gym.allow_push_fingerprint
                         and _gym.auto_enroll_on_renewal
                         and member.is_device_blocked
                         and member.terminal_pin
+                        and not member_has_overdue_payment_due(member)
                     ):
                         queue_device_command(
                             member,
@@ -2800,10 +2837,6 @@ def renew_member(request, pk):
                             requested_by=request.user,
                             detail='auto: membership renewed',
                         )
-                    # Cancel old scheduled block; schedule new one for the new end date
-                    _new_period = locals().get('new_gp_period') or locals().get('new_pp_period')
-                    if _new_period:
-                        schedule_block_for_membership(_new_period)
                 except Exception:
                     pass  # Never block renewal on device errors
 
@@ -4027,6 +4060,11 @@ def upgrade_membership(request, pk, membership_pk):
                     )
                 ],
             )
+            try:
+                from members.utils.scheduled_blocks import sync_payment_due_device_access
+                sync_payment_due_device_access(payment, requested_by=request.user)
+            except Exception:
+                pass
 
             log_audit(
                 model_name='MemberMembership',
@@ -4058,7 +4096,10 @@ def upgrade_membership(request, pk, membership_pk):
             try:
                 from members.models import DeviceCommandLog, GymProfileSettings
                 from members.utils.device_access import queue_device_command
-                from members.utils.scheduled_blocks import schedule_block_for_membership
+                from members.utils.scheduled_blocks import (
+                    member_has_overdue_payment_due,
+                    schedule_block_for_membership,
+                )
                 _gym = GymProfileSettings.load()
                 schedule_block_for_membership(membership)
                 member.refresh_from_db(fields=['is_device_blocked'])
@@ -4068,6 +4109,7 @@ def upgrade_membership(request, pk, membership_pk):
                     and member.is_device_blocked
                     and member.terminal_pin
                     and membership.get_status() not in ('Expired', 'Expired - Transferred', 'Unknown')
+                    and not member_has_overdue_payment_due(member)
                 ):
                     queue_device_command(
                         member,

@@ -5,7 +5,7 @@
 {% block body_class %} shg-print-doc{% endblock %}
 
 {% block extra_css %}
-<link href="{% static 'shg_invoice.css' %}" rel="stylesheet">
+<link href="{% static 'shg_invoice.css' %}?v=20261203h" rel="stylesheet">
 <style>
     {# Named @page rules are unreliable in Chromium; emit the active size inline. #}
     {% if template_size == 'A5' %}
@@ -151,7 +151,7 @@
         <a href="{% url 'members:member_profile_section' member.pk 'payments' %}" class="action-button print" style="background:#6c757d;">
             ← Back to Payments
         </a>
-        <button type="button" class="action-button print" onclick="window.print();">
+        <button type="button" class="action-button print" id="invoicePrintBtn">
             Print
         </button>
         {% if member_email %}
@@ -237,6 +237,62 @@
 {% block extrajs %}
 <script>
 (function () {
+    /* Scale invoice to one printable sheet when content would overflow. */
+    (function () {
+        var page = document.querySelector('.invoice-page');
+        var wrap = document.querySelector('.invoice-wrap');
+        var printBtn = document.getElementById('invoicePrintBtn');
+        if (!page || !wrap) return;
+
+        function pageMaxMm() {
+            var size = (wrap.getAttribute('data-template-size') || 'A4').toUpperCase();
+            if (size === 'A5') return { w: 148, h: 210 };
+            if (size === 'DOUBLE_A5') return { w: 297, h: 210 };
+            return { w: 210, h: 297 };
+        }
+
+        function clearScale() {
+            page.style.zoom = '';
+            page.style.transform = '';
+            page.style.width = '';
+            page.style.height = '';
+            page.style.marginBottom = '';
+        }
+
+        function fitToOnePage() {
+            clearScale();
+            /* Page is fixed to A4 height; terms flex-grow fills leftover.
+               Only shrink if content still overflows past one sheet. */
+            var max = pageMaxMm();
+            var maxHpx = (max.h - 0.5) * (96 / 25.4);
+            var maxWpx = (max.w - 0.5) * (96 / 25.4);
+            var h = page.scrollHeight;
+            var w = page.scrollWidth;
+            if (h <= maxHpx + 1 && w <= maxWpx + 1) return 1;
+            var scale = Math.min(1, maxHpx / Math.max(h, 1), maxWpx / Math.max(w, 1));
+            if (scale < 0.999) {
+                if ('zoom' in page.style) {
+                    page.style.zoom = String(scale);
+                } else {
+                    page.style.transformOrigin = 'top left';
+                    page.style.transform = 'scale(' + scale.toFixed(4) + ')';
+                    page.style.width = (100 / scale).toFixed(2) + '%';
+                    page.style.marginBottom = ((scale - 1) * h) + 'px';
+                }
+            }
+            return scale;
+        }
+
+        window.addEventListener('beforeprint', fitToOnePage);
+        window.addEventListener('afterprint', clearScale);
+        if (printBtn) {
+            printBtn.addEventListener('click', function () {
+                fitToOnePage();
+                window.print();
+            });
+        }
+    })();
+
     {% if member_email %}
     (function () {
         var overlay = document.getElementById('sendInvoiceOverlay');

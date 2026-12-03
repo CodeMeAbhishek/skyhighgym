@@ -346,6 +346,11 @@ def create_member_from_cleaned_data(
                 stamp_payment_coupon(payment, coupon, Decimal(str(discount_raw)))
         payment.save()
         create_invoice_lines(payment, sale_line_specs)
+        try:
+            from members.utils.scheduled_blocks import sync_payment_due_device_access
+            sync_payment_due_device_access(payment, requested_by=getattr(request, 'user', None))
+        except Exception:
+            pass
 
         # Save split-mode rows if submitted and user has permission.
         # raw_splits: stashed from session when the wizard POSTs splits on the

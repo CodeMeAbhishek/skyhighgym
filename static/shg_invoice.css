@@ -26,8 +26,20 @@
     background: #fff;
     color: var(--inv-ink);
     font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-    font-size: 12.5px;
-    line-height: 1.45;
+    font-size: 12px;
+    line-height: 1.3;
+}
+
+/* Kill Bootstrap reboot gaps (table { margin-bottom: 1rem }, h2 margins, etc.) */
+.shg-inv table,
+.shg-inv section,
+.shg-inv h1,
+.shg-inv h2,
+.shg-inv h3,
+.shg-inv p,
+.shg-inv hr {
+    margin: 0 !important;
+    margin-block: 0 !important;
 }
 
 .shg-inv__head,
@@ -37,12 +49,31 @@
 .shg-inv__kv {
     width: 100%;
     border-collapse: collapse;
+    border-spacing: 0;
+}
+
+.shg-inv table.shg-inv__head {
+    margin: 0 !important;
+    border-bottom: 0;
 }
 
 .shg-inv__head td {
     vertical-align: middle;
-    padding: 0 0 8px;
+    padding: 0;
     border: 0;
+}
+
+.shg-inv hr.shg-inv__rule {
+    display: block;
+    width: 100%;
+    height: 0;
+    margin: 2px 0 3px !important;
+    padding: 0;
+    border: 0 !important;
+    border-top: 1.5px solid #111 !important;
+    color: #111;
+    background: transparent;
+    opacity: 1;
 }
 
 .shg-inv__logo-cell { width: 28%; }
@@ -92,8 +123,8 @@
 
 .shg-inv__logo {
     width: auto;
-    height: 52px;
-    max-width: 160px;
+    height: 40px;
+    max-width: 140px;
     object-fit: contain;
     display: block;
 }
@@ -166,14 +197,14 @@
 }
 
 .shg-inv__parties {
-    margin: 4px 0 10px;
+    margin: 0 !important;
 }
 
 .shg-inv__parties > tbody > tr > td,
 .shg-inv__party {
     width: 50%;
     vertical-align: top;
-    padding: 0 10px 0 0;
+    padding: 2px 8px 2px 0;
     border: 0;
     background: transparent;
 }
@@ -183,7 +214,7 @@
 }
 .shg-inv__kv th {
     width: 38%;
-    padding: 1px 8px 1px 0;
+    padding: 0 6px 0 0;
     text-align: left;
     font-weight: 700;
     vertical-align: top;
@@ -191,12 +222,14 @@
     color: #111;
     border: 0;
     background: transparent;
+    line-height: 1.25;
 }
 
 .shg-inv__kv td {
-    padding: 1px 0;
+    padding: 0;
     vertical-align: top;
     border: 0;
+    line-height: 1.25;
 }
 
 .shg-inv__parties-legacy {
@@ -223,8 +256,8 @@
 }
 
 .shg-inv__party-label {
-    margin: 0 0 4px;
-    font-size: 13px;
+    margin: 0 0 2px !important;
+    font-size: 12px;
     font-weight: 800;
     letter-spacing: 0.03em;
     text-transform: uppercase;
@@ -252,16 +285,17 @@
 }
 
 .shg-inv__paylog {
-    margin: 8px 0 6px;
+    margin: 0 !important;
+    padding: 2px 0 0;
     border: 0;
     border-radius: 0;
     overflow: visible;
 }
 
 .shg-inv__paylog-title {
-    margin: 0 0 4px;
+    margin: 0 0 1px !important;
     padding: 0;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 700;
     text-align: center;
     background: transparent;
@@ -306,7 +340,7 @@
 .shg-inv__items {
     width: 100%;
     border-collapse: collapse;
-    margin: 6px 0 8px;
+    margin: 0 !important;
     font-size: 11px;
 }
 
@@ -314,7 +348,7 @@
 .shg-inv__items td {
     border: 0;
     border-bottom: 1px solid #e4e4e4;
-    padding: 4px 5px;
+    padding: 2px 4px;
     vertical-align: top;
 }
 
@@ -326,13 +360,13 @@
     border-bottom: 0;
 }
 
-.shg-inv__summary { margin: 2px 0 8px; font-size: 11px; }
+.shg-inv__summary { margin: 0 !important; font-size: 11px; }
 .shg-inv__summary td {
     width: 33.33%;
     vertical-align: top;
     border: 0;
-    padding: 2px 8px 2px 0;
-    line-height: 1.45;
+    padding: 1px 6px 1px 0;
+    line-height: 1.25;
 }
 .shg-inv__summary-due { text-align: right; padding-right: 0; }
 .shg-inv__sum-strong { font-weight: 800; }
@@ -397,10 +431,10 @@
 
 .shg-inv__remarks,
 .shg-inv__comments {
-    border-left: 4px solid var(--inv-brand);
+    border-left: 3px solid var(--inv-brand);
     background: var(--inv-soft);
-    padding: 0.65rem 0.85rem;
-    margin-bottom: 0.85rem;
+    padding: 0.35rem 0.55rem;
+    margin: 2px 0;
 }
 
 .shg-inv__comments-title {
@@ -443,14 +477,14 @@
 }
 
 .shg-inv__terms {
-    margin-top: 8px;
-    padding-top: 0;
+    margin: 0 !important;
+    padding: 2px 0 0;
     border-top: 0;
 }
 
 .shg-inv__terms-title {
-    margin: 0 0 4px;
-    font-size: 13px;
+    margin: 0 0 1px !important;
+    font-size: 11px;
     font-weight: 700;
     text-align: center;
     color: #111;
@@ -458,12 +492,12 @@
 
 .shg-inv__terms-body {
     font-size: 8.5px;
-    line-height: 1.28;
+    line-height: 1.25;
     color: #111;
     white-space: normal;
 }
 
-.shg-inv__signoff { margin-top: 10px; }
+.shg-inv__signoff { margin: 2px 0 0 !important; }
 .shg-inv__signoff td {
     border: 0;
     vertical-align: bottom;
@@ -549,16 +583,39 @@
 .invoice-page {
     width: 100%;
     max-width: 210mm;
+    min-height: 297mm;
     margin: 0 auto;
-    padding: 22px 20px 28px;
+    padding: 8px 10px 10px;
     background: #fff;
     box-shadow: 0 2px 14px rgba(15, 23, 42, 0.08);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
 }
 
+.invoice-page > .shg-inv {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.invoice-page .shg-inv__terms {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.invoice-page .shg-inv__signoff {
+    margin-top: auto !important;
+}
+
 .invoice-wrap[data-template-size="A5"] .invoice-page {
     max-width: 148mm;
+    min-height: 210mm;
     padding: 14px 12px 18px;
 }
 
@@ -684,14 +741,21 @@
         width: 100% !important;
         padding: 0 !important;
     }
-    /* The page box is already A4. A 210mm sheet plus @page margin is wider
-       than the paper, so the right column is clipped and the height stays short. */
+    /*
+     * Root cause of empty bottom space (Chromium print):
+     * content height << A4 (~545px vs ~1123px). Packing with height:auto
+     * leaves blank paper under the last section. GymOWl fills A4 by letting
+     * Terms absorb leftover height. Do NOT use justify-content:space-between
+     * on every child (that opens gaps BETWEEN sections).
+     * Pattern: fixed page height + flex column; only .shg-inv__terms grows.
+     */
     .invoice-wrap {
         margin: 0 !important;
         padding: 0 !important;
         box-shadow: none !important;
         max-width: 100% !important;
         width: 100% !important;
+        height: 100% !important;
     }
     .invoice-wrap[data-template-size="A5"] {
         max-width: 148mm !important;
@@ -709,35 +773,96 @@
         box-shadow: none !important;
         width: 100% !important;
         max-width: 100% !important;
-        min-height: 297mm;
-        padding: 8mm 10mm !important;
+        height: 297mm !important;
+        max-height: 297mm !important;
+        min-height: 297mm !important;
+        padding: 4mm 6mm !important;
         box-sizing: border-box !important;
         display: flex !important;
-        flex-direction: column;
+        flex-direction: column !important;
+        overflow: hidden !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+        page-break-after: avoid !important;
+        break-after: avoid !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
+        transform-origin: top left;
     }
     .shg-inv {
-        flex: 1 1 auto;
+        flex: 1 1 auto !important;
         display: flex !important;
-        flex-direction: column;
-        justify-content: space-between;
+        flex-direction: column !important;
         width: 100% !important;
         max-width: 100% !important;
+        min-height: 0 !important;
+        height: 100% !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
     }
-    .shg-inv > * {
-        flex: 0 0 auto;
+    /* Upper blocks stay tight; no grow */
+    .shg-inv > *:not(.shg-inv__terms):not(.shg-inv__signoff) {
+        flex: 0 0 auto !important;
         width: 100%;
+        margin: 0 !important;
+    }
+    .shg-inv__head {
+        margin: 0 !important;
+        border-bottom: 0 !important;
+    }
+    .shg-inv__rule {
+        margin: 1px 0 2px !important;
+        border-top: 1.5px solid #111 !important;
+        flex: 0 0 auto !important;
+    }
+    .shg-inv table,
+    .shg-inv section,
+    .shg-inv h2 {
+        margin: 0 !important;
+        margin-block: 0 !important;
+    }
+    .shg-inv__paylog,
+    .shg-inv__comments {
+        padding-top: 2px !important;
+    }
+    /* Terms fills leftover A4 space (GymOWl reference) */
+    .shg-inv__terms {
+        flex: 1 1 auto !important;
+        display: flex !important;
+        flex-direction: column !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding-top: 2px !important;
+        overflow: hidden !important;
+    }
+    .shg-inv__terms-title {
+        flex: 0 0 auto !important;
+        margin: 0 0 2px !important;
+    }
+    .shg-inv__terms-body {
+        flex: 1 1 auto !important;
+        font-size: 8px !important;
+        line-height: 1.2 !important;
+        overflow: hidden !important;
+    }
+    /* Signatures pinned to bottom of the sheet */
+    .shg-inv__signoff {
+        flex: 0 0 auto !important;
+        margin: 2px 0 0 !important;
+        margin-top: auto !important;
     }
     .shg-inv table {
         width: 100% !important;
         max-width: 100% !important;
+        margin: 0 !important;
     }
     .invoice-wrap[data-template-size="A5"] .invoice-page {
         width: 148mm !important;
         max-width: 148mm !important;
-        min-height: 210mm;
-        padding: 8mm 8mm 10mm !important;
+        height: 210mm !important;
+        max-height: 210mm !important;
+        min-height: 210mm !important;
+        padding: 3mm 4mm !important;
     }
     .invoice-wrap[data-template-size="DOUBLE_A5"] .invoice-page--double {
         position: absolute;
@@ -745,10 +870,12 @@
         top: 0;
         width: 297mm !important;
         max-width: 297mm !important;
-        min-height: 210mm;
-        padding: 6mm !important;
+        height: 210mm !important;
+        max-height: 210mm !important;
+        min-height: 210mm !important;
+        padding: 3mm !important;
         display: grid !important;
         grid-template-columns: 1fr 1fr !important;
-        gap: 6mm !important;
+        gap: 4mm !important;
     }
 }
