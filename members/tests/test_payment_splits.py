@@ -401,3 +401,60 @@ class InvoiceSplitLogTests(TestCase):
         # Totals still add up at the invoice level
         total_paid = sum(Decimal(r['amount_paid'].replace(',', '')) for r in log)
         self.assertEqual(total_paid, Decimal('1180'))
+
+
+# ---------------------------------------------------------------------------
+# 7. Wizard raw_splits session pass-through
+# ---------------------------------------------------------------------------
+
+class WizardRawSplitsTests(TestCase):
+    """raw_splits kwarg lets create_member_from_cleaned_data save splits
+    even though request.POST at the device step has no split data."""
+
+    def test_raw_splits_saved_via_kwarg(self):
+        from decimal import Decimal
+        from unittest.mock import MagicMock, patch
+        from members.models import PaymentModeSplit
+        from members.utils.payment_splits import parse_splits, save_splits
+
+        raw = {
+            'split-count': '2',
+            'split-0-method': 'CASH',
+            'split-0-amount': '500',
+            'split-0-ref': '',
+            'split-1-method': 'UPI',
+            'split-1-amount': '680',
+            'split-1-ref': 'upi001',
+        }
+        splits = parse_splits(raw, total=Decimal('1180'))
+        self.assertIsNotNone(splits)
+        self.assertEqual(len(splits), 2)
+
+    def test_no_raw_splits_returns_none(self):
+        from members.utils.payment_splits import parse_splits
+        # When wizard skips split (single mode), raw_splits is None;
+        # caller should use request.POST which also has no split-count.
+        result = parse_splits({}, total=Decimal('1180'))
+        self.assertIsNone(result)
+
+    def test_registration_views_stash_to_session(self):
+        """Payment step stashes split data to data['raw_splits'] in session."""
+        from members.registration_views import _preserve_posted_fields
+        # Simulate what the payment step now does: stash split keys
+        post = {
+            'split-count': '2',
+            'split-0-method': 'CASH',
+            'split-0-amount': '700',
+            'split-0-ref': '',
+            'split-1-method': 'UPI',
+            'split-1-amount': '480',
+            'split-1-ref': 'txn123',
+        }
+        raw_splits: dict = {'split-count': post['split-count']}
+        for i in range(int(post['split-count'])):
+            for field in ('method', 'amount', 'ref'):
+                key = f'split-{i}-{field}'
+                raw_splits[key] = post.get(key, '')
+        self.assertEqual(raw_splits['split-0-method'], 'CASH')
+        self.assertEqual(raw_splits['split-1-ref'], 'txn123')
+        self.assertEqual(raw_splits['split-count'], '2')

@@ -51,6 +51,7 @@ def create_member_from_cleaned_data(
     *,
     confirm_device_mapping: bool = False,
     lead_id: Optional[str] = None,
+    raw_splits: Optional[dict] = None,
 ) -> tuple[Member, Optional[str]]:
     """
     Persist a new member, memberships, payments, and optional device mapping.
@@ -341,14 +342,17 @@ def create_member_from_cleaned_data(
         payment.save()
         create_invoice_lines(payment, sale_line_specs)
 
-        # Save split-mode rows if submitted and user has permission
-        if getattr(request, 'POST', None) is not None:
+        # Save split-mode rows if submitted and user has permission.
+        # raw_splits: stashed from session when the wizard POSTs splits on the
+        # payment step but create runs on the device step (request.POST empty).
+        split_post = raw_splits if raw_splits is not None else getattr(request, 'POST', None)
+        if split_post is not None:
             from members.enhanced_permissions import has_model_permission
             from members.utils.payment_splits import parse_splits, save_splits, SplitValidationError
             user = getattr(request, 'user', None)
             if user is not None and has_model_permission(user, 'PaymentHistory', 'split_payment'):
                 try:
-                    splits = parse_splits(request.POST, total=payment.amount)
+                    splits = parse_splits(split_post, total=payment.amount)
                     if splits:
                         save_splits(payment, splits)
                 except SplitValidationError:

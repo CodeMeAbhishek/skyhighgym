@@ -290,6 +290,18 @@ def member_registration_wizard(request):
                 if not can_apply_discount:
                     merged['discount_amount'] = None
                     merged['coupon_code'] = ''
+                # Stash raw split POST data — form.cleaned_data has no split rows
+                split_count_raw = request.POST.get('split-count', '')
+                if split_count_raw.isdigit() and int(split_count_raw) >= 2:
+                    raw_splits: dict = {'split-count': split_count_raw}
+                    for i in range(int(split_count_raw)):
+                        for field in ('method', 'amount', 'ref'):
+                            key = f'split-{i}-{field}'
+                            if key in request.POST:
+                                raw_splits[key] = request.POST[key]
+                    data['raw_splits'] = raw_splits
+                else:
+                    data.pop('raw_splits', None)
                 data['values'] = merged
                 data['step'] = 'device'
                 _save_session(request, data)
@@ -330,6 +342,7 @@ def member_registration_wizard(request):
                             cleaned,
                             confirm_device_mapping=confirm and bool(pin_preview),
                             lead_id=data.get('lead_id'),
+                            raw_splits=data.get('raw_splits'),
                         )
                         _clear_session(request)
                         return redirect(redirect_url or reverse('members:member_list'))
