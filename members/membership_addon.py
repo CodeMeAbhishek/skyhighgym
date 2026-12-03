@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 from typing import Literal
 
@@ -10,6 +11,24 @@ from dateutil.relativedelta import relativedelta
 from members.models import MemberMembership
 
 Unit = Literal['days', 'months']
+
+_IMPORTED_ADDON_RE = re.compile(r'Add-on days \(imported\):\s*(\d+)', re.IGNORECASE)
+
+
+def imported_addon_baseline(membership: MemberMembership) -> int:
+    """
+    GymOWl import stores add_on_days that are already baked into end_date.
+    Remove must not strip those again (Nishma #1179: Remove 98 pulled end to Sep
+    instead of undoing only the SHG +50 back to the imported Nov end).
+    """
+    notes = membership.notes or ''
+    match = _IMPORTED_ADDON_RE.search(notes)
+    if not match:
+        return 0
+    try:
+        return max(0, int(match.group(1)))
+    except (TypeError, ValueError):
+        return 0
 
 
 def apply_addon_days(
@@ -99,16 +118,34 @@ def apply_addon_days(
 
 
 def remove_addon_days(membership: MemberMembership) -> dict:
-    """Remove all tracked add-on days from end_date and reset counter."""
+    """
+    Remove SHG-applied add-on days from end_date.
+
+    Keeps the GymOWl-imported baseline counter (and those days in end_date).
+    If only imported days remain, end_date is unchanged.
+    """
     days = int(membership.add_on_days or 0)
+    baseline = min(imported_addon_baseline(membership), days)
+    removable = max(0, days - baseline)
     before = {
         'end_date': membership.end_date.isoformat() if membership.end_date else None,
         'add_on_days': days,
     }
-    if days and membership.end_date:
-        membership.end_date = membership.end_date - timedelta(days=days)
-    membership.add_on_days = 0
-    note_line = f'Removed add-on days ({days}).'
+    if removable and membership.end_date:
+        membership.end_date = membership.end_date - timedelta(days=removable)
+    membership.add_on_days = baseline
+    if removable:
+        note_line = (
+            f'Removed add-on days ({removable})'
+            + (f'; kept imported baseline {baseline}' if baseline else '')
+            + '.'
+        )
+    else:
+        note_line = (
+            f'No SHG add-on days to remove'
+            + (f' (imported baseline {baseline} kept)' if baseline else '')
+            + '.'
+        )
     if membership.end_date:
         note_line += f' End date → {membership.end_date.isoformat()}.'
     membership.notes = ((membership.notes or '').strip() + '\n' + note_line).strip()
@@ -157,6 +194,7 @@ def remove_addon_days(membership: MemberMembership) -> dict:
 
     return {'before': before, 'after': {
         'end_date': membership.end_date.isoformat() if membership.end_date else None,
-        'add_on_days': 0,
-        'days_removed': days,
+        'add_on_days': baseline,
+        'days_removed': removable,
+        'imported_baseline': baseline,
     }, 'note_line': note_line}

@@ -32,7 +32,11 @@
                 <p class="mb-1"><strong>Period:</strong>
                     {{ membership.start_date|date:"d-m-Y" }} → {{ membership.end_date|date:"d-m-Y" }}
                 </p>
-                <p class="mb-0"><strong>Add-on days so far:</strong> {{ current_addon }}</p>
+                <p class="mb-0"><strong>Add-on days so far:</strong> {{ current_addon }}
+                    {% if imported_addon_baseline %}
+                    <span class="text-muted">({{ imported_addon_baseline }} imported · {{ removable_addon }} removable)</span>
+                    {% endif %}
+                </p>
             </div>
 
             <form method="post" class="js-busy-on-submit" autocomplete="off">
@@ -78,19 +82,26 @@
                 </div>
             </form>
 
-            {% if current_addon > 0 %}
+            {% if removable_addon > 0 %}
             <hr class="my-4">
             <form method="post" class="js-busy-on-submit"
-                  onsubmit="return confirm('Remove all {{ current_addon }} tracked add-on day(s) from the end date?');">
+                  onsubmit="return confirm('Remove {{ removable_addon }} SHG add-on day(s) from the end date?{% if imported_addon_baseline %} Imported {{ imported_addon_baseline }} day(s) stay.{% endif %}');">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="remove">
                 <p class="small text-muted mb-2">
-                    Removes the tracked add-on day count from the end date and resets the counter to 0.
+                    Removes only days added in SHG after import
+                    ({{ removable_addon }}d){% if imported_addon_baseline %}; keeps imported baseline {{ imported_addon_baseline }}d{% endif %}.
                 </p>
                 <button type="submit" class="btn btn-outline-danger" data-loading-text="Removing…">
                     <i class="fas fa-calendar-minus" aria-hidden="true"></i> Remove add-on days
                 </button>
             </form>
+            {% elif imported_addon_baseline %}
+            <hr class="my-4">
+            <p class="small text-muted mb-0">
+                Only imported add-on days ({{ imported_addon_baseline }}) are on file — already included in the end date.
+                Use Edit Membership to change the end date.
+            </p>
             {% endif %}
         </div>
     </div>

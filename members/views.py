@@ -4193,8 +4193,19 @@ def addon_membership_days(request, pk, membership_pk):
         return redirect('members:member_detail', pk=pk)
 
     if request.method == 'POST' and request.POST.get('action') == 'remove':
-        if int(membership.add_on_days or 0) <= 0:
-            messages.info(request, 'No add-on days to remove on this membership.')
+        from members.membership_addon import imported_addon_baseline
+        total = int(membership.add_on_days or 0)
+        baseline = imported_addon_baseline(membership)
+        removable = max(0, total - min(baseline, total))
+        if removable <= 0:
+            if baseline:
+                messages.info(
+                    request,
+                    f'Only imported add-on days ({baseline}) remain — those are already '
+                    f'part of the membership end date. Edit the end date if you need to change it.',
+                )
+            else:
+                messages.info(request, 'No add-on days to remove on this membership.')
             return redirect('members:addon_membership_days', pk=pk, membership_pk=membership_pk)
         result = remove_addon_days(membership)
         log_audit(
@@ -4216,10 +4227,12 @@ def addon_membership_days(request, pk, membership_pk):
             ),
             request=request,
         )
+        kept = int(result['after'].get('add_on_days') or 0)
+        kept_msg = f' Imported baseline {kept}d kept.' if kept else ''
         messages.success(
             request,
             f'Removed {result["after"]["days_removed"]} add-on day(s). '
-            f'End date is now {membership.end_date}.',
+            f'End date is now {membership.end_date}.{kept_msg}',
         )
         return redirect('members:member_detail', pk=pk)
 
@@ -4275,12 +4288,17 @@ def addon_membership_days(request, pk, membership_pk):
     else:
         form = AddonDaysForm(initial={'unit': 'days', 'quantity': 1})
 
+    from members.membership_addon import imported_addon_baseline
     addon_by = (request.user.get_full_name() or '').strip() or request.user.get_username()
+    current_addon = int(membership.add_on_days or 0)
+    imported_baseline = imported_addon_baseline(membership)
     return render(request, 'members/membership_addon_days_form.html', {
         'member': member,
         'membership': membership,
         'form': form,
-        'current_addon': int(membership.add_on_days or 0),
+        'current_addon': current_addon,
+        'imported_addon_baseline': imported_baseline,
+        'removable_addon': max(0, current_addon - min(imported_baseline, current_addon)),
         'addon_by': addon_by,
     })
 
