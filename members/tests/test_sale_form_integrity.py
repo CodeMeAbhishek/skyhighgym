@@ -123,7 +123,8 @@ class RenewFormShellTests(TestCase):
         body = resp.content.decode()
         self.assertIn('wizard-section', body)
         self.assertIn('saleCalculator', body)
-        self.assertIn('id_add_pp_ui', body)
+        self.assertIn('saleModeAmounts', body)
+        self.assertIn('Current status', body)
         self.assertIn('program_selection', body)
         self.assertIn('shg_payment_extras.js', body)
         self.assertIn('id_renewal_package', body)
@@ -145,4 +146,4 @@ class RenewFormShellTests(TestCase):
         form = resp.context['form']
         self.assertIsNotNone(form.fields['renewal_start_date'].initial)
         self.assertIsNotNone(form.fields['pp_start_date'].initial)
-        self.assertEqual(form.fields['payment_method'].initial, 'CASH')
+        self.assertEqual(form.fields['payment_method'].initial, 'OTHER')

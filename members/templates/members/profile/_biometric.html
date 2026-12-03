@@ -22,7 +22,7 @@
             </form>
             <form method="post" action="{% url 'members:member_biometric' member.pk %}">
                 {% csrf_token %}<input type="hidden" name="action" value="ENROLL"><input type="hidden" name="next" value="{{ request.path }}">
-                <button type="submit" class="btn btn-outline-primary" {% if not device_pin %}disabled{% endif %}><i class="fas fa-plus me-1" aria-hidden="true"></i>Add Biometric</button>
+                <button type="submit" class="btn btn-outline-primary" {% if not device_pin %}disabled{% endif %}><i class="fas fa-fingerprint me-1" aria-hidden="true"></i>Push to reader</button>
             </form>
             <button type="button" class="btn btn-outline-secondary" disabled title="Face/finger capture is done at the reader after Add Biometric">
                 <i class="fas fa-check me-1" aria-hidden="true"></i>Take FingerPrint (at reader)

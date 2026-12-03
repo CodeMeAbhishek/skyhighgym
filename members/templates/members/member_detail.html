@@ -599,7 +599,7 @@
     <div class="member-profile-shell">
         <div class="member-profile-rail-col">
             {% include 'members/_member_profile_rail.html' %}
-        </div>
+                                </div>
         <div class="member-profile-main ps-lg-3">
             <section class="card member-profile-main-card" aria-labelledby="profileSectionTitle">
                 <div class="card-body">
@@ -622,10 +622,10 @@
                         {% include 'members/profile/_biometric.html' %}
                     {% elif profile_section == 'notes' %}
                         {% include 'members/profile/_notes.html' %}
-                    {% endif %}
-                </div>
+                        {% endif %}
+                    </div>
             </section>
-        </div>
+                        </div>
     </div>
 
 {% if can_view_member_logs %}

@@ -315,8 +315,8 @@ class InvoiceOwnPaymentTotalsTests(TestCase):
         self.assertIn('TOT/1', ctx['comments'])
         self._assert_adds_up(ctx)
 
-    def test_tax_is_added_on_top_of_the_discounted_charge(self):
-        """₹8,500 after discount does not include GST. 3% + 3% is added on top."""
+    def test_tax_is_inside_the_payable_and_moved_into_discount(self):
+        """₹8,500 payable already includes 6% GST. The bill adds that GST to Discount."""
         package = MembershipPackage.objects.create(
             name='Invoice Tax GP',
             category=MembershipPackage.CATEGORY_GENERAL,
@@ -349,15 +349,16 @@ class InvoiceOwnPaymentTotalsTests(TestCase):
         ctx = _build_invoice_context(payment)
         dec = lambda k: Decimal(ctx[k].replace(',', ''))
         self._assert_adds_up(ctx)
-        self.assertEqual(self._totals(ctx), ('11,000.00', '2,500.00', '9,010.00', '9,010.00', '0.00'))
+        # 8500 includes 6%: tax 481.13, so discount becomes 2500 + 481.13.
+        self.assertEqual(self._totals(ctx), ('11,000.00', '2,981.13', '8,500.00', '8,500.00', '0.00'))
         row = ctx['payment_log'][0]
         taxable = Decimal(row['amount'].replace(',', ''))
         cgst = Decimal(row['cgst'].replace(',', ''))
         sgst = Decimal(row['sgst'].replace(',', ''))
         paid = Decimal(row['amount_paid'].replace(',', ''))
-        self.assertEqual(taxable, Decimal('8500.00'))
-        self.assertEqual(cgst, Decimal('255.00'))
-        self.assertEqual(sgst, Decimal('255.00'))
+        self.assertEqual(taxable, Decimal('8018.87'))
+        self.assertEqual(cgst, Decimal('240.57'))
+        self.assertEqual(sgst, Decimal('240.56'))
         self.assertEqual(taxable + cgst + sgst, paid)
         self.assertEqual(paid, dec('payable_amount'))
         self.assertEqual(cgst, Decimal(ctx['cgst_amount'].replace(',', '')))

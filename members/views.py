@@ -2218,6 +2218,7 @@ def _renewal_package_meta_json():
                 'program_type': p.program_type,
                 'legacy_plan': p.legacy_plan_label(),
                 'category': p.category,
+                'tax_rate_percent': str(p.tax_rate_percent or 0),
             }
             for p in MembershipPackage.objects.filter(is_active=True)
         }
@@ -2242,6 +2243,7 @@ def renew_member(request, pk):
     def _sale_form_context(form_obj):
         from members.forms import PAYMENT_METHOD_EXTRA_FIELD_NAMES
         from members.package_picker import packages_by_category
+        from members.registration_views import _mode_extras_json, _sale_sheet_catalog
         from members.sale_ui import member_sale_copy, renew_gp_payment_field_names
 
         selected_pkg = None
@@ -2250,7 +2252,7 @@ def renew_member(request, pk):
         elif getattr(form_obj, 'initial', None):
             selected_pkg = form_obj.initial.get('package')
         gp_qs = form_obj.fields['package'].queryset
-        return {
+        ctx = {
             'form': form_obj,
             'member': member,
             'has_pp': has_pp,
@@ -2265,7 +2267,10 @@ def renew_member(request, pk):
             'can_apply_discount': _can_apply_discount,
             'can_split': has_model_permission(request.user, 'PaymentHistory', 'split_payment'),
             'split_rows': [],
+            'mode_extras_json': _mode_extras_json(),
         }
+        ctx.update(_sale_sheet_catalog())
+        return ctx
 
     # Check if member has any previous PP membership
     pp_membership = member.memberships.filter(membership_type='Personal Programme').first()
@@ -2581,6 +2586,9 @@ def renew_member(request, pk):
                             if pp_payment:
                                 pp_payment.amount = pp_amount
                                 pp_payment.rem_amount = pp_rem_amount
+                                pp_payment.rem_amount_due_date = form.cleaned_data.get('rem_amount_due_date')
+                                pp_payment.discount_amount = form.cleaned_data.get('discount_amount') or None
+                                pp_payment.apply_taxes = bool(form.cleaned_data.get('apply_taxes', True))
                                 pp_payment.payment_date = pp_start_date
                                 pp_payment.payment_method = pp_payment_method
                                 pp_payment.transaction_id = pp_transaction_id
@@ -2599,6 +2607,9 @@ def renew_member(request, pk):
                                     payment_date=pp_start_date,
                                     amount=pp_amount,
                                     rem_amount=pp_rem_amount,
+                                    rem_amount_due_date=form.cleaned_data.get('rem_amount_due_date'),
+                                    discount_amount=form.cleaned_data.get('discount_amount') or None,
+                                    apply_taxes=bool(form.cleaned_data.get('apply_taxes', True)),
                                     payment_type=pp_pay_type,
                                     payment_method=pp_payment_method,
                                     transaction_id=pp_transaction_id,
@@ -2676,6 +2687,9 @@ def renew_member(request, pk):
                                     payment_date=pp_start_date,
                                     amount=pp_amount,
                                     rem_amount=pp_rem_amount,
+                                    rem_amount_due_date=form.cleaned_data.get('rem_amount_due_date'),
+                                    discount_amount=form.cleaned_data.get('discount_amount') or None,
+                                    apply_taxes=bool(form.cleaned_data.get('apply_taxes', True)),
                                     payment_type='PP',
                                     payment_method=pp_payment_method,
                                     transaction_id=pp_transaction_id,
@@ -5623,8 +5637,9 @@ def _build_invoice_context(payment, balance_mode='issued'):
         for line in (invoice_data.get('invoice_lines') or [])
     )
 
-    # GymOWl face totals for THIS bill. Always: Grand − Discount + Surcharge
-    # = Payable = Amount Paid + Balance.
+    # Face totals for this bill. Payable = Amount Paid + Balance, and that
+    # payable already includes GST. When tax is on, the GST inside it is
+    # added to Discount so the payable figure stays the same.
     paid = Decimal(str(display_amount or 0))
     balance = max(Decimal('0'), Decimal(str(payment.rem_amount or 0)))
     face_surcharge = Decimal(str(getattr(payment, 'surcharge_amount', 0) or 0))
@@ -5671,37 +5686,35 @@ def _build_invoice_context(payment, balance_mode='issued'):
     else:
         invoice_data['gst_half_label'] = format(half_q.normalize(), 'f')
 
-    # The discounted charge does not include GST. CGST and SGST are added on top.
+    # Payable already includes GST. Pull CGST/SGST out of it and add that
+    # tax onto the discount line so the payable figure does not grow.
     if show_taxes and not is_refund and tax_rate > 0:
-        def _exclusive(base):
+        def _included(base):
             base = Decimal(str(base or 0))
             if base <= 0:
                 zero = Decimal('0.00')
                 return zero, zero
-            tax_total = (base * tax_rate / Decimal('100')).quantize(
-                Decimal('0.01'), rounding=ROUND_HALF_UP
-            )
+            tax_total = (
+                base - (base / (Decimal('1') + tax_rate / Decimal('100')))
+            ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             half = (tax_total / Decimal('2')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             return half, (tax_total - half)
 
-        paid_cgst, paid_sgst = _exclusive(paid)
-        bal_cgst, bal_sgst = _exclusive(balance)
+        paid_cgst, paid_sgst = _included(paid)
+        bal_cgst, bal_sgst = _included(balance)
         face_cgst, face_sgst = paid_cgst + bal_cgst, paid_sgst + bal_sgst
+        tax_in = face_cgst + face_sgst
         invoice_data['cgst_amount'] = _inr(face_cgst)
         invoice_data['sgst_amount'] = _inr(face_sgst)
-        invoice_data['taxable_amount'] = _inr(paid + balance)
-        invoice_data['payable_amount'] = _inr(payable + face_cgst + face_sgst)
-        invoice_data['amount_paid'] = _inr(paid + paid_cgst + paid_sgst)
-        invoice_data['balance_amount'] = _inr(balance + bal_cgst + bal_sgst)
+        invoice_data['taxable_amount'] = _inr(max(Decimal('0'), payable - tax_in))
+        invoice_data['discount_display'] = _inr(face_discount + tax_in)
         receipt = Decimal(str(payment.amount or 0))
-        rec_cgst, rec_sgst = _exclusive(receipt)
-        # Only override the single log row when there are no splits (split_tax_rows
-        # already stamped per-mode tax proportionally for split payments).
+        rec_cgst, rec_sgst = _included(receipt)
         if payment_log and not payment.mode_splits.exists():
-            payment_log[0]['amount'] = _log_money(receipt)
+            payment_log[0]['amount'] = _log_money(receipt - rec_cgst - rec_sgst)
             payment_log[0]['cgst'] = _log_money(rec_cgst)
             payment_log[0]['sgst'] = _log_money(rec_sgst)
-            payment_log[0]['amount_paid'] = _log_money(receipt + rec_cgst + rec_sgst)
+            payment_log[0]['amount_paid'] = _log_money(receipt)
 
     lines = invoice_data.get('invoice_lines') or []
     if len(lines) == 1:

@@ -825,7 +825,7 @@ class RenewalForm(forms.Form):
         label='Payment Method',
         choices=PAYMENT_METHOD_CHOICES,
         required=False,
-        initial='CASH',
+        initial='OTHER',
         widget=forms.Select(attrs={'class': 'form-select'})
     )
     transaction_id = forms.CharField(
@@ -912,7 +912,8 @@ class RenewalForm(forms.Form):
         self.fields['package'].queryset = active.filter(program_type='GP')
         self.fields['pp_package'].queryset = active.filter(program_type='PP')
         self.fields['trainer'].queryset = Employee.objects.filter(
-            is_active=True, job_role=Employee.JOB_TRAINER
+            is_active=True,
+            job_role__in=(Employee.JOB_PERSONAL_TRAINER, Employee.JOB_GENERAL_TRAINER),
         ).order_by('name')
         self.fields['package'].label_from_instance = (
             lambda obj: (
@@ -931,7 +932,10 @@ class RenewalForm(forms.Form):
         from .models import GymProfileSettings
         _today = _tz.localdate()
         _today_str = str(_today)
-        _allow_past_start = GymProfileSettings.load().allow_change_package_start_date
+        _gym = GymProfileSettings.load()
+        _allow_past_start = _gym.allow_change_package_start_date
+        if not self.is_bound and 'apply_taxes' in self.fields:
+            self.fields['apply_taxes'].initial = bool(_gym.apply_gst)
         for _fname in ('renewal_start_date', 'pp_start_date'):
             if _fname not in self.fields:
                 continue
@@ -1013,6 +1017,13 @@ class RenewalForm(forms.Form):
             # Standalone PP needs its own payment method; GP+PP shares the GP payment block.
             if selected_program == 'PP' and not cleaned_data.get('pp_payment_method'):
                 self.add_error('pp_payment_method', 'This field is required.')
+            if selected_program == 'PP':
+                pp_rem = cleaned_data.get('pp_rem_amount') or Decimal('0')
+                if pp_rem > 0 and not cleaned_data.get('rem_amount_due_date'):
+                    self.add_error(
+                        'rem_amount_due_date',
+                        'Required when remaining amount is greater than 0.',
+                    )
 
         if selected_program == 'GP':
             method = cleaned_data.get('payment_method')
@@ -2031,12 +2042,20 @@ class MemberRegistrationPersonalForm(forms.Form):
     )
     is_vaccinated = forms.TypedChoiceField(
         required=False,
-        label='Vaccination status (optional)',
-        choices=(('', 'Not recorded'), ('true', 'Yes'), ('false', 'No')),
+        label='Vaccination',
+        choices=(('true', 'Yes'), ('false', 'No')),
         coerce=lambda v: True if v == 'true' else False if v == 'false' else None,
         empty_value=None,
-        widget=forms.Select(attrs={'class': 'form-select'}),
-        help_text='Not required. Uploading a document marks Yes automatically.',
+        widget=forms.RadioSelect(),
+        help_text='Uploading a document marks Yes automatically.',
+    )
+    has_aadhaar_card = forms.TypedChoiceField(
+        required=False,
+        label='Aadhaar Card',
+        choices=(('true', 'Yes'), ('false', 'No')),
+        coerce=lambda v: True if v == 'true' else False if v == 'false' else None,
+        empty_value=None,
+        widget=forms.RadioSelect(),
     )
     vaccination_document = forms.FileField(
         required=False,
@@ -2146,11 +2165,12 @@ class MemberRegistrationPersonalForm(forms.Form):
         except ValueError:
             cleaned['client_id'] = ''
 
-        # Aadhaar Yes/No is implied by number or uploaded document (both optional).
-        has_aadhaar = bool(cleaned.get('aadhaar_number')) or bool(cleaned.get('aadhaar_document'))
-        cleaned['has_aadhaar_card'] = has_aadhaar if has_aadhaar else False
+        # Prefer explicit Yes/No; fall back to number/document when blank.
+        if cleaned.get('has_aadhaar_card') is None:
+            cleaned['has_aadhaar_card'] = bool(
+                cleaned.get('aadhaar_number') or cleaned.get('aadhaar_document')
+            )
 
-        # Vaccination stays optional: document implies Yes; otherwise keep selection or None.
         if cleaned.get('vaccination_document') and cleaned.get('is_vaccinated') is None:
             cleaned['is_vaccinated'] = True
         return cleaned
@@ -2246,21 +2266,20 @@ class MemberRegistrationPlanForm(forms.Form):
         label='Programme type',
         choices=PROGRAM_CHOICES,
         initial='GP',
-        widget=forms.RadioSelect(attrs={'class': 'form-check-input'}),
-        help_text='Filters the package list. Final type follows the package you pick.',
+        widget=forms.HiddenInput(attrs={'id': 'id_program_selection'}),
+        help_text='Set from the selected package.',
     )
     package_category = forms.ChoiceField(
         label='Plan category',
         required=False,
         choices=[('', 'All categories')] + list(MembershipPackage.CATEGORY_CHOICES),
-        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_package_category'}),
-        help_text='Optional filter: General Training / PT / Complete Fitness / Group EX / Transformation.',
+        widget=forms.HiddenInput(attrs={'id': 'id_package_category'}),
     )
     package = forms.ModelChoiceField(
         label='Membership package',
         queryset=MembershipPackage.objects.none(),
         required=True,
-        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_package'}),
+        widget=forms.HiddenInput(attrs={'id': 'id_package'}),
         help_text='Duration and suggested price come from the package.',
     )
     # Kept for backward-compatible session/create pipeline; set from package in clean().
@@ -2372,9 +2391,10 @@ class MemberRegistrationPlanForm(forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        active = MembershipPackage.objects.filter(
-            is_active=True, program_type='GP'
-        ).order_by('sort_order', 'name')
+        # All active packages (GP + PP) — plan table tabs filter by category.
+        active = MembershipPackage.objects.filter(is_active=True).order_by(
+            'sort_order', 'name'
+        )
         cat = None
         if self.data.get('package_category'):
             cat = self.data.get('package_category')
@@ -2387,18 +2407,23 @@ class MemberRegistrationPlanForm(forms.Form):
             is_active=True, program_type='PP'
         ).order_by('sort_order', 'name')
         self.fields['trainer'].queryset = Employee.objects.filter(
-            is_active=True, job_role=Employee.JOB_TRAINER
+            is_active=True,
+            job_role__in=(Employee.JOB_PERSONAL_TRAINER, Employee.JOB_GENERAL_TRAINER),
         ).order_by('name')
-        # Prefill package list labels with price hint + category
-        self.fields['package'].label_from_instance = (
-            lambda obj: (
-                f'{obj.get_category_display()} · {obj.name} — ₹{obj.base_rate} / '
-                f'{obj.get_duration_display_label()}'
-            )
+        self.fields['trainer'].widget = forms.HiddenInput(attrs={'id': 'id_trainer'})
+        self.fields['membership_start_date'].widget = forms.HiddenInput(
+            attrs={'id': 'id_membership_start_date'}
         )
-        self.fields['pp_package'].label_from_instance = (
-            lambda obj: f'{obj.name} — ₹{obj.base_rate} / {obj.get_duration_display_label()}'
+        self.fields['membership_end_date'].widget = forms.HiddenInput(
+            attrs={'id': 'id_membership_end_date'}
         )
+        self.fields['add_on_days'].widget = forms.HiddenInput(
+            attrs={'id': 'id_add_on_days', 'value': '0'}
+        )
+        self.fields['add_pp'].widget = forms.HiddenInput(attrs={'id': 'id_add_pp'})
+        self.fields['pp_package'].widget = forms.HiddenInput(attrs={'id': 'id_pp_package'})
+        self.fields['pp_start_date'].widget = forms.HiddenInput(attrs={'id': 'id_pp_start_date'})
+        self.fields['pp_end_date'].widget = forms.HiddenInput(attrs={'id': 'id_pp_end_date'})
         from .models import GymProfileSettings
         # Keep native calendar picker usable. Never use readonly/max=today — that
         # blocks the date picker. When back-dating is off, only enforce min=today.
@@ -2524,6 +2549,7 @@ class MemberRegistrationPaymentForm(forms.Form):
     payment_method = forms.ChoiceField(
         choices=PAYMENT_METHODS,
         required=False,
+        initial='OTHER',
         widget=forms.Select(attrs={'class': 'form-select'}),
     )
     transaction_id = forms.CharField(
@@ -2562,11 +2588,14 @@ class MemberRegistrationPaymentForm(forms.Form):
         help_text='Optional free text printed under Comments on the invoice.',
     )
 
-    def __init__(self, *args, sale_list_total=None, **kwargs):
+    def __init__(self, *args, sale_list_total=None, apply_gst=None, **kwargs):
         self.sale_list_total = sale_list_total
         super().__init__(*args, **kwargs)
         for name, field in payment_extra_fields().items():
             self.fields[name] = field
+        # Gym Configuration → Apply GST is the default for new sales.
+        if apply_gst is not None and 'apply_taxes' in self.fields and not self.is_bound:
+            self.fields['apply_taxes'].initial = bool(apply_gst)
 
     def clean(self):
         cleaned = super().clean()
@@ -2578,7 +2607,8 @@ class MemberRegistrationPaymentForm(forms.Form):
         if method == 'CHEQUE' and not (cleaned.get('cheque_number') or '').strip():
             self.add_error('cheque_number', 'Cheque number is required for cheque payments.')
         if cleaned.get('apply_taxes') is None:
-            cleaned['apply_taxes'] = True
+            from members.models import GymProfileSettings
+            cleaned['apply_taxes'] = bool(GymProfileSettings.load().apply_gst)
         rem = cleaned.get('rem_amount') or Decimal('0')
         if rem > 0 and not cleaned.get('rem_amount_due_date'):
             self.add_error(

@@ -6,7 +6,7 @@ from django.urls import reverse
 
 from members.forms import MemberForm, MemberRegistrationPersonalForm
 from members.models import Member
-from members.registration_views import SESSION_KEY, _preserve_posted_fields
+from members.registration_views import _preserve_posted_fields
 
 
 @override_settings(DEVICE_COMMANDS_LIVE=False, MEMBER_PHOTOS_ENABLED=True)
@@ -89,34 +89,21 @@ class WizardBackPreserveTests(TestCase):
         self.assertEqual(out['discount_amount'], '10')
         self.assertEqual(out['package'], '1')
 
-    def test_wizard_back_from_plan_keeps_package_choice(self):
+    def test_add_member_is_one_sale_sheet(self):
         admin = User.objects.create_superuser('wiz_back', 'wb@example.com', 'pass')
         client = Client()
         client.force_login(admin)
-        session = client.session
-        session[SESSION_KEY] = {
-            'step': 'plan',
-            'values': {
-                'first_name': 'A',
-                'last_name': 'B',
-                'phone': '+919811100001',
-                'name': 'A B',
-                'client_id': '9811100001',
-                'gender': 'male',
-                'dob': '1991-02-03',
-                'reg_no_series': 'A',
-            },
-        }
-        session.save()
-        resp = client.post(reverse('members:member_add'), {
-            'wizard_back': '1',
-            'program_selection': 'PP',
-            'membership_start_date': '2026-12-02',
-        })
-        self.assertEqual(resp.status_code, 302)
-        data = client.session[SESSION_KEY]
-        self.assertEqual(data['step'], 'personal')
-        self.assertEqual(data['values'].get('program_selection'), 'PP')
+        resp = client.get(reverse('members:member_add'))
+        self.assertEqual(resp.status_code, 200)
+        body = resp.content.decode()
+        self.assertIn('shg-sale', body)
+        self.assertIn('saleSubmit', body)
+        self.assertIn('id_first_name', body)
+        self.assertIn('id_package', body)
+        self.assertIn('id_amount', body)
+        self.assertIn('saleModeAmounts', body)
+        self.assertNotIn('confirm_device_mapping', body)
+        self.assertNotIn('Step 1 of 4', body)
 
 
 class DeadCreateViewTests(TestCase):

@@ -14,27 +14,82 @@
 </div>
 {% endif %}
 
-<form method="post" action="{{ request.path }}" class="js-payment-panel-form js-busy-on-submit">
+<div class="shg-sale">
+{% if not panel %}
+<div class="shg-sale-head">
+    <div>
+        <h1>{% if payment %}Edit payment{% else %}Add payment{% endif %}</h1>
+        <p class="text-muted mb-0">{{ member.name }}{% if member.reg_no %} · {{ member.reg_no }}{% endif %}</p>
+    </div>
+    <a href="{{ payments_next }}" class="btn btn-sm btn-outline-secondary">
+        <i class="fas fa-times" aria-hidden="true"></i> Cancel
+    </a>
+</div>
+{% else %}
+<p class="h5 mb-3">{% if payment %}Edit payment{% else %}Add payment{% endif %} — {{ member.name }}</p>
+{% endif %}
+
+<form method="post" action="{{ request.path }}" class="js-payment-panel-form js-busy-on-submit" id="payment-sale-form">
     {% csrf_token %}
     {% if panel %}<input type="hidden" name="panel" value="1">{% endif %}
     <input type="hidden" name="next" value="{{ payments_next }}">
-    {% for field in form %}
-    <div class="mb-3">
-        <label for="{{ field.id_for_label }}" class="form-label{% if field.field.required %} required-asterisk{% endif %}">{{ field.label }}</label>
-        {{ field }}
-        {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
-        {% if field.errors %}<div class="invalid-feedback d-block">{{ field.errors }}</div>{% endif %}
+    <div class="shg-sale-grid">
+        <div class="shg-sale-main">
+            <div class="wizard-section">
+                <h2 class="wizard-section-title">Payment</h2>
+                {% for field in form %}
+                <div class="mb-3">
+                    <label for="{{ field.id_for_label }}" class="form-label{% if field.field.required %} required-asterisk{% endif %}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                    {% if field.errors %}<div class="invalid-feedback d-block">{{ field.errors }}</div>{% endif %}
+                </div>
+                {% if field.html_name == 'payment_method' %}
+                    {% include "members/_payment_splits.html" %}
+                {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+        <aside class="shg-sale-totals" id="saleCalculator" aria-label="Payment totals">
+            <h2>Totals</h2>
+            <div class="shg-sale-row is-total"><span>Amount paid</span><strong id="salePaid">₹0.00</strong></div>
+            <div class="shg-sale-row"><span>Remaining</span><strong id="saleRemaining">₹0.00</strong></div>
+        </aside>
     </div>
-    {% if field.html_name == 'payment_method' %}
-        {% include "members/_payment_splits.html" %}
-    {% endif %}
-    {% endfor %}
-    <div class="mt-3 d-flex gap-2">
-        <button type="submit" class="btn btn-primary" data-loading-text="Saving…"><i class="fas fa-save" aria-hidden="true"></i> Save</button>
-        {% if panel %}
-        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
-        {% else %}
-        <a href="{{ payments_next }}" class="btn btn-secondary"><i class="fas fa-times" aria-hidden="true"></i> Cancel</a>
-        {% endif %}
+    <div class="shg-sale-bar" style="background: {{ gym.accent_color|default:'#f39c12' }}; color: {{ gym.accent_text_color|default:'#ffffff' }};">
+        <span>{% if payment %}Update this payment{% else %}I want to make payment and generate invoice{% endif %}</span>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            {% if panel %}
+            <button type="button" class="btn btn-sm btn-outline-light" data-bs-dismiss="modal">Cancel</button>
+            {% endif %}
+            <button type="submit" class="shg-sale-submit" style="color: {{ gym.accent_text_color|default:'#ffffff' }};" data-loading-text="Saving…">
+                ₹ <span id="saleBarAmount">0.00</span> {% if payment %}Save{% else %}Submit{% endif %}
+            </button>
+        </div>
     </div>
 </form>
+</div>
+<script>
+(function () {
+  var form = document.getElementById('payment-sale-form');
+  if (!form) return;
+  var amount = document.getElementById('id_amount');
+  var rem = document.getElementById('id_rem_amount');
+  var paid = document.getElementById('salePaid');
+  var remaining = document.getElementById('saleRemaining');
+  var bar = document.getElementById('saleBarAmount');
+  function money(el) {
+    if (!el || el.value === '') return 0;
+    var n = parseFloat(el.value);
+    return isNaN(n) ? 0 : n;
+  }
+  function paint() {
+    if (paid) paid.textContent = '₹' + money(amount).toFixed(2);
+    if (remaining) remaining.textContent = '₹' + money(rem).toFixed(2);
+    if (bar) bar.textContent = money(amount).toFixed(2);
+  }
+  if (amount) amount.addEventListener('input', paint);
+  if (rem) rem.addEventListener('input', paint);
+  paint();
+})();
+</script>

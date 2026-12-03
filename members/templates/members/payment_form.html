@@ -3,12 +3,5 @@
 {% block title %}{% if payment %}Edit Payment{% else %}Add Payment{% endif %} - {{ member.name }}{% endblock %}
 
 {% block content %}
-<div class="card">
-    <div class="card-header">
-        <h2 class="card-title mb-0">{% if payment %}Edit Payment{% else %}Add Payment{% endif %}</h2>
-    </div>
-    <div class="card-body">
-        {% include "members/_payment_form_fields.html" %}
-    </div>
-</div>
+{% include "members/_payment_form_fields.html" %}
 {% endblock %}
