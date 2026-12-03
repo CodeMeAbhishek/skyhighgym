@@ -160,6 +160,10 @@ def payment_list(request):
     paginator = Paginator(qs, 50)
     page_obj = paginator.get_page(request.GET.get('page'))
 
+    from members.utils.payment_splits import splits_label
+    for p in page_obj.object_list:
+        p.splits_label_text = splits_label(p)
+
     return render(
         request,
         'members/payment_list.html',
@@ -234,6 +238,7 @@ def sales_report(request):
             'Created By',
             'Notes',
         ]
+        from members.utils.payment_splits import splits_label
         rows = []
         for p in qs:
             pkg_name = ''
@@ -247,7 +252,7 @@ def sales_report(request):
                     p.member.name if p.member_id else '',
                     p.member.phone if p.member_id else '',
                     p.payment_type,
-                    p.payment_method or '',
+                    splits_label(p),
                     pkg_name,
                     p.amount,
                     p.discount_amount if p.discount_amount is not None else '',
@@ -317,6 +322,7 @@ def balance_due_report(request):
             'Invoice',
             'Coupon',
         ]
+        from members.utils.payment_splits import splits_label
         export_rows = []
         for bucket in rows:
             member = bucket['member']
@@ -331,7 +337,7 @@ def balance_due_report(request):
                         pay.amount,
                         pay.discount_amount if pay.discount_amount is not None else '',
                         pay.rem_amount,
-                        pay.payment_method or '',
+                        splits_label(pay),
                         pay.invoice_number or '',
                         pay.coupon_code or '',
                     ]

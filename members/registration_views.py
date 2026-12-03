@@ -364,6 +364,10 @@ def member_registration_wizard(request):
     if step != 'payment':
         can_apply_discount = True
 
+    can_split = (
+        step == 'payment'
+        and has_model_permission(request.user, 'PaymentHistory', 'split_payment')
+    )
     return render(
         request,
         'members/member_registration_wizard.html',
@@ -381,5 +385,7 @@ def member_registration_wizard(request):
             'package_meta_json': package_meta_json,
             'sale_list_total': sale_list_total,
             'can_apply_discount': can_apply_discount,
+            'can_split': can_split,
+            'split_rows': [],
         },
     )

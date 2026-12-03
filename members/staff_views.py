@@ -356,15 +356,16 @@ _PERM_MODELS = [
 
 # Actions shown per module (column headers)
 _PERM_ACTIONS = ['view', 'add', 'change', 'delete', 'export', 'audit',
-                 'renew', 'edit_profile', 'refund', 'invoice', 'discount', 'convert',
-                 'generate', 'email', 'bulk_email', 'manage']
+                 'renew', 'edit_profile', 'refund', 'invoice', 'discount', 'split_payment',
+                 'convert', 'generate', 'email', 'bulk_email', 'manage']
 
 # Human-readable labels for action columns
 _ACTION_LABELS = {
     'view': 'View', 'add': 'Add', 'change': 'Edit', 'delete': 'Delete',
     'export': 'Export', 'audit': 'Audit', 'renew': 'Renew',
     'edit_profile': 'Edit Profile', 'refund': 'Refund', 'invoice': 'Invoice',
-    'discount': 'Discount', 'convert': 'Convert', 'generate': 'Generate',
+    'discount': 'Discount', 'split_payment': 'Split Payment',
+    'convert': 'Convert', 'generate': 'Generate',
     'email': 'Email', 'bulk_email': 'Bulk Email', 'manage': 'Manage',
 }
 

@@ -341,6 +341,19 @@ def create_member_from_cleaned_data(
         payment.save()
         create_invoice_lines(payment, sale_line_specs)
 
+        # Save split-mode rows if submitted and user has permission
+        if getattr(request, 'POST', None) is not None:
+            from members.enhanced_permissions import has_model_permission
+            from members.utils.payment_splits import parse_splits, save_splits, SplitValidationError
+            user = getattr(request, 'user', None)
+            if user is not None and has_model_permission(user, 'PaymentHistory', 'split_payment'):
+                try:
+                    splits = parse_splits(request.POST, total=payment.amount)
+                    if splits:
+                        save_splits(payment, splits)
+                except SplitValidationError:
+                    pass
+
     if lead_id:
         try:
             from crm.models import Lead

@@ -1802,6 +1802,17 @@ def edit_payment(request, pk, payment_pk):
                         # No other regular payment on this date, save as normal
                         form.save()
                         payment.refresh_from_db()
+
+                        # Save/update split-mode rows
+                        if has_model_permission(request.user, 'PaymentHistory', 'split_payment'):
+                            from members.utils.payment_splits import parse_splits, save_splits, SplitValidationError
+                            try:
+                                splits = parse_splits(request.POST, total=payment.amount)
+                                if splits is not None:
+                                    save_splits(payment, splits)
+                            except SplitValidationError:
+                                pass
+
                         changes = []
                         if before_amount != payment.amount:
                             changes.append(f"Amount: ₹{before_amount} → ₹{payment.amount}")
@@ -1811,7 +1822,7 @@ def edit_payment(request, pk, payment_pk):
                             changes.append(f"Method: {before_method} → {payment.get_payment_method_display()}")
                         if before_type != payment.payment_type:
                             changes.append(f"Type: {before_type} → {payment.get_payment_type_display()}")
-                        
+
                         change_summary = ", ".join(changes) if changes else "Payment details updated"
                         log_activity(
                             user=request.user,
@@ -1826,11 +1837,18 @@ def edit_payment(request, pk, payment_pk):
                 messages.error(request, client_safe_error(e, action='update this payment'))
     else:
         form = PaymentHistoryForm(instance=payment, member=payment.member, is_adding=False)
-    
+
+    can_split = has_model_permission(request.user, 'PaymentHistory', 'split_payment')
+    existing_splits = [
+        {'method': s.payment_method, 'amount': s.amount, 'upi_or_ref': s.upi_or_ref}
+        for s in payment.mode_splits.order_by('line_no')
+    ] if can_split else []
     ctx = _payment_panel_context(request, pk, {
         'form': form,
         'member': payment.member,
         'payment': payment,
+        'can_split': can_split,
+        'split_rows': existing_splits,
     })
     template = 'members/payment_form_panel.html' if ctx['panel'] else 'members/payment_form.html'
     status = 400 if request.method == 'POST' and ctx['panel'] else 200
@@ -1963,7 +1981,17 @@ def add_payment(request, pk):
                     stamp_payment_coupon(payment, coupon, discount)
                 
                 payment.save()
-                
+
+                # Save split-mode rows if the user has permission and submitted them
+                if has_model_permission(request.user, 'PaymentHistory', 'split_payment'):
+                    from members.utils.payment_splits import parse_splits, save_splits, SplitValidationError
+                    try:
+                        splits = parse_splits(request.POST, total=payment.amount)
+                        if splits:
+                            save_splits(payment, splits)
+                    except SplitValidationError:
+                        pass  # client-side JS validates; silently ignore malformed server posts
+
                 # Log the payment creation
                 log_audit(
                     model_name='PaymentHistory',
@@ -1983,7 +2011,7 @@ def add_payment(request, pk):
                     request=request,
                     reason="New payment added"
                 )
-                
+
                 # Log activity
                 payment_details = f"₹{payment.amount} via {payment.get_payment_method_display() or 'Cash'}"
                 if payment.period:
@@ -2012,9 +2040,12 @@ def add_payment(request, pk):
     else:
         form = PaymentHistoryForm(member=member, is_adding=True)
 
+    can_split = has_model_permission(request.user, 'PaymentHistory', 'split_payment')
     ctx = _payment_panel_context(request, pk, {
         'form': form,
         'member': member,
+        'can_split': can_split,
+        'split_rows': [],
     })
     template = 'members/payment_form_panel.html' if ctx['panel'] else 'members/payment_form.html'
     status = 400 if request.method == 'POST' and ctx['panel'] else 200
@@ -2232,6 +2263,8 @@ def renew_member(request, pk):
             'payment_extra_field_names': PAYMENT_METHOD_EXTRA_FIELD_NAMES,
             'gp_payment_field_names': renew_gp_payment_field_names(),
             'can_apply_discount': _can_apply_discount,
+            'can_split': has_model_permission(request.user, 'PaymentHistory', 'split_payment'),
+            'split_rows': [],
         }
 
     # Check if member has any previous PP membership
@@ -2407,6 +2440,15 @@ def renew_member(request, pk):
                                 )
                             ],
                         )
+                        # Save split-mode rows for renewal
+                        if has_model_permission(request.user, 'PaymentHistory', 'split_payment'):
+                            from members.utils.payment_splits import parse_splits, save_splits, SplitValidationError
+                            try:
+                                splits = parse_splits(request.POST, total=invoice_payment.amount)
+                                if splits:
+                                    save_splits(invoice_payment, splits)
+                            except SplitValidationError:
+                                pass
 
                     # GP cart + PP add-on/renew on same submit → merge into one Bill No.
                 if (
@@ -5381,31 +5423,26 @@ def _build_invoice_context(payment, balance_mode='issued'):
 
     log_payments = [payment]
 
+    from members.utils.payment_splits import split_tax_rows
     payment_log = []
     for row in log_payments:
-        row_paid = Decimal(str(row.amount or 0))
-        row_taxes = bool(getattr(row, 'apply_taxes', False))
-        row_cgst = Decimal(str(row.cgst_amount or 0)) if row_taxes else Decimal('0')
-        row_sgst = Decimal(str(row.sgst_amount or 0)) if row_taxes else Decimal('0')
-        row_taxable = row_paid - row_cgst - row_sgst if row_taxes else row_paid
         row_date = row.payment_date or inv_date
         row_bill = (row.invoice_number or '').strip() or f'{row.pk:03d}'
-        payment_log.append({
+        base_meta = {
             'id': row.pk,
             'receipt_no': row_bill,
-            'amount': _log_money(row_taxable),
-            'cgst': _log_money(row_cgst) if row_taxes else '—',
-            'sgst': _log_money(row_sgst) if row_taxes else '—',
-            'amount_paid': _log_money(row_paid),
-            'mode': (
-                row.get_payment_method_display()
-                if row.payment_method
-                else (row.payment_method or '')
-            ) or '—',
             'date': row_date.strftime('%d-%m-%Y') if hasattr(row_date, 'strftime') else str(row_date or ''),
-            # GymOWl prints a counter label, not the staff username.
             'received_by': 'Admin',
-        })
+        }
+        for split_row in split_tax_rows(row):
+            entry = dict(base_meta)
+            entry.update(split_row)
+            # Normalise tax display: '—' when no taxes, formatted value when taxes on
+            row_taxes = bool(getattr(row, 'apply_taxes', False))
+            if not row_taxes:
+                entry['cgst'] = '—'
+                entry['sgst'] = '—'
+            payment_log.append(entry)
     invoice_data['show_payment_log'] = True
     invoice_data['payment_log'] = payment_log
 
@@ -5658,7 +5695,9 @@ def _build_invoice_context(payment, balance_mode='issued'):
         invoice_data['balance_amount'] = _inr(balance + bal_cgst + bal_sgst)
         receipt = Decimal(str(payment.amount or 0))
         rec_cgst, rec_sgst = _exclusive(receipt)
-        if payment_log:
+        # Only override the single log row when there are no splits (split_tax_rows
+        # already stamped per-mode tax proportionally for split payments).
+        if payment_log and not payment.mode_splits.exists():
             payment_log[0]['amount'] = _log_money(receipt)
             payment_log[0]['cgst'] = _log_money(rec_cgst)
             payment_log[0]['sgst'] = _log_money(rec_sgst)

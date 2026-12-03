@@ -1,0 +1,246 @@
+{% comment %}
+Split-payment partial.
+Include AFTER the payment_method / amount field in any payment form.
+Requires:
+  can_split  — boolean from view context (has_model_permission 'split_payment')
+  split_rows — optional list of existing splits for edit forms [{method, amount, upi_or_ref}]
+
+Posts: split-count, split-N-method, split-N-amount, split-N-ref
+{% endcomment %}
+
+{% if can_split %}
+<div class="shg-split-payment mt-2" id="shgSplitWrap">
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="shgSplitToggle"
+            aria-expanded="false" aria-controls="shgSplitRows">
+        <i class="fas fa-code-branch" aria-hidden="true"></i>
+        Split payment across modes
+    </button>
+    <div id="shgSplitRows" class="mt-3" hidden>
+        <div class="d-flex align-items-center justify-content-between mb-2">
+            <span class="fw-semibold text-muted small">Split Payment Modes</span>
+            <span class="badge bg-secondary" id="shgSplitRemaining" aria-live="polite"></span>
+        </div>
+        <div id="shgSplitList">
+            {% for row in split_rows %}
+            <div class="shg-split-row d-flex gap-2 align-items-end mb-2">
+                <div style="min-width:130px;">
+                    <label class="form-label small mb-1">Mode</label>
+                    <select name="split-{{ forloop.counter0 }}-method" class="form-select form-select-sm shg-split-method" required>
+                        <option value="">— select —</option>
+                        <option value="CASH"{% if row.method == 'CASH' %} selected{% endif %}>Cash</option>
+                        <option value="UPI"{% if row.method == 'UPI' %} selected{% endif %}>UPI</option>
+                        <option value="CARD"{% if row.method == 'CARD' %} selected{% endif %}>Card</option>
+                        <option value="CHEQUE"{% if row.method == 'CHEQUE' %} selected{% endif %}>Cheque</option>
+                        <option value="BANK_TRANSFER"{% if row.method == 'BANK_TRANSFER' %} selected{% endif %}>Bank Transfer</option>
+                        <option value="WALLET"{% if row.method == 'WALLET' %} selected{% endif %}>Wallet</option>
+                        <option value="OTHER"{% if row.method == 'OTHER' %} selected{% endif %}>Other</option>
+                    </select>
+                </div>
+                <div style="min-width:110px;">
+                    <label class="form-label small mb-1">Amount ₹</label>
+                    <input type="number" name="split-{{ forloop.counter0 }}-amount"
+                           class="form-control form-control-sm shg-split-amount"
+                           min="1" step="0.01"
+                           value="{{ row.amount }}" required>
+                </div>
+                <div class="flex-grow-1">
+                    <label class="form-label small mb-1">Ref / UPI / Cheque No.</label>
+                    <input type="text" name="split-{{ forloop.counter0 }}-ref"
+                           class="form-control form-control-sm"
+                           value="{{ row.upi_or_ref|default:'' }}"
+                           placeholder="optional">
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-danger shg-split-remove mb-0"
+                        aria-label="Remove this split row">
+                    <i class="fas fa-times" aria-hidden="true"></i>
+                </button>
+            </div>
+            {% empty %}
+            {# first two rows rendered by JS on first open #}
+            {% endfor %}
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-primary mt-1" id="shgSplitAddRow">
+            <i class="fas fa-plus" aria-hidden="true"></i> Add another mode
+        </button>
+        <div class="form-text text-danger mt-1" id="shgSplitError" hidden></div>
+    </div>
+    {# Hidden count field — always posted; 0 means no split #}
+    <input type="hidden" name="split-count" id="shgSplitCount" value="{{ split_rows|length|default:0 }}">
+</div>
+
+<style>
+@media (prefers-reduced-motion: reduce) {
+    #shgSplitRows { transition: none !important; }
+}
+</style>
+
+<script>
+(function () {
+    var wrap     = document.getElementById('shgSplitWrap');
+    var toggle   = document.getElementById('shgSplitToggle');
+    var rowsDiv  = document.getElementById('shgSplitRows');
+    var list     = document.getElementById('shgSplitList');
+    var addBtn   = document.getElementById('shgSplitAddRow');
+    var countEl  = document.getElementById('shgSplitCount');
+    var remEl    = document.getElementById('shgSplitRemaining');
+    var errEl    = document.getElementById('shgSplitError');
+
+    // The payment amount field (by standard Django id)
+    var amountEl = document.getElementById('id_amount');
+
+    var METHOD_OPTS = [
+        ['', '— select —'],
+        ['CASH',          'Cash'],
+        ['UPI',           'UPI'],
+        ['CARD',          'Card'],
+        ['CHEQUE',        'Cheque'],
+        ['BANK_TRANSFER', 'Bank Transfer'],
+        ['WALLET',        'Wallet'],
+        ['OTHER',         'Other'],
+    ];
+
+    function makeRow(idx, method, amount, ref) {
+        var row = document.createElement('div');
+        row.className = 'shg-split-row d-flex gap-2 align-items-end mb-2';
+
+        var selWrap = document.createElement('div');
+        selWrap.style.minWidth = '130px';
+        selWrap.innerHTML = '<label class="form-label small mb-1">Mode</label>';
+        var sel = document.createElement('select');
+        sel.name = 'split-' + idx + '-method';
+        sel.className = 'form-select form-select-sm shg-split-method';
+        sel.required = true;
+        METHOD_OPTS.forEach(function (opt) {
+            var o = document.createElement('option');
+            o.value = opt[0]; o.textContent = opt[1];
+            if (opt[0] === method) o.selected = true;
+            sel.appendChild(o);
+        });
+        selWrap.appendChild(sel);
+
+        var amtWrap = document.createElement('div');
+        amtWrap.style.minWidth = '110px';
+        amtWrap.innerHTML = '<label class="form-label small mb-1">Amount ₹</label>';
+        var amt = document.createElement('input');
+        amt.type = 'number'; amt.name = 'split-' + idx + '-amount';
+        amt.className = 'form-control form-control-sm shg-split-amount';
+        amt.min = '1'; amt.step = '0.01'; amt.required = true;
+        if (amount) amt.value = amount;
+        amtWrap.appendChild(amt);
+
+        var refWrap = document.createElement('div');
+        refWrap.className = 'flex-grow-1';
+        refWrap.innerHTML = '<label class="form-label small mb-1">Ref / UPI / Cheque No.</label>';
+        var refIn = document.createElement('input');
+        refIn.type = 'text'; refIn.name = 'split-' + idx + '-ref';
+        refIn.className = 'form-control form-control-sm';
+        refIn.placeholder = 'optional';
+        if (ref) refIn.value = ref;
+        refWrap.appendChild(refIn);
+
+        var rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'btn btn-sm btn-outline-danger shg-split-remove mb-0';
+        rmBtn.setAttribute('aria-label', 'Remove this split row');
+        rmBtn.innerHTML = '<i class="fas fa-times" aria-hidden="true"></i>';
+
+        row.appendChild(selWrap);
+        row.appendChild(amtWrap);
+        row.appendChild(refWrap);
+        row.appendChild(rmBtn);
+        return row;
+    }
+
+    function reindex() {
+        var rows = list.querySelectorAll('.shg-split-row');
+        rows.forEach(function (row, i) {
+            row.querySelector('.shg-split-method').name = 'split-' + i + '-method';
+            row.querySelector('.shg-split-amount').name = 'split-' + i + '-amount';
+            var refIn = row.querySelector('input[type=text]');
+            if (refIn) refIn.name = 'split-' + i + '-ref';
+        });
+        countEl.value = rows.length;
+        updateRemaining();
+    }
+
+    function updateRemaining() {
+        var total = parseFloat((amountEl ? amountEl.value : 0) || 0);
+        var used = 0;
+        list.querySelectorAll('.shg-split-amount').forEach(function (el) {
+            used += parseFloat(el.value || 0);
+        });
+        var rem = total - used;
+        remEl.textContent = rem >= 0
+            ? 'Remaining ₹' + rem.toFixed(2)
+            : 'Exceeds total by ₹' + (-rem).toFixed(2);
+        remEl.className = 'badge ' + (Math.abs(rem) < 0.01 ? 'bg-success' : rem < 0 ? 'bg-danger' : 'bg-secondary');
+        errEl.hidden = true;
+    }
+
+    list.addEventListener('input', function (e) {
+        if (e.target.classList.contains('shg-split-amount')) updateRemaining();
+    });
+
+    list.addEventListener('click', function (e) {
+        var btn = e.target.closest('.shg-split-remove');
+        if (!btn) return;
+        var row = btn.closest('.shg-split-row');
+        if (row) { row.remove(); reindex(); }
+    });
+
+    addBtn.addEventListener('click', function () {
+        var idx = list.querySelectorAll('.shg-split-row').length;
+        list.appendChild(makeRow(idx, '', '', ''));
+        reindex();
+    });
+
+    // Open / close toggle
+    var isOpen = {{ split_rows|length|default:0 }} > 0;
+    if (isOpen) {
+        rowsDiv.hidden = false;
+        toggle.setAttribute('aria-expanded', 'true');
+        toggle.innerHTML = '<i class="fas fa-code-branch" aria-hidden="true"></i> Split payment across modes <small class="ms-1 text-muted">(active)</small>';
+        updateRemaining();
+    }
+
+    toggle.addEventListener('click', function () {
+        isOpen = !isOpen;
+        rowsDiv.hidden = !isOpen;
+        toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        if (isOpen) {
+            if (list.querySelectorAll('.shg-split-row').length === 0) {
+                list.appendChild(makeRow(0, 'CASH', '', ''));
+                list.appendChild(makeRow(1, 'UPI', '', ''));
+                reindex();
+            }
+            toggle.innerHTML = '<i class="fas fa-code-branch" aria-hidden="true"></i> Split payment across modes <small class="ms-1 text-muted">(active)</small>';
+            updateRemaining();
+        } else {
+            // Clear rows when collapsed so plain payment_method is used
+            list.innerHTML = '';
+            countEl.value = '0';
+            toggle.innerHTML = '<i class="fas fa-code-branch" aria-hidden="true"></i> Split payment across modes';
+        }
+    });
+
+    // Validate on form submit
+    var form = wrap.closest('form');
+    if (form) {
+        form.addEventListener('submit', function (e) {
+            if (!isOpen) return;
+            var total = parseFloat((amountEl ? amountEl.value : 0) || 0);
+            var used = 0;
+            list.querySelectorAll('.shg-split-amount').forEach(function (el) {
+                used += parseFloat(el.value || 0);
+            });
+            if (Math.abs(total - used) >= 0.01) {
+                e.preventDefault();
+                errEl.textContent = 'Split amounts must add up to ₹' + total.toFixed(2) + '. Currently ₹' + used.toFixed(2) + '.';
+                errEl.hidden = false;
+                errEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        });
+    }
+})();
+</script>
+{% endif %}

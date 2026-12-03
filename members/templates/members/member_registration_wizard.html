@@ -234,6 +234,7 @@
                     {% include 'members/_wizard_field.html' with field=form.amount %}
                     {% include 'members/_wizard_field.html' with field=form.rem_amount %}
                     {% include 'members/_wizard_field.html' with field=form.payment_method %}
+                    {% include "members/_payment_splits.html" %}
                     {% include 'members/_wizard_field.html' with field=form.transaction_id %}
                     {% if form.bank_name %}{% include 'members/_wizard_field.html' with field=form.bank_name %}{% endif %}
                     {% if form.cheque_number %}{% include 'members/_wizard_field.html' with field=form.cheque_number %}{% endif %}

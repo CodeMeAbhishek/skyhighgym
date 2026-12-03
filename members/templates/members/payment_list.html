@@ -305,7 +305,7 @@
                     </td>
                     <td class="text-end">₹{{ p.amount }}</td>
                     <td class="text-end">{% if p.rem_amount %}₹{{ p.rem_amount }}{% else %}—{% endif %}</td>
-                    <td>{{ p.get_payment_method_display|default:"—" }}</td>
+                    <td>{{ p.splits_label_text|default:p.get_payment_method_display|default:"—" }}</td>
                     <td>{{ p.get_payment_type_display }}</td>
                     <td>{{ p.invoice_number|default:"—" }}</td>
                     <td class="text-muted small text-nowrap">

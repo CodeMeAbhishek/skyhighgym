@@ -266,6 +266,43 @@ class PaymentInvoiceLine(models.Model):
         return f'Line {self.line_no}: {self.plan_name or self.program_label} (₹{self.amount})'
 
 
+class PaymentModeSplit(models.Model):
+    """
+    One payment-mode row on a split payment.
+    Single-mode payments have no rows here; mode_splits is empty.
+    With rows: PaymentHistory.payment_method = mode of the largest part (backward compat).
+    """
+    PAYMENT_METHOD_CHOICES = [
+        ('CASH', 'Cash'),
+        ('CARD', 'Card'),
+        ('UPI', 'UPI'),
+        ('BANK_TRANSFER', 'Bank Transfer'),
+        ('ONLINE', 'Online'),
+        ('WALLET', 'Wallet'),
+        ('CHEQUE', 'Cheque'),
+        ('OTHER', 'Other'),
+    ]
+
+    payment = models.ForeignKey(
+        PaymentHistory,
+        on_delete=models.CASCADE,
+        related_name='mode_splits',
+    )
+    line_no = models.PositiveSmallIntegerField(default=1)
+    payment_method = models.CharField(max_length=50, choices=PAYMENT_METHOD_CHOICES)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    transaction_id = models.CharField(max_length=100, blank=True, default='')
+    upi_or_ref = models.CharField(max_length=100, blank=True, default='')
+
+    class Meta:
+        ordering = ['line_no', 'pk']
+        verbose_name = 'Payment mode split'
+        verbose_name_plural = 'Payment mode splits'
+
+    def __str__(self):
+        return f'Split {self.line_no}: {self.payment_method} ₹{self.amount}'
+
+
 # Create your models here.
 class Member(models.Model):
     """Simplified member profile. Membership periods and payments are modeled separately."""

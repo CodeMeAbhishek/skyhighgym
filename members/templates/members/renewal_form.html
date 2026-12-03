@@ -296,6 +296,7 @@
               <label class="form-label required-asterisk" for="{{ form.payment_method.id_for_label }}">{{ form.payment_method.label }}</label>
               {{ form.payment_method }}
               {% if form.payment_method.errors %}<div class="field-error">{{ form.payment_method.errors }}</div>{% endif %}
+              {% include "members/_payment_splits.html" %}
             </div>
             <div class="col-md-6" data-field="transaction_id">
               <label class="form-label" for="{{ form.transaction_id.id_for_label }}">{{ form.transaction_id.label }}</label>

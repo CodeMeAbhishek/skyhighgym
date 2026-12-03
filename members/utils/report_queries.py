@@ -104,7 +104,13 @@ def sales_payments_qs(
 
     method = (payment_method or '').strip().upper()
     if method:
-        qs = qs.filter(payment_method=method)
+        from members.models import PaymentModeSplit
+        split_pks = PaymentModeSplit.objects.filter(
+            payment_method=method
+        ).values_list('payment_id', flat=True)
+        qs = qs.filter(
+            Q(payment_method=method) | Q(pk__in=split_pks)
+        ).distinct()
     ptype = (payment_type or '').strip().upper()
     if ptype in {'GYM', 'PP'}:
         qs = qs.filter(payment_type=ptype)
@@ -124,22 +130,48 @@ def sales_payments_qs(
 
 
 def sales_summary(qs) -> dict[str, Any]:
+    from collections import defaultdict
+    from members.models import PaymentModeSplit
+
     aggregates = qs.aggregate(
         total_amount=Coalesce(Sum('amount'), Decimal('0')),
         total_cgst=Coalesce(Sum('cgst_amount'), Decimal('0')),
         total_sgst=Coalesce(Sum('sgst_amount'), Decimal('0')),
         payment_count=Count('id'),
     )
-    by_method = list(
-        qs.values('payment_method')
+
+    # Split-aware by_method: use split rows for payments that have splits,
+    # payment_method+amount for single-mode payments.
+    split_payment_pks = set(
+        PaymentModeSplit.objects.filter(payment__in=qs)
+        .values_list('payment_id', flat=True)
+        .distinct()
+    )
+    method_totals: dict = defaultdict(lambda: {'total': Decimal('0'), 'count': 0})
+    for row in (
+        qs.exclude(pk__in=split_payment_pks)
+        .values('payment_method')
+        .annotate(total=Coalesce(Sum('amount'), Decimal('0')), count=Count('id'))
+    ):
+        m = row['payment_method'] or 'Unknown'
+        method_totals[m]['total'] += row['total']
+        method_totals[m]['count'] += row['count']
+    for row in (
+        PaymentModeSplit.objects.filter(payment__in=qs)
+        .values('payment_method')
         .annotate(
             total=Coalesce(Sum('amount'), Decimal('0')),
-            count=Count('id'),
+            count=Count('payment_id', distinct=True),
         )
-        .order_by('payment_method')
-    )
-    for row in by_method:
-        row['label'] = row['payment_method'] or 'Unknown'
+    ):
+        m = row['payment_method'] or 'Unknown'
+        method_totals[m]['total'] += row['total']
+        method_totals[m]['count'] += row['count']
+    by_method = [
+        {'payment_method': m, 'label': m, 'total': v['total'], 'count': v['count']}
+        for m, v in sorted(method_totals.items())
+    ]
+
     by_type = list(
         qs.values('payment_type')
         .annotate(
