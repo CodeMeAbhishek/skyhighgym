@@ -2,11 +2,11 @@
 {% has_permission request.user 'MemberPlan' 'generate' as can_generate_plan %}
 <div class="membership-owl-panel profile-section-panel">
     <div class="membership-owl-panel-title d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <h2 class="h6 fw-semibold mb-0">{% if plan_kind == 'diet' %}AI Diet Plans{% else %}AI Workout Plans{% endif %}</h2>
+        <h2 class="h6 fw-semibold mb-0">{{ profile_title }}</h2>
         {% if can_generate_plan or user.is_superuser %}
-        <a href="{% if plan_kind == 'diet' %}{% url 'members:member_diet_generate' member.pk %}{% else %}{% url 'members:member_plan_generate' member.pk %}{% endif %}"
+        <a href="{% if plan_kind == plan_kind_diet %}{% url 'members:member_diet_generate' member.pk %}{% else %}{% url 'members:member_plan_generate' member.pk %}{% endif %}"
            class="btn btn-sm profile-accent-btn">
-            <i class="fas fa-magic me-1" aria-hidden="true"></i>Generate {% if plan_kind == 'diet' %}Diet{% else %}Workout{% endif %} Plan
+            <i class="fas fa-magic me-1" aria-hidden="true"></i>Generate {{ profile_title }}
         </a>
         {% endif %}
     </div>
@@ -17,7 +17,7 @@
                 <tr>
                     <th>Date</th>
                     <th>Plan</th>
-                    {% if plan_kind == 'diet' %}<th>Calories</th><th>Protein / Carbs / Fat</th>{% endif %}
+                    {% if plan_kind == plan_kind_diet %}<th>Calories</th><th>Protein / Carbs / Fat</th>{% endif %}
                     <th>Created By</th>
                     <th class="text-end"><span class="visually-hidden">Actions</span></th>
                 </tr>
@@ -27,7 +27,7 @@
                 <tr>
                     <td class="text-nowrap">{{ plan.created_at|date:"d M, Y" }}</td>
                     <td>{{ plan.get_kind_display }}</td>
-                    {% if plan_kind == 'diet' %}
+                    {% if plan_kind == plan_kind_diet %}
                     <td>{% if plan.calories %}{{ plan.calories }} kcal{% endif %}</td>
                     <td class="text-nowrap">{% if plan.protein_g %}{{ plan.protein_g }}g / {{ plan.carbs_g }}g / {{ plan.fat_g }}g{% endif %}</td>
                     {% endif %}
@@ -43,8 +43,8 @@
     </div>
     {% else %}
     <div class="profile-empty text-center text-muted">
-        <i class="fas {% if plan_kind == 'diet' %}fa-utensils{% else %}fa-dumbbell{% endif %} fa-2x mb-2 d-block" aria-hidden="true"></i>
-        <p class="mb-0">No {% if plan_kind == 'diet' %}diet{% else %}workout{% endif %} plans generated yet.</p>
+        <i class="fas {% if plan_kind == plan_kind_diet %}fa-utensils{% else %}fa-dumbbell{% endif %} fa-2x mb-2 d-block" aria-hidden="true"></i>
+        <p class="mb-0">No {{ profile_title|lower }}s generated yet.</p>
     </div>
     {% endif %}
 </div>

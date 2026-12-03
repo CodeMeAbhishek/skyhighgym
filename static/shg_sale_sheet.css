@@ -160,14 +160,59 @@
   margin: 1rem 0 2rem;
 }
 .shg-sale-modes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem 1.1rem;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.45rem 0.75rem;
   margin-top: 0.75rem;
 }
+@media (max-width: 700px) {
+  .shg-sale-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .shg-sale-modes .form-check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
   margin: 0;
-  padding-left: 1.5rem;
+  padding: 0;
+  min-height: 1.5rem;
+}
+.shg-sale-modes .form-check-input {
+  position: static;
+  float: none;
+  margin: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.shg-sale-modes .form-check-label {
+  margin: 0;
+  cursor: pointer;
+}
+#saleModeAmounts .js-mode-amount,
+#saleModeAmounts .js-mode-ref {
+  max-width: 16rem;
+}
+/* Bootstrap .form-control sets appearance:none and splits date text from the calendar icon. */
+.shg-sale input[type="date"].form-control {
+  -webkit-appearance: auto !important;
+  -moz-appearance: auto !important;
+  appearance: auto !important;
+  display: block;
+  width: 100%;
+  min-height: calc(1.5em + 0.75rem + 2px);
+}
+.shg-sale-tax-box .form-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+}
+.shg-sale-tax-box .form-check-input {
+  position: static;
+  float: none;
+  margin: 0;
+  cursor: pointer;
 }
 .shg-sale-tax-box {
   border: 1px solid var(--border-color, #dee2e6);

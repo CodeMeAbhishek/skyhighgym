@@ -6,7 +6,7 @@
 {% has_permission request.user 'PaymentHistory' 'invoice' as can_invoice_payment %}
 <div class="membership-owl-panel profile-section-panel">
     <div class="membership-owl-panel-title d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <h2 class="h6 fw-semibold mb-0">Payments History</h2>
+        <h2 class="h6 fw-semibold mb-0">{{ profile_title }}</h2>
         {% if can_add_payment %}
         <a href="{% url 'members:add_payment' member.pk %}?panel=1" class="btn btn-sm profile-accent-btn js-payment-panel" data-panel="form" data-title="Add payment">
             <i class="fas fa-plus me-1" aria-hidden="true"></i>Add Payment

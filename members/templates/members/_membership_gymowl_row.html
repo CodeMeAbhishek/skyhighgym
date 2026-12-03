@@ -6,9 +6,7 @@
     </td>
     <td class="text-nowrap">{{ m|duration_label }}</td>
     <td class="text-nowrap">
-        {% if m.package and m.package.session_limit is not None %}
-            {{ m.package.session_limit }}/{{ m.package.session_limit }}
-        {% endif %}
+        {% if m.package and m.package.session_limit is not None %}{{ m.package.session_limit }}{% endif %}
     </td>
     <td class="text-nowrap">{% if m.start_date %}{{ m.start_date|date:"d M, Y" }}{% endif %}</td>
     <td class="text-nowrap">{% if m.end_date %}{{ m.end_date|date:"d M, Y" }}{% endif %}</td>

@@ -126,6 +126,11 @@ def create_member_from_cleaned_data(
     _attach_stored_file('aadhaar_document', cleaned.get('aadhaar_document'))
     _apply_member_email_verification(request, member)
     member.save()
+    try:
+        from members.profile_sections import sync_uploaded_files_to_document_slots
+        sync_uploaded_files_to_document_slots(member, cleaned, getattr(request, 'user', None))
+    except Exception:
+        pass
 
     # Pending wizard uploads may be storage paths — open before photo helper.
     photo_val = cleaned.get('photo')
@@ -420,6 +425,16 @@ def create_member_from_cleaned_data(
                 f'Referral bonus: extended {referrer.name} ({referrer.reg_no}) by 1 month.',
             )
 
+    # Expiry BLOCK schedule is independent of reader push. Add-member never auto-ENROLLs
+    # (confirm_device_mapping=False from the sale sheet); staff push from Biometric.
+    try:
+        from members.utils.scheduled_blocks import schedule_block_for_membership
+        _first_membership = member.memberships.order_by('-start_date').first()
+        if _first_membership:
+            schedule_block_for_membership(_first_membership)
+    except Exception:
+        pass  # Never block member creation on device errors
+
     if confirm_device_mapping:
         try:
             pin = terminal_pin(member.phone)
@@ -435,7 +450,6 @@ def create_member_from_cleaned_data(
             try:
                 from members.models import DeviceCommandLog, GymProfileSettings
                 from members.utils.device_access import queue_device_command
-                from members.utils.scheduled_blocks import schedule_block_for_membership
                 _gym = GymProfileSettings.load()
                 if _gym.allow_push_fingerprint and _gym.auto_enroll_new_members:
                     queue_device_command(
@@ -444,10 +458,6 @@ def create_member_from_cleaned_data(
                         requested_by=getattr(request, 'user', None),
                         detail='auto: new member registered (wizard)',
                     )
-                # Pre-schedule the expiry block so it fires even if cron misses
-                _first_membership = member.memberships.order_by('-start_date').first()
-                if _first_membership:
-                    schedule_block_for_membership(_first_membership)
             except Exception:
                 pass  # Never block member creation on device errors
 

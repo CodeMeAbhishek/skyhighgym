@@ -2,14 +2,14 @@
 {% has_permission request.user 'Member' 'change' as can_upload_doc %}
 <div class="membership-owl-panel profile-section-panel">
     <div class="membership-owl-panel-title">
-        <h2 class="h6 fw-semibold mb-0">Documents</h2>
+        <h2 class="h6 fw-semibold mb-0">{{ profile_title }}</h2>
     </div>
     <div class="p-3">
         <div class="row g-3">
             {% for slot in document_slots %}
             <div class="col-md-6">
                 <div class="profile-doc-slot h-100">
-                    <p class="fw-semibold mb-2" id="docLabel{{ slot.type }}">{{ slot.label }}<span class="text-danger">*</span></p>
+                    <p class="fw-semibold mb-2" id="docLabel{{ slot.type }}">{{ slot.label }}</p>
                     {% if slot.doc %}
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                         <i class="fas fa-file-alt text-muted" aria-hidden="true"></i>
@@ -35,10 +35,10 @@
                         <div class="profile-upload-drop w-100" aria-hidden="true">
                             <i class="fas fa-cloud-upload-alt fa-lg mb-1" aria-hidden="true"></i>
                             <span class="d-block">{% if slot.doc %}Replace document{% else %}Upload Document{% endif %}</span>
-                            <span class="d-block small text-muted">jpg, jpeg, png, pdf · max 2 MB</span>
+                            <span class="d-block small text-muted">{{ document_hint }}</span>
                         </div>
                         <label class="visually-hidden" for="docFile{{ slot.type }}">
-                            {% if slot.doc %}Replace{% else %}Upload{% endif %} {{ slot.label }} (jpg, jpeg, png or pdf, max 2 MB)
+                            {% if slot.doc %}Replace{% else %}Upload{% endif %} {{ slot.label }}{% if document_hint %} ({{ document_hint }}){% endif %}
                         </label>
                         <input id="docFile{{ slot.type }}" type="file" name="file" accept="{{ document_accept }}"
                                class="form-control form-control-sm mt-2" required>

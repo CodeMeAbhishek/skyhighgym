@@ -18,7 +18,7 @@
     {% if messages %}
     {% for message in messages %}
     <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
-    {% endfor %}
+        {% endfor %}
     {% endif %}
 
     <form method="post" enctype="multipart/form-data" id="member-reg-wizard-form" class="js-busy-on-submit" novalidate>
@@ -45,7 +45,7 @@
         <div class="d-none" aria-hidden="true">
             {{ payment_form.payment_method }}
             {% if payment_form.generate_invoice %}{{ payment_form.generate_invoice }}{% endif %}
-        </div>
+    </div>
 
         {% if personal_form.errors or plan_form.errors or payment_form.errors %}
         <div class="alert alert-danger" role="alert">Check the highlighted fields, then submit again.</div>
@@ -135,7 +135,7 @@
                 <div>
                     <label class="form-label" for="{{ payment_form.payment_date.id_for_label }}">Payment Date</label>
                     {{ payment_form.payment_date }}
-                </div>
+                    </div>
                 {% if allow_referral %}
                 <div class="shg-sale-span-2">
                     <label class="form-label" for="{{ personal_form.referred_by.id_for_label }}">Member / Employee Referral</label>
@@ -190,7 +190,7 @@
                 {% for tab in plan_tabs %}
                 <button type="button" class="js-sale-tab{% if forloop.first %} is-active{% endif %}" data-category="{{ tab.key }}" role="tab" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}">{{ tab.label }}</button>
                 {% endfor %}
-            </div>
+                            </div>
             {% for tab in plan_tabs %}
             <div class="js-sale-tab-panel" data-category="{{ tab.key }}" {% if not forloop.first %}hidden{% endif %}>
                 <div class="table-responsive">
@@ -275,7 +275,7 @@
                     <div class="shg-sale-input-affix">
                         {{ payment_form.discount_amount }}
                         <span class="affix">₹</span>
-                    </div>
+                        </div>
                     {% else %}
                     <input type="text" class="form-control" value="0.00" disabled>
                     {% endif %}
@@ -340,8 +340,8 @@
 
         <div class="shg-sale-actions">
             <a href="{% url 'members:member_list' %}" class="btn btn-outline-secondary">Cancel</a>
-            <button type="submit" class="btn btn-primary" id="saleSubmit">Add member</button>
-        </div>
+            <button type="submit" class="btn btn-primary is-waiting" id="saleSubmit" disabled>Add member</button>
+    </div>
     </form>
 </div>
 {% endblock %}
@@ -576,9 +576,14 @@
   function syncSubmit(remaining) {
     var btn = document.getElementById('saleSubmit');
     if (!btn) return;
-    var blocked = remaining > 0 && !dueDateValid();
+    var noPlan = !selectedRow();
+    var needsDate = remaining > 0 && !dueDateValid();
+    var blocked = noPlan || needsDate;
     btn.disabled = blocked;
     btn.classList.toggle('is-waiting', blocked);
+    if (noPlan) btn.title = 'Select a plan first';
+    else if (needsDate) btn.title = 'Set the remaining amount due date';
+    else btn.title = '';
   }
   function selectedModes() {
     return Array.prototype.slice.call(form.querySelectorAll('.js-pay-mode:checked')).map(function (el) {

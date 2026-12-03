@@ -634,6 +634,12 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
             .select_related('referral_reward')
             .order_by('-id')
         )
+        from classes.models import ClassBooking
+        context['group_bookings'] = list(
+            ClassBooking.objects.filter(member=self.object)
+            .select_related('group_class', 'group_class__instructor')
+            .order_by('-group_class__session_date', '-group_class__start_time')[:50]
+        )
 
         from .models import MembershipFreezeEvent, MembershipSettings
         context['membership_settings'] = MembershipSettings.load()
@@ -699,11 +705,37 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
         return kwargs
 
     def get_context_data(self, **kwargs):
+        from members.models import MemberDocument
+        from members.profile_sections import (
+            document_display_url,
+            document_hint_text,
+            document_type_labels,
+            ensure_legacy_files_in_document_slots,
+            member_document_map,
+        )
+
         context = super().get_context_data(**kwargs)
         context['member_email_otp_enabled'] = member_email_otp_enabled()
         context['member_email_verified'] = bool(
             self.object and self.object.email and self.object.email_verified
         )
+        if self.object:
+            ensure_legacy_files_in_document_slots(self.object, self.request.user)
+            docs = member_document_map(self.object)
+            labels = document_type_labels()
+            context['document_hint'] = document_hint_text()
+            context['profile_documents'] = {
+                'aadhaar': {
+                    'label': labels.get(MemberDocument.TYPE_AADHAAR, 'Aadhar Card'),
+                    'url': document_display_url(docs.get(MemberDocument.TYPE_AADHAAR)),
+                    'doc': docs.get(MemberDocument.TYPE_AADHAAR),
+                },
+                'covid': {
+                    'label': labels.get(MemberDocument.TYPE_COVID, 'Covid Vaccination'),
+                    'url': document_display_url(docs.get(MemberDocument.TYPE_COVID)),
+                    'doc': docs.get(MemberDocument.TYPE_COVID),
+                },
+            }
         return context
 
     def form_valid(self, form):
@@ -742,6 +774,10 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
             
             # Save personal fields only — never persist photo via ModelForm
             member.save()
+            from members.profile_sections import sync_uploaded_files_to_document_slots
+            sync_uploaded_files_to_document_slots(
+                member, form.cleaned_data, self.request.user
+            )
             photo_result = _apply_member_photo_from_form(self.request, form, member)
             
             # Track what changed
@@ -1749,6 +1785,48 @@ def _payment_panel_context(request, member_pk, extra):
     return extra
 
 
+def _payment_sale_context(request):
+    """Sale-sheet catalog and payment permissions for add/edit payment."""
+    from members.registration_views import _mode_extras_json, _sale_sheet_catalog
+    ctx = _sale_sheet_catalog()
+    ctx['mode_extras_json'] = _mode_extras_json()
+    ctx['can_apply_discount'] = has_model_permission(request.user, 'PaymentHistory', 'discount')
+    ctx['can_split'] = has_model_permission(request.user, 'PaymentHistory', 'split_payment')
+    return ctx
+
+
+def _strip_payment_discount(request, cleaned):
+    if has_model_permission(request.user, 'PaymentHistory', 'discount'):
+        return
+    cleaned['discount_amount'] = None
+    cleaned['coupon_code'] = ''
+
+
+def _payment_seed(payment):
+    """Bill the calculator should open on. Empty for a new payment."""
+    from decimal import Decimal
+    if payment is None or not getattr(payment, 'pk', None):
+        return {
+            'seed_bill': '',
+            'seed_paid': '',
+            'seed_method': 'OTHER',
+            'seed_surcharge': '0',
+        }
+    paid = Decimal(str(payment.amount or 0))
+    rem = Decimal(str(payment.rem_amount or 0))
+    disc = Decimal(str(payment.discount_amount or 0))
+    sur = Decimal(str(payment.surcharge_amount or 0))
+    bill = paid + rem + disc - sur
+    if bill < 0:
+        bill = Decimal('0')
+    return {
+        'seed_bill': f'{bill:.2f}',
+        'seed_paid': f'{paid:.2f}',
+        'seed_method': payment.payment_method or 'OTHER',
+        'seed_surcharge': f'{sur:.2f}',
+    }
+
+
 @login_required
 def edit_payment(request, pk, payment_pk):
     if not has_model_permission(request.user, 'PaymentHistory', 'change'):
@@ -1800,6 +1878,7 @@ def edit_payment(request, pk, payment_pk):
                         messages.success(request, "Payment record updated and merged with existing payment for the same date.")
                     else:
                         # No other regular payment on this date, save as normal
+                        _strip_payment_discount(request, form.cleaned_data)
                         form.save()
                         payment.refresh_from_db()
 
@@ -1838,17 +1917,18 @@ def edit_payment(request, pk, payment_pk):
     else:
         form = PaymentHistoryForm(instance=payment, member=payment.member, is_adding=False)
 
-    can_split = has_model_permission(request.user, 'PaymentHistory', 'split_payment')
+    sale = _payment_sale_context(request)
     existing_splits = [
         {'method': s.payment_method, 'amount': s.amount, 'upi_or_ref': s.upi_or_ref}
         for s in payment.mode_splits.order_by('line_no')
-    ] if can_split else []
+    ] if sale['can_split'] else []
     ctx = _payment_panel_context(request, pk, {
         'form': form,
         'member': payment.member,
         'payment': payment,
-        'can_split': can_split,
         'split_rows': existing_splits,
+        **sale,
+        **_payment_seed(payment),
     })
     template = 'members/payment_form_panel.html' if ctx['panel'] else 'members/payment_form.html'
     status = 400 if request.method == 'POST' and ctx['panel'] else 200
@@ -1951,6 +2031,7 @@ def add_payment(request, pk):
         form = PaymentHistoryForm(request.POST, member=member, is_adding=True)
         if form.is_valid():
             try:
+                _strip_payment_discount(request, form.cleaned_data)
                 # Create new payment
                 payment = form.save(commit=False)
                 payment.member = member
@@ -1976,7 +2057,7 @@ def add_payment(request, pk):
                 
                 coupon = getattr(form, '_resolved_coupon', None)
                 discount = getattr(form, '_coupon_discount', None)
-                if coupon and discount is not None:
+                if coupon and discount is not None and has_model_permission(request.user, 'PaymentHistory', 'discount'):
                     from members.utils.coupons import stamp_payment_coupon
                     stamp_payment_coupon(payment, coupon, discount)
                 
@@ -2040,12 +2121,12 @@ def add_payment(request, pk):
     else:
         form = PaymentHistoryForm(member=member, is_adding=True)
 
-    can_split = has_model_permission(request.user, 'PaymentHistory', 'split_payment')
     ctx = _payment_panel_context(request, pk, {
         'form': form,
         'member': member,
-        'can_split': can_split,
         'split_rows': [],
+        **_payment_sale_context(request),
+        **_payment_seed(None),
     })
     template = 'members/payment_form_panel.html' if ctx['panel'] else 'members/payment_form.html'
     status = 400 if request.method == 'POST' and ctx['panel'] else 200

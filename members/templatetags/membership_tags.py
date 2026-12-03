@@ -126,6 +126,11 @@ def duration_label(membership):
     try:
         if not membership:
             return 'N/A'
+        package = getattr(membership, 'package', None)
+        if package is not None:
+            label = package.get_duration_display_label()
+            if label:
+                return label
         start = getattr(membership, 'start_date', None)
         end = getattr(membership, 'end_date', None)
         if not start or not end:

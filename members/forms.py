@@ -277,6 +277,8 @@ class MemberForm(forms.ModelForm):
             for field_name in ('photo', 'photo_data', 'clear_photo'):
                 self.fields.pop(field_name, None)
         
+        from members.profile_sections import document_accept_attr, document_hint_text, document_type_labels
+
         if 'name' in self.fields:
             self.fields['name'].required = False
             self.fields['name'].help_text = 'Auto-filled from first + last name when those are set.'
@@ -286,13 +288,36 @@ class MemberForm(forms.ModelForm):
             self.fields['last_name'].required = True
         if 'phone' in self.fields:
             self.fields['phone'].required = True
+            self.fields['phone'].label = 'Mobile Number'
+            self.fields['phone'].help_text = (
+                'Indian mobile. Saved as E.164 (+91…). Door PIN / Client ID uses the last 10 digits.'
+            )
         if 'aadhaar_number' in self.fields:
             self.fields['aadhaar_number'].required = False
+            self.fields['aadhaar_number'].label = 'Aadhaar number (optional)'
         if 'gender' in self.fields:
             self.fields['gender'].required = True
+            self.fields['gender'].choices = [('', '---------')] + list(Member.GENDER_CHOICES)
         if 'dob' in self.fields:
             self.fields['dob'].required = True
             self.fields['dob'].label = 'Birth Date'
+        if 'blood_group' in self.fields:
+            self.fields['blood_group'].choices = [('', '---------')] + list(Member.BLOOD_GROUP_CHOICES)
+        if 'marital_status' in self.fields:
+            self.fields['marital_status'].choices = [('', '---------')] + list(Member.MARITAL_CHOICES)
+        _doc_labels = document_type_labels()
+        _accept = document_accept_attr()
+        _hint = document_hint_text()
+        if 'aadhaar_document' in self.fields:
+            self.fields['aadhaar_document'].label = _doc_labels.get('aadhaar', 'Aadhar Card')
+            self.fields['aadhaar_document'].widget.attrs['accept'] = _accept
+            self.fields['aadhaar_document'].help_text = _hint
+        if 'vaccination_document' in self.fields:
+            self.fields['vaccination_document'].label = _doc_labels.get('covid', 'Covid Vaccination')
+            self.fields['vaccination_document'].widget.attrs['accept'] = _accept
+            self.fields['vaccination_document'].help_text = _hint
+        if 'is_vaccinated' in self.fields:
+            self.fields['is_vaccinated'].label = 'Vaccination'
         if 'emergency_contact_name' in self.fields:
             self.fields['emergency_contact_name'].required = False
         if 'emergency_contact_number' in self.fields:
@@ -589,7 +614,10 @@ class PaymentHistoryForm(forms.ModelForm):
     payment_date = forms.DateField(
         required=True,
         label='Payment Date',
-        widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'})
+        widget=forms.DateInput(
+            format='%Y-%m-%d',
+            attrs={'class': 'form-control', 'type': 'date'},
+        )
     )
     amount = forms.DecimalField(
         required=True,
@@ -605,7 +633,7 @@ class PaymentHistoryForm(forms.ModelForm):
     coupon_code = forms.CharField(
         required=False,
         label='Coupon code',
-        help_text='Optional. Applied against the amount above before saving.',
+        help_text='Optional. Checked on save. Cash collected is not reduced.',
         widget=forms.TextInput(attrs={
             'class': 'form-control',
             'placeholder': 'e.g. SUMMER25',
@@ -617,8 +645,8 @@ class PaymentHistoryForm(forms.ModelForm):
     period = forms.ModelChoiceField(
         queryset=MemberMembership.objects.none(),
         required=False,
-        label='Link to Membership Period (Optional)',
-        help_text='Select a membership period to link this payment with. This will be used when printing invoices.',
+        label='Membership period',
+        help_text='Optional. Used when printing the invoice.',
         widget=forms.Select(attrs={'class': 'form-select'}),
         empty_label='-- No membership period --'
     )
@@ -631,8 +659,24 @@ class PaymentHistoryForm(forms.ModelForm):
         self.is_adding = is_adding
         self._resolved_coupon = None
         self._coupon_discount = None
-        if not GymProfileSettings.load().allow_back_date_invoice:
+        gym = GymProfileSettings.load()
+        if not gym.allow_back_date_invoice:
             self.fields['payment_date'].widget.attrs['min'] = str(timezone.localdate())
+            if 'invoice_date' in self.fields:
+                self.fields['invoice_date'].widget.attrs['min'] = str(timezone.localdate())
+        if not self.is_bound and not getattr(self.instance, 'pk', None):
+            today = timezone.localdate()
+            self.fields['payment_date'].initial = today
+            if 'invoice_date' in self.fields:
+                self.fields['invoice_date'].initial = today
+            self.fields['payment_method'].initial = 'OTHER'
+            if 'apply_taxes' in self.fields:
+                self.fields['apply_taxes'].initial = bool(gym.apply_gst)
+        if 'card_type' in self.fields:
+            self.fields['card_type'].widget = forms.Select(
+                choices=CARD_TYPE_CHOICES,
+                attrs={'class': 'form-select'},
+            )
 
         # Only show period / coupon when adding a new payment (not editing)
         if not is_adding:
@@ -667,41 +711,66 @@ class PaymentHistoryForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        method = cleaned.get('payment_method')
+        strip_payment_extras_for_method(cleaned, method)
+        if method == 'CHEQUE' and not (cleaned.get('cheque_number') or '').strip():
+            self.add_error('cheque_number', 'Cheque number is required for cheque payments.')
+        rem = cleaned.get('rem_amount') or 0
+        if rem > 0 and not cleaned.get('rem_amount_due_date'):
+            self.add_error('rem_amount_due_date', 'Required when remaining amount is greater than 0.')
+        paid = cleaned.get('amount') or 0
+        if paid <= 0 and rem <= 0:
+            self.add_error('amount', 'Enter the amount collected, or a remaining balance with a due date.')
         code = (cleaned.get('coupon_code') or '').strip()
         if not code or not self.is_adding:
             return cleaned
         from django.core.exceptions import ValidationError as DjangoValidationError
-        from members.utils.coupons import apply_coupon_to_amounts, get_usable_coupon
+        from members.utils.coupons import compute_discount, get_usable_coupon
 
         try:
             coupon = get_usable_coupon(code)
-            new_amount, new_rem, discount = apply_coupon_to_amounts(
-                coupon, cleaned.get('amount'), cleaned.get('rem_amount')
-            )
+            base = (cleaned.get('amount') or 0) + (cleaned.get('rem_amount') or 0)
+            discount = compute_discount(coupon, base)
         except DjangoValidationError as exc:
             msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
             self.add_error('coupon_code', msg)
             return cleaned
-        cleaned['amount'] = new_amount
-        cleaned['rem_amount'] = new_rem
         cleaned['coupon_code'] = coupon.code
+        if not cleaned.get('discount_amount'):
+            cleaned['discount_amount'] = discount
         self._resolved_coupon = coupon
-        self._coupon_discount = discount
+        self._coupon_discount = cleaned.get('discount_amount') or discount
         return cleaned
 
     class Meta:
         model = PaymentHistory
-        fields = ['payment_date', 'amount', 'rem_amount', 'payment_type', 'payment_method', 'transaction_id', 'notes', 'period']
+        fields = [
+            'payment_date', 'invoice_date', 'amount', 'rem_amount', 'rem_amount_due_date',
+            'discount_amount', 'surcharge_amount', 'apply_taxes', 'generate_invoice',
+            'payment_type', 'payment_method', 'transaction_id',
+            'bank_name', 'cheque_number', 'approve_code', 'card_type', 'upi_or_ref',
+            'notes', 'period',
+        ]
         labels = {
             'rem_amount': 'Remaining Amount',
             'payment_method': 'Payment Method',
             'transaction_id': 'Transaction ID',
+            'invoice_date': 'Invoice Date',
             'notes': 'Comments',
         }
         widgets = {
-            'rem_amount': forms.NumberInput(attrs={'class': 'form-control'}),
-            'payment_method': forms.Select(attrs={'class': 'form-select'}),
-            'transaction_id': forms.TextInput(attrs={'class': 'form-control'}),
+            'amount': forms.NumberInput(attrs={'class': 'form-control', 'id': 'id_amount', 'step': '0.01', 'min': '0'}),
+            'rem_amount': forms.NumberInput(attrs={'class': 'form-control', 'id': 'id_rem_amount', 'step': '0.01', 'min': '0'}),
+            'payment_method': forms.Select(attrs={'class': 'form-select', 'id': 'id_payment_method'}),
+            'transaction_id': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Optional reference'}),
+            'discount_amount': forms.NumberInput(attrs={'class': 'form-control', 'id': 'id_discount_amount', 'step': '0.01', 'min': '0', 'placeholder': '0.00'}),
+            'invoice_date': forms.DateInput(format='%Y-%m-%d', attrs={'class': 'form-control', 'type': 'date'}),
+            'surcharge_amount': forms.NumberInput(attrs={'class': 'form-control', 'id': 'id_surcharge_amount', 'step': '0.01', 'min': '0'}),
+            'apply_taxes': forms.CheckboxInput(attrs={'class': 'form-check-input', 'id': 'id_apply_taxes'}),
+            'rem_amount_due_date': forms.DateInput(
+                format='%Y-%m-%d',
+                attrs={'class': 'form-control', 'type': 'date', 'id': 'id_rem_amount_due_date'},
+            ),
             'notes': forms.Textarea(attrs={
                 'class': 'form-control',
                 'rows': 3,

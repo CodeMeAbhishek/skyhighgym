@@ -1,3 +1,3 @@
 {% load membership_tags %}<a class="nav-link{% if profile_section == slug %} active{% endif %}" href="{{ profile_section_urls|get_item:slug }}" data-rail-section="{{ slug }}"{% if profile_section == slug %} aria-current="page"{% endif %}>
-    <i class="fas {{ icon }} fa-fw me-2" aria-hidden="true"></i><span>{{ label }}</span>
+    <i class="fas {{ icon }} fa-fw me-2" aria-hidden="true"></i><span>{{ profile_section_titles|get_item:slug }}</span>
 </a>

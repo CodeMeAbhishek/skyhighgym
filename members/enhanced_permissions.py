@@ -329,6 +329,7 @@ def create_default_roles():
                 'PaymentHistory': {
                     'view': True, 'add': True, 'change': True, 'delete': True, 'export': True,
                     'audit': True, 'refund': True, 'invoice': True,
+                    'discount': True, 'split_payment': True,
                 },
                 'MemberMembership': {
                     'view': True, 'add': True, 'change': True, 'delete': True, 'export': True,
@@ -374,6 +375,7 @@ def create_default_roles():
                 'PaymentHistory': {
                     'view': True, 'add': True, 'change': True, 'delete': False, 'export': True,
                     'audit': False, 'refund': False, 'invoice': True,
+                    'discount': True, 'split_payment': True,
                 },
                 'MemberMembership': {
                     'view': True, 'add': True, 'change': True, 'delete': False, 'export': True,
@@ -419,6 +421,7 @@ def create_default_roles():
                 'PaymentHistory': {
                     'view': True, 'add': False, 'change': False, 'delete': False, 'export': False,
                     'audit': False, 'refund': False, 'invoice': False,
+                    'discount': False, 'split_payment': False,
                 },
                 'MemberMembership': {
                     'view': True, 'add': False, 'change': False, 'delete': False, 'export': False,
@@ -940,6 +943,44 @@ _JOB_ROLE_PERMISSIONS = {
 }
 
 
+def ensure_payment_sale_permissions() -> int:
+    """
+    Store Add / Discount / Split Payment on each role when the preset grants them
+    and the saved JSON does not have the key yet. Existing True/False choices stay.
+    """
+    desired = {
+        'Admin': {'add': True, 'discount': True, 'split_payment': True},
+        'Staff': {'add': True, 'discount': True, 'split_payment': True},
+        'Viewer': {'add': False, 'discount': False, 'split_payment': False},
+    }
+    for role_name, perms in _JOB_ROLE_PERMISSIONS.items():
+        pay = perms.get('PaymentHistory') or {}
+        desired[role_name] = {
+            'add': bool(pay.get('add')),
+            'discount': bool(pay.get('discount')),
+            'split_payment': bool(pay.get('split_payment')),
+        }
+    updated = 0
+    for role in Role.objects.all():
+        grant = desired.get(role.name)
+        if not grant:
+            continue
+        perms = dict(role.permissions or {})
+        pay = dict(perms.get('PaymentHistory') or {})
+        changed = False
+        for key, value in grant.items():
+            if key not in pay and value:
+                pay[key] = True
+                changed = True
+        if not changed:
+            continue
+        perms['PaymentHistory'] = pay
+        role.permissions = perms
+        role.save(update_fields=['permissions'])
+        updated += 1
+    return updated
+
+
 def seed_job_role_roles() -> list:
     """
     Idempotently create one Role row per named job role (8 roles + variants).
@@ -1002,6 +1043,7 @@ def ensure_default_roles(*, assign_users: bool = True) -> dict:
     ensure_coupon_role_permissions()
     ensure_member_bulk_email_role_permissions()
     ensure_lead_role_permissions()
+    ensure_payment_sale_permissions()
 
     if not assign_users:
         return result

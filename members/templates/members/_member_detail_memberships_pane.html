@@ -193,21 +193,73 @@
     <div class="tab-pane fade" id="pane-referral-pt" role="tabpanel" aria-labelledby="tab-referral-pt" tabindex="0">
         <div class="membership-owl-panel">
         <h2 class="membership-owl-panel-title">Referral PT</h2>
-        <div class="text-center text-muted py-4 empty-state">
-            <i class="fas fa-user-friends fa-2x mb-2 d-block" aria-hidden="true"></i>
-            <p class="mb-0">Referral personal training packages will appear here.</p>
-            <p class="small">No Referral PT rows are linked to this profile yet.</p>
+        {% if referred_by or own_referral_reward or referrals_made %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle membership-gymowl-table mb-0">
+                <thead>
+                    <tr>
+                        <th>Who</th>
+                        <th>Role</th>
+                        <th>Reward</th>
+                        <th>When</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if referred_by %}
+                    <tr>
+                        <td><a href="{% url 'members:member_detail' referred_by.pk %}">{{ referred_by.name }}</a></td>
+                        <td>Referred this member</td>
+                        <td>{% if own_referral_reward %}{{ own_referral_reward.get_status_display }}{% endif %}</td>
+                        <td>{% if own_referral_reward %}{{ own_referral_reward.applied_at|date:"d M, Y" }}{% endif %}</td>
+                    </tr>
+                    {% endif %}
+                    {% for other in referrals_made %}
+                    <tr>
+                        <td><a href="{% url 'members:member_detail' other.pk %}">{{ other.name }}</a></td>
+                        <td>Referred by this member</td>
+                        <td>{% if other.referral_reward %}{{ other.referral_reward.get_status_display }}{% endif %}</td>
+                        <td>{% if other.referral_reward %}{{ other.referral_reward.applied_at|date:"d M, Y" }}{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
+        {% else %}
+        <p class="text-muted text-center py-4 mb-0">No referral records for this member.</p>
+        {% endif %}
         </div>
     </div>
     <div class="tab-pane fade" id="pane-group" role="tabpanel" aria-labelledby="tab-group" tabindex="0">
         <div class="membership-owl-panel">
         <h2 class="membership-owl-panel-title">Group Members</h2>
-        <div class="text-center text-muted py-4 empty-state">
-            <i class="fas fa-users fa-2x mb-2 d-block" aria-hidden="true"></i>
-            <p class="mb-0">Group class memberships will appear here.</p>
-            <p class="small">Connect group packages to show members in this panel.</p>
+        {% if group_bookings %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle membership-gymowl-table mb-0">
+                <thead>
+                    <tr>
+                        <th>Class</th>
+                        <th>Date</th>
+                        <th>Time</th>
+                        <th>Instructor</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for booking in group_bookings %}
+                    <tr>
+                        <td>{{ booking.group_class.name }}</td>
+                        <td class="text-nowrap">{{ booking.group_class.session_date|date:"d M, Y" }}</td>
+                        <td class="text-nowrap">{{ booking.group_class.start_time|time:"H:i" }}–{{ booking.group_class.end_time|time:"H:i" }}</td>
+                        <td>{% if booking.group_class.instructor %}{{ booking.group_class.instructor.name }}{% endif %}</td>
+                        <td>{{ booking.get_status_display }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
+        {% else %}
+        <p class="text-muted text-center py-4 mb-0">No group class bookings for this member.</p>
+        {% endif %}
         </div>
     </div>
 </div>

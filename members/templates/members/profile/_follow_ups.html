@@ -2,7 +2,7 @@
 {% has_permission request.user 'Member' 'change' as can_manage_fu %}
 <div class="membership-owl-panel profile-section-panel">
     <div class="membership-owl-panel-title d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <h2 class="h6 fw-semibold mb-0">Follow Ups</h2>
+        <h2 class="h6 fw-semibold mb-0">{{ profile_title }}</h2>
         {% if can_manage_fu or user.is_superuser %}
         <button type="button" class="btn btn-sm profile-accent-btn" data-bs-toggle="collapse" data-bs-target="#addFollowUpForm" aria-expanded="false" aria-controls="addFollowUpForm">
             <i class="fas fa-plus me-1" aria-hidden="true"></i>Add Follow Up

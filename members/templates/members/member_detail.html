@@ -394,7 +394,7 @@
         margin-bottom: 0;
         width: 100%;
     }
-    .member-profile-main .table.membership-gymowl-table thead th {
+    .member-profile-main .table.membership-gymowl-table > thead > tr > th {
         font-size: 0.8rem;
         font-weight: 600;
         color: #212529;
@@ -445,13 +445,13 @@
     .scroll-margin-top {
         scroll-margin-top: 1.5rem;
     }
-    .member-profile-main .table thead th {
-        background: #fff;
+    .member-profile-main .table > thead:not(.table-light) > tr > th {
+        background: #f8f9fa;
         color: #212529;
         text-transform: none;
         letter-spacing: 0;
         font-weight: 600;
-        border-bottom: 1px solid #e9ecef;
+        border-bottom: 1px solid #dee2e6;
     }
     .member-profile-title {
         font-size: 1.75rem;

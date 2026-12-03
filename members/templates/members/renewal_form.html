@@ -306,7 +306,7 @@
 
     <div class="shg-sale-actions">
       <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-outline-secondary">Cancel</a>
-      <button type="submit" class="btn btn-primary" id="saleSubmit">{{ sale_copy.submit_label }}</button>
+      <button type="submit" class="btn btn-primary is-waiting" id="saleSubmit" disabled>{{ sale_copy.submit_label }}</button>
     </div>
   </form>
 </div>
@@ -502,9 +502,14 @@
   function syncSubmit(remaining) {
     var btn = document.getElementById('saleSubmit');
     if (!btn) return;
-    var blocked = remaining > 0 && !dueDateValid();
+    var noPlan = !selectedRow();
+    var needsDate = remaining > 0 && !dueDateValid();
+    var blocked = noPlan || needsDate;
     btn.disabled = blocked;
     btn.classList.toggle('is-waiting', blocked);
+    if (noPlan) btn.title = 'Select a plan first';
+    else if (needsDate) btn.title = 'Set the remaining amount due date';
+    else btn.title = '';
   }
   function refreshSale() {
     var list = listTotal();

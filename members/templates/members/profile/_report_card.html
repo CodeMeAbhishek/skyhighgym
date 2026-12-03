@@ -4,7 +4,7 @@
 {% has_permission request.user 'MemberReportCard' 'delete' as can_delete_card %}
 <div class="membership-owl-panel profile-section-panel">
     <div class="membership-owl-panel-title d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <h2 class="h6 fw-semibold mb-0">Report Card</h2>
+        <h2 class="h6 fw-semibold mb-0">{{ profile_title }}</h2>
         {% if can_add_card or user.is_superuser %}
         <a href="{% url 'members:member_report_card_add' member.pk %}" class="btn btn-sm profile-accent-btn">
             <i class="fas fa-plus me-1" aria-hidden="true"></i>Add Report Card

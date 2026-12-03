@@ -27,23 +27,118 @@ from members.enhanced_permissions import has_model_permission
 logger = logging.getLogger(__name__)
 
 # slug -> H1 title (order = rail order after Edit Profile / Memberships)
+# Rail labels — matches GymOWl Member Profile menu (screenshot order).
 PROFILE_SECTIONS = {
+    'edit_profile': 'Edit Profile',
     'memberships': 'Memberships',
     'follow-ups': 'Follow Ups',
-    'payments': 'Payments History',
+    'payments': 'Payment History',
     'report-card': 'Report Card',
     'workout': 'Workout Plan',
     'diet': 'Diet Plan',
     'documents': 'Documents',
-    'attendance': 'Attendance History',
+    'attendance': 'Attendance',
     'biometric': 'Biometric',
     'notes': 'Notes',
+}
+
+# URL-backed panels only (edit_profile is a separate page).
+PROFILE_PANEL_SECTIONS = {
+    slug: title for slug, title in PROFILE_SECTIONS.items() if slug != 'edit_profile'
 }
 
 DOCUMENT_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.pdf'}
 DOCUMENT_MAX_BYTES = 2 * 1024 * 1024
 
-PLAN_TYPE_LABELS = {'GYM': 'General Training', 'PP': 'Personal Training'}
+
+def document_accept_attr() -> str:
+    return ','.join(sorted(DOCUMENT_EXTENSIONS))
+
+
+def document_hint_text() -> str:
+    exts = ', '.join(sorted(ext.lstrip('.') for ext in DOCUMENT_EXTENSIONS))
+    max_mb = DOCUMENT_MAX_BYTES // (1024 * 1024)
+    return f'{exts} · max {max_mb} MB'
+
+
+def document_type_labels() -> dict:
+    from members.models import MemberDocument
+    return dict(MemberDocument.TYPE_CHOICES)
+
+
+def member_document_map(member) -> dict:
+    """doc_type → MemberDocument for this member (Documents rail SSOT)."""
+    from members.models import MemberDocument
+    return {d.doc_type: d for d in MemberDocument.objects.filter(member=member)}
+
+
+def ensure_legacy_files_in_document_slots(member, user=None) -> int:
+    """
+    Copy Member.aadhaar_document / vaccination_document into MemberDocument slots
+    when the slot is empty. Keeps Edit Profile and Documents rail on one store.
+    """
+    from members.models import MemberDocument
+
+    created = 0
+    existing = member_document_map(member)
+    legacy = (
+        (MemberDocument.TYPE_AADHAAR, getattr(member, 'aadhaar_document', None)),
+        (MemberDocument.TYPE_COVID, getattr(member, 'vaccination_document', None)),
+    )
+    for doc_type, field in legacy:
+        slot = existing.get(doc_type)
+        if slot and (slot.cloudinary_id or slot.file):
+            continue
+        if not field or not getattr(field, 'name', None):
+            continue
+        try:
+            from django.core.files.base import ContentFile
+            field.open('rb')
+            try:
+                payload = ContentFile(field.read(), name=os.path.basename(field.name))
+            finally:
+                field.close()
+            _store_document(member, doc_type, payload, user)
+            created += 1
+        except Exception:
+            logger.exception(
+                'Could not promote legacy %s file into MemberDocument for member %s',
+                doc_type,
+                getattr(member, 'pk', None),
+            )
+    return created
+
+
+def sync_uploaded_files_to_document_slots(member, cleaned, user) -> list:
+    """
+    After Edit Profile / registration saves Member FileFields, mirror new uploads
+    into MemberDocument so the Documents rail is the single place staff re-check.
+    """
+    from members.models import MemberDocument
+
+    synced = []
+    mapping = (
+        ('aadhaar_document', MemberDocument.TYPE_AADHAAR),
+        ('vaccination_document', MemberDocument.TYPE_COVID),
+    )
+    for field_name, doc_type in mapping:
+        uploaded = cleaned.get(field_name) if cleaned else None
+        if not uploaded or not hasattr(uploaded, 'read'):
+            continue
+        try:
+            uploaded.seek(0)
+        except Exception:
+            pass
+        try:
+            _store_document(member, doc_type, uploaded, user)
+            synced.append(doc_type)
+        except Exception:
+            logger.exception(
+                'Could not sync %s into MemberDocument for member %s',
+                field_name,
+                getattr(member, 'pk', None),
+            )
+    return synced
 
 
 def section_url(member_pk: int, section: str) -> str:
@@ -54,7 +149,7 @@ def section_url(member_pk: int, section: str) -> str:
 
 def resolve_section(section: str | None) -> str:
     section = section or 'memberships'
-    if section not in PROFILE_SECTIONS:
+    if section not in PROFILE_PANEL_SECTIONS:
         raise Http404('Unknown profile section')
     return section
 
@@ -64,8 +159,11 @@ def resolve_section(section: str | None) -> str:
 def build_section_context(request, member, section: str, base_context: dict) -> dict:
     ctx = {
         'profile_section': section,
-        'profile_title': PROFILE_SECTIONS[section],
-        'profile_section_urls': {slug: section_url(member.pk, slug) for slug in PROFILE_SECTIONS},
+        'profile_title': PROFILE_PANEL_SECTIONS[section],
+        'profile_section_titles': PROFILE_SECTIONS,
+        'profile_section_urls': {
+            slug: section_url(member.pk, slug) for slug in PROFILE_PANEL_SECTIONS
+        },
     }
     builder = _BUILDERS.get(section)
     if builder:
@@ -90,7 +188,7 @@ def _payments_context(request, member, base_context):
             'paid': paid,
             'balance': balance,
             'discount': p.discount_amount or Decimal('0'),
-            'plan_type': PLAN_TYPE_LABELS.get(p.payment_type, p.get_payment_type_display()),
+            'plan_type': p.get_payment_type_display(),
             'status': status,
         })
     return {'payment_rows': rows}
@@ -110,18 +208,27 @@ def _plans_context(kind):
             .select_related('created_by')
             .order_by('-created_at')
         )
-        return {'member_plans': list(plans), 'plan_kind': kind}
+        return {
+            'member_plans': list(plans),
+            'plan_kind': kind,
+            'plan_kind_diet': MemberPlan.KIND_DIET,
+            'plan_kind_workout': MemberPlan.KIND_WORKOUT,
+        }
     return _ctx
 
 
 def _documents_context(request, member, base_context):
     from members.models import MemberDocument
-    existing = {d.doc_type: d for d in MemberDocument.objects.filter(member=member)}
+    existing = member_document_map(member)
     slots = [
         {'type': t, 'label': label, 'doc': existing.get(t), 'url': document_display_url(existing.get(t))}
         for t, label in MemberDocument.TYPE_CHOICES
     ]
-    return {'document_slots': slots, 'document_accept': ','.join(sorted(DOCUMENT_EXTENSIONS))}
+    return {
+        'document_slots': slots,
+        'document_accept': document_accept_attr(),
+        'document_hint': document_hint_text(),
+    }
 
 
 def _attendance_context(request, member, base_context):
@@ -165,15 +272,25 @@ def _follow_ups_context(request, member, base_context):
         'member_follow_ups': list(follow_ups),
         'follow_up_form': MemberFollowUpForm(member=member),
         'follow_up_kinds': MemberFollowUp.KIND_CHOICES,
-        'follow_up_trainers': Employee.objects.filter(is_active=True).order_by('name'),
+        'follow_up_trainers': Employee.objects.filter(
+            is_active=True,
+            job_role__in=(Employee.JOB_PERSONAL_TRAINER, Employee.JOB_GENERAL_TRAINER),
+        ).order_by('name'),
     }
 
+
+def _plan_kinds():
+    from members.models import MemberPlan
+    return MemberPlan.KIND_WORKOUT, MemberPlan.KIND_DIET
+
+
+_WORKOUT_KIND, _DIET_KIND = _plan_kinds()
 
 _BUILDERS = {
     'payments': _payments_context,
     'report-card': _report_card_context,
-    'workout': _plans_context('workout'),
-    'diet': _plans_context('diet'),
+    'workout': _plans_context(_WORKOUT_KIND),
+    'diet': _plans_context(_DIET_KIND),
     'documents': _documents_context,
     'attendance': _attendance_context,
     'biometric': _biometric_context,

@@ -1,7 +1,7 @@
 {% with cal=attendance_month %}
 <div class="membership-owl-panel profile-section-panel">
     <div class="membership-owl-panel-title d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <h2 class="h6 fw-semibold mb-0">General Training</h2>
+        <h2 class="h6 fw-semibold mb-0">{{ profile_title }}</h2>
         <a href="{% url 'members:attendance' %}?search={{ member.phone|default:member.reg_no|urlencode }}" class="btn btn-sm btn-outline-secondary">
             <i class="fas fa-desktop me-1" aria-hidden="true"></i>Desk view
         </a>
