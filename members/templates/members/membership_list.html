@@ -16,7 +16,12 @@
 <form method="get" class="row g-2 mb-3">
     {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
     <div class="col-auto">
-        <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Search member / plan">
+        <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm"
+               placeholder="Search member / plan"
+               autocomplete="off"
+               data-member-live-search="1"
+               data-member-live-enter="submit"
+               data-member-live-dest="profile">
     </div>
     <div class="col-auto">
         <select name="program" class="form-select form-select-sm">

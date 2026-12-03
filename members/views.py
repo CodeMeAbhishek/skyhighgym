@@ -1550,10 +1550,20 @@ def dashboard(request):
     return render(request, 'members/dashboard.html', context)
 
 
+def _member_live_search_dest_url(member, dest):
+    """Resolve typeahead click target for shared live search."""
+    dest = (dest or 'profile').strip().lower()
+    if dest in ('workout', 'plan', 'plans'):
+        return reverse('members:member_plan_generate', args=[member.pk])
+    if dest in ('diet', 'diets'):
+        return reverse('members:member_diet_generate', args=[member.pk])
+    return reverse('members:member_detail', args=[member.pk])
+
+
 @login_required
 @require_http_methods(['GET'])
 def member_live_search(request):
-    """JSON typeahead for dashboard / sale search — name, phone, reg, email."""
+    """JSON typeahead for member search fields — name, phone, reg, email."""
     from .filters import filter_member_search
 
     if not has_model_permission(request.user, 'Member', 'view'):
@@ -1568,6 +1578,8 @@ def member_live_search(request):
         limit = min(max(int(request.GET.get('limit') or 10), 1), 20)
     except (TypeError, ValueError):
         limit = 10
+
+    dest = (request.GET.get('dest') or 'profile').strip().lower()
 
     qs = filter_member_search(Member.objects.all(), 'search', q)
     qs = qs.prefetch_related(
@@ -1603,10 +1615,10 @@ def member_live_search(request):
             'status': status,
             'end_date': end_date,
             'package': package,
-            'url': reverse('members:member_detail', args=[member.pk]),
+            'url': _member_live_search_dest_url(member, dest),
         })
 
-    return JsonResponse({'results': results, 'q': q})
+    return JsonResponse({'results': results, 'q': q, 'dest': dest})
 
 
 # New View for Single Reminder

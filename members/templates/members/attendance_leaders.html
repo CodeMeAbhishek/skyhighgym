@@ -122,7 +122,11 @@
             <input type="hidden" name="sort" value="{{ sort }}">
             <label class="visually-hidden" for="leaders_search">Search members</label>
             <input type="search" class="form-control form-control-sm" id="leaders_search" name="search"
-                   value="{{ search }}" placeholder="Name, reg no, phone" style="min-width:12rem;">
+                   value="{{ search }}" placeholder="Name, reg no, phone" style="min-width:12rem;"
+                   autocomplete="off"
+                   data-member-live-search="1"
+                   data-member-live-enter="submit"
+                   data-member-live-dest="profile">
             <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-search" aria-hidden="true"></i> Search</button>
         </form>
     </div>

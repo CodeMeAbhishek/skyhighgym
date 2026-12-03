@@ -43,7 +43,12 @@
             </div>
             <div class="col-12 col-md-4">
                 <label class="form-label" for="q">Search</label>
-                <input type="search" class="form-control" id="q" name="q" value="{{ search }}" placeholder="Name, reg no, phone">
+                <input type="search" class="form-control" id="q" name="q" value="{{ search }}"
+                       placeholder="Name, reg no, phone"
+                       autocomplete="off"
+                       data-member-live-search="1"
+                       data-member-live-enter="submit"
+                       data-member-live-dest="profile">
             </div>
             <div class="col-12 col-md-2">
                 <button type="submit" class="btn btn-primary w-100"><i class="fas fa-search" aria-hidden="true"></i> Search</button>

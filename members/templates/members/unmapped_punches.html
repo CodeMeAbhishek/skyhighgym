@@ -90,7 +90,10 @@
                 <div class="col-12 col-md-8">
                     <label class="form-label" for="punch_search">Search by name or phone</label>
                     <input type="text" class="form-control" id="punch_search" name="search"
-                           value="{{ search }}" placeholder="Name or phone number" autocomplete="off">
+                           value="{{ search }}" placeholder="Name or phone number" autocomplete="off"
+                           data-member-live-search="1"
+                           data-member-live-enter="submit"
+                           data-member-live-dest="profile">
                 </div>
                 <div class="col-12 col-md-4">
                     <button type="submit" class="btn btn-primary w-100">

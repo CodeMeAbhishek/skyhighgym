@@ -80,5 +80,23 @@ class MemberLiveSearchTests(TestCase):
     def test_dashboard_wires_live_search(self):
         html = self.client.get(reverse('dashboard')).content.decode()
         self.assertIn('dashMemberSearchInput', html)
+        self.assertIn('data-member-live-search', html)
         self.assertIn('/members/search/live/', html)
-        self.assertIn('autocomplete="off"', html)
+        self.assertIn('shg_member_live_search.js', html)
+
+    def test_member_list_wires_live_search(self):
+        html = self.client.get(reverse('members:member_list')).content.decode()
+        self.assertIn('data-member-live-search', html)
+        self.assertIn('data-member-live-enter="submit"', html)
+
+    def test_workout_dest_url(self):
+        resp = self.client.get(self.url, {'q': 'krishna', 'dest': 'workout'})
+        self.assertEqual(resp.status_code, 200)
+        row = resp.json()['results'][0]
+        self.assertIn('/plans/generate/', row['url'])
+
+    def test_diet_dest_url(self):
+        resp = self.client.get(self.url, {'q': 'krishna', 'dest': 'diet'})
+        self.assertEqual(resp.status_code, 200)
+        row = resp.json()['results'][0]
+        self.assertIn('/diet/generate/', row['url'])

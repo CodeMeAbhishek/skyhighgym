@@ -7,7 +7,12 @@
     <form method="get" class="mb-3">
         <div class="row g-2 align-items-center">
             <div class="col-auto">
-                <input type="text" name="name" class="form-control" placeholder="Name contains" value="{{ request.GET.name }}">
+                <input type="text" name="name" class="form-control" placeholder="Name contains"
+                       value="{{ request.GET.name }}"
+                       autocomplete="off"
+                       data-member-live-search="1"
+                       data-member-live-enter="submit"
+                       data-member-live-dest="profile">
             </div>
             <div class="col-auto">
                 <button type="submit" class="btn btn-primary"><i class="fas fa-search"></i> Search</button>

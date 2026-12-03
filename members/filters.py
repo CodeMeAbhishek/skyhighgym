@@ -9,6 +9,21 @@ from django.db.models import Q, Max, Subquery, OuterRef, F
 from django.db.models.functions import ExtractDay, ExtractMonth
 
 
+def member_live_search_input_attrs(extra=None):
+    """Attrs for member directory search inputs (shared live typeahead)."""
+    attrs = {
+        'class': 'form-control form-control-sm',
+        'placeholder': 'Search by Reg No., Name, or Contact...',
+        'autocomplete': 'off',
+        'data-member-live-search': '1',
+        'data-member-live-enter': 'submit',
+        'data-member-live-dest': 'profile',
+    }
+    if extra:
+        attrs.update(extra)
+    return attrs
+
+
 def filter_member_search(queryset, name, value):
     """Shared member search: exact reg_no, numeric suffix, name/phone/aadhaar/email.
 
@@ -224,10 +239,7 @@ class MemberFilter(django_filters.FilterSet):
     search = django_filters.CharFilter(
         method=filter_member_search,
         label='Search by Reg No., Name, or Contact',
-        widget=forms.TextInput(attrs={
-            'class': 'form-control form-control-sm',
-            'placeholder': 'Search by Reg No., Name, or Contact...'
-        })
+        widget=forms.TextInput(attrs=member_live_search_input_attrs()),
     )
     membership_plan = django_filters.ChoiceFilter(
         choices=get_actual_plan_choices,
@@ -277,10 +289,7 @@ class ActiveMemberFilter(django_filters.FilterSet):
     search = django_filters.CharFilter(
         method=filter_member_search,
         label='Search by Reg No., Name, or Contact',
-        widget=forms.TextInput(attrs={
-            'class': 'form-control form-control-sm',
-            'placeholder': 'Search by Reg No., Name, or Contact...'
-        })
+        widget=forms.TextInput(attrs=member_live_search_input_attrs()),
     )
     membership_plan = django_filters.ChoiceFilter(
         choices=get_actual_plan_choices,
@@ -309,10 +318,7 @@ class DueRenewalMemberFilter(django_filters.FilterSet):
     search = django_filters.CharFilter(
         method=filter_member_search,
         label='Search by Reg No., Name, or Contact',
-        widget=forms.TextInput(attrs={
-            'class': 'form-control form-control-sm',
-            'placeholder': 'Search by Reg No., Name, or Contact...'
-        })
+        widget=forms.TextInput(attrs=member_live_search_input_attrs()),
     )
     membership_plan = django_filters.ChoiceFilter(
         choices=get_actual_plan_choices,
@@ -362,10 +368,7 @@ class ExpiredMemberFilter(django_filters.FilterSet):
     search = django_filters.CharFilter(
         method=filter_member_search,
         label='Search by Reg No., Name, or Contact',
-        widget=forms.TextInput(attrs={
-            'class': 'form-control form-control-sm',
-            'placeholder': 'Search by Reg No., Name, or Contact...'
-        })
+        widget=forms.TextInput(attrs=member_live_search_input_attrs()),
     )
     membership_plan = django_filters.ChoiceFilter(
         choices=get_actual_plan_choices,

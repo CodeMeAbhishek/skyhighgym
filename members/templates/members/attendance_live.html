@@ -131,7 +131,11 @@
                 <div class="col-12 col-sm-6 col-md-4">
                     <label class="form-label" for="att_member_search">Search member</label>
                     <input type="search" class="form-control" id="att_member_search" name="search"
-                           placeholder="Name, phone or reg no." value="{{ member_search_q }}">
+                           placeholder="Name, phone or reg no." value="{{ member_search_q }}"
+                           autocomplete="off"
+                           data-member-live-search="1"
+                           data-member-live-enter="submit"
+                           data-member-live-dest="profile">
                 </div>
                 {% endif %}
                 <div class="col-12 col-sm-6 col-md-3">
