@@ -5,15 +5,16 @@
 {% block body_class %} shg-print-doc{% endblock %}
 
 {% block extra_css %}
-<link href="{% static 'shg_invoice.css' %}?v=20261203k" rel="stylesheet">
+<link href="{% static 'shg_invoice.css' %}?v=20261203m" rel="stylesheet">
 <style>
     {# Named @page rules are unreliable in Chromium; emit the active size inline. #}
+    {# Real paper margins (match .invoice-page screen padding) keep content off the printer's unprintable edge. #}
     {% if template_size == 'A5' %}
-    @page { size: A5; margin: 0; }
+    @page { size: A5; margin: 6mm 7mm; }
     {% elif template_size == 'DOUBLE_A5' %}
-    @page { size: A4 landscape; margin: 0; }
+    @page { size: A4 landscape; margin: 6mm; }
     {% else %}
-    @page { size: A4; margin: 0; }
+    @page { size: A4; margin: 8mm 10mm; }
     {% endif %}
     .shg-inv {
         --inv-brand-override: {{ gym.accent_color|default:'#1a1a1a' }};
@@ -238,9 +239,12 @@
 <script>
 (function () {
     /*
-     * Fill one sheet like GymOWl: grow (or shrink) every font/padding through
-     * --inv-k until the invoice's natural height meets the sheet. Stretching
-     * Terms alone left a blank band under small text.
+     * Fill one sheet like GymOWl without oversized type:
+     *  - too tall  -> shrink type + spacing together (--inv-k = --inv-s < 1)
+     *  - too short -> keep type at 100% and grow only spacing (--inv-s > 1)
+     * Fit to 94% of the sheet: print lays text out slightly differently from
+     * screen, so the headroom absorbs an extra wrapped line. Print CSS uses a
+     * min-height sheet (never overflow:hidden), so nothing can be cut off.
      */
     (function () {
         var page = document.querySelector('.invoice-page');
@@ -249,96 +253,75 @@
         if (!page || !wrap) return;
 
         var MM = 96 / 25.4;
-        var K_MIN = 0.55;
-        var K_MAX = 1.6;
+        var SAFE = 0.94;
+        var K_MIN = 0.6;
+        var S_MAX = 3;
         var docs = page.querySelectorAll('.shg-inv');
         var inv = docs[0];
-        var terms = inv ? inv.querySelector('.shg-inv__terms') : null;
         if (!inv) return;
+        var terms = inv.querySelector('.shg-inv__terms');
 
-        function sheetMm() {
+        function sheetWidthMm() {
             var size = (wrap.getAttribute('data-template-size') || 'A4').toUpperCase();
-            if (size === 'A5') return { w: 148, h: 210 };
-            if (size === 'DOUBLE_A5') return { w: 297, h: 210 };
-            return { w: 210, h: 297 };
+            if (size === 'A5') return 148;
+            if (size === 'DOUBLE_A5') return 297;
+            return 210;
         }
 
-        function setK(k) {
+        function setVars(k, sp) {
             Array.prototype.forEach.call(docs, function (d) {
                 d.style.setProperty('--inv-k', k.toFixed(4));
+                d.style.setProperty('--inv-s', sp.toFixed(4));
             });
         }
 
-        function clearLayout() {
-            ['zoom', 'transform', 'width', 'height', 'min-height', 'max-height', 'margin-bottom']
-                .forEach(function (p) { page.style.removeProperty(p); });
-            inv.style.removeProperty('flex');
-            inv.style.removeProperty('height');
-            if (terms) terms.style.removeProperty('flex');
-        }
-
-        function naturalHeight() {
+        function contentHeight() {
             return inv.getBoundingClientRect().height;
         }
 
-        function fitSheet(forPrint) {
-            var sheet = sheetMm();
-            clearLayout();
-            if (forPrint) {
-                /* beforeprint still lays out with screen media: pin paper width. */
-                page.style.setProperty('width', (sheet.w * MM) + 'px', 'important');
+        function search(lo, hi, apply, avail) {
+            for (var i = 0; i < 14; i++) {
+                var mid = (lo + hi) / 2;
+                apply(mid);
+                if (contentHeight() <= avail) lo = mid; else hi = mid;
             }
-            var hPx = sheet.h * MM;
-            page.style.setProperty('height', hPx + 'px', 'important');
-            page.style.setProperty('min-height', hPx + 'px', 'important');
-            page.style.setProperty('max-height', hPx + 'px', 'important');
+            apply(lo);
+            return lo;
+        }
 
-            /* Measure at content height: nothing stretches while we search. */
+        function fitSheet() {
+            page.style.removeProperty('zoom');
+            /* Measure at paper width (sheet padding = @page margins) so the
+               wrap matches print even when the window is narrower. */
+            page.style.setProperty('width', (sheetWidthMm() * MM) + 'px', 'important');
+            page.style.setProperty('max-width', 'none', 'important');
             inv.style.setProperty('flex', '0 0 auto', 'important');
-            inv.style.setProperty('height', 'auto', 'important');
             if (terms) terms.style.setProperty('flex', '0 0 auto', 'important');
 
             var cs = window.getComputedStyle(page);
             var padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
-            var avail = (page.clientHeight - padY) * 0.985;
+            var avail = ((parseFloat(cs.minHeight) || 0) - padY) * SAFE;
 
-            var k = K_MAX;
-            setK(k);
-            if (naturalHeight() > avail) {
-                var lo = K_MIN, hi = K_MAX;
-                for (var i = 0; i < 14; i++) {
-                    var mid = (lo + hi) / 2;
-                    setK(mid);
-                    if (naturalHeight() <= avail) lo = mid; else hi = mid;
-                }
-                k = lo;
-                setK(k);
+            setVars(1, 1);
+            if (contentHeight() > avail) {
+                search(K_MIN, 1, function (v) { setVars(v, v); }, avail);
+            } else {
+                search(1, S_MAX, function (v) { setVars(1, v); }, avail);
             }
 
-            /* Terms takes the last few px so the signoff sits on the bottom edge. */
             inv.style.removeProperty('flex');
-            inv.style.removeProperty('height');
             if (terms) terms.style.removeProperty('flex');
-
-            /* Still too tall at the smallest type (very long payment log): zoom out. */
-            if (forPrint && naturalHeight() > avail + 2 && k <= K_MIN + 0.001) {
-                var scale = avail / Math.max(page.scrollHeight, 1);
-                if (scale < 0.999) page.style.zoom = String(scale);
-            }
-            return k;
+            page.style.removeProperty('width');
+            page.style.removeProperty('max-width');
         }
 
-        function fitScreen() { fitSheet(false); }
-
-        fitScreen();
-        if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitScreen);
-        window.addEventListener('load', fitScreen);
-        window.addEventListener('resize', fitScreen);
-        window.addEventListener('beforeprint', function () { fitSheet(true); });
-        window.addEventListener('afterprint', fitScreen);
+        fitSheet();
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitSheet);
+        window.addEventListener('load', fitSheet);
+        window.addEventListener('beforeprint', fitSheet);
         if (printBtn) {
             printBtn.addEventListener('click', function () {
-                fitSheet(true);
+                fitSheet();
                 window.print();
             });
         }

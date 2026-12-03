@@ -26,7 +26,8 @@
     background: #fff;
     color: var(--inv-ink);
     font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-    --inv-k: 1;
+    --inv-k: 1; /* type scale (capped at 1 by the fit script) */
+    --inv-s: 1; /* spacing scale: grows to fill the sheet */
     font-size: calc(12px * var(--inv-k, 1));
     line-height: 1.35;
 }
@@ -68,7 +69,7 @@
     display: block;
     width: 100%;
     height: 0;
-    margin: calc(4px * var(--inv-k, 1)) 0 calc(6px * var(--inv-k, 1)) !important;
+    margin: calc(4px * var(--inv-s, 1)) 0 calc(6px * var(--inv-s, 1)) !important;
     padding: 0;
     border: 0 !important;
     border-top: 1.5px solid #111 !important;
@@ -91,7 +92,7 @@
     width: 28%;
     text-align: right;
     font-size: calc(12px * var(--inv-k, 1));
-    line-height: 1.5;
+    line-height: calc(1.35 + 0.15 * var(--inv-s, 1));
     white-space: normal;
 }
 
@@ -205,7 +206,7 @@
 .shg-inv__party {
     width: 50%;
     vertical-align: top;
-    padding: calc(4px * var(--inv-k, 1)) calc(8px * var(--inv-k, 1)) calc(10px * var(--inv-k, 1)) 0;
+    padding: calc(4px * var(--inv-s, 1)) calc(8px * var(--inv-s, 1)) calc(10px * var(--inv-s, 1)) 0;
     border: 0;
     background: transparent;
 }
@@ -223,14 +224,14 @@
     color: #111;
     border: 0;
     background: transparent;
-    line-height: 1.55;
+    line-height: calc(1.3 + 0.15 * var(--inv-s, 1));
 }
 
 .shg-inv__kv td {
     padding: 0;
     vertical-align: top;
     border: 0;
-    line-height: 1.55;
+    line-height: calc(1.3 + 0.15 * var(--inv-s, 1));
 }
 
 .shg-inv__parties-legacy {
@@ -257,7 +258,7 @@
 }
 
 .shg-inv__party-label {
-    margin: 0 0 calc(4px * var(--inv-k, 1)) !important;
+    margin: 0 0 calc(4px * var(--inv-s, 1)) !important;
     font-size: calc(13px * var(--inv-k, 1));
     font-weight: 800;
     letter-spacing: 0.03em;
@@ -287,14 +288,14 @@
 
 .shg-inv__paylog {
     margin: 0 !important;
-    padding: calc(8px * var(--inv-k, 1)) 0 0;
+    padding: calc(8px * var(--inv-s, 1)) 0 0;
     border: 0;
     border-radius: 0;
     overflow: visible;
 }
 
 .shg-inv__paylog-title {
-    margin: 0 0 calc(4px * var(--inv-k, 1)) !important;
+    margin: 0 0 calc(4px * var(--inv-s, 1)) !important;
     padding: 0;
     font-size: calc(13px * var(--inv-k, 1));
     font-weight: 700;
@@ -320,7 +321,7 @@
 .shg-inv__paylog-table td {
     border: 0;
     border-bottom: 1px solid #e4e4e4;
-    padding: calc(6px * var(--inv-k, 1)) calc(5px * var(--inv-k, 1));
+    padding: calc(6px * var(--inv-s, 1)) calc(5px * var(--inv-s, 1));
     vertical-align: middle;
     text-align: left;
 }
@@ -349,7 +350,7 @@
 .shg-inv__items td {
     border: 0;
     border-bottom: 1px solid #e4e4e4;
-    padding: calc(6px * var(--inv-k, 1)) calc(5px * var(--inv-k, 1));
+    padding: calc(6px * var(--inv-s, 1)) calc(5px * var(--inv-s, 1));
     vertical-align: middle;
 }
 
@@ -366,8 +367,8 @@
     width: 33.33%;
     vertical-align: top;
     border: 0;
-    padding: calc(6px * var(--inv-k, 1)) calc(6px * var(--inv-k, 1)) calc(2px * var(--inv-k, 1)) 0;
-    line-height: 1.6;
+    padding: calc(6px * var(--inv-s, 1)) calc(6px * var(--inv-s, 1)) calc(2px * var(--inv-s, 1)) 0;
+    line-height: calc(1.35 + 0.15 * var(--inv-s, 1));
 }
 .shg-inv__summary-due { text-align: right; padding-right: 0; }
 .shg-inv__sum-strong { font-weight: 800; }
@@ -479,12 +480,12 @@
 
 .shg-inv__terms {
     margin: 0 !important;
-    padding: calc(10px * var(--inv-k, 1)) 0 0;
+    padding: calc(10px * var(--inv-s, 1)) 0 0;
     border-top: 0;
 }
 
 .shg-inv__terms-title {
-    margin: 0 0 calc(4px * var(--inv-k, 1)) !important;
+    margin: 0 0 calc(4px * var(--inv-s, 1)) !important;
     font-size: calc(13px * var(--inv-k, 1));
     font-weight: 700;
     text-align: center;
@@ -493,12 +494,12 @@
 
 .shg-inv__terms-body {
     font-size: calc(9.5px * var(--inv-k, 1));
-    line-height: 1.4;
+    line-height: calc(1.25 + 0.15 * var(--inv-s, 1));
     color: #111;
     white-space: normal;
 }
 
-.shg-inv__signoff { margin: calc(6px * var(--inv-k, 1)) 0 0 !important; }
+.shg-inv__signoff { margin: calc(6px * var(--inv-s, 1)) 0 0 !important; }
 .shg-inv__signoff td {
     border: 0;
     vertical-align: bottom;
@@ -586,7 +587,7 @@
     max-width: 210mm;
     min-height: 297mm;
     margin: 0 auto;
-    padding: 4mm 6mm;
+    padding: 8mm 10mm; /* = @page margin in invoice.html */
     background: #fff;
     box-shadow: 0 2px 14px rgba(15, 23, 42, 0.08);
     box-sizing: border-box;
@@ -597,18 +598,16 @@
 }
 
 .invoice-page > .shg-inv {
-    /* flex-basis:0 — Chrome will not stretch with flex-basis:auto */
-    flex: 1 1 0;
+    /* Basis auto: never smaller than its content, so nothing is clipped. */
+    flex: 1 0 auto;
     display: flex;
     flex-direction: column;
-    min-height: 0;
 }
 
 .invoice-page .shg-inv__terms {
-    flex: 1 1 0;
+    flex: 1 0 auto;
     display: flex;
     flex-direction: column;
-    min-height: 0;
 }
 
 .invoice-page .shg-inv__signoff {
@@ -619,7 +618,7 @@
 .invoice-wrap[data-template-size="A5"] .invoice-page {
     max-width: 148mm;
     min-height: 210mm;
-    padding: 3mm 4mm;
+    padding: 6mm 7mm; /* = @page margin */
 }
 
 .invoice-wrap[data-template-size="DOUBLE_A5"] .invoice-page--double {
@@ -628,7 +627,7 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 6mm;
-    padding: 10px 10px 14px;
+    padding: 6mm; /* = @page margin */
     align-items: start;
 }
 
@@ -739,10 +738,11 @@
         padding: 0 !important;
     }
     /*
-     * Empty band under Terms (Chromium print) — root cause:
-     * flex:1 1 auto keeps flex-basis:auto so grow fails; margin-top:auto on
-     * signoff still pins the footer → blank middle. Fix: flex-basis:0 plus
-     * JS min-height on Terms before print. Never space-between all children.
+     * Paper margins come from @page (invoice.html), so the printer's
+     * unprintable edge never eats the content. The sheet is a min-height,
+     * never a fixed height with overflow:hidden: that combination silently
+     * cut the signature row whenever print layout ran a line taller than the
+     * on-screen fit (print text metrics, printer margins, paper scaling).
      */
     .invoice-wrap {
         margin: 0 !important;
@@ -750,53 +750,36 @@
         box-shadow: none !important;
         max-width: 100% !important;
         width: 100% !important;
-        height: 100% !important;
-    }
-    .invoice-wrap[data-template-size="A5"] {
-        max-width: 148mm !important;
-        width: 148mm !important;
-    }
-    .invoice-wrap[data-template-size="DOUBLE_A5"] {
-        max-width: 297mm !important;
-        width: 297mm !important;
     }
     .invoice-page {
         position: static !important;
-        left: auto;
-        top: auto;
         margin: 0 !important;
         box-shadow: none !important;
         width: 100% !important;
         max-width: 100% !important;
-        height: 297mm !important;
-        max-height: 297mm !important;
-        min-height: 297mm !important;
-        padding: 4mm 6mm !important;
+        height: auto !important;
+        max-height: none !important;
+        /* A4 297mm - 2 x 8mm @page margin - 1mm so rounding never adds a sheet */
+        min-height: 280mm !important;
+        padding: 0 !important;
         box-sizing: border-box !important;
         display: flex !important;
         flex-direction: column !important;
-        overflow: hidden !important;
-        page-break-inside: avoid !important;
+        overflow: visible !important;
         break-inside: avoid !important;
-        page-break-after: avoid !important;
         break-after: avoid !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
-        transform-origin: top left;
     }
     .shg-inv {
-        /* flex-basis must be 0 or Chrome print leaves an empty band above the footer */
-        flex: 1 1 0 !important;
+        flex: 1 0 auto !important;
         display: flex !important;
         flex-direction: column !important;
         width: 100% !important;
         max-width: 100% !important;
-        min-height: 0 !important;
-        height: 100% !important;
-        page-break-inside: avoid !important;
         break-inside: avoid !important;
     }
-    /* Upper blocks stay tight; no grow */
+    /* Upper blocks stay at content height */
     .shg-inv > *:not(.shg-inv__terms):not(.shg-inv__signoff) {
         flex: 0 0 auto !important;
         width: 100%;
@@ -807,7 +790,7 @@
         border-bottom: 0 !important;
     }
     .shg-inv__rule {
-        margin: calc(4px * var(--inv-k, 1)) 0 calc(6px * var(--inv-k, 1)) !important;
+        margin: calc(4px * var(--inv-s, 1)) 0 calc(6px * var(--inv-s, 1)) !important;
         border-top: 1.5px solid #111 !important;
         flex: 0 0 auto !important;
     }
@@ -817,53 +800,35 @@
         margin: 0 !important;
         margin-block: 0 !important;
     }
-    /*
-     * Terms owns leftover page height. Use flex-basis:0 (not auto).
-     * Do NOT use margin-top:auto on signoff — that parks the footer at the
-     * bottom while terms stay short, which is the empty band in print preview.
-     */
+    /* Terms takes whatever height is left; the signoff follows it. */
     .shg-inv__terms {
-        flex: 1 1 0 !important;
+        flex: 1 0 auto !important;
         display: flex !important;
         flex-direction: column !important;
-        min-height: 0 !important;
         margin: 0 !important;
-        overflow: hidden !important;
     }
     .shg-inv__terms-title {
         flex: 0 0 auto !important;
     }
     .shg-inv__terms-body {
-        flex: 1 1 0 !important;
-        overflow: hidden !important;
+        flex: 1 0 auto !important;
     }
     .shg-inv__signoff {
         flex: 0 0 auto !important;
-        margin: calc(6px * var(--inv-k, 1)) 0 0 !important;
+        margin: calc(6px * var(--inv-s, 1)) 0 0 !important;
+        break-inside: avoid !important;
     }
     .shg-inv table {
         width: 100% !important;
         max-width: 100% !important;
         margin: 0 !important;
     }
-    .invoice-wrap[data-template-size="A5"] .invoice-page {
-        width: 148mm !important;
-        max-width: 148mm !important;
-        height: 210mm !important;
-        max-height: 210mm !important;
-        min-height: 210mm !important;
-        padding: 3mm 4mm !important;
+    .invoice-wrap[data-template-size="A5"] .invoice-page,
+    .invoice-wrap[data-template-size="DOUBLE_A5"] .invoice-page--double {
+        /* 210mm - 2 x 6mm @page margin - 1mm */
+        min-height: 197mm !important;
     }
     .invoice-wrap[data-template-size="DOUBLE_A5"] .invoice-page--double {
-        position: absolute;
-        left: 0;
-        top: 0;
-        width: 297mm !important;
-        max-width: 297mm !important;
-        height: 210mm !important;
-        max-height: 210mm !important;
-        min-height: 210mm !important;
-        padding: 3mm !important;
         display: grid !important;
         grid-template-columns: 1fr 1fr !important;
         gap: 4mm !important;
