@@ -135,6 +135,7 @@
     <table class="shg-inv__summary">
         <tr>
             <td class="shg-inv__summary-tax">
+                <div>Selected Plans Total: <strong>₹{{ selected_plans_total|default:grand_total }}</strong></div>
                 {% if show_taxes %}
                 <div>SGST({{ gst_half_label|default:"0" }}%): <strong>₹{{ sgst_amount }}</strong></div>
                 <div>CGST({{ gst_half_label|default:"0" }}%): <strong>₹{{ cgst_amount }}</strong></div>

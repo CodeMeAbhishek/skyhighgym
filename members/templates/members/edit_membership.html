@@ -19,7 +19,31 @@
                         <strong>Member:</strong> {{ member.name }} ({{ member.reg_no }})<br>
                         <strong>Membership Type:</strong> {{ membership.membership_type }} - {{ membership.program_type }}<br>
                         <strong>Current Period:</strong> {{ membership.start_date|date:"d-m-Y" }} to {{ membership.end_date|date:"d-m-Y" }}
+                        {% if current_addon_days %}
+                        <br><strong>Add-on days so far:</strong> {{ current_addon_days }}
+                        {% endif %}
                     </div>
+
+                    {% if can_addon_days %}
+                    <div class="card border mb-3" style="border-color: var(--bs-border-color);">
+                        <div class="card-body py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div class="min-w-0">
+                                <div class="fw-semibold">
+                                    <i class="fas fa-calendar-plus me-1" aria-hidden="true"></i>
+                                    Add-On Days
+                                </div>
+                                <div class="small text-muted mb-0">
+                                    Extend this period with complimentary days or months (no payment / invoice).
+                                </div>
+                            </div>
+                            <a href="{% url 'members:addon_membership_days' member.pk membership.pk %}"
+                               class="btn btn-outline-primary btn-sm">
+                                <i class="fas fa-calendar-plus me-1" aria-hidden="true"></i>
+                                Add-On Days
+                            </a>
+                        </div>
+                    </div>
+                    {% endif %}
                     
                     {% if form.non_field_errors %}
                         <div class="alert alert-danger">

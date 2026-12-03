@@ -130,6 +130,19 @@ class InvoicePrintingTests(TestCase):
         self.assertIn('Plan Amount', html)
         self.assertIn('AXIS QR', html)
 
+    def test_invoice_shows_selected_plans_total(self):
+        """GymOWl face: 'Selected Plans Total' = sum of the Plan Amount column."""
+        payment = self._payment(apply_taxes=True, cgst=Decimal('90.00'), sgst=Decimal('90.00'))
+        ctx = _build_invoice_context(payment)
+        plan_sum = sum(
+            Decimal(str(line['plan_amount']).replace(',', ''))
+            for line in ctx['invoice_lines']
+        )
+        self.assertEqual(ctx['selected_plans_total'], f'{plan_sum:,.2f}')
+        html = render_to_string('members/_invoice_document.html', ctx)
+        self.assertIn('Selected Plans Total:', html)
+        self.assertIn(f"₹{ctx['selected_plans_total']}", html)
+
     def test_invoice_html_shows_member_email(self):
         payment = self._payment(apply_taxes=False, notes='')
         payment.member.email = 'member.invoice@example.com'

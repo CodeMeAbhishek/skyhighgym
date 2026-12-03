@@ -3513,10 +3513,19 @@ def edit_membership(request, pk, membership_pk):
     else:
         form = EditMembershipForm(instance=membership)
     
+    from members.models import GymProfileSettings
+    gym_settings = GymProfileSettings.load()
+    can_addon = bool(
+        gym_settings.allow_addon_days
+        and not membership.transferred_to_id
+        and membership.get_status() not in ('Expired - Transferred', 'Unknown')
+    )
     return render(request, 'members/edit_membership.html', {
         'form': form,
         'member': member,
         'membership': membership,
+        'can_addon_days': can_addon,
+        'current_addon_days': int(membership.add_on_days or 0),
     })
 
 # ===== MEMBERSHIP MANAGEMENT VIEWS =====
@@ -5849,6 +5858,15 @@ def _build_invoice_context(payment, balance_mode='issued'):
                 line['plan_amount'] = _inr(Decimal(raw))
             except Exception:
                 line['plan_amount'] = line.get('amount') or '0.00'
+
+    # GymOWl face: Selected Plans Total = sum of the Plan Amount column.
+    plans_sum = Decimal('0')
+    for line in lines:
+        try:
+            plans_sum += Decimal(str(line.get('plan_amount') or '0').replace(',', ''))
+        except Exception:
+            pass
+    invoice_data['selected_plans_total'] = _inr(plans_sum if lines else sale_total)
 
     return invoice_data
 
