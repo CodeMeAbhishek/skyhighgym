@@ -5,7 +5,7 @@
 {% block body_class %} shg-print-doc{% endblock %}
 
 {% block extra_css %}
-<link href="{% static 'shg_invoice.css' %}?v=20261203m" rel="stylesheet">
+<link href="{% static 'shg_invoice.css' %}?v=20261203p" rel="stylesheet">
 <style>
     {# Named @page rules are unreliable in Chromium; emit the active size inline. #}
     {# Real paper margins (match .invoice-page screen padding) keep content off the printer's unprintable edge. #}
@@ -14,7 +14,7 @@
     {% elif template_size == 'DOUBLE_A5' %}
     @page { size: A4 landscape; margin: 6mm; }
     {% else %}
-    @page { size: A4; margin: 8mm 10mm; }
+    @page { size: A4; margin: 8mm 10mm 15mm; }
     {% endif %}
     .shg-inv {
         --inv-brand-override: {{ gym.accent_color|default:'#1a1a1a' }};
@@ -242,9 +242,10 @@
      * Fill one sheet like GymOWl without oversized type:
      *  - too tall  -> shrink type + spacing together (--inv-k = --inv-s < 1)
      *  - too short -> keep type at 100% and grow only spacing (--inv-s > 1)
-     * Fit to 94% of the sheet: print lays text out slightly differently from
-     * screen, so the headroom absorbs an extra wrapped line. Print CSS uses a
-     * min-height sheet (never overflow:hidden), so nothing can be cut off.
+     * Fit to 92% of the sheet: print lays text out slightly differently from
+     * screen, so the headroom absorbs an extra wrapped line. The signoff sits
+     * right under Terms, so the spare ~8% stays at the sheet bottom, where
+     * some printers cannot print. Nothing uses overflow:hidden.
      */
     (function () {
         var page = document.querySelector('.invoice-page');
@@ -253,7 +254,7 @@
         if (!page || !wrap) return;
 
         var MM = 96 / 25.4;
-        var SAFE = 0.94;
+        var SAFE = 0.92;
         var K_MIN = 0.6;
         var S_MAX = 3;
         var docs = page.querySelectorAll('.shg-inv');

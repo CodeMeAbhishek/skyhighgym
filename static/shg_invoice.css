@@ -499,15 +499,18 @@
     white-space: normal;
 }
 
-.shg-inv__signoff { margin: calc(6px * var(--inv-s, 1)) 0 0 !important; }
+/* Signoff follows Terms with a fixed signing gap; it is never pinned to the
+   sheet bottom, where some printers cannot print (or Letter paper ends). */
+.shg-inv__signoff { margin: 8mm 0 0 !important; }
 .shg-inv__signoff td {
     border: 0;
     vertical-align: bottom;
     font-size: calc(13px * var(--inv-k, 1));
     padding: 0;
 }
-.shg-inv__auth-by { text-align: left; width: 60%; }
-.shg-inv__member-sign { text-align: right; white-space: normal; }
+/* 50/50: a longer signing line pushes "Member signature:" left for room to sign */
+.shg-inv__auth-by { text-align: left; width: 50%; }
+.shg-inv__member-sign { text-align: right; white-space: nowrap; }
 .shg-inv__member-sign-line {
     display: inline;
     margin: 0 0 0 4px;
@@ -587,7 +590,7 @@
     max-width: 210mm;
     min-height: 297mm;
     margin: 0 auto;
-    padding: 8mm 10mm; /* = @page margin in invoice.html */
+    padding: 8mm 10mm 15mm; /* = @page margin in invoice.html (deeper bottom: printers' unprintable edge) */
     background: #fff;
     box-shadow: 0 2px 14px rgba(15, 23, 42, 0.08);
     box-sizing: border-box;
@@ -604,15 +607,9 @@
     flex-direction: column;
 }
 
-.invoice-page .shg-inv__terms {
-    flex: 1 0 auto;
-    display: flex;
-    flex-direction: column;
-}
-
+.invoice-page .shg-inv__terms,
 .invoice-page .shg-inv__signoff {
     flex: 0 0 auto;
-    margin-top: 0 !important;
 }
 
 .invoice-wrap[data-template-size="A5"] .invoice-page {
@@ -759,8 +756,8 @@
         max-width: 100% !important;
         height: auto !important;
         max-height: none !important;
-        /* A4 297mm - 2 x 8mm @page margin - 1mm so rounding never adds a sheet */
-        min-height: 280mm !important;
+        /* A4 297mm - 8mm top - 15mm bottom @page margin - 1mm so rounding never adds a sheet */
+        min-height: 273mm !important;
         padding: 0 !important;
         box-sizing: border-box !important;
         display: flex !important;
@@ -800,22 +797,15 @@
         margin: 0 !important;
         margin-block: 0 !important;
     }
-    /* Terms takes whatever height is left; the signoff follows it. */
+    /* Terms and signoff keep content height; spare sheet height stays
+       below the signoff (unprintable / Letter-cut zone), never above it. */
     .shg-inv__terms {
-        flex: 1 0 auto !important;
-        display: flex !important;
-        flex-direction: column !important;
-        margin: 0 !important;
-    }
-    .shg-inv__terms-title {
         flex: 0 0 auto !important;
-    }
-    .shg-inv__terms-body {
-        flex: 1 0 auto !important;
+        margin: 0 !important;
     }
     .shg-inv__signoff {
         flex: 0 0 auto !important;
-        margin: calc(6px * var(--inv-s, 1)) 0 0 !important;
+        margin: 8mm 0 0 !important;
         break-inside: avoid !important;
     }
     .shg-inv table {

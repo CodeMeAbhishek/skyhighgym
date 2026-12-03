@@ -1549,6 +1549,66 @@ def dashboard(request):
     }
     return render(request, 'members/dashboard.html', context)
 
+
+@login_required
+@require_http_methods(['GET'])
+def member_live_search(request):
+    """JSON typeahead for dashboard / sale search — name, phone, reg, email."""
+    from .filters import filter_member_search
+
+    if not has_model_permission(request.user, 'Member', 'view'):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+
+    q = (request.GET.get('q') or request.GET.get('search') or '').strip()
+    if len(q) < 2:
+        return JsonResponse({'results': [], 'q': q})
+
+    limit = 10
+    try:
+        limit = min(max(int(request.GET.get('limit') or 10), 1), 20)
+    except (TypeError, ValueError):
+        limit = 10
+
+    qs = filter_member_search(Member.objects.all(), 'search', q)
+    qs = qs.prefetch_related(
+        Prefetch(
+            'memberships',
+            queryset=MemberMembership.objects.select_related('package').order_by(
+                '-end_date', '-id'
+            ),
+        )
+    ).order_by('name')[:limit]
+
+    results = []
+    for member in qs:
+        membership = member.memberships.all()[0] if member.memberships.all() else None
+        status = ''
+        end_date = None
+        package = ''
+        if membership is not None:
+            try:
+                status = membership.get_status() or ''
+            except Exception:
+                status = membership.status or ''
+            end_date = membership.end_date.isoformat() if membership.end_date else None
+            package = (membership.package.name if getattr(membership, 'package_id', None) else '') or (
+                membership.plan or ''
+            )
+        results.append({
+            'id': member.pk,
+            'name': member.name or '',
+            'reg_no': member.reg_no or '',
+            'phone': member.phone or '',
+            'email': member.email or '',
+            'status': status,
+            'end_date': end_date,
+            'package': package,
+            'url': reverse('members:member_detail', args=[member.pk]),
+        })
+
+    return JsonResponse({'results': results, 'q': q})
+
+
 # New View for Single Reminder
 @login_required
 def send_single_reminder(request, pk):

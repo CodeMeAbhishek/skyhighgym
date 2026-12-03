@@ -20,7 +20,7 @@
 |---|---|---|---|---|
 | D01 | Refresh control | Yes | Yes | match |
 | D02 | Date range scoping | Yes | Yes (`from`/`to` + Apply) | match |
-| D03 | Search & Create New Sales | Yes | Yes (search → members + New Sale) | match |
+| D03 | Search & Create New Sales | Yes | Yes (live typeahead → profile; Search → list; New Sale) | match |
 | D04 | Follow-ups table on dashboard | Yes | Yes (CRM + membership renewal) | match |
 | D05 | Follow-up row Done / Response | Yes | Yes (CRM Done + renewal Done) | match |
 | D06 | Members Active / Upcoming KPIs | Yes | Yes | match |
@@ -85,7 +85,7 @@ All GymOWl dashboard feature strings observed on SHG: Refresh, Search & Create, 
 | Stack | SPA bundles (`Dashboard-*.js`, `FollowupDone`, `FollowupResponseHistory`, `NewSaleModal`, `LeadTypeChart`, `MemberCountingChart`) | Django SSR; few static resources |
 | KPI a11y | Separate headings per card | Combined card link names |
 | Row menu name | `more_vert` | Ellipsis button (no Material icon name) |
-| Search & Create | Ties to `NewSaleModal` asset | Search → member list + New Sale wizard |
+| Search & Create | Ties to `NewSaleModal` asset | Live typeahead (`/members/search/live/`) → profile; Search → member list; New Sale wizard |
 | SHG-only blocks | — | Biometric feed, analytics tables, email backup |
 
 **Verdict:** REA confirms **feature/function label parity** on Screen 01. Remaining gaps are data fields (anniversary/upgrade) and implementation style (SPA modal vs SSR links), not missing dashboard widgets.
