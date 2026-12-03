@@ -501,7 +501,8 @@
 
 /* Signoff follows Terms with a fixed signing gap; it is never pinned to the
    sheet bottom, where some printers cannot print (or Letter paper ends). */
-.shg-inv__signoff { margin: 8mm 0 0 !important; }
+/* table.* beats the `.shg-inv table { margin: 0 !important }` reset */
+.shg-inv table.shg-inv__signoff { margin: 8mm 0 0 !important; }
 .shg-inv__signoff td {
     border: 0;
     vertical-align: bottom;
@@ -803,7 +804,7 @@
         flex: 0 0 auto !important;
         margin: 0 !important;
     }
-    .shg-inv__signoff {
+    .shg-inv table.shg-inv__signoff {
         flex: 0 0 auto !important;
         margin: 8mm 0 0 !important;
         break-inside: avoid !important;
