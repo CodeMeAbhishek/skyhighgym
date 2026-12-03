@@ -596,21 +596,23 @@
 }
 
 .invoice-page > .shg-inv {
-    flex: 1 1 auto;
+    /* flex-basis:0 — Chrome will not stretch with flex-basis:auto */
+    flex: 1 1 0;
     display: flex;
     flex-direction: column;
     min-height: 0;
 }
 
 .invoice-page .shg-inv__terms {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     display: flex;
     flex-direction: column;
     min-height: 0;
 }
 
 .invoice-page .shg-inv__signoff {
-    margin-top: auto !important;
+    flex: 0 0 auto;
+    margin-top: 0 !important;
 }
 
 .invoice-wrap[data-template-size="A5"] .invoice-page {
@@ -742,12 +744,10 @@
         padding: 0 !important;
     }
     /*
-     * Root cause of empty bottom space (Chromium print):
-     * content height << A4 (~545px vs ~1123px). Packing with height:auto
-     * leaves blank paper under the last section. GymOWl fills A4 by letting
-     * Terms absorb leftover height. Do NOT use justify-content:space-between
-     * on every child (that opens gaps BETWEEN sections).
-     * Pattern: fixed page height + flex column; only .shg-inv__terms grows.
+     * Empty band under Terms (Chromium print) — root cause:
+     * flex:1 1 auto keeps flex-basis:auto so grow fails; margin-top:auto on
+     * signoff still pins the footer → blank middle. Fix: flex-basis:0 plus
+     * JS min-height on Terms before print. Never space-between all children.
      */
     .invoice-wrap {
         margin: 0 !important;
@@ -790,7 +790,8 @@
         transform-origin: top left;
     }
     .shg-inv {
-        flex: 1 1 auto !important;
+        /* flex-basis must be 0 or Chrome print leaves an empty band above the footer */
+        flex: 1 1 0 !important;
         display: flex !important;
         flex-direction: column !important;
         width: 100% !important;
@@ -825,9 +826,13 @@
     .shg-inv__comments {
         padding-top: 2px !important;
     }
-    /* Terms fills leftover A4 space (GymOWl reference) */
+    /*
+     * Terms owns leftover page height. Use flex-basis:0 (not auto).
+     * Do NOT use margin-top:auto on signoff — that parks the footer at the
+     * bottom while terms stay short, which is the empty band in print preview.
+     */
     .shg-inv__terms {
-        flex: 1 1 auto !important;
+        flex: 1 1 0 !important;
         display: flex !important;
         flex-direction: column !important;
         min-height: 0 !important;
@@ -840,16 +845,14 @@
         margin: 0 0 2px !important;
     }
     .shg-inv__terms-body {
-        flex: 1 1 auto !important;
+        flex: 1 1 0 !important;
         font-size: 8px !important;
         line-height: 1.2 !important;
         overflow: hidden !important;
     }
-    /* Signatures pinned to bottom of the sheet */
     .shg-inv__signoff {
         flex: 0 0 auto !important;
         margin: 2px 0 0 !important;
-        margin-top: auto !important;
     }
     .shg-inv table {
         width: 100% !important;

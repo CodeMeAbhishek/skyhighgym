@@ -5,7 +5,7 @@
 {% block body_class %} shg-print-doc{% endblock %}
 
 {% block extra_css %}
-<link href="{% static 'shg_invoice.css' %}?v=20261203h" rel="stylesheet">
+<link href="{% static 'shg_invoice.css' %}?v=20261203i" rel="stylesheet">
 <style>
     {# Named @page rules are unreliable in Chromium; emit the active size inline. #}
     {% if template_size == 'A5' %}
@@ -251,24 +251,67 @@
             return { w: 210, h: 297 };
         }
 
-        function clearScale() {
+        var terms = page.querySelector('.shg-inv__terms');
+        var inv = page.querySelector('.shg-inv');
+        var sign = page.querySelector('.shg-inv__signoff');
+
+        function clearPrintLayout() {
             page.style.zoom = '';
             page.style.transform = '';
             page.style.width = '';
             page.style.height = '';
+            page.style.minHeight = '';
+            page.style.maxHeight = '';
             page.style.marginBottom = '';
+            if (terms) {
+                terms.style.minHeight = '';
+                terms.style.height = '';
+                terms.style.flex = '';
+            }
+        }
+
+        /**
+         * Chrome print often ignores flex-grow when flex-basis is auto, and
+         * margin-top:auto on the footer then leaves a blank band under Terms.
+         * Standard fix: measure remaining A4 height and set Terms min-height in px.
+         * (See SO: flex-basis:0 / explicit height for print fill.)
+         */
+        function fillTermsToSheet() {
+            if (!inv || !terms || !sign) return;
+            var max = pageMaxMm();
+            var pageHpx = max.h * (96 / 25.4);
+            clearPrintLayout();
+            page.style.boxSizing = 'border-box';
+            page.style.height = pageHpx + 'px';
+            page.style.minHeight = pageHpx + 'px';
+            page.style.maxHeight = pageHpx + 'px';
+            terms.style.minHeight = '0px';
+            terms.style.height = 'auto';
+            terms.style.flex = '0 0 auto';
+            /* Force layout, then give Terms every leftover pixel above the signoff. */
+            void page.offsetHeight;
+            var others = 0;
+            Array.prototype.forEach.call(inv.children, function (el) {
+                if (el === terms) return;
+                others += el.getBoundingClientRect().height;
+            });
+            var cs = window.getComputedStyle(page);
+            var padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+            var avail = Math.floor(page.clientHeight - padY - others);
+            if (avail > 40) {
+                terms.style.minHeight = avail + 'px';
+                terms.style.height = avail + 'px';
+            }
         }
 
         function fitToOnePage() {
-            clearScale();
-            /* Page is fixed to A4 height; terms flex-grow fills leftover.
-               Only shrink if content still overflows past one sheet. */
+            fillTermsToSheet();
             var max = pageMaxMm();
             var maxHpx = (max.h - 0.5) * (96 / 25.4);
             var maxWpx = (max.w - 0.5) * (96 / 25.4);
             var h = page.scrollHeight;
             var w = page.scrollWidth;
-            if (h <= maxHpx + 1 && w <= maxWpx + 1) return 1;
+            if (h <= maxHpx + 2 && w <= maxWpx + 2) return 1;
             var scale = Math.min(1, maxHpx / Math.max(h, 1), maxWpx / Math.max(w, 1));
             if (scale < 0.999) {
                 if ('zoom' in page.style) {
@@ -283,8 +326,13 @@
             return scale;
         }
 
+        fillTermsToSheet();
+        window.addEventListener('resize', fillTermsToSheet);
         window.addEventListener('beforeprint', fitToOnePage);
-        window.addEventListener('afterprint', clearScale);
+        window.addEventListener('afterprint', function () {
+            clearPrintLayout();
+            fillTermsToSheet();
+        });
         if (printBtn) {
             printBtn.addEventListener('click', function () {
                 fitToOnePage();
