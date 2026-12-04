@@ -7,6 +7,7 @@
  * data-member-live-dest="profile|workout|diet" → destination URL kind
  * data-member-live-min="2"          → min chars before fetch
  * data-member-live-url              → endpoint override
+ * data-member-live-create-sale="/members/add/") → empty phone search shows Create a sale
  */
 (function () {
   'use strict';
@@ -17,6 +18,20 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  }
+
+  function digitsOnly(q) {
+    return String(q == null ? '' : q).replace(/\D/g, '');
+  }
+
+  function looksLikePhone(q) {
+    return digitsOnly(q).length >= 7;
+  }
+
+  function createSaleHref(base, q) {
+    if (!base) return '';
+    var sep = base.indexOf('?') >= 0 ? '&' : '?';
+    return base + sep + 'phone=' + encodeURIComponent(String(q || '').trim());
   }
 
   function statusClass(status) {
@@ -52,6 +67,7 @@
 
     var enterMode = (input.getAttribute('data-member-live-enter') || 'profile').toLowerCase();
     var dest = (input.getAttribute('data-member-live-dest') || 'profile').toLowerCase();
+    var createSaleBase = (input.getAttribute('data-member-live-create-sale') || '').trim();
     var minChars = parseInt(input.getAttribute('data-member-live-min') || '2', 10);
     if (isNaN(minChars) || minChars < 1) minChars = 2;
     var endpoint =
@@ -112,10 +128,22 @@
       items = rows || [];
       activeIndex = items.length ? 0 : -1;
       if (!items.length) {
-        panel.innerHTML =
+        var emptyHtml =
           '<div class="shg-mls__empty" role="status">No members match “' +
           escapeHtml(q) +
-          '”.</div>' +
+          '”.</div>';
+        if (createSaleBase && looksLikePhone(q)) {
+          emptyHtml +=
+            '<a class="shg-mls__create" href="' +
+            escapeHtml(createSaleHref(createSaleBase, q)) +
+            '">' +
+            '<span class="shg-mls__create-title">Create a sale</span>' +
+            '<span class="shg-mls__create-meta">Open new sale with ' +
+            escapeHtml(String(q || '').trim()) +
+            '</span></a>';
+        }
+        panel.innerHTML =
+          emptyHtml +
           '<div class="shg-mls__footer">' +
           footerHint() +
           '</div>';

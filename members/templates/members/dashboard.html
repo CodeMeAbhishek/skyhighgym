@@ -104,6 +104,7 @@
         <a href="{% url 'dashboard' %}?from={{ range_from|date:'Y-m-d' }}&amp;to={{ range_to|date:'Y-m-d' }}" class="btn btn-warning btn-sm text-dark fw-semibold">
             <i class="fas fa-sync-alt me-1"></i>Refresh
         </a>
+        {% has_permission request.user 'Member' 'add' as can_create_sale %}
         <form method="get" action="{% url 'members:member_list' %}" class="d-flex gap-1 mb-0" id="dashMemberSearchForm" role="search" aria-label="Search members">
             <div class="dash-member-search">
                 <label class="visually-hidden" for="dashMemberSearchInput">Search members</label>
@@ -114,13 +115,16 @@
                        data-member-live-search="1"
                        data-member-live-enter="profile"
                        data-member-live-dest="profile"
+                       {% if can_create_sale %}data-member-live-create-sale="{% url 'members:member_add' %}"{% endif %}
                        autocomplete="off">
             </div>
             <button type="submit" class="btn btn-sm btn-outline-primary" title="Open full member list">
                 <i class="fas fa-search" aria-hidden="true"></i> Search
             </button>
         </form>
+        {% if can_create_sale %}
         <a href="{% url 'members:member_add' %}" class="btn btn-sm btn-primary"><i class="fas fa-user-plus" aria-hidden="true"></i> New Sale</a>
+        {% endif %}
         {% has_permission request.user 'Member' 'export' as can_export_members %}
         {% if can_export_members %}
         <a href="#" id="downloadExcelBtn" class="btn btn-sm btn-success"><i class="fas fa-download" aria-hidden="true"></i> Download Member Data</a>

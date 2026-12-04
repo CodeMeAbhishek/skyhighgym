@@ -83,6 +83,16 @@ class MemberLiveSearchTests(TestCase):
         self.assertIn('data-member-live-search', html)
         self.assertIn('/members/search/live/', html)
         self.assertIn('shg_member_live_search.js', html)
+        self.assertIn('data-member-live-create-sale', html)
+        self.assertIn('/members/add/', html)
+
+    def test_new_sale_prefills_phone_from_query(self):
+        resp = self.client.get(reverse('members:member_add'), {'phone': '9876501234'})
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode()
+        self.assertIn('9876501234', html)
+        # Canonical E.164 preferred when valid 10-digit India mobile
+        self.assertIn('+919876501234', html)
 
     def test_member_list_wires_live_search(self):
         html = self.client.get(reverse('members:member_list')).content.decode()

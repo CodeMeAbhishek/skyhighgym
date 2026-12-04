@@ -168,6 +168,16 @@ def member_registration_wizard(request):
 
     lead_id = (request.POST.get('lead_id') if request.method == 'POST' else None) or request.GET.get('lead_id') or ''
     personal_initial = _lead_initial(lead_id) if request.method == 'GET' and lead_id else None
+    if request.method == 'GET':
+        phone_q = (request.GET.get('phone') or '').strip()
+        if phone_q:
+            personal_initial = dict(personal_initial or {})
+            try:
+                from members.utils.phone import normalize_member_phone
+
+                personal_initial['phone'] = normalize_member_phone(phone_q) or phone_q
+            except ValueError:
+                personal_initial['phone'] = phone_q
     today = date.today().isoformat()
     plan_initial = {
         'membership_start_date': today,
