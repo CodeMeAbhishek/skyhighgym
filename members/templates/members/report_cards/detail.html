@@ -9,7 +9,7 @@
             <h2 class="mb-1">Report card #{{ card_number }}</h2>
             <p class="text-muted mb-0">
                 <a href="{% url 'members:member_detail' card.member_id %}">{{ card.member.name }}</a>
-                ({{ card.member.reg_no }}) · {{ card.recorded_on|date:"d M Y" }}
+                ({{ card.member.reg_no }}) · {{ card.recorded_on|date:"d-m-Y" }}
             </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
@@ -36,7 +36,7 @@
 
     {% if deltas %}
     <div class="border rounded p-3 mb-3">
-        <h3 class="h5 mb-2">Progress since {{ previous.recorded_on|date:"d M Y" }}</h3>
+        <h3 class="h5 mb-2">Progress since {{ previous.recorded_on|date:"d-m-Y" }}</h3>
         <p class="text-muted small mb-2">Compared with the previous report card for this member.</p>
         <div class="table-responsive">
             <table class="table table-sm mb-0">

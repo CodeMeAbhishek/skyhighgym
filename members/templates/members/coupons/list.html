@@ -81,7 +81,7 @@
                     <td class="text-end">
                         {% if coupon.discount_type == 'percentage' %}{{ coupon.value }}%{% else %}₹{{ coupon.value }}{% endif %}
                     </td>
-                    <td class="text-nowrap">{{ coupon.valid_until|date:"d M Y" }}</td>
+                    <td class="text-nowrap">{{ coupon.valid_until|date:"d-m-Y" }}</td>
                     <td>
                         {% if coupon.status == 'active' %}
                         <span class="badge text-bg-success coupon-status-badge">Active</span>

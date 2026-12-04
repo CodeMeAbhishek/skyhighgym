@@ -80,7 +80,7 @@
             <ul class="list-group">
                 {% for p in recent_plans %}
                 <li class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <span>{{ p.created_at|date:"d M Y H:i" }} — {{ p.get_kind_display }}{% if p.calories %} · {{ p.calories }} kcal{% endif %}{% if p.emailed_at %} · emailed{% endif %}</span>
+                    <span>{{ p.created_at|date:"d-m-Y H:i" }} — {{ p.get_kind_display }}{% if p.calories %} · {{ p.calories }} kcal{% endif %}{% if p.emailed_at %} · emailed{% endif %}</span>
                     <span class="d-flex gap-1">
                         <a href="{% url 'members:member_plan_detail' member.pk p.pk %}" class="btn btn-sm btn-outline-primary"><i class="fas fa-folder-open" aria-hidden="true"></i> Open</a>
                         {% has_permission request.user 'MemberPlan' 'export' as can_export_plan_list %}

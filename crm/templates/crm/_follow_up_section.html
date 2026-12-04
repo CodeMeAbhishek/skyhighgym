@@ -1,3 +1,4 @@
+{% load auth_extras %}
 {% if items %}
 <div class="table-responsive">
     <table class="table table-hover mb-0 align-middle">
@@ -18,7 +19,7 @@
             {% for row in items %}
             <tr>
                 {% if row.kind %}
-                <td class="text-nowrap">{{ row.when|date:"d M, Y g:i A" }}</td>
+                <td class="text-nowrap">{{ row.when|date:"d-m-Y g:i A" }}</td>
                 <td>
                     {% if row.status_label == 'DONE' %}
                     <span class="badge bg-success">DONE</span>
@@ -97,6 +98,17 @@
                                     History
                                 </button>
                             </li>
+                            {% if row.kind == 'balance_due' and row.member_id %}
+                            {% has_permission request.user 'PaymentHistory' 'collect_dues' as fu_can_collect_dues %}
+                            {% if fu_can_collect_dues %}
+                            <li>
+                                <a class="dropdown-item text-warning"
+                                   href="{% url 'members:collect_member_dues' row.member_id %}?next={{ request.get_full_path|urlencode }}">
+                                    <i class="fas fa-hand-holding-usd me-1" aria-hidden="true"></i> Collect dues
+                                </a>
+                            </li>
+                            {% endif %}
+                            {% endif %}
                             <li>
                                 {% if row.kind == 'crm' %}
                                 <form method="post" action="{% url 'crm:complete_follow_up' row.pk %}">
@@ -119,7 +131,7 @@
                 </td>
                 {% else %}
                 {# Legacy LeadFollowUp queryset row #}
-                <td class="text-nowrap">{{ row.scheduled_date|date:"d M, Y g:i A" }}</td>
+                <td class="text-nowrap">{{ row.scheduled_date|date:"d-m-Y g:i A" }}</td>
                 <td>
                     {% if row.completed %}
                     <span class="badge bg-success">DONE</span>

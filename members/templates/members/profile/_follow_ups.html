@@ -28,7 +28,7 @@
                 <select id="fuMembership" name="membership" class="form-select form-select-sm">
                     <option value="">—</option>
                     {% for m in all_memberships %}
-                    <option value="{{ m.pk }}">{% if m.package %}{{ m.package.name }}{% else %}{{ m.plan }}{% endif %} ({{ m.start_date|date:"d M Y" }} → {{ m.end_date|date:"d M Y" }})</option>
+                    <option value="{{ m.pk }}">{% if m.package %}{{ m.package.name }}{% else %}{{ m.plan }}{% endif %} ({{ m.start_date|date:"d-m-Y" }} → {{ m.end_date|date:"d-m-Y" }})</option>
                     {% endfor %}
                 </select>
             </div>
@@ -70,7 +70,7 @@
                     </td>
                     <td>{% if fu.created_by %}{{ fu.created_by.get_full_name|default:fu.created_by.username }}{% endif %}</td>
                     <td>{% if fu.membership %}{% if fu.membership.package %}{{ fu.membership.package.name }}{% else %}{{ fu.membership.plan }}{% endif %}{% endif %}</td>
-                    <td class="text-nowrap">{{ fu.scheduled_on|date:"d M, Y H:i" }}</td>
+                    <td class="text-nowrap">{{ fu.scheduled_on|date:"d-m-Y H:i" }}</td>
                     <td>{% if fu.assigned_trainer %}{{ fu.assigned_trainer.name }}{% endif %}</td>
                     <td><span class="profile-status profile-status-{{ fu.status }}">{{ fu.get_status_display }}</span></td>
                     <td class="text-end">

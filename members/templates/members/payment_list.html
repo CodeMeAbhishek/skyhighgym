@@ -296,9 +296,9 @@
             <tbody>
                 {% for p in page_obj %}
                 <tr>
-                    <td class="text-nowrap">{{ p.payment_date|date:"d M Y" }}</td>
-                    <td class="text-nowrap">{% if p.invoice_date %}{{ p.invoice_date|date:"d M Y" }}{% else %}—{% endif %}</td>
-                    <td class="text-nowrap">{% if p.rem_amount_due_date %}{{ p.rem_amount_due_date|date:"d M Y" }}{% else %}—{% endif %}</td>
+                    <td class="text-nowrap">{{ p.payment_date|date:"d-m-Y" }}</td>
+                    <td class="text-nowrap">{% if p.invoice_date %}{{ p.invoice_date|date:"d-m-Y" }}{% else %}—{% endif %}</td>
+                    <td class="text-nowrap">{% if p.rem_amount_due_date %}{{ p.rem_amount_due_date|date:"d-m-Y" }}{% else %}—{% endif %}</td>
                     <td>
                         <a href="{% url 'members:member_detail' p.member.pk %}">{{ p.member.name }}</a>
                         <div class="text-muted small">{{ p.member.reg_no }}</div>

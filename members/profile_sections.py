@@ -173,15 +173,22 @@ def build_section_context(request, member, section: str, base_context: dict) -> 
 
 def _payments_context(request, member, base_context):
     rows = []
+    outstanding = Decimal('0')
     for p in base_context.get('ordered_payments') or []:
         paid = p.amount or Decimal('0')
         balance = p.rem_amount or Decimal('0')
         if p.refers_to_id:
             status = 'REFUND'
+        elif getattr(p, 'clears_payment_id', None):
+            status = 'DUE PAID'
         elif balance > 0:
             status = 'PARTIAL'
+            outstanding += balance
         else:
             status = 'PAID'
+        linked_invoice = ''
+        if getattr(p, 'clears_payment_id', None) and getattr(p, 'clears_payment', None):
+            linked_invoice = (p.clears_payment.invoice_number or '').strip() or f'#{p.clears_payment_id}'
         rows.append({
             'payment': p,
             'total': paid + balance,
@@ -190,8 +197,13 @@ def _payments_context(request, member, base_context):
             'discount': p.discount_amount or Decimal('0'),
             'plan_type': p.get_payment_type_display(),
             'status': status,
+            'linked_invoice': linked_invoice,
         })
-    return {'payment_rows': rows}
+    return {
+        'payment_rows': rows,
+        'payments_outstanding': outstanding,
+        'member_outstanding_dues': outstanding,
+    }
 
 
 def _report_card_context(request, member, base_context):

@@ -7,7 +7,7 @@
     <h2 class="mb-3">Delete expense?</h2>
     <div class="card shadow-sm border-danger">
         <div class="card-body">
-            <p class="mb-2"><strong>{{ expense.get_category_display }}</strong> — ₹{{ expense.amount }} on {{ expense.expense_date|date:"d M Y" }}</p>
+            <p class="mb-2"><strong>{{ expense.get_category_display }}</strong> — ₹{{ expense.amount }} on {{ expense.expense_date|date:"d-m-Y" }}</p>
             {% if expense.paid_to %}<p class="text-muted small mb-2">Paid to: {{ expense.paid_to }}</p>{% endif %}
             {% if expense.description %}<p class="mb-3">{{ expense.description }}</p>{% endif %}
             <form method="post">

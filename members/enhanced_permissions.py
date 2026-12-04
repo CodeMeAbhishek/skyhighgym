@@ -55,6 +55,12 @@ EXTENDED_FALLBACK = {
     'mark': 'change',
     'discount': 'change',   # apply manual discount / coupon on payment; falls back to PaymentHistory.change
     'split_payment': 'add',  # record a payment across multiple modes; falls back to PaymentHistory.add
+    'collect_dues': 'add',   # clear rem / balance payments; falls back to PaymentHistory.add
+    # Membership money ops (fall back to MemberMembership.change)
+    'upgrade': 'change',
+    'transfer': 'change',
+    'freeze': 'change',
+    'addon': 'change',
     # CRM / GymOWl desk verbs (fall back to Lead change/add until matrix UI ships)
     'sale': 'change',
     'schedule_followup': 'change',
@@ -329,11 +335,15 @@ def create_default_roles():
                 'PaymentHistory': {
                     'view': True, 'add': True, 'change': True, 'delete': True, 'export': True,
                     'audit': True, 'refund': True, 'invoice': True,
-                    'discount': True, 'split_payment': True,
+                    'discount': True, 'split_payment': True, 'collect_dues': True,
                 },
                 'MemberMembership': {
                     'view': True, 'add': True, 'change': True, 'delete': True, 'export': True,
                     'audit': True, 'convert': True,
+                    'upgrade': True, 'transfer': True, 'freeze': True, 'addon': True,
+                },
+                'MembershipPackage': {
+                    'view': True, 'add': True, 'change': True, 'delete': True,
                 },
                 'MemberPlan': {
                     'view': True, 'add': True, 'change': True, 'delete': True, 'export': True,
@@ -375,11 +385,16 @@ def create_default_roles():
                 'PaymentHistory': {
                     'view': True, 'add': True, 'change': True, 'delete': False, 'export': True,
                     'audit': False, 'refund': False, 'invoice': True,
-                    'discount': True, 'split_payment': True,
+                    'discount': True, 'split_payment': True, 'collect_dues': True,
                 },
                 'MemberMembership': {
                     'view': True, 'add': True, 'change': True, 'delete': False, 'export': True,
                     'audit': False, 'convert': False,
+                    # Add-on days: Gym Owner / Admin only
+                    'upgrade': True, 'transfer': True, 'freeze': True, 'addon': False,
+                },
+                'MembershipPackage': {
+                    'view': True, 'add': False, 'change': False, 'delete': False,
                 },
                 'MemberPlan': {
                     'view': True, 'add': True, 'change': False, 'delete': False, 'export': True,
@@ -421,11 +436,15 @@ def create_default_roles():
                 'PaymentHistory': {
                     'view': True, 'add': False, 'change': False, 'delete': False, 'export': False,
                     'audit': False, 'refund': False, 'invoice': False,
-                    'discount': False, 'split_payment': False,
+                    'discount': False, 'split_payment': False, 'collect_dues': False,
                 },
                 'MemberMembership': {
                     'view': True, 'add': False, 'change': False, 'delete': False, 'export': False,
                     'audit': False, 'convert': False,
+                    'upgrade': False, 'transfer': False, 'freeze': False, 'addon': False,
+                },
+                'MembershipPackage': {
+                    'view': True, 'add': False, 'change': False, 'delete': False,
                 },
                 'MemberPlan': {
                     'view': True, 'add': False, 'change': False, 'delete': False, 'export': False,
@@ -495,6 +514,12 @@ def ensure_permission_matrices():
         },
         {
             'role': admin_role,
+            'model_name': 'MembershipPackage',
+            'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': True,
+            'can_export': False, 'can_audit': False
+        },
+        {
+            'role': admin_role,
             'model_name': 'MemberPlan',
             'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': True,
             'can_export': True, 'can_audit': True
@@ -558,6 +583,12 @@ def ensure_permission_matrices():
             'model_name': 'MemberMembership',
             'can_view': True, 'can_add': True, 'can_change': True, 'can_delete': False,
             'can_export': True, 'can_audit': False
+        },
+        {
+            'role': staff_role,
+            'model_name': 'MembershipPackage',
+            'can_view': True, 'can_add': False, 'can_change': False, 'can_delete': False,
+            'can_export': False, 'can_audit': False
         },
         {
             'role': staff_role,
@@ -622,6 +653,12 @@ def ensure_permission_matrices():
         {
             'role': viewer_role,
             'model_name': 'MemberMembership',
+            'can_view': True, 'can_add': False, 'can_change': False, 'can_delete': False,
+            'can_export': False, 'can_audit': False
+        },
+        {
+            'role': viewer_role,
+            'model_name': 'MembershipPackage',
             'can_view': True, 'can_add': False, 'can_change': False, 'can_delete': False,
             'can_export': False, 'can_audit': False
         },
@@ -712,6 +749,47 @@ def ensure_member_report_card_role_permissions() -> int:
         matrix.can_add = bool(card_perms.get('add'))
         matrix.can_change = bool(card_perms.get('change'))
         matrix.can_delete = bool(card_perms.get('delete'))
+        matrix.save()
+    return updated
+
+
+def ensure_membership_package_role_permissions() -> int:
+    """Add MembershipPackage permissions to existing roles when the key is missing."""
+    desired = {
+        'Admin': {'view': True, 'add': True, 'change': True, 'delete': True},
+        'Staff': {'view': True, 'add': False, 'change': False, 'delete': False},
+        'Viewer': {'view': True, 'add': False, 'change': False, 'delete': False},
+    }
+    for role_name, perms in _JOB_ROLE_PERMISSIONS.items():
+        pkg = perms.get('MembershipPackage') or {
+            'view': False, 'add': False, 'change': False, 'delete': False,
+        }
+        desired[role_name] = {
+            'view': bool(pkg.get('view')),
+            'add': bool(pkg.get('add')),
+            'change': bool(pkg.get('change')),
+            'delete': bool(pkg.get('delete')),
+        }
+    updated = 0
+    for role_name, pkg_perms in desired.items():
+        role = Role.objects.filter(name=role_name).first()
+        if not role:
+            continue
+        perms = dict(role.permissions or {})
+        existing = perms.get('MembershipPackage') or {}
+        if existing.get('view') is not None:
+            continue
+        perms['MembershipPackage'] = dict(pkg_perms)
+        role.permissions = perms
+        role.save(update_fields=['permissions'])
+        updated += 1
+        matrix, _ = PermissionMatrix.objects.get_or_create(
+            role=role, model_name='MembershipPackage'
+        )
+        matrix.can_view = bool(pkg_perms.get('view'))
+        matrix.can_add = bool(pkg_perms.get('add'))
+        matrix.can_change = bool(pkg_perms.get('change'))
+        matrix.can_delete = bool(pkg_perms.get('delete'))
         matrix.save()
     return updated
 
@@ -870,8 +948,9 @@ _N = False
 _JOB_ROLE_PERMISSIONS = {
     'Gym Owner': {
         'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'audit': _F, 'renew': _F, 'edit_profile': _F, 'bulk_email': _F},
-        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'audit': _F, 'refund': _F, 'invoice': _F, 'discount': _F, 'split_payment': _F},
-        'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'audit': _F, 'convert': _F},
+        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'audit': _F, 'refund': _F, 'invoice': _F, 'discount': _F, 'split_payment': _F, 'collect_dues': _F},
+        'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'audit': _F, 'convert': _F, 'upgrade': _F, 'transfer': _F, 'freeze': _F, 'addon': _F},
+        'MembershipPackage':{'view': _F, 'add': _F, 'change': _F, 'delete': _F},
         'MemberPlan':      {'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'generate': _F, 'email': _F},
         'Lead':            {'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'manage': _F},
         'Employee':        {'view': _F, 'add': _F, 'change': _F, 'delete': _F},
@@ -887,8 +966,9 @@ _JOB_ROLE_PERMISSIONS = {
     },
     'Branch Manager': {
         'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'renew': _F, 'edit_profile': _F, 'bulk_email': _F},
-        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'refund': _F, 'invoice': _F, 'discount': _F, 'split_payment': _F},
-        'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'convert': _F},
+        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'refund': _F, 'invoice': _F, 'discount': _F, 'split_payment': _F, 'collect_dues': _F},
+        'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'convert': _F, 'upgrade': _F, 'transfer': _F, 'freeze': _F, 'addon': _N},
+        'MembershipPackage':{'view': _F, 'add': _F, 'change': _F, 'delete': _N},
         'MemberPlan':      {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'generate': _F, 'email': _F},
         'Lead':            {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'manage': _F},
         'Employee':        {'view': _F, 'add': _F, 'change': _F, 'delete': _N},
@@ -902,8 +982,9 @@ _JOB_ROLE_PERMISSIONS = {
     },
     'Front Desk': {
         'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'renew': _F, 'edit_profile': _F, 'bulk_email': _N},
-        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _F, 'audit': _N, 'refund': _N, 'invoice': _F, 'discount': _N, 'split_payment': _F},
-        'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _N, 'audit': _N, 'convert': _N},
+        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _F, 'audit': _N, 'refund': _N, 'invoice': _F, 'discount': _N, 'split_payment': _F, 'collect_dues': _F},
+        'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _N, 'audit': _N, 'convert': _N, 'upgrade': _F, 'transfer': _F, 'freeze': _F, 'addon': _N},
+        'MembershipPackage':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'MemberPlan':      {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'generate': _N, 'email': _N},
         'Lead':            {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _N, 'manage': _N},
         'Employee':        {'view': _F, 'add': _N, 'change': _N, 'delete': _N},
@@ -914,8 +995,9 @@ _JOB_ROLE_PERMISSIONS = {
     },
     'Receptionist': {
         'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _F, 'edit_profile': _N, 'bulk_email': _N},
-        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'refund': _N, 'invoice': _F, 'discount': _N, 'split_payment': _F},
-        'MemberMembership':{'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'convert': _N},
+        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'refund': _N, 'invoice': _F, 'discount': _N, 'split_payment': _F, 'collect_dues': _F},
+        'MemberMembership':{'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'convert': _N, 'upgrade': _N, 'transfer': _N, 'freeze': _N, 'addon': _N},
+        'MembershipPackage':{'view': _N, 'add': _N, 'change': _N, 'delete': _N},
         'MemberPlan':      {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'generate': _N, 'email': _N},
         'Lead':            {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'manage': _N},
         'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
@@ -945,13 +1027,19 @@ _JOB_ROLE_PERMISSIONS = {
 
 def ensure_payment_sale_permissions() -> int:
     """
-    Store Add / Discount / Split Payment on each role when the preset grants them
-    and the saved JSON does not have the key yet. Existing True/False choices stay.
+    Store Add / Discount / Split / Collect dues on each role when the preset grants
+    them and the saved JSON does not have the key yet. Existing True/False stay.
     """
     desired = {
-        'Admin': {'add': True, 'discount': True, 'split_payment': True},
-        'Staff': {'add': True, 'discount': True, 'split_payment': True},
-        'Viewer': {'add': False, 'discount': False, 'split_payment': False},
+        'Admin': {
+            'add': True, 'discount': True, 'split_payment': True, 'collect_dues': True,
+        },
+        'Staff': {
+            'add': True, 'discount': True, 'split_payment': True, 'collect_dues': True,
+        },
+        'Viewer': {
+            'add': False, 'discount': False, 'split_payment': False, 'collect_dues': False,
+        },
     }
     for role_name, perms in _JOB_ROLE_PERMISSIONS.items():
         pay = perms.get('PaymentHistory') or {}
@@ -959,6 +1047,7 @@ def ensure_payment_sale_permissions() -> int:
             'add': bool(pay.get('add')),
             'discount': bool(pay.get('discount')),
             'split_payment': bool(pay.get('split_payment')),
+            'collect_dues': bool(pay.get('collect_dues')),
         }
     updated = 0
     for role in Role.objects.all():
@@ -975,6 +1064,54 @@ def ensure_payment_sale_permissions() -> int:
         if not changed:
             continue
         perms['PaymentHistory'] = pay
+        role.permissions = perms
+        role.save(update_fields=['permissions'])
+        updated += 1
+    return updated
+
+
+def ensure_membership_ops_permissions() -> int:
+    """
+    Backfill upgrade / transfer / freeze on MemberMembership when missing.
+    Existing explicit True/False for those keys are left alone.
+
+    Add-on days is owner-only: force-sync ``addon`` from presets (Gym Owner /
+    Admin True; everyone else False), including flipping stale True → False.
+    """
+    desired = {
+        'Admin': {'upgrade': True, 'transfer': True, 'freeze': True, 'addon': True},
+        'Staff': {'upgrade': True, 'transfer': True, 'freeze': True, 'addon': False},
+        'Viewer': {'upgrade': False, 'transfer': False, 'freeze': False, 'addon': False},
+    }
+    for role_name, perms in _JOB_ROLE_PERMISSIONS.items():
+        mm = perms.get('MemberMembership') or {}
+        desired[role_name] = {
+            'upgrade': bool(mm.get('upgrade')),
+            'transfer': bool(mm.get('transfer')),
+            'freeze': bool(mm.get('freeze')),
+            'addon': bool(mm.get('addon')),
+        }
+    updated = 0
+    for role in Role.objects.all():
+        grant = desired.get(role.name)
+        if not grant:
+            continue
+        perms = dict(role.permissions or {})
+        mm = dict(perms.get('MemberMembership') or {})
+        changed = False
+        for key, value in grant.items():
+            if key == 'addon':
+                # Owner-only: always match preset.
+                if mm.get('addon') is not value:
+                    mm['addon'] = value
+                    changed = True
+                continue
+            if key not in mm and value:
+                mm[key] = True
+                changed = True
+        if not changed:
+            continue
+        perms['MemberMembership'] = mm
         role.permissions = perms
         role.save(update_fields=['permissions'])
         updated += 1
@@ -1069,9 +1206,11 @@ def ensure_default_roles(*, assign_users: bool = True) -> dict:
     ensure_member_plan_role_permissions()
     ensure_member_report_card_role_permissions()
     ensure_coupon_role_permissions()
+    ensure_membership_package_role_permissions()
     ensure_member_bulk_email_role_permissions()
     ensure_lead_role_permissions()
     ensure_payment_sale_permissions()
+    ensure_membership_ops_permissions()
 
     if not assign_users:
         return result

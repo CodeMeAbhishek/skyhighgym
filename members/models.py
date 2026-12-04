@@ -93,6 +93,15 @@ class PaymentHistory(models.Model):
 
     # Optional link for refunds to reference the original successful payment
     refers_to = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL, related_name='refunds')
+    # Balance / dues receipt → the open invoice it settles (not a refund)
+    clears_payment = models.ForeignKey(
+        'self',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='balance_receipts',
+        help_text='When set, this row is a dues collection against that invoice.',
+    )
 
     def __str__(self):
         return f"{self.member.name} - Payment on {self.payment_date} ({self.get_payment_type_display()})"
@@ -124,6 +133,8 @@ class PaymentHistory(models.Model):
 
         # Refund validation
         if self.refers_to:
+            if self.clears_payment_id:
+                raise ValidationError('A payment cannot be both a refund and a dues collection.')
             if self.payment_type != self.refers_to.payment_type:
                 raise ValidationError('Refund type must match the original payment type.')
             # Ensure refund does not exceed refundable remainder
@@ -131,6 +142,18 @@ class PaymentHistory(models.Model):
                 .aggregate(total=models.Sum('amount'))['total'] or 0)
             if self.amount <= 0 or self.amount > (self.refers_to.amount - already_refunded):
                 raise ValidationError('Refund amount exceeds remaining refundable amount.')
+
+        # Dues collection must point at a non-refund open invoice for the same member
+        if self.clears_payment_id:
+            original = self.clears_payment
+            if original is None:
+                raise ValidationError('Linked invoice for dues collection was not found.')
+            if original.refers_to_id or original.clears_payment_id:
+                raise ValidationError('Dues collection must link to the original sale invoice.')
+            if original.member_id != self.member_id:
+                raise ValidationError('Dues collection must belong to the same member as the invoice.')
+            if self.payment_type and original.payment_type and self.payment_type != original.payment_type:
+                raise ValidationError('Dues collection type must match the original invoice.')
 
         # Payment method validation (allow blank for unknown)
         valid_methods = {
@@ -170,6 +193,7 @@ class PaymentHistory(models.Model):
                     'payment_type': old.payment_type,
                     'period_id': old.period_id,
                     'refers_to_id': old.refers_to_id,
+                    'clears_payment_id': old.clears_payment_id,
                     'invoice_number': old.invoice_number or '',
                     'apply_taxes': bool(old.apply_taxes),
                     'cgst_amount': str(old.cgst_amount) if old.cgst_amount is not None else None,
@@ -206,6 +230,7 @@ class PaymentHistory(models.Model):
                 'payment_type': self.payment_type,
                 'period_id': self.period_id,
                 'refers_to_id': self.refers_to_id,
+                'clears_payment_id': self.clears_payment_id,
                 'invoice_number': self.invoice_number or '',
                 'apply_taxes': bool(self.apply_taxes),
                 'cgst_amount': str(self.cgst_amount) if self.cgst_amount is not None else None,
@@ -727,12 +752,12 @@ class MembershipPackage(models.Model):
     rack_rate = models.DecimalField(
         max_digits=10,
         decimal_places=2,
-        help_text='List / MRP price before discounts',
+        help_text='List / MRP price shown on the catalogue and used as the default sale amount',
     )
     base_rate = models.DecimalField(
         max_digits=10,
         decimal_places=2,
-        help_text='Default sell price used when creating a sale',
+        help_text='Minimum authorized sell price (hard floor after discount)',
     )
     tax_rate_percent = models.DecimalField(
         max_digits=5,
@@ -760,9 +785,9 @@ class MembershipPackage(models.Model):
     )
     is_active = models.BooleanField(default=True)
     sort_order = models.PositiveIntegerField(
-        default=100,
+        default=1,
         verbose_name='Display order',
-        help_text='Lower numbers show first in package lists and dropdowns (e.g. 10 before 20).',
+        help_text='Position in package lists (1 = first, 2 = second, …).',
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -2460,20 +2485,37 @@ class Employee(models.Model):
         )
 
     @classmethod
+    def _job_roles_include_q(cls, *slugs: str):
+        """Match any of the given role slugs in job_roles (multi-role JSON)."""
+        from django.db import connection
+        from django.db.models import Q
+
+        q = Q()
+        if connection.vendor == 'sqlite':
+            # SQLite JSONField has no __contains; match serialized slug text.
+            for slug in slugs:
+                q |= Q(job_roles__icontains=f'"{slug}"')
+            return q
+        for slug in slugs:
+            q |= Q(job_roles__contains=[slug])
+        return q
+
+    @classmethod
     def trainer_q(cls):
         """Q filter: staff with a personal or general trainer role."""
         from django.db.models import Q
+
         return (
             Q(job_role__in=(cls.JOB_PERSONAL_TRAINER, cls.JOB_GENERAL_TRAINER))
-            | Q(job_roles__contains=[cls.JOB_PERSONAL_TRAINER])
-            | Q(job_roles__contains=[cls.JOB_GENERAL_TRAINER])
+            | cls._job_roles_include_q(cls.JOB_PERSONAL_TRAINER, cls.JOB_GENERAL_TRAINER)
         )
 
     @classmethod
     def role_q(cls, slug: str):
         """Q filter: staff that have this role (primary or multi)."""
         from django.db.models import Q
-        return Q(job_role=slug) | Q(job_roles__contains=[slug])
+
+        return Q(job_role=slug) | cls._job_roles_include_q(slug)
 
     @property
     def terminal_pin(self):

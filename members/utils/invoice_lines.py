@@ -132,7 +132,7 @@ def context_rows_from_payment(payment, *, member_reg_no: str = '', sac_code: str
         start_cell = (
             line.start_date.strftime('%d-%m-%Y') if line.start_date else ''
         )
-        end_cell = line.end_date.strftime('%d-%m-%y') if line.end_date else ''
+        end_cell = line.end_date.strftime('%d-%m-%Y') if line.end_date else ''
         sessions_cell = str(line.sessions) if line.sessions is not None else '—'
         # GymOWl plan-table ID ≈ membership/period id; fall back to package pk.
         if line.period_id:

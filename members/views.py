@@ -317,7 +317,9 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
                 ),
                 Prefetch(
                     'payments',
-                    queryset=PaymentHistory.objects.select_related('created_by').order_by(
+                    queryset=PaymentHistory.objects.select_related(
+                        'created_by', 'clears_payment',
+                    ).order_by(
                         'payment_date', 'pk'
                     ),
                 ),
@@ -650,6 +652,16 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
         )
 
         from members.profile_sections import build_section_context
+        # Outstanding rem for Collect dues on rail + Payments History (all sections).
+        dues_total = (
+            PaymentHistory.objects.filter(
+                member=self.object,
+                rem_amount__gt=0,
+                refers_to__isnull=True,
+            ).aggregate(t=Sum('rem_amount'))['t']
+            or Decimal('0')
+        )
+        context['member_outstanding_dues'] = dues_total
         context.update(build_section_context(self.request, self.object, self.profile_section, context))
         return context
 
@@ -1467,6 +1479,7 @@ def _dashboard_follow_up_rows(request, today, range_from=None, range_to=None):
             dismissed_renewal=set(request.session.get('dash_renewal_fu_done') or []),
             dismissed_birthday=set(request.session.get('fu_birthday_done') or []),
             dismissed_expired=set(request.session.get('fu_expired_done') or []),
+            dismissed_balance_due=set(request.session.get('fu_balance_due_done') or []),
         )
         for r in built:
             rows.append({
@@ -1481,6 +1494,7 @@ def _dashboard_follow_up_rows(request, today, range_from=None, range_to=None):
                 'comment': r.get('comment') or '',
                 'lead_id': r.get('lead_pk'),
                 'member_id': r.get('member_id'),
+                'amount_due': r.get('amount_due'),
             })
 
     page = Paginator(rows, per_page).get_page(request.GET.get('fu_page'))
@@ -2015,95 +2029,209 @@ def edit_payment(request, pk, payment_pk):
     return render(request, template, ctx, status=status)
 
 @login_required
+@require_http_methods(['GET', 'POST'])
 def collect_member_dues(request, pk):
-    """Record balance payment(s) and clear rem_amount on pending payment rows."""
-    if request.method != 'POST':
-        return redirect('members:incomplete_info_members')
-    if not has_model_permission(request.user, 'PaymentHistory', 'add'):
-        raise PermissionDenied("You do not have permission to record payments.")
+    """Collect outstanding rem with renew-style payment capture (method / splits / extras).
+
+    Balance receipts are linked to the same membership period + payment type as each
+    original invoice. Clearing rem cancels payment-due BLOCK and can UNBLOCK.
+    """
+    if not has_model_permission(request.user, 'PaymentHistory', 'collect_dues'):
+        raise PermissionDenied("You do not have permission to collect dues.")
+
+    from members.utils.collect_dues import (
+        apply_dues_collection,
+        dues_summary,
+        pending_dues_qs,
+    )
 
     member = get_object_or_404(Member, pk=pk)
-    pending = list(
-        PaymentHistory.objects.filter(
-            member=member,
-            rem_amount__gt=0,
-            refers_to__isnull=True,
-        ).select_related('period').order_by('payment_date', 'pk')
-    )
-    if not pending:
-        messages.info(request, f"No pending dues for {member.name}.")
-        return redirect('members:incomplete_info_members')
 
-    today = timezone.now().date()
-    total_collected = Decimal('0')
-    created_count = 0
+    def _dues_next():
+        next_url = (request.POST.get('next') or request.GET.get('next') or '').strip()
+        if next_url.startswith('/'):
+            return next_url
+        return _payments_home_url(pk)
 
-    from django.db import transaction
+    original_id = None
+    raw_oid = (request.POST.get('original') or request.GET.get('original') or '').strip()
+    if raw_oid.isdigit():
+        original_id = int(raw_oid)
 
-    try:
-        with transaction.atomic():
-            for original in pending:
-                balance = original.rem_amount
-                if balance is None or balance <= 0:
-                    continue
-                balance_payment = PaymentHistory(
-                    member=member,
-                    period=original.period,
-                    payment_date=today,
-                    amount=balance,
-                    rem_amount=0,
-                    payment_type=original.payment_type,
-                    payment_method=original.payment_method or 'CASH',
-                    notes=f"Balance payment — cleared dues from payment dated {original.payment_date:%d-%m-%Y}",
-                    created_by=request.user,
-                )
-                balance_payment.full_clean()
-                balance_payment.save()
-                original.rem_amount = 0
-                original.save(update_fields=['rem_amount'])
-                try:
-                    from members.utils.scheduled_blocks import sync_payment_due_device_access
-                    sync_payment_due_device_access(original, requested_by=request.user)
-                except Exception:
-                    pass
-                total_collected += balance
-                created_count += 1
+    pending = list(pending_dues_qs(member, payment_id=original_id))
+    summary = dues_summary(pending)
+    if not summary['lines']:
+        messages.info(request, f'No pending dues for {member.name}.')
+        if _wants_payment_panel(request) and request.method == 'GET':
+            return JsonResponse({'ok': False, 'error': 'No pending dues.', 'redirect': _dues_next()})
+        return redirect(_dues_next())
 
-                log_audit(
-                    model_name='PaymentHistory',
-                    object_id=balance_payment.pk,
-                    action='CREATE',
-                    after_data={
-                        'member_id': member.pk,
-                        'amount': str(balance_payment.amount),
-                        'rem_amount': '0',
-                        'payment_date': balance_payment.payment_date.isoformat(),
-                        'payment_type': balance_payment.payment_type,
-                        'cleared_from_payment_id': original.pk,
-                    },
-                    user=request.user,
-                    request=request,
-                    reason="Dues collected from member list",
-                )
+    total_due = summary['total']
+    first = summary['lines'][0]['payment']
+    allow_splits = len(summary['lines']) == 1
 
-        log_activity(
-            user=request.user,
-            action='Dues Collected',
-            description=(
-                f"Collected ₹{total_collected} pending balance for {member.name} "
-                f"({created_count} payment{'s' if created_count != 1 else ''})"
-            ),
-            request=request,
-        )
-        messages.success(
-            request,
-            f"Collected ₹{total_collected:,.2f} from {member.name}. Pending balance cleared.",
-        )
-    except Exception as exc:
-        from members.utils.client_messages import client_safe_error
-        messages.error(request, client_safe_error(exc, action='collect dues'))
+    form_kwargs = {
+        'member': member,
+        'is_adding': True,
+        'initial': {
+            'payment_date': timezone.localdate(),
+            'invoice_date': timezone.localdate(),
+            'amount': total_due,
+            'rem_amount': Decimal('0'),
+            'payment_type': first.payment_type,
+            'period': first.period_id,
+            'payment_method': 'OTHER',
+            'generate_invoice': False,
+            'notes': '',
+        },
+    }
 
-    return redirect('members:incomplete_info_members')
+    def _prepare_collect_form(form):
+        # Rem stays on the open invoice; this receipt is always fully paid.
+        if 'rem_amount' in form.fields:
+            form.fields['rem_amount'].required = False
+            form.fields['rem_amount'].initial = Decimal('0')
+        if 'rem_amount_due_date' in form.fields:
+            form.fields['rem_amount_due_date'].required = False
+        # Period / type are taken from each open invoice in apply_dues_collection.
+        for name in ('period', 'payment_type', 'discount_amount', 'coupon_code',
+                     'apply_taxes', 'surcharge_amount', 'generate_invoice'):
+            if name in form.fields:
+                del form.fields[name]
+
+    if request.method == 'POST':
+        post = request.POST.copy()
+        post['rem_amount'] = '0'
+        post['rem_amount_due_date'] = ''
+        post['payment_type'] = first.payment_type
+        if first.period_id:
+            post['period'] = str(first.period_id)
+        form = PaymentHistoryForm(post, member=member, is_adding=True)
+        _prepare_collect_form(form)
+        if form.is_valid():
+            try:
+                paid = form.cleaned_data.get('amount') or Decimal('0')
+                method = (form.cleaned_data.get('payment_method') or 'CASH').strip().upper()
+                extras = {
+                    'transaction_id': form.cleaned_data.get('transaction_id') or '',
+                    'bank_name': form.cleaned_data.get('bank_name') or '',
+                    'cheque_number': form.cleaned_data.get('cheque_number') or '',
+                    'approve_code': form.cleaned_data.get('approve_code') or '',
+                    'card_type': form.cleaned_data.get('card_type') or '',
+                    'upi_or_ref': form.cleaned_data.get('upi_or_ref') or '',
+                }
+                splits = None
+                split_error = None
+                if allow_splits and has_model_permission(request.user, 'PaymentHistory', 'split_payment'):
+                    from members.utils.payment_splits import SplitValidationError, parse_splits
+                    try:
+                        parsed = parse_splits(request.POST, total=paid)
+                        if parsed:
+                            splits = parsed
+                    except SplitValidationError as exc:
+                        split_error = str(exc)
+                if split_error:
+                    form.add_error(None, split_error)
+                else:
+                    result = apply_dues_collection(
+                        member=member,
+                        pending=pending,
+                        amount=paid,
+                        payment_date=form.cleaned_data.get('payment_date') or timezone.localdate(),
+                        payment_method=method,
+                        extras=extras,
+                        notes=form.cleaned_data.get('notes') or '',
+                        created_by=request.user,
+                        request=request,
+                        splits=splits,
+                        generate_invoice=False,
+                    )
+                    for bp in result['created']:
+                        log_audit(
+                            model_name='PaymentHistory',
+                            object_id=bp.pk,
+                            action='CREATE',
+                            after_data={
+                                'member_id': member.pk,
+                                'amount': str(bp.amount),
+                                'rem_amount': '0',
+                                'payment_date': bp.payment_date.isoformat() if bp.payment_date else '',
+                                'payment_type': bp.payment_type,
+                                'period_id': bp.period_id,
+                                'payment_method': bp.payment_method,
+                                'clears_payment_id': bp.clears_payment_id,
+                                'notes': bp.notes or '',
+                            },
+                            user=request.user,
+                            request=request,
+                            reason='Dues collected (balance payment)',
+                        )
+                    log_activity(
+                        user=request.user,
+                        action='Dues Collected',
+                        description=(
+                            f"Collected ₹{result['total_collected']} pending balance for {member.name} "
+                            f"({len(result['created'])} receipt"
+                            f"{'s' if len(result['created']) != 1 else ''}, {method})"
+                        ),
+                        request=request,
+                    )
+                    messages.success(
+                        request,
+                        f"Collected ₹{result['total_collected']:,.2f} from {member.name}. "
+                        f"Linked to the open invoice"
+                        f"{'s' if len(result['cleared']) != 1 else ''} and door access updated if needed.",
+                    )
+                    if _wants_payment_panel(request):
+                        return JsonResponse({'ok': True, 'redirect': _dues_next()})
+                    return redirect(_dues_next())
+            except ValueError as exc:
+                form.add_error(None, str(exc))
+            except Exception as exc:
+                from django.core.exceptions import ValidationError
+                if isinstance(exc, ValidationError):
+                    if hasattr(exc, 'error_dict'):
+                        for field, errors in exc.error_dict.items():
+                            for error in errors:
+                                form.add_error(field if field in form.fields else None, error)
+                    else:
+                        for error in getattr(exc, 'error_list', [exc]):
+                            form.add_error(None, error)
+                else:
+                    from members.utils.client_messages import client_safe_error
+                    messages.error(request, client_safe_error(exc, action='collect dues'))
+        elif not _wants_payment_panel(request):
+            from members.utils.client_messages import flash_form_errors
+            flash_form_errors(request, form)
+    else:
+        form = PaymentHistoryForm(**form_kwargs)
+        _prepare_collect_form(form)
+
+    sale = _payment_sale_context(request)
+    sale = {**sale, 'can_apply_discount': False}
+    if not allow_splits:
+        sale = {**sale, 'can_split': False}
+    ctx = _payment_panel_context(request, pk, {
+        'form': form,
+        'member': member,
+        'payment': None,
+        'collect_dues': True,
+        'dues_summary': summary,
+        'dues_original_id': original_id or '',
+        'form_title': 'Collect dues',
+        'split_rows': [],
+        **sale,
+        **_payment_seed(None),
+        'seed_bill': f'{total_due:.2f}',
+        'seed_paid': f'{total_due:.2f}',
+        'seed_method': 'OTHER',
+    })
+    next_keep = (request.POST.get('next') or request.GET.get('next') or '').strip()
+    if next_keep.startswith('/'):
+        ctx['payments_next'] = next_keep
+    template = 'members/payment_form_panel.html' if ctx['panel'] else 'members/payment_form.html'
+    status = 400 if request.method == 'POST' and ctx['panel'] else 200
+    return render(request, template, ctx, status=status)
 
 
 @login_required
@@ -2386,6 +2514,7 @@ def _renewal_package_meta_json():
             str(p.pk): {
                 'duration_value': p.duration_value,
                 'duration_unit': p.duration_unit,
+                'rack_rate': str(p.rack_rate),
                 'base_rate': str(p.base_rate),
                 'program_type': p.program_type,
                 'legacy_plan': p.legacy_plan_label(),
@@ -2962,7 +3091,7 @@ def renew_member(request, pk):
                 initial_package.compute_end_date(today) if initial_package else ''
             ),
             'add_on_days': 0,
-            'amount': initial_package.base_rate if initial_package else None,
+            'amount': initial_package.rack_rate if initial_package else None,
         }
         if pp_membership:
             pp_pkg = pp_membership.package
@@ -2978,7 +3107,7 @@ def renew_member(request, pk):
                     'pp_rem_amount': pp_payment.rem_amount,
                 })
             elif pp_pkg:
-                initial['pp_amount'] = pp_pkg.base_rate
+                initial['pp_amount'] = pp_pkg.rack_rate
         form = RenewalForm(initial=initial, member=member)
     return render(request, 'members/renewal_form.html', _sale_form_context(form))
 
@@ -3118,7 +3247,7 @@ def get_whatsapp_reminder_link_for_membership(member, membership):
             days_expired = (today - membership_end_date).days
             message = (
                 f"Hello {name},\n\n"
-                f"Your {plan} at {gym_name()} expired {days_expired} days ago on {membership_end_date.strftime('%d %b %Y')}.\n\n"
+                f"Your {plan} at {gym_name()} expired {days_expired} days ago on {membership_end_date.strftime('%d-%m-%Y')}.\n\n"
                 f"We miss you at the gym! Please visit us soon to renew your membership and continue your fitness journey.\n\n"
                 f"Contact us for special renewal offers.\n\n"
                 f"Note: If you have already renewed your membership, please kindly ignore this message.\n\n"
@@ -3128,7 +3257,7 @@ def get_whatsapp_reminder_link_for_membership(member, membership):
             days_left = (membership_end_date - today).days
             message = (
                 f"Hello {name},\n\n"
-                f"This is a friendly reminder that your {plan} at {gym_name()} expires in {days_left} days on {membership_end_date.strftime('%d %b %Y')}.\n\n"
+                f"This is a friendly reminder that your {plan} at {gym_name()} expires in {days_left} days on {membership_end_date.strftime('%d-%m-%Y')}.\n\n"
                 f"To avoid any interruption in your fitness routine, please renew your membership before it expires.\n\n"
                 f"Thank you for being a valued member!\n\n"
                 f"Note: If you have already renewed your membership, please kindly ignore this message.\n\n"
@@ -3139,7 +3268,7 @@ def get_whatsapp_reminder_link_for_membership(member, membership):
             message = (
                 f"Hello {name},\n\n"
                 f"Thank you for being a member at {gym_name()}.\n\n"
-                f"Your current {plan} expires on {membership_end_date.strftime('%d %b %Y')} ({days_left} days remaining).\n\n"
+                f"Your current {plan} expires on {membership_end_date.strftime('%d-%m-%Y')} ({days_left} days remaining).\n\n"
                 f"We appreciate your continued support and commitment to your fitness journey!\n\n"
                 f"Note: If you have already renewed your membership, please kindly ignore this message.\n\n"
                 f"{gym_name()}"
@@ -3242,7 +3371,7 @@ def get_whatsapp_reminder_link(member):
             days_expired = (today - membership_end_date).days
             message = (
                 f"Hello {name},\n\n"
-                f"Your {plan} at {gym_name()} expired {days_expired} days ago on {membership_end_date.strftime('%d %b %Y')}.\n\n"
+                f"Your {plan} at {gym_name()} expired {days_expired} days ago on {membership_end_date.strftime('%d-%m-%Y')}.\n\n"
                 f"We miss you at the gym! Please visit us soon to renew your membership and continue your fitness journey.\n\n"
                 f"Contact us for special renewal offers.\n\n"
                 f"Note: If you have already renewed your membership, please kindly ignore this message.\n\n"
@@ -3252,7 +3381,7 @@ def get_whatsapp_reminder_link(member):
             days_left = (membership_end_date - today).days
             message = (
                 f"Hello {name},\n\n"
-                f"This is a friendly reminder that your {plan} at {gym_name()} expires in {days_left} days on {membership_end_date.strftime('%d %b %Y')}.\n\n"
+                f"This is a friendly reminder that your {plan} at {gym_name()} expires in {days_left} days on {membership_end_date.strftime('%d-%m-%Y')}.\n\n"
                 f"To avoid any interruption in your fitness routine, please renew your membership before it expires.\n\n"
                 f"Thank you for being a valued member!\n\n"
                 f"Note: If you have already renewed your membership, please kindly ignore this message.\n\n"
@@ -3263,7 +3392,7 @@ def get_whatsapp_reminder_link(member):
             message = (
                 f"Hello {name},\n\n"
                 f"Thank you for being a member at {gym_name()}.\n\n"
-                f"Your current {plan} expires on {membership_end_date.strftime('%d %b %Y')} ({days_left} days remaining).\n\n"
+                f"Your current {plan} expires on {membership_end_date.strftime('%d-%m-%Y')} ({days_left} days remaining).\n\n"
                 f"We appreciate your continued support and commitment to your fitness journey!\n\n"
                 f"Note: If you have already renewed your membership, please kindly ignore this message.\n\n"
                 f"{gym_name()}"
@@ -3590,7 +3719,8 @@ def edit_membership(request, pk, membership_pk):
     from members.models import GymProfileSettings
     gym_settings = GymProfileSettings.load()
     can_addon = bool(
-        gym_settings.allow_addon_days
+        has_model_permission(request.user, 'MemberMembership', 'addon')
+        and gym_settings.allow_addon_days
         and not membership.transferred_to_id
         and membership.get_status() not in ('Expired - Transferred', 'Unknown')
     )
@@ -3694,7 +3824,7 @@ def transfer_membership(request, pk, membership_pk):
     """Transfer a membership from one member to another (optional transfer fee + invoice)."""
     from members.utils.member_create import next_invoice_number
 
-    if not has_model_permission(request.user, 'MemberMembership', 'change'):
+    if not has_model_permission(request.user, 'MemberMembership', 'transfer'):
         raise PermissionDenied("You do not have permission to transfer memberships.")
     from members.models import GymProfileSettings
     if not GymProfileSettings.load().allow_transfer_membership:
@@ -3958,7 +4088,7 @@ def transfer_quick_add_member(request, pk, membership_pk):
     """Create a minimal member from Transfer Plan and return JSON for Transfer To."""
     if not has_model_permission(request.user, 'Member', 'add'):
         return JsonResponse({'ok': False, 'error': 'You do not have permission to add members.'}, status=403)
-    if not has_model_permission(request.user, 'MemberMembership', 'change'):
+    if not has_model_permission(request.user, 'MemberMembership', 'transfer'):
         return JsonResponse(
             {'ok': False, 'error': 'You do not have permission to transfer memberships.'},
             status=403,
@@ -4039,7 +4169,7 @@ def transfer_quick_add_member(request, pk, membership_pk):
 @login_required
 def upgrade_membership(request, pk, membership_pk):
     """Upgrade an active membership to another package (credit remaining paid value)."""
-    if not has_model_permission(request.user, 'MemberMembership', 'change'):
+    if not has_model_permission(request.user, 'MemberMembership', 'upgrade'):
         raise PermissionDenied("You do not have permission to upgrade memberships.")
     from members.models import GymProfileSettings
     if not GymProfileSettings.load().allow_upgrade_membership:
@@ -4074,7 +4204,7 @@ def upgrade_membership(request, pk, membership_pk):
             apply_member_sale_profile(member, form.cleaned_data, request.FILES)
 
             package = form.cleaned_data['package']
-            selected_price = package.base_rate or Decimal('0')
+            selected_price = package.rack_rate or Decimal('0')
             discount = form.cleaned_data.get('discount_amount') or Decimal('0')
             surcharge = form.cleaned_data.get('surcharge_amount') or Decimal('0')
             grace_days = int(form.cleaned_data.get('grace_days') or 0)
@@ -4248,8 +4378,8 @@ def addon_membership_days(request, pk, membership_pk):
     """Add complimentary days/months to an existing membership (no payment)."""
     from members.membership_addon import apply_addon_days, remove_addon_days
 
-    if not has_model_permission(request.user, 'MemberMembership', 'change'):
-        raise PermissionDenied('You do not have permission to edit memberships.')
+    if not has_model_permission(request.user, 'MemberMembership', 'addon'):
+        raise PermissionDenied('You do not have permission to add days to memberships.')
     from members.models import GymProfileSettings
     if not GymProfileSettings.load().allow_addon_days:
         raise PermissionDenied('Add-on days are disabled by your gym configuration.')
@@ -4383,7 +4513,7 @@ def freeze_membership(request, pk, membership_pk):
     from members.models import MembershipSettings
     from members.utils.membership_freeze import apply_freeze
 
-    if not has_model_permission(request.user, 'MemberMembership', 'change'):
+    if not has_model_permission(request.user, 'MemberMembership', 'freeze'):
         raise PermissionDenied('You do not have permission to freeze memberships.')
 
     member = get_object_or_404(Member, pk=pk)
@@ -4505,7 +4635,7 @@ def unfreeze_membership(request, pk, membership_pk):
     """Unfreeze a membership and extend end_date by days frozen."""
     from members.utils.membership_freeze import end_freeze, preview_unfreeze_extension
 
-    if not has_model_permission(request.user, 'MemberMembership', 'change'):
+    if not has_model_permission(request.user, 'MemberMembership', 'freeze'):
         raise PermissionDenied('You do not have permission to unfreeze memberships.')
 
     member = get_object_or_404(Member, pk=pk)
@@ -5402,7 +5532,7 @@ def _build_id_card_context(member, membership):
         'enrolled_for': enrolled_for,
         'batch_label': batch_label,
         'valid_till': (
-            membership.end_date.strftime('%d/%m/%Y') if membership.end_date else '—'
+            membership.end_date.strftime('%d-%m-%Y') if membership.end_date else '—'
         ),
         'receipt_no': receipt_no,
         'duration_label': _membership_duration_label(membership),
@@ -5488,7 +5618,7 @@ def _build_invoice_context(payment, balance_mode='issued'):
         for idx, refund in enumerate(all_refunds, 1):
             refund_details.append({
                 'number': idx,
-                'date': refund.payment_date.strftime('%d/%m/%Y') if refund.payment_date else 'N/A',
+                'date': refund.payment_date.strftime('%d-%m-%Y') if refund.payment_date else 'N/A',
                 'amount': refund.amount,
                 'notes': refund.notes or 'No notes',
                 'is_current': refund.pk == payment.pk,
@@ -5595,8 +5725,8 @@ def _build_invoice_context(payment, balance_mode='issued'):
         'client_firm': (getattr(member, 'firm_name', None) or '').strip(),
         'payment_mode': payment_mode_label,
         'bill_no': bill_no,
-        'start_date': period.start_date.strftime('%d/%m/%y') if period else 'N/A',
-        'end_date': period.end_date.strftime('%d/%m/%y') if period else 'N/A',
+        'start_date': period.start_date.strftime('%d-%m-%Y') if period else 'N/A',
+        'end_date': period.end_date.strftime('%d-%m-%Y') if period else 'N/A',
         'particulars': f"Reg. No - {member.reg_no}",
         'rate': f"{display_amount:,.0f}",
         'amount': f"{display_amount:,.0f}",
@@ -5633,28 +5763,49 @@ def _build_invoice_context(payment, balance_mode='issued'):
 
     # Staff who recorded the payment (created_by) is internal-only — never print on invoices.
 
-    # Other receipts for the same sale (same membership + payment type): earlier ones
-    # make this a balance payment; later ones are dues collected after this bill.
-    # They feed the totals only — the payment log prints this payment alone.
+    # Other receipts for the same sale: prefer explicit clears_payment links, else
+    # same membership + payment type by date. Earlier → this is a balance receipt;
+    # later → dues collected after this bill. Totals only — log prints this payment.
     earlier_sale_payments = []
     later_sale_payments = []
-    if not is_refund and period is not None:
-        def _order_key(row):
-            return (row.payment_date or date.min, row.pk)
+    if not is_refund:
+        if getattr(payment, 'clears_payment_id', None):
+            original = payment.clears_payment
+            if original is not None:
+                earlier_sale_payments = [original]
+                later_sale_payments = list(
+                    original.balance_receipts.exclude(pk=payment.pk).order_by(
+                        'payment_date', 'pk'
+                    )
+                )
+        elif period is not None:
+            def _order_key(row):
+                return (row.payment_date or date.min, row.pk)
 
-        this_key = _order_key(payment)
-        for row in PaymentHistory.objects.filter(
-            member=member,
-            period=period,
-            payment_type=payment.payment_type,
-            refers_to__isnull=True,
-        ).exclude(pk=payment.pk):
-            if _order_key(row) < this_key:
-                earlier_sale_payments.append(row)
-            else:
-                later_sale_payments.append(row)
-        earlier_sale_payments.sort(key=_order_key)
-        later_sale_payments.sort(key=_order_key)
+            this_key = _order_key(payment)
+            linked_later = list(
+                payment.balance_receipts.order_by('payment_date', 'pk')
+            )
+            if linked_later:
+                later_sale_payments = linked_later
+            for row in PaymentHistory.objects.filter(
+                member=member,
+                period=period,
+                payment_type=payment.payment_type,
+                refers_to__isnull=True,
+            ).exclude(pk=payment.pk):
+                if getattr(row, 'clears_payment_id', None) == payment.pk:
+                    if row not in later_sale_payments:
+                        later_sale_payments.append(row)
+                    continue
+                if getattr(row, 'clears_payment_id', None):
+                    continue
+                if _order_key(row) < this_key:
+                    earlier_sale_payments.append(row)
+                elif not linked_later:
+                    later_sale_payments.append(row)
+            earlier_sale_payments.sort(key=_order_key)
+            later_sale_payments.sort(key=_order_key)
 
     def _log_money(value):
         return f'{Decimal(str(value or 0)):,.2f}'
@@ -5826,7 +5977,7 @@ def _build_invoice_context(payment, balance_mode='issued'):
             else ''
         )
         end_cell = (
-            period.end_date.strftime('%d-%m-%y')
+            period.end_date.strftime('%d-%m-%Y')
             if period and getattr(period, 'end_date', None)
             else ''
         )

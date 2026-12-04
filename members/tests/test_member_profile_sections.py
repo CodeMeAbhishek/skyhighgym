@@ -88,6 +88,12 @@ class PaymentsSectionTests(ProfileSectionTestBase):
         self.assertIn('SHGF/2026-27/9', html)
         self.assertIn('₹3500.00', html)  # total = paid + balance
         self.assertIn('PARTIAL', html)
+        self.assertIn('Collect dues ₹500', html)
+        # Rail CTA on memberships view too
+        memberships = self.client.get(
+            reverse('members:member_detail', kwargs={'pk': self.member.pk})
+        ).content.decode()
+        self.assertIn('Collect dues ₹500', memberships)
 
 
 class NotesSectionTests(ProfileSectionTestBase):

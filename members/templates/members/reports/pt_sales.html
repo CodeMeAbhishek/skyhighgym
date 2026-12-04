@@ -92,8 +92,8 @@
                         {{ r.package_name|default:"—" }}
                         {% if r.invoice %}<div class="text-muted small">{{ r.invoice }}</div>{% endif %}
                     </td>
-                    <td class="text-nowrap">{% if r.start_date %}{{ r.start_date|date:"d M Y" }}{% else %}—{% endif %}</td>
-                    <td class="text-nowrap">{% if r.end_date %}{{ r.end_date|date:"d M Y" }}{% else %}—{% endif %}</td>
+                    <td class="text-nowrap">{% if r.start_date %}{{ r.start_date|date:"d-m-Y" }}{% else %}—{% endif %}</td>
+                    <td class="text-nowrap">{% if r.end_date %}{{ r.end_date|date:"d-m-Y" }}{% else %}—{% endif %}</td>
                     <td class="text-end">{% if r.total_sessions is not None %}{{ r.total_sessions }}{% else %}—{% endif %}</td>
                     <td class="text-end text-muted">—</td>
                     <td class="text-end">₹{{ r.amount }}</td>

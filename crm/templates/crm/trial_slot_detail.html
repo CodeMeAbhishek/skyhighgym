@@ -9,7 +9,7 @@
             <p class="mb-1"><a href="{% url 'crm:trial_slot_calendar' %}">&larr; Free-trial calendar</a></p>
             <h2 class="mb-1">{{ slot.get_activity_type_display }}</h2>
             <p class="text-muted mb-0">
-                {{ slot.slot_date|date:"D, d M Y" }}
+                {{ slot.slot_date|date:"d-m-Y" }}
                 · {{ slot.start_time|time:"H:i" }} – {{ slot.end_time|time:"H:i" }}
                 {% if slot.trainer %} · Trainer: {{ slot.trainer.name }}{% endif %}
             </p>
@@ -126,7 +126,7 @@
                         <span class="badge text-bg-warning text-dark">Awaiting</span>
                         {% endif %}
                     </td>
-                    <td class="text-nowrap">{{ b.booked_at|date:"d M Y H:i" }}</td>
+                    <td class="text-nowrap">{{ b.booked_at|date:"d-m-Y H:i" }}</td>
                     <td class="text-end text-nowrap">
                         <a class="btn btn-sm btn-outline-primary" href="{% url 'crm:lead_detail' b.lead.pk %}">Enquiry</a>
                         {% if can_change and b.lead.trial_booked %}

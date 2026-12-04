@@ -11,8 +11,8 @@
         </div>
         {% if can_export %}
         <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-outline-success btn-sm" href="?search={{ search|urlencode }}&format=xlsx"><i class="fas fa-file-excel" aria-hidden="true"></i> Excel</a>
-            <a class="btn btn-outline-secondary btn-sm" href="?search={{ search|urlencode }}&format=csv"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
+            <a class="btn btn-outline-success btn-sm" href="?{% if date_from %}from={{ date_from|date:'Y-m-d' }}&{% endif %}{% if date_to %}to={{ date_to|date:'Y-m-d' }}&{% endif %}search={{ search|urlencode }}&format=xlsx"><i class="fas fa-file-excel" aria-hidden="true"></i> Excel</a>
+            <a class="btn btn-outline-secondary btn-sm" href="?{% if date_from %}from={{ date_from|date:'Y-m-d' }}&{% endif %}{% if date_to %}to={{ date_to|date:'Y-m-d' }}&{% endif %}search={{ search|urlencode }}&format=csv"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
         </div>
         {% endif %}
     </div>
@@ -20,12 +20,21 @@
     <div class="card shadow mb-3">
         <div class="card-body">
             <form method="get" class="row g-3 align-items-end">
-                <div class="col-12 col-md-8">
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="from">From</label>
+                    <input type="date" class="form-control" id="from" name="from" value="{% if date_from %}{{ date_from|date:'Y-m-d' }}{% endif %}">
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="to">To</label>
+                    <input type="date" class="form-control" id="to" name="to" value="{% if date_to %}{{ date_to|date:'Y-m-d' }}{% endif %}">
+                </div>
+                <div class="col-12 col-md-5">
                     <label class="form-label" for="search">Search</label>
                     <input type="search" class="form-control" id="search" name="search" value="{{ search }}" placeholder="Name, reg, or phone" autocomplete="off" data-member-live-search="1" data-member-live-enter="submit" data-member-live-dest="profile">
                 </div>
-                <div class="col-12 col-md-4">
-                    <button type="submit" class="btn btn-primary"><i class="fas fa-arrow-right" aria-hidden="true"></i> Go</button>
+                <div class="col-12 col-md-3 d-flex flex-wrap gap-2">
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-filter" aria-hidden="true"></i> Apply</button>
+                    <a class="btn btn-outline-secondary" href="{% url 'members:report_balance_due' %}">Clear</a>
                 </div>
             </form>
         </div>
@@ -69,7 +78,7 @@
                 <tbody>
                     {% for pay in bucket.payments %}
                     <tr>
-                        <td>{{ pay.payment_date|date:"d M Y" }}</td>
+                        <td>{{ pay.payment_date|date:"d-m-Y" }}</td>
                         <td>{{ pay.invoice_number|default:"—" }}</td>
                         <td>{{ pay.payment_method|default:"—" }}</td>
                         <td class="text-end">₹{{ pay.amount }}</td>

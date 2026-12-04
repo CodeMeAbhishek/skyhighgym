@@ -14,6 +14,39 @@ Unit = Literal['days', 'months']
 
 _IMPORTED_ADDON_RE = re.compile(r'Add-on days \(imported\):\s*(\d+)', re.IGNORECASE)
 
+# Lines written by apply/remove/import addon — still stored on membership.notes,
+# but hidden from the memberships table Remark column.
+_ADDON_UI_LOG_RE = re.compile(
+    r'(?i)^\s*('
+    r'Add-on\b'
+    r'|Removed add-on'
+    r'|No SHG add-on'
+    r'|Add-on days\s*\(imported\)'
+    r')'
+)
+
+
+def is_addon_note_line(line: str) -> bool:
+    """True when a notes line is an add/remove/import add-on log entry."""
+    return bool(_ADDON_UI_LOG_RE.match((line or '').strip()))
+
+
+def membership_remark_for_display(notes: str | None) -> str:
+    """
+    UI Remark: last non–add-on change only.
+
+    Full ``membership.notes`` (including every add-on line) stays in the DB;
+    this only chooses what the memberships table shows.
+    """
+    if not notes:
+        return ''
+    kept = [
+        ln.strip()
+        for ln in str(notes).splitlines()
+        if ln.strip() and not is_addon_note_line(ln)
+    ]
+    return kept[-1] if kept else ''
+
 
 def imported_addon_baseline(membership: MemberMembership) -> int:
     """

@@ -207,7 +207,7 @@
                         </thead>
                         <tbody>
                             {% for pkg in tab.packages %}
-                            <tr class="js-plan-row" data-package-id="{{ pkg.pk }}" data-rate="{{ pkg.base_rate }}" data-tax-rate="{{ pkg.tax_rate_percent }}" data-program="{{ pkg.program_type }}" data-category="{{ pkg.category }}">
+                            <tr class="js-plan-row" data-package-id="{{ pkg.pk }}" data-rate="{{ pkg.rack_rate }}" data-base-rate="{{ pkg.base_rate }}" data-tax-rate="{{ pkg.tax_rate_percent }}" data-program="{{ pkg.program_type }}" data-category="{{ pkg.category }}">
                                 <td>
                                     <input type="radio" name="sale_plan_radio" class="form-check-input js-plan-radio" value="{{ pkg.pk }}" aria-label="Select {{ pkg.name }}">
                                 </td>
@@ -221,7 +221,7 @@
                                         {% endfor %}
                                     </select>
                                 </td>
-                                <td>₹{{ pkg.base_rate }}</td>
+                                <td>₹{{ pkg.rack_rate }}</td>
                                 <td>
                                     <input type="date" class="form-control form-control-sm js-plan-start" disabled>
                                 </td>
@@ -498,6 +498,11 @@
     if (!row) return 0;
     return parseFloat(row.getAttribute('data-rate') || '0') || 0;
   }
+  function floorTotal() {
+    var row = selectedRow();
+    if (!row) return 0;
+    return parseFloat(row.getAttribute('data-base-rate') || '0') || 0;
+  }
   function round2(n) { return Math.round(n * 100) / 100; }
   function paidFromModes() {
     var sum = 0;
@@ -514,7 +519,12 @@
     var taxRaw = 0;
     var payable = 0;
     var base = 0;
+    var floor = floorTotal();
     if (reverse > 0) {
+      if (floor > 0 && reverse < floor) {
+        reverse = floor;
+        if (reverseEl) reverseEl.value = reverse.toFixed(2);
+      }
       discount = Math.max(0, round2(list - reverse));
       if (discountEl) {
         fillingDiscount = true;
@@ -529,6 +539,15 @@
         if (discountEl) discountEl.value = '0';
       }
       base = round2(list - discount);
+      if (floor > 0 && base < floor) {
+        base = floor;
+        discount = Math.max(0, round2(list - base));
+        if (discountEl) {
+          fillingDiscount = true;
+          discountEl.value = discount.toFixed(2);
+          fillingDiscount = false;
+        }
+      }
     }
     payable = round2(base * (1 + surchargePct / 100));
     if (applyTax && taxRate > 0 && payable > 0) {

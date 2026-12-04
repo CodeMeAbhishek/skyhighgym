@@ -42,7 +42,7 @@
                 {% for b in bookings %}
                 <tr>
                     <td>{{ b.group_class.name }}</td>
-                    <td>{{ b.group_class.session_date|date:"M d, Y" }} {{ b.group_class.start_time|time:"H:i" }}</td>
+                    <td>{{ b.group_class.session_date|date:"d-m-Y" }} {{ b.group_class.start_time|time:"H:i" }}</td>
                     <td>{{ b.member.name }} ({{ b.member.reg_no }})</td>
                     <td>{{ b.get_status_display }}</td>
                     <td>{{ b.group_class.instructor.name|default:"—" }}</td>

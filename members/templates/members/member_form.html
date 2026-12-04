@@ -10,21 +10,21 @@
     <div>
       <h2 class="mb-1">Edit Profile</h2>
       <p class="text-muted mb-0">{{ object.name }}{% if object.reg_no %} · {{ object.reg_no }}{% endif %}</p>
-    </div>
+        </div>
     <a href="{% url 'members:member_detail' object.pk %}" class="btn btn-sm btn-outline-secondary">
       <i class="fas fa-arrow-left" aria-hidden="true"></i> Back to member
     </a>
-  </div>
-
+                        </div>
+                        
   <div class="alert alert-info py-2">
     Personal information only. To change membership dates or packages, use
     <strong>Edit Membership</strong> on the member page.
     Document files also appear under
     <a href="{% url 'members:member_profile_section' object.pk 'documents' %}">Documents</a>.
-  </div>
+                        </div>
 
   <div class="card shadow-sm">
-    <div class="card-body">
+                    <div class="card-body">
       <form method="post" novalidate enctype="multipart/form-data" class="js-busy-on-submit" data-is-edit="true">
         {% csrf_token %}
         {{ form.name }}
@@ -32,70 +32,70 @@
         {% if form.non_field_errors %}
         <div class="alert alert-danger">
           {% for error in form.non_field_errors %}{{ error }}{% endfor %}
-        </div>
-        {% endif %}
+                    </div>
+                {% endif %}
 
         <div class="wizard-section">
           <h3 class="wizard-section-title">Basic details</h3>
           <p class="wizard-section-hint">Door PIN / Client ID always follows the mobile number.</p>
           <div class="row g-3">
-            <div class="col-md-6">
+                            <div class="col-md-6">
               <label class="form-label required-asterisk" for="{{ form.first_name.id_for_label }}">{{ form.first_name.label }}</label>
-              {{ form.first_name }}
+                                    {{ form.first_name }}
               {% if form.first_name.errors %}<div class="text-danger small">{{ form.first_name.errors }}</div>{% endif %}
-            </div>
-            <div class="col-md-6">
+                            </div>
+                            <div class="col-md-6">
               <label class="form-label required-asterisk" for="{{ form.last_name.id_for_label }}">{{ form.last_name.label }}</label>
-              {{ form.last_name }}
+                                    {{ form.last_name }}
               {% if form.last_name.errors %}<div class="text-danger small">{{ form.last_name.errors }}</div>{% endif %}
-            </div>
-            <div class="col-md-6">
+                                </div>
+                            <div class="col-md-6">
               <label class="form-label required-asterisk" for="{{ form.phone.id_for_label }}">{{ form.phone.label }}</label>
-              {{ form.phone }}
+                                    {{ form.phone }}
               {% if form.phone.help_text %}<div class="form-text">{{ form.phone.help_text }}</div>{% endif %}
               {% if form.phone.errors %}<div class="text-danger small">{{ form.phone.errors }}</div>{% endif %}
-            </div>
+                                </div>
             <div class="col-md-6">
               <label class="form-label" for="{{ form.client_id.id_for_label }}">{{ form.client_id.label }}</label>
               {{ form.client_id }}
               {% if form.client_id.help_text %}<div class="form-text">{{ form.client_id.help_text }}</div>{% endif %}
-            </div>
-            <div class="col-md-6">
+                            </div>
+                            <div class="col-md-6">
               <label class="form-label" for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
-              {{ form.email }}
-              <div id="member-email-status" class="form-text mt-1" aria-live="polite"></div>
-              {% if member_email_otp_enabled %}
-              <div id="member-email-otp-panel" class="mt-2 p-2 border rounded bg-light" style="display:none;">
-                <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
-                  <button type="button" class="btn btn-sm btn-outline-primary" id="btn-send-member-email-otp">
+                                    {{ form.email }}
+                                    <div id="member-email-status" class="form-text mt-1" aria-live="polite"></div>
+                                    {% if member_email_otp_enabled %}
+                                    <div id="member-email-otp-panel" class="mt-2 p-2 border rounded bg-light" style="display:none;">
+                                        <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                                            <button type="button" class="btn btn-sm btn-outline-primary" id="btn-send-member-email-otp">
                     <i class="fas fa-paper-plane me-1" aria-hidden="true"></i>Send code
-                  </button>
+                                            </button>
                   <span class="small text-muted">We email a short code to this address.</span>
-                </div>
-                <div class="input-group input-group-sm" style="max-width: 280px;">
-                  <input type="text" class="form-control" id="member-email-otp-input" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code">
-                  <button type="button" class="btn btn-primary" id="btn-verify-member-email-otp"><i class="fas fa-check" aria-hidden="true"></i> Confirm</button>
-                </div>
-              </div>
-              {% endif %}
+                                        </div>
+                                        <div class="input-group input-group-sm" style="max-width: 280px;">
+                                            <input type="text" class="form-control" id="member-email-otp-input" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code">
+                                            <button type="button" class="btn btn-primary" id="btn-verify-member-email-otp"><i class="fas fa-check" aria-hidden="true"></i> Confirm</button>
+                                        </div>
+                                    </div>
+                                    {% endif %}
               {% if form.email.errors %}<div class="text-danger small">{{ form.email.errors }}</div>{% endif %}
-            </div>
-            <div class="col-md-4">
+                                </div>
+                            <div class="col-md-4">
               <label class="form-label required-asterisk" for="{{ form.gender.id_for_label }}">{{ form.gender.label }}</label>
-              {{ form.gender }}
+                                    {{ form.gender }}
               {% if form.gender.errors %}<div class="text-danger small">{{ form.gender.errors }}</div>{% endif %}
-            </div>
-            <div class="col-md-4">
+                            </div>
+                            <div class="col-md-4">
               <label class="form-label required-asterisk" for="{{ form.dob.id_for_label }}">{{ form.dob.label }}</label>
-              {{ form.dob }}
+                                    {{ form.dob }}
               {% if form.dob.errors %}<div class="text-danger small">{{ form.dob.errors }}</div>{% endif %}
-            </div>
-            <div class="col-md-4">
+                            </div>
+                            <div class="col-md-4">
               <label class="form-label" for="{{ form.blood_group.id_for_label }}">{{ form.blood_group.label }}</label>
               {{ form.blood_group }}
-            </div>
-          </div>
-        </div>
+                                    </div>
+                                </div>
+                            </div>
 
         <div class="wizard-section">
           <h3 class="wizard-section-title">Address &amp; emergency</h3>
@@ -103,24 +103,24 @@
             <div class="col-12">
               <label class="form-label" for="{{ form.address.id_for_label }}">{{ form.address.label }}</label>
               {{ form.address }}
-            </div>
-            <div class="col-md-6">
+                        </div>
+                            <div class="col-md-6">
               <label class="form-label" for="{{ form.emergency_contact_name.id_for_label }}">{{ form.emergency_contact_name.label }}</label>
-              {{ form.emergency_contact_name }}
-            </div>
-            <div class="col-md-6">
+                                    {{ form.emergency_contact_name }}
+                            </div>
+                            <div class="col-md-6">
               <label class="form-label" for="{{ form.emergency_contact_number.id_for_label }}">{{ form.emergency_contact_number.label }}</label>
-              {{ form.emergency_contact_number }}
-            </div>
+                                    {{ form.emergency_contact_number }}
+                                </div>
             <div class="col-md-6">
               <label class="form-label" for="{{ form.marital_status.id_for_label }}">{{ form.marital_status.label }}</label>
-              {{ form.marital_status }}
-            </div>
+                                    {{ form.marital_status }}
+                                </div>
             <div class="col-md-6">
               <label class="form-label" for="{{ form.anniversary_date.id_for_label }}">{{ form.anniversary_date.label }}</label>
-              {{ form.anniversary_date }}
-            </div>
-          </div>
+                                    {{ form.anniversary_date }}
+                                </div>
+                            </div>
         </div>
 
         <div class="wizard-section">
@@ -132,9 +132,9 @@
             <div class="row g-3 pt-3">
               <div class="col-md-6">
                 <label class="form-label" for="{{ form.aadhaar_number.id_for_label }}">{{ form.aadhaar_number.label }}</label>
-                {{ form.aadhaar_number }}
+                                    {{ form.aadhaar_number }}
                 {% if form.aadhaar_number.errors %}<div class="text-danger small">{{ form.aadhaar_number.errors }}</div>{% endif %}
-              </div>
+                                </div>
               <div class="col-md-6">
                 <label class="form-label" for="{{ form.aadhaar_document.id_for_label }}">{{ form.aadhaar_document.label }}</label>
                 {{ form.aadhaar_document }}
@@ -142,58 +142,58 @@
                 {% if profile_documents.aadhaar.url %}
                 <div class="form-text">On file:
                   <a href="{{ profile_documents.aadhaar.url }}" target="_blank" rel="noopener">View current file</a>
-                </div>
+                            </div>
                 {% elif object.aadhaar_document %}
                 <div class="form-text">On file:
                   <a href="{{ object.aadhaar_document.url }}" target="_blank" rel="noopener">View current file</a>
-                </div>
+                                </div>
                 {% endif %}
-              </div>
-              <div class="col-md-6">
+                            </div>
+                            <div class="col-md-6">
                 <label class="form-label" for="{{ form.is_vaccinated.id_for_label }}">{{ form.is_vaccinated.label }}</label>
-                {{ form.is_vaccinated }}
+                                    {{ form.is_vaccinated }}
               </div>
               <div class="col-md-6">
                 <label class="form-label" for="{{ form.vaccination_document.id_for_label }}">{{ form.vaccination_document.label }}</label>
-                {{ form.vaccination_document }}
+                                    {{ form.vaccination_document }}
                 {% if form.vaccination_document.help_text %}<div class="form-text">{{ form.vaccination_document.help_text }}</div>{% endif %}
                 {% if profile_documents.covid.url %}
                 <div class="form-text">On file:
                   <a href="{{ profile_documents.covid.url }}" target="_blank" rel="noopener">View current file</a>
-                </div>
+                                </div>
                 {% elif object.vaccination_document %}
                 <div class="form-text">On file:
                   <a href="{{ object.vaccination_document.url }}" target="_blank" rel="noopener">View current file</a>
-                </div>
+                            </div>
                 {% endif %}
-              </div>
-            </div>
+                                </div>
+                            </div>
           </details>
-        </div>
+                        </div>
 
         <div class="wizard-section">
           <details{% if form.gstin.value or form.firm_name.value or form.firm_employee_name.value or form.firm_address.value %} open{% endif %}>
             <summary>Firm / GST details <span class="text-muted fw-normal">(optional)</span></summary>
             <div class="row g-3 pt-3">
-              <div class="col-md-4">
+                            <div class="col-md-4">
                 <label class="form-label" for="{{ form.gstin.id_for_label }}">{{ form.gstin.label }}</label>
-                {{ form.gstin }}
-              </div>
-              <div class="col-md-4">
+                                    {{ form.gstin }}
+                            </div>
+                            <div class="col-md-4">
                 <label class="form-label" for="{{ form.firm_name.id_for_label }}">{{ form.firm_name.label }}</label>
-                {{ form.firm_name }}
-              </div>
-              <div class="col-md-4">
+                                    {{ form.firm_name }}
+                            </div>
+                            <div class="col-md-4">
                 <label class="form-label" for="{{ form.firm_employee_name.id_for_label }}">{{ form.firm_employee_name.label }}</label>
-                {{ form.firm_employee_name }}
-              </div>
-              <div class="col-12">
+                                    {{ form.firm_employee_name }}
+                            </div>
+                            <div class="col-12">
                 <label class="form-label" for="{{ form.firm_address.id_for_label }}">{{ form.firm_address.label }}</label>
-                {{ form.firm_address }}
-              </div>
-            </div>
+                                    {{ form.firm_address }}
+                                </div>
+                            </div>
           </details>
-        </div>
+                        </div>
 
         {% include "members/_member_photo_capture.html" with form=form object=object %}
 
@@ -203,17 +203,17 @@
           <a href="{% url 'members:member_detail' object.pk %}" class="btn btn-outline-secondary">Cancel</a>
           <button type="submit" class="btn btn-primary" data-loading-text="Saving…">
             <i class="fas fa-save" aria-hidden="true"></i> Update Profile
-          </button>
+                </button>
+                </div>
+            </form>
         </div>
-      </form>
     </div>
-  </div>
 </div>
 {% endblock %}
 
 {% block extrajs %}
 {% include "members/_member_photo_capture_js.html" %}
-<script>
+    <script>
 document.addEventListener('DOMContentLoaded', function () {
   var phoneEl = document.getElementById('id_phone');
   var clientEl = document.getElementById('id_client_id');
@@ -227,132 +227,132 @@ document.addEventListener('DOMContentLoaded', function () {
     syncClientId();
   }
 
-  var emailInput = document.getElementById('id_email');
-  var statusEl = document.getElementById('member-email-status');
-  if (!emailInput || !statusEl) return;
+        var emailInput = document.getElementById('id_email');
+        var statusEl = document.getElementById('member-email-status');
+        if (!emailInput || !statusEl) return;
 
-  var otpEnabled = {{ member_email_otp_enabled|yesno:"true,false" }};
-  var initiallyVerified = {{ member_email_verified|yesno:"true,false" }};
-  var otpPanel = document.getElementById('member-email-otp-panel');
-  var sendBtn = document.getElementById('btn-send-member-email-otp');
-  var verifyBtn = document.getElementById('btn-verify-member-email-otp');
-  var otpInput = document.getElementById('member-email-otp-input');
-  var timer = null;
-  var lastChecked = '';
-  var otpVerified = initiallyVerified;
+        var otpEnabled = {{ member_email_otp_enabled|yesno:"true,false" }};
+        var initiallyVerified = {{ member_email_verified|yesno:"true,false" }};
+        var otpPanel = document.getElementById('member-email-otp-panel');
+        var sendBtn = document.getElementById('btn-send-member-email-otp');
+        var verifyBtn = document.getElementById('btn-verify-member-email-otp');
+        var otpInput = document.getElementById('member-email-otp-input');
+        var timer = null;
+        var lastChecked = '';
+        var otpVerified = initiallyVerified;
 
-  function csrfToken() {
-    var el = document.querySelector('[name=csrfmiddlewaretoken]');
-    return el ? el.value : '';
-  }
-  function setStatus(text, kind) {
-    statusEl.textContent = text || '';
-    statusEl.className = 'form-text mt-1';
-    if (kind === 'ok') statusEl.classList.add('text-success');
-    else if (kind === 'bad') statusEl.classList.add('text-danger');
-    else if (kind === 'warn') statusEl.classList.add('text-warning');
-    else statusEl.classList.add('text-muted');
-  }
-  function syncOtpPanel(show) {
-    if (!otpPanel) return;
-    otpPanel.style.display = show ? 'block' : 'none';
-  }
-  function runCheck() {
-    var email = (emailInput.value || '').trim();
-    if (!email) {
-      lastChecked = '';
-      otpVerified = false;
-      setStatus('', '');
-      syncOtpPanel(false);
-      return;
-    }
-    if (email === lastChecked && statusEl.textContent) return;
-    lastChecked = email;
-    setStatus('Checking email…', 'muted');
-    fetch('{% url "members:validate_member_email" %}?email=' + encodeURIComponent(email), {
-      headers: { 'X-Requested-With': 'XMLHttpRequest' },
-      credentials: 'same-origin'
-    })
+        function csrfToken() {
+            var el = document.querySelector('[name=csrfmiddlewaretoken]');
+            return el ? el.value : '';
+        }
+        function setStatus(text, kind) {
+            statusEl.textContent = text || '';
+            statusEl.className = 'form-text mt-1';
+            if (kind === 'ok') statusEl.classList.add('text-success');
+            else if (kind === 'bad') statusEl.classList.add('text-danger');
+            else if (kind === 'warn') statusEl.classList.add('text-warning');
+            else statusEl.classList.add('text-muted');
+        }
+        function syncOtpPanel(show) {
+            if (!otpPanel) return;
+            otpPanel.style.display = show ? 'block' : 'none';
+        }
+        function runCheck() {
+            var email = (emailInput.value || '').trim();
+            if (!email) {
+                lastChecked = '';
+                otpVerified = false;
+                setStatus('', '');
+                syncOtpPanel(false);
+                return;
+            }
+            if (email === lastChecked && statusEl.textContent) return;
+            lastChecked = email;
+            setStatus('Checking email…', 'muted');
+            fetch('{% url "members:validate_member_email" %}?email=' + encodeURIComponent(email), {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin'
+            })
     .then(function (r) { return r.json(); })
     .then(function (data) {
-      if (!data.ok) {
-        otpVerified = false;
-        setStatus(data.message || 'Invalid email', 'bad');
-        syncOtpPanel(false);
-        return;
-      }
-      otpVerified = !!data.otp_verified;
-      if (otpEnabled) {
-        syncOtpPanel(true);
-        if (otpVerified) {
-          setStatus('Email confirmed — the member received the code.', 'ok');
-        } else if (initiallyVerified && email.toLowerCase() === (emailInput.defaultValue || '').trim().toLowerCase()) {
-          otpVerified = true;
-          setStatus('This email was already confirmed for this member.', 'ok');
-          syncOtpPanel(false);
-        } else {
+                if (!data.ok) {
+                    otpVerified = false;
+                    setStatus(data.message || 'Invalid email', 'bad');
+                    syncOtpPanel(false);
+                    return;
+                }
+                otpVerified = !!data.otp_verified;
+                if (otpEnabled) {
+                    syncOtpPanel(true);
+                    if (otpVerified) {
+                        setStatus('Email confirmed — the member received the code.', 'ok');
+                    } else if (initiallyVerified && email.toLowerCase() === (emailInput.defaultValue || '').trim().toLowerCase()) {
+                        otpVerified = true;
+                        setStatus('This email was already confirmed for this member.', 'ok');
+                        syncOtpPanel(false);
+                    } else {
           setStatus('Looks valid. Send a code to confirm the inbox.', 'warn');
-        }
-      } else {
-        syncOtpPanel(false);
+                    }
+                } else {
+                    syncOtpPanel(false);
         setStatus('Looks valid (inbox not proven).', 'warn');
-      }
-    })
+                }
+            })
     .catch(function () { setStatus('Could not check email right now.', 'warn'); });
-  }
+        }
 
   emailInput.addEventListener('input', function () {
-    otpVerified = false;
-    clearTimeout(timer);
-    timer = setTimeout(runCheck, 450);
-  });
-  emailInput.addEventListener('blur', runCheck);
+            otpVerified = false;
+            clearTimeout(timer);
+            timer = setTimeout(runCheck, 450);
+        });
+        emailInput.addEventListener('blur', runCheck);
 
-  if (sendBtn) {
+        if (sendBtn) {
     sendBtn.addEventListener('click', function () {
-      var email = (emailInput.value || '').trim();
+                var email = (emailInput.value || '').trim();
       if (!email) { setStatus('Enter an email first.', 'bad'); return; }
-      sendBtn.disabled = true;
-      var body = new URLSearchParams();
-      body.set('email', email);
-      fetch('{% url "members:send_member_email_otp" %}', {
-        method: 'POST',
-        headers: {
-          'X-Requested-With': 'XMLHttpRequest',
-          'X-CSRFToken': csrfToken(),
-          'Content-Type': 'application/x-www-form-urlencoded'
-        },
-        credentials: 'same-origin',
-        body: body.toString()
-      })
+                sendBtn.disabled = true;
+                var body = new URLSearchParams();
+                body.set('email', email);
+                fetch('{% url "members:send_member_email_otp" %}', {
+                    method: 'POST',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRFToken': csrfToken(),
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    credentials: 'same-origin',
+                    body: body.toString()
+                })
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (res) {
-        setStatus(res.d.message || (res.ok ? 'Code sent.' : 'Could not send the code.'), res.ok ? 'ok' : 'bad');
-      })
+                    setStatus(res.d.message || (res.ok ? 'Code sent.' : 'Could not send the code.'), res.ok ? 'ok' : 'bad');
+                })
       .catch(function () { setStatus('Could not send the code.', 'bad'); })
       .finally(function () { sendBtn.disabled = false; });
-    });
-  }
+            });
+        }
 
-  if (verifyBtn && otpInput) {
+        if (verifyBtn && otpInput) {
     verifyBtn.addEventListener('click', function () {
-      var email = (emailInput.value || '').trim();
+                var email = (emailInput.value || '').trim();
       var code = (otpInput.value || '').trim();
       if (!email || !code) { setStatus('Enter email and code.', 'bad'); return; }
-      verifyBtn.disabled = true;
-      var body = new URLSearchParams();
-      body.set('email', email);
+                verifyBtn.disabled = true;
+                var body = new URLSearchParams();
+                body.set('email', email);
       body.set('code', code);
-      fetch('{% url "members:verify_member_email_otp" %}', {
-        method: 'POST',
-        headers: {
-          'X-Requested-With': 'XMLHttpRequest',
-          'X-CSRFToken': csrfToken(),
-          'Content-Type': 'application/x-www-form-urlencoded'
-        },
-        credentials: 'same-origin',
-        body: body.toString()
-      })
+                fetch('{% url "members:verify_member_email_otp" %}', {
+                    method: 'POST',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRFToken': csrfToken(),
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    credentials: 'same-origin',
+                    body: body.toString()
+                })
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (res) {
         otpVerified = !!res.ok;
@@ -364,5 +364,5 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 });
-</script>
-{% endblock %}
+    </script>
+{% endblock %} 

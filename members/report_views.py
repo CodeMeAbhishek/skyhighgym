@@ -9,7 +9,7 @@ from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
 from members.enhanced_permissions import has_model_permission
-from members.models import Employee, MemberReferralReward, PaymentHistory
+from members.models import Employee, MemberReferralReward, MembershipPackage, PaymentHistory
 from members.utils.report_export import export_tabular
 from members.utils.report_pagination import paginate_report
 from members.utils.report_queries import (
@@ -37,6 +37,26 @@ from members.utils.report_queries import (
     sales_summary,
     param_truthy,
 )
+
+
+def _report_staff_choices():
+    from django.contrib.auth import get_user_model
+
+    User = get_user_model()
+    return (
+        User.objects.filter(recorded_payments__isnull=False)
+        .distinct()
+        .order_by('first_name', 'last_name', 'username')
+    )
+
+
+def _report_trainer_choices():
+    """Active personal/general trainers only — same source as forms/registration."""
+    return (
+        Employee.objects.filter(is_active=True)
+        .filter(Employee.trainer_q())
+        .order_by('name')
+    )
 
 
 def _paginate_report(request, object_list):
@@ -206,6 +226,12 @@ def sales_report(request):
 
     payment_method = (request.GET.get('method') or '').strip()
     payment_type = (request.GET.get('type') or '').strip()
+    created_by = (
+        request.GET.get('created_by') or request.GET.get('staff') or ''
+    ).strip()
+    category = (request.GET.get('category') or '').strip()
+    trainer_id = (request.GET.get('trainer') or '').strip()
+    tax = (request.GET.get('tax') or '').strip().lower()
     search = (request.GET.get('search') or '').strip()
 
     qs = sales_payments_qs(
@@ -213,6 +239,10 @@ def sales_report(request):
         date_to=date_to,
         payment_method=payment_method,
         payment_type=payment_type,
+        created_by=created_by,
+        category=category,
+        trainer_id=trainer_id,
+        tax=tax,
         search=search,
     )
     summary = sales_summary(qs)
@@ -293,8 +323,16 @@ def sales_report(request):
             'date_to': date_to,
             'payment_method': payment_method,
             'payment_type': payment_type,
+            'created_by': created_by,
+            'category': category,
+            'trainer_id': trainer_id,
+            'tax': tax,
             'search': search,
             'method_choices': PaymentHistory._meta.get_field('payment_method').choices,
+            'type_choices': PaymentHistory.PAYMENT_TYPE_CHOICES,
+            'category_choices': MembershipPackage.CATEGORY_CHOICES,
+            'staff_choices': _report_staff_choices(),
+            'trainers': _report_trainer_choices(),
             'can_export': _can_export_payment_reports(request.user),
         },
     )
@@ -307,7 +345,15 @@ def balance_due_report(request):
         raise PermissionDenied('You do not have permission to view balance due reports.')
 
     search = (request.GET.get('search') or '').strip()
-    rows, grand_total = balance_due_rows(search=search)
+    date_from = parse_optional_report_date(request.GET.get('from') or request.GET.get('date_from'))
+    date_to = parse_optional_report_date(request.GET.get('to') or request.GET.get('date_to'))
+    if date_from and date_to and date_from > date_to:
+        date_from, date_to = date_to, date_from
+    rows, grand_total = balance_due_rows(
+        search=search,
+        date_from=date_from,
+        date_to=date_to,
+    )
 
     fmt = _export_format(request)
     if fmt in {'xlsx', 'csv'}:
@@ -366,6 +412,8 @@ def balance_due_report(request):
             'grand_total': grand_total,
             'member_count': len(rows),
             'search': search,
+            'date_from': date_from,
+            'date_to': date_to,
             'can_export': _can_export_payment_reports(request.user),
         },
     )
@@ -394,6 +442,8 @@ def due_membership_report(request):
     exclude_upcoming = param_truthy(
         request.GET.get('exclude_upcoming') or request.GET.get('exclude_members')
     )
+    category = (request.GET.get('category') or '').strip()
+    trainer_id = (request.GET.get('trainer') or '').strip()
     search = (request.GET.get('search') or '').strip()
 
     qs = due_membership_qs(
@@ -402,6 +452,8 @@ def due_membership_report(request):
         without_resale=without_resale,
         exclude_upcoming=exclude_upcoming,
         search=search,
+        category=category,
+        trainer_id=trainer_id,
     )
     display_rows = [due_membership_row(m) for m in qs]
     summary = due_membership_summary(display_rows)
@@ -459,7 +511,11 @@ def due_membership_report(request):
             'date_to': date_to,
             'without_resale': without_resale,
             'exclude_upcoming': exclude_upcoming,
+            'category': category,
+            'trainer_id': trainer_id,
             'search': search,
+            'category_choices': MembershipPackage.CATEGORY_CHOICES,
+            'trainers': _report_trainer_choices(),
             'member_count': summary['member_count'],
             'row_count': summary['row_count'],
             'expected_business': summary['expected_business'],
@@ -475,7 +531,19 @@ def expired_members_report(request):
         raise PermissionDenied('You do not have permission to view expired member reports.')
 
     search = (request.GET.get('search') or '').strip()
-    members = expired_members_qs(search=search)
+    date_from = parse_optional_report_date(request.GET.get('from') or request.GET.get('date_from'))
+    date_to = parse_optional_report_date(request.GET.get('to') or request.GET.get('date_to'))
+    if date_from and date_to and date_from > date_to:
+        date_from, date_to = date_to, date_from
+    category = (request.GET.get('category') or '').strip()
+    trainer_id = (request.GET.get('trainer') or '').strip()
+    members = expired_members_qs(
+        search=search,
+        date_from=date_from,
+        date_to=date_to,
+        category=category,
+        trainer_id=trainer_id,
+    )
 
     fmt = _export_format(request)
     if fmt in {'xlsx', 'csv'}:
@@ -528,6 +596,12 @@ def expired_members_report(request):
             **page_ctx,
             'display_rows': display_rows,
             'search': search,
+            'date_from': date_from,
+            'date_to': date_to,
+            'category': category,
+            'trainer_id': trainer_id,
+            'category_choices': MembershipPackage.CATEGORY_CHOICES,
+            'trainers': _report_trainer_choices(),
             'total_count': page_obj.paginator.count,
             'can_export': _can_export_payment_reports(request.user),
         },
@@ -747,8 +821,6 @@ def pt_sales_report(request):
         )
 
     page_obj, page_ctx = _paginate_report(request, all_rows)
-    trainers = Employee.objects.filter(is_active=True).order_by('name')
-
     return render(
         request,
         'members/reports/pt_sales.html',
@@ -759,7 +831,7 @@ def pt_sales_report(request):
             'date_to': date_to,
             'trainer_id': trainer_id,
             'search': search,
-            'trainers': trainers,
+            'trainers': _report_trainer_choices(),
             'can_export': _can_export_payment_reports(request.user),
         },
     )

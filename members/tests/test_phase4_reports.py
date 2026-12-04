@@ -7,18 +7,33 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
-from members.models import AttendanceRecord, Member, MemberMembership, PaymentHistory
+from members.models import (
+    AttendanceRecord,
+    Employee,
+    Member,
+    MemberMembership,
+    MembershipPackage,
+    PaymentHistory,
+)
 
 
 User = get_user_model()
 
 
-@override_settings(SECURE_SSL_REDIRECT=False)
+@override_settings(
+    SECURE_SSL_REDIRECT=False,
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+    EMAIL_HOST_PASSWORD='',
+    EMAIL_TIMEOUT=1,
+)
 class Phase4ReportsTests(TestCase):
     def setUp(self):
+        from unittest.mock import patch
+
         self.user = User.objects.create_superuser('report_admin', 'r@b.com', 'pass')
         self.client = Client()
-        self.client.force_login(self.user)
+        with patch('members.signals.send_login_logout_notification_email'):
+            self.client.force_login(self.user)
 
         self.active = Member.objects.create(
             reg_no='R1',
@@ -129,12 +144,155 @@ class Phase4ReportsTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'Active Member')
         self.assertContains(resp, '₹180.00')
+        self.assertContains(resp, 'name="from"')
+        self.assertContains(resp, 'name="to"')
+
+    def test_balance_due_date_filter(self):
+        PaymentHistory.objects.create(
+            member=self.active,
+            payment_date=date.today() - timedelta(days=40),
+            amount=Decimal('200.00'),
+            rem_amount=Decimal('50.00'),
+            payment_type='GYM',
+            payment_method='CASH',
+            invoice_number='INV-OLD-DUE',
+        )
+        today = date.today()
+        resp = self.client.get(
+            reverse('members:report_balance_due'),
+            {
+                'from': (today - timedelta(days=7)).isoformat(),
+                'to': today.isoformat(),
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'INV-R1')
+        self.assertNotContains(resp, 'INV-OLD-DUE')
+
+    def test_sales_extra_filters(self):
+        pkg = MembershipPackage.objects.create(
+            name='PT Pack',
+            category=MembershipPackage.CATEGORY_PT,
+            duration_value=1,
+            duration_unit=MembershipPackage.UNIT_MONTHS,
+            rack_rate=Decimal('5000.00'),
+            base_rate=Decimal('4000.00'),
+        )
+        trainer = Employee.objects.create(
+            name='Coach Filter',
+            phone='9900011111',
+            job_role=Employee.JOB_PERSONAL_TRAINER,
+            is_active=True,
+        )
+        period = MemberMembership.objects.create(
+            member=self.active,
+            membership_type='Gym',
+            program_type='PP',
+            plan='Monthly',
+            package=pkg,
+            trainer=trainer,
+            start_date=date.today() - timedelta(days=2),
+            end_date=date.today() + timedelta(days=28),
+        )
+        self.payment.period = period
+        self.payment.save(update_fields=['period'])
+
+        url = reverse('members:report_sales')
+        base = {
+            'from': (date.today() - timedelta(days=7)).isoformat(),
+            'to': date.today().isoformat(),
+        }
+        resp = self.client.get(url, {**base, 'tax': 'with'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'INV-R1')
+        self.assertContains(resp, 'name="tax"')
+        self.assertContains(resp, 'name="category"')
+        self.assertContains(resp, 'name="created_by"')
+        self.assertContains(resp, 'Closed by')
+
+        resp_tax_out = self.client.get(url, {**base, 'tax': 'without'})
+        self.assertNotContains(resp_tax_out, 'INV-R1')
+
+        resp_cat = self.client.get(url, {**base, 'category': MembershipPackage.CATEGORY_PT})
+        self.assertContains(resp_cat, 'INV-R1')
+        resp_cat_miss = self.client.get(
+            url, {**base, 'category': MembershipPackage.CATEGORY_GROUP}
+        )
+        self.assertNotContains(resp_cat_miss, 'INV-R1')
+
+        resp_trainer = self.client.get(url, {**base, 'trainer': str(trainer.pk)})
+        self.assertContains(resp_trainer, 'INV-R1')
+        # Trainer dropdown uses Employee.trainer_q — owners stay out.
+        owner = Employee.objects.create(
+            name='Owner Not Trainer',
+            phone='9900099999',
+            job_role=Employee.JOB_GYM_OWNER,
+            is_active=True,
+        )
+        self.assertContains(resp_trainer, 'Coach Filter')
+        self.assertNotContains(resp_trainer, 'Owner Not Trainer')
+        self.assertFalse(
+            Employee.objects.filter(Employee.trainer_q(), pk=owner.pk).exists()
+        )
+
+        resp_staff = self.client.get(url, {**base, 'created_by': str(self.user.pk)})
+        self.assertContains(resp_staff, 'INV-R1')
+
+        resp_type = self.client.get(url, {**base, 'type': 'RESALE'})
+        self.assertNotContains(resp_type, 'INV-R1')
+        self.assertContains(resp_type, 'value="RESALE"')
 
     def test_expired_report(self):
         resp = self.client.get(reverse('members:report_expired'))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'Expired Member')
         self.assertNotContains(resp, 'Active Member')
+        self.assertContains(resp, 'name="from"')
+        self.assertContains(resp, 'name="category"')
+        self.assertContains(resp, 'name="trainer"')
+
+    def test_expired_date_and_category_filters(self):
+        pkg = MembershipPackage.objects.create(
+            name='General Pack',
+            category=MembershipPackage.CATEGORY_GENERAL,
+            duration_value=1,
+            duration_unit=MembershipPackage.UNIT_MONTHS,
+            rack_rate=Decimal('2000.00'),
+            base_rate=Decimal('1500.00'),
+        )
+        expired_mm = MemberMembership.objects.filter(member=self.expired).first()
+        expired_mm.package = pkg
+        expired_mm.save(update_fields=['package'])
+
+        today = date.today()
+        resp = self.client.get(
+            reverse('members:report_expired'),
+            {
+                'from': (today - timedelta(days=20)).isoformat(),
+                'to': today.isoformat(),
+            },
+        )
+        self.assertContains(resp, 'R2')
+
+        resp_miss = self.client.get(
+            reverse('members:report_expired'),
+            {
+                'from': (today - timedelta(days=5)).isoformat(),
+                'to': today.isoformat(),
+            },
+        )
+        self.assertNotContains(resp_miss, 'R2')
+
+        resp_cat = self.client.get(
+            reverse('members:report_expired'),
+            {'category': MembershipPackage.CATEGORY_GENERAL},
+        )
+        self.assertContains(resp_cat, 'R2')
+        resp_cat_miss = self.client.get(
+            reverse('members:report_expired'),
+            {'category': MembershipPackage.CATEGORY_PT},
+        )
+        self.assertNotContains(resp_cat_miss, 'R2')
 
     def test_attendance_report(self):
         resp = self.client.get(reverse('members:report_attendance'))
@@ -153,6 +311,43 @@ class Phase4ReportsTests(TestCase):
         self.assertContains(resp, 'Active Member')
         self.assertContains(resp, 'R1')
         self.assertNotContains(resp, 'R2')
+        self.assertContains(resp, 'name="category"')
+        self.assertContains(resp, 'name="trainer"')
+
+    def test_due_membership_category_and_trainer(self):
+        today = date.today()
+        pkg = MembershipPackage.objects.create(
+            name='Due PT',
+            category=MembershipPackage.CATEGORY_PT,
+            duration_value=1,
+            duration_unit=MembershipPackage.UNIT_MONTHS,
+            rack_rate=Decimal('4000.00'),
+            base_rate=Decimal('3500.00'),
+        )
+        trainer = Employee.objects.create(
+            name='Due Coach',
+            phone='9900022222',
+            job_role=Employee.JOB_PERSONAL_TRAINER,
+            is_active=True,
+        )
+        mm = MemberMembership.objects.filter(member=self.active).first()
+        mm.package = pkg
+        mm.assigned_trainer = trainer
+        mm.save(update_fields=['package', 'assigned_trainer'])
+
+        url = reverse('members:report_due_membership')
+        params = {
+            'from': today.isoformat(),
+            'to': (today + timedelta(days=30)).isoformat(),
+            'category': MembershipPackage.CATEGORY_PT,
+            'trainer': str(trainer.pk),
+        }
+        resp = self.client.get(url, params)
+        self.assertContains(resp, 'Active Member')
+
+        params['category'] = MembershipPackage.CATEGORY_GROUP
+        resp_miss = self.client.get(url, params)
+        self.assertNotContains(resp_miss, 'Active Member')
 
     def test_due_membership_without_resale(self):
         today = date.today()

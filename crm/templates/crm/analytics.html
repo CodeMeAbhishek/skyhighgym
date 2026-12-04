@@ -207,7 +207,7 @@
                         <div class="list-group-item d-flex justify-content-between align-items-center">
                             <div>
                                 <strong>{{ lead.full_name }}</strong>
-                                <br><small class="text-muted">{{ lead.phone }} • {{ lead.created_at|date:"M d, Y" }}</small>
+                                <br><small class="text-muted">{{ lead.phone }} • {{ lead.created_at|date:"d-m-Y" }}</small>
                             </div>
                             <div>
                                 {% if lead.converted_to_member %}
@@ -411,7 +411,7 @@ const dailyCtx = document.getElementById('dailyChart').getContext('2d');
 new Chart(dailyCtx, {
     type: 'bar',
     data: {
-        labels: [{% for item in analytics.leads_by_day %}'{{ item.day|date:"M d" }}'{% if not forloop.last %},{% endif %}{% endfor %}],
+        labels: [{% for item in analytics.leads_by_day %}'{{ item.day|date:"d-m" }}'{% if not forloop.last %},{% endif %}{% endfor %}],
         datasets: [{
             label: 'Enquiries',
             data: [{% for item in analytics.leads_by_day %}{{ item.count }}{% if not forloop.last %},{% endif %}{% endfor %}],

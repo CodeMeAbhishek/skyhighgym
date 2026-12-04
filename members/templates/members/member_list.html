@@ -264,7 +264,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {% has_permission request.user 'PaymentHistory' 'add' as can_collect_dues %}
+                        {% has_permission request.user 'PaymentHistory' 'collect_dues' as can_collect_dues %}
                         {% has_permission request.user 'Member' 'change' as can_edit_member %}
                         {% has_permission request.user 'Member' 'delete' as can_delete_member %}
                         {% for member in members %}
@@ -394,13 +394,12 @@
                                     <div class="btn-group" role="group" aria-label="Actions for {{ member.name }}">
                                         {% if page_type == 'outstanding' %}
                                         {% if can_collect_dues and member.total_outstanding and member.total_outstanding > 0 %}
-                                        <form method="post" action="{% url 'members:collect_member_dues' member.pk %}" class="d-inline"
-                                              onsubmit="return confirm('Record payment of ₹{{ member.total_outstanding|floatformat:0 }} and clear pending dues for {{ member.name|escapejs }}?');">
-                                            {% csrf_token %}
-                                            <button type="submit" class="btn btn-sm btn-warning text-dark" title="Collect remaining ₹{{ member.total_outstanding|floatformat:0 }}" aria-label="Collect dues for {{ member.name }}">
-                                                <i class="fas fa-hand-holding-usd" aria-hidden="true"></i>
-                                            </button>
-                                        </form>
+                                        <a href="{% url 'members:collect_member_dues' member.pk %}?next={{ request.get_full_path|urlencode }}"
+                                           class="btn btn-sm btn-warning text-dark"
+                                           title="Collect remaining ₹{{ member.total_outstanding|floatformat:0 }}"
+                                           aria-label="Collect dues for {{ member.name }}">
+                                            <i class="fas fa-hand-holding-usd" aria-hidden="true"></i>
+                                        </a>
                                         {% endif %}
                                         {% endif %}
                                         {% if page_type == 'renewal' or page_type == 'expired' %}

@@ -337,6 +337,31 @@ USE_I18N = True
 
 USE_TZ = True
 
+# Human-visible dates across templates / localize: DD-MM-YYYY
+# Keep HTML <input type="date"> values as Y-m-d (browser requirement).
+DATE_FORMAT = 'd-m-Y'
+SHORT_DATE_FORMAT = 'd-m-Y'
+DATETIME_FORMAT = 'd-m-Y H:i'
+SHORT_DATETIME_FORMAT = 'd-m-Y H:i'
+YEAR_MONTH_FORMAT = 'm-Y'
+MONTH_DAY_FORMAT = 'd-m'
+# Accept typed dates in either display or ISO form (HTML5 date inputs still post Y-m-d).
+DATE_INPUT_FORMATS = [
+    '%d-%m-%Y',  # 04-12-2026
+    '%d/%m/%Y',  # 04/12/2026
+    '%Y-%m-%d',  # 2026-12-04 (HTML date / APIs)
+]
+DATETIME_INPUT_FORMATS = [
+    '%d-%m-%Y %H:%M:%S',
+    '%d-%m-%Y %H:%M',
+    '%d/%m/%Y %H:%M:%S',
+    '%d/%m/%Y %H:%M',
+    '%Y-%m-%d %H:%M:%S',
+    '%Y-%m-%d %H:%M',
+    '%Y-%m-%dT%H:%M:%S',
+    '%Y-%m-%dT%H:%M',
+]
+
 
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.0/howto/static-files/

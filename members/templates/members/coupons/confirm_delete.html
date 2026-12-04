@@ -8,7 +8,7 @@
     <p class="mb-2">
         {{ coupon.description|default:"No description" }} ·
         {% if coupon.discount_type == 'percentage' %}{{ coupon.value }}%{% else %}₹{{ coupon.value }}{% endif %} ·
-        valid until {{ coupon.valid_until|date:"d M Y" }}.
+        valid until {{ coupon.valid_until|date:"d-m-Y" }}.
     </p>
     <p class="text-muted small mb-3">Past payments that used this code keep the coupon code on the payment record. This cannot be undone.</p>
     <form method="post" class="d-flex gap-2">

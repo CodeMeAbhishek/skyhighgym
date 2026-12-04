@@ -259,7 +259,7 @@ def _end_date_label(membership) -> str:
     end = getattr(membership, 'end_date', None) if membership else None
     if not end:
         return 'soon'
-    return end.strftime('%d %b %Y')
+    return end.strftime('%d-%m-%Y')
 
 
 def template_name_for_stage(stage: int | None) -> str:

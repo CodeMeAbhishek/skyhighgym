@@ -985,12 +985,12 @@ class RenewalForm(forms.Form):
         ).filter(Employee.trainer_q()).order_by('name')
         self.fields['package'].label_from_instance = (
             lambda obj: (
-                f'{obj.get_category_display()} · {obj.name} — ₹{obj.base_rate} / '
+                f'{obj.get_category_display()} · {obj.name} — ₹{obj.rack_rate} / '
                 f'{obj.get_duration_display_label()}'
             )
         )
         self.fields['pp_package'].label_from_instance = (
-            lambda obj: f'{obj.name} — ₹{obj.base_rate} / {obj.get_duration_display_label()}'
+            lambda obj: f'{obj.name} — ₹{obj.rack_rate} / {obj.get_duration_display_label()}'
         )
         if member is not None and not self.is_bound:
             for key, value in member_sale_profile_initial(member).items():
@@ -1104,7 +1104,51 @@ class RenewalForm(forms.Form):
                     'rem_amount_due_date',
                     'Required when remaining amount is greater than 0.',
                 )
-        
+
+        from members.utils.package_pricing import (
+            assert_above_floor,
+            package_floor_price,
+            package_list_price,
+        )
+
+        if selected_program == 'GP' and cleaned_data.get('package') and not want_pp:
+            pkg = cleaned_data['package']
+            floor_msg = assert_above_floor(
+                list_total=package_list_price(pkg),
+                discount=cleaned_data.get('discount_amount'),
+                floor=package_floor_price(pkg),
+            )
+            if floor_msg:
+                self.add_error('discount_amount', floor_msg)
+        elif want_pp and cleaned_data.get('pp_package'):
+            pp = cleaned_data['pp_package']
+            if selected_program == 'PP':
+                # PP-only: no shared discount field — net = amount + rem.
+                net = (cleaned_data.get('pp_amount') or Decimal('0')) + (
+                    cleaned_data.get('pp_rem_amount') or Decimal('0')
+                )
+                floor_msg = assert_above_floor(
+                    net_amount=net,
+                    floor=package_floor_price(pp),
+                )
+                if floor_msg:
+                    self.add_error('pp_amount', floor_msg)
+            elif cleaned_data.get('package'):
+                # Combined GP+PP invoice: floor is sum of both package bases.
+                combined_list = (
+                    package_list_price(cleaned_data['package']) + package_list_price(pp)
+                )
+                combined_floor = (
+                    package_floor_price(cleaned_data['package']) + package_floor_price(pp)
+                )
+                floor_msg = assert_above_floor(
+                    list_total=combined_list,
+                    discount=cleaned_data.get('discount_amount'),
+                    floor=combined_floor,
+                )
+                if floor_msg:
+                    self.add_error('discount_amount', floor_msg)
+
         return cleaned_data
 
 class MembershipRenewalForm(forms.Form):
@@ -1610,7 +1654,7 @@ class UpgradeMembershipForm(forms.Form):
             qs = qs.exclude(pk=membership.package_id)
         self.fields['package'].queryset = qs
         self.fields['package'].label_from_instance = (
-            lambda p: f'{p.name} ({p.get_duration_display_label()}) · ₹{p.base_rate}'
+            lambda p: f'{p.name} ({p.get_duration_display_label()}) · ₹{p.rack_rate}'
         )
         if not self.is_bound:
             if self.member is not None:
@@ -1630,7 +1674,7 @@ class UpgradeMembershipForm(forms.Form):
                 if credit is not None:
                     due = max(
                         Decimal('0.00'),
-                        (first.base_rate or Decimal('0')) - (credit or Decimal('0')),
+                        (first.rack_rate or Decimal('0')) - (credit or Decimal('0')),
                     )
                     self.fields['amount_paid'].initial = due
 
@@ -1654,6 +1698,17 @@ class UpgradeMembershipForm(forms.Form):
             cleaned['discount_amount'] = Decimal('0.00')
         if cleaned.get('surcharge_amount') is None:
             cleaned['surcharge_amount'] = Decimal('0.00')
+        package = cleaned.get('package')
+        if package is not None:
+            from members.utils.package_pricing import assert_above_floor, package_floor_price, package_list_price
+
+            floor_msg = assert_above_floor(
+                list_total=package_list_price(package),
+                discount=cleaned.get('discount_amount'),
+                floor=package_floor_price(package),
+            )
+            if floor_msg:
+                self.add_error('discount_amount', floor_msg)
         return cleaned
 
 
@@ -2262,8 +2317,8 @@ class MembershipPackageForm(forms.ModelForm):
         labels = {
             'tax_rate_percent': 'GST rate (%)',
             'sort_order': 'Display order',
-            'rack_rate': 'List price (₹)',
-            'base_rate': 'Sell price (₹)',
+            'rack_rate': 'List / rack price (₹)',
+            'base_rate': 'Minimum sell price (₹)',
             'session_limit': 'Session limit',
             'upgrade_grace_days': 'Extra days after upgrade',
         }
@@ -2272,12 +2327,12 @@ class MembershipPackageForm(forms.ModelForm):
                 'Usually 18. When Apply taxes is checked on a sale, this rate is used '
                 'and shown on the invoice as CGST + SGST (half each).'
             ),
-            'sort_order': (
-                'Controls position in package lists and dropdowns. '
-                'Lower numbers appear first (e.g. 10 before 20).'
+            'sort_order': 'Position in lists and dropdowns. 1 = first, 2 = second, and so on.',
+            'rack_rate': 'Printed / MRP / catalogue price — default amount when selling.',
+            'base_rate': (
+                'Hard floor: sales cannot charge less than this after discount '
+                '(GymOWl Base Rate). Use ₹1 to allow deep discounts.'
             ),
-            'rack_rate': 'Printed / MRP price before any discount.',
-            'base_rate': 'Default amount suggested when selling this package.',
             'session_limit': 'Optional cap on visits (leave blank for unlimited).',
             'upgrade_grace_days': (
                 'Default extra access days added to the end date when a member upgrades '
@@ -2524,7 +2579,9 @@ class MemberRegistrationPlanForm(forms.Form):
             if start:
                 cleaned['membership_end_date'] = package.compute_end_date(start, add_on_days=add_on)
             cleaned['package_id'] = package.pk
-            cleaned['suggested_amount'] = package.base_rate
+            # Rack = list / prefill; base = hard floor (GymOWl).
+            cleaned['suggested_amount'] = package.rack_rate
+            cleaned['suggested_floor'] = package.base_rate
         elif cleaned.get('membership_plan') and start and not cleaned.get('membership_end_date'):
             from dateutil.relativedelta import relativedelta
             from datetime import timedelta
@@ -2560,7 +2617,8 @@ class MemberRegistrationPlanForm(forms.Form):
                 cleaned['pp_plan'] = pp_package.legacy_plan_label()
                 cleaned['pp_end_date'] = pp_package.compute_end_date(pp_start)
                 cleaned['pp_package_id'] = pp_package.pk
-                cleaned['suggested_pp_amount'] = pp_package.base_rate
+                cleaned['suggested_pp_amount'] = pp_package.rack_rate
+                cleaned['suggested_pp_floor'] = pp_package.base_rate
             elif program == 'PP' and not package:
                 self.add_error('package', 'Select a Personal Training package.')
             elif cleaned.get('add_pp') and not pp_package:
@@ -2653,8 +2711,9 @@ class MemberRegistrationPaymentForm(forms.Form):
         help_text='Optional free text printed under Comments on the invoice.',
     )
 
-    def __init__(self, *args, sale_list_total=None, apply_gst=None, **kwargs):
+    def __init__(self, *args, sale_list_total=None, sale_base_floor=None, apply_gst=None, **kwargs):
         self.sale_list_total = sale_list_total
+        self.sale_base_floor = sale_base_floor
         super().__init__(*args, **kwargs)
         for name, field in payment_extra_fields().items():
             self.fields[name] = field
@@ -2685,24 +2744,36 @@ class MemberRegistrationPaymentForm(forms.Form):
         if list_total is not None and discount > list_total:
             self.add_error('discount_amount', 'Discount cannot be more than the package price.')
         code = (cleaned.get('coupon_code') or '').strip()
-        if not code:
-            return cleaned
-        from django.core.exceptions import ValidationError as DjangoValidationError
-        from members.utils.coupons import apply_coupon_to_amounts, get_usable_coupon
+        if code:
+            from django.core.exceptions import ValidationError as DjangoValidationError
+            from members.utils.coupons import apply_coupon_to_amounts, get_usable_coupon
 
-        try:
-            coupon = get_usable_coupon(code)
-            new_amount, new_rem, discount = apply_coupon_to_amounts(
-                coupon, cleaned.get('amount'), cleaned.get('rem_amount')
+            try:
+                coupon = get_usable_coupon(code)
+                new_amount, new_rem, discount = apply_coupon_to_amounts(
+                    coupon, cleaned.get('amount'), cleaned.get('rem_amount')
+                )
+            except DjangoValidationError as exc:
+                msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
+                self.add_error('coupon_code', msg)
+                return cleaned
+            cleaned['amount'] = new_amount
+            cleaned['rem_amount'] = new_rem
+            cleaned['coupon_code'] = coupon.code
+            cleaned['discount_amount'] = discount
+            discount = cleaned['discount_amount'] or Decimal('0')
+
+        floor = getattr(self, 'sale_base_floor', None)
+        if floor is not None and list_total is not None:
+            from members.utils.package_pricing import assert_above_floor
+
+            floor_msg = assert_above_floor(
+                list_total=list_total,
+                discount=discount,
+                floor=floor,
             )
-        except DjangoValidationError as exc:
-            msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
-            self.add_error('coupon_code', msg)
-            return cleaned
-        cleaned['amount'] = new_amount
-        cleaned['rem_amount'] = new_rem
-        cleaned['coupon_code'] = coupon.code
-        cleaned['discount_amount'] = discount
+            if floor_msg:
+                self.add_error('discount_amount', floor_msg)
         return cleaned
 
 

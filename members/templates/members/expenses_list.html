@@ -84,7 +84,7 @@
             <tbody>
                 {% for exp in page_obj %}
                 <tr>
-                    <td class="text-nowrap">{{ exp.expense_date|date:"d M Y" }}</td>
+                    <td class="text-nowrap">{{ exp.expense_date|date:"d-m-Y" }}</td>
                     <td>{{ exp.get_category_display }}</td>
                     <td>{{ exp.description|default:"—"|truncatechars:60 }}</td>
                     <td>{{ exp.paid_to|default:"—" }}</td>

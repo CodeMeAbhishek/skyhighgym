@@ -163,7 +163,7 @@ def build_full_plan_text(*, member, plan, gym_name: str = 'SHG') -> str:
     lines: list[str] = [
         f'*{gym_name} - {kind_title}*',
         f'{member.reg_no} - {member.name}',
-        f'Date: {plan.created_at.strftime("%d %b %Y")}',
+        f'Date: {plan.created_at.strftime("%d-%m-%Y")}',
         '',
     ]
     if content.get('summary'):
@@ -322,7 +322,7 @@ def build_plan_docx_bytes(*, member, plan, gym_name: str = 'SHG', sources=None, 
 
     doc.add_heading(f'{gym_name} — {kind_title}', level=1)
     doc.add_paragraph(f'{member.reg_no} — {member.name}')
-    doc.add_paragraph(f'Date: {plan.created_at.strftime("%d %b %Y %H:%M")}')
+    doc.add_paragraph(f'Date: {plan.created_at.strftime("%d-%m-%Y %H:%M")}')
     if member.phone:
         doc.add_paragraph(f'Phone: {member.phone}')
     if member.email:

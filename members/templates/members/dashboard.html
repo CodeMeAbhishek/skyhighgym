@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load members_extras %}
+{% load members_extras auth_extras %}
 
 {% block title %}Admin Dashboard{% endblock %}
 
@@ -161,8 +161,11 @@
                 <label class="visually-hidden" for="dash_fu_type">Follow-up type</label>
                 <select name="fu_type" id="dash_fu_type" class="form-select form-select-sm" onchange="this.form.submit()">
                     <option value="all" {% if fu_type == 'all' %}selected{% endif %}>Follow up Type</option>
+                    <option value="balance_due" {% if fu_type == 'balance_due' %}selected{% endif %}>Balance Due</option>
                     <option value="membership renewal" {% if fu_type == 'membership renewal' %}selected{% endif %}>Membership Renewal</option>
                     <option value="crm follow up" {% if fu_type == 'crm follow up' %}selected{% endif %}>CRM Follow Up</option>
+                    <option value="expired_membership" {% if fu_type == 'expired_membership' %}selected{% endif %}>Expired Membership</option>
+                    <option value="birthday" {% if fu_type == 'birthday' %}selected{% endif %}>Birthday</option>
                 </select>
                 <label class="visually-hidden" for="dash_fu_per_page">Rows per page</label>
                 <select name="fu_per_page" id="dash_fu_per_page" class="form-select form-select-sm" onchange="this.form.submit()">
@@ -200,7 +203,7 @@
                         {% if row.phone %}<div><a href="tel:{{ row.phone }}" class="small">{{ row.phone }}</a></div>{% endif %}
                     </td>
                     <td>{{ row.follow_up_type }}</td>
-                    <td class="text-nowrap">{{ row.when|date:"d M, Y g:i A" }}</td>
+                    <td class="text-nowrap">{{ row.when|date:"d-m-Y g:i A" }}</td>
                     <td>
                         <span class="badge {% if row.score == 'HOT' %}bg-danger{% elif row.score == 'WARM' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ row.status }}</span>
                     </td>
@@ -221,6 +224,18 @@
                                     </form>
                                 </li>
                                 {% else %}
+                                {% if row.kind == 'balance_due' and row.member_id %}
+                                {% has_permission request.user 'PaymentHistory' 'collect_dues' as dash_can_collect_dues %}
+                                {% if dash_can_collect_dues %}
+                                <li>
+                                    <a class="dropdown-item text-warning"
+                                       href="{% url 'members:collect_member_dues' row.member_id %}?next={% url 'dashboard' %}%3Ffrom%3D{{ range_from|date:'Y-m-d' }}%26to%3D{{ range_to|date:'Y-m-d' }}">
+                                        <i class="fas fa-hand-holding-usd me-1" aria-hidden="true"></i> Collect dues
+                                    </a>
+                                </li>
+                                {% endif %}
+                                <li><a class="dropdown-item" href="{% url 'members:incomplete_info_members' %}">Open dues list</a></li>
+                                {% endif %}
                                 <li><a class="dropdown-item" href="{% url 'members:member_detail' row.member_id %}#notes">Followup Response</a></li>
                                 <li>
                                     {% if row.kind == 'renewal' %}

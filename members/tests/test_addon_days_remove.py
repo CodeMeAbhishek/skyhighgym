@@ -4,7 +4,12 @@ from datetime import date, timedelta
 
 from django.test import TestCase
 
-from members.membership_addon import apply_addon_days, imported_addon_baseline, remove_addon_days
+from members.membership_addon import (
+    apply_addon_days,
+    imported_addon_baseline,
+    membership_remark_for_display,
+    remove_addon_days,
+)
 from members.models import Member, MemberMembership
 
 
@@ -49,3 +54,36 @@ class AddonDaysRemoveBaselineTests(TestCase):
         self.assertEqual(self.membership.end_date, self.base_end)
         self.assertEqual(self.membership.add_on_days, 48)
         self.assertEqual(result['after']['days_removed'], 0)
+
+    def test_remark_ui_hides_addon_logs_keeps_last_other_line(self):
+        apply_addon_days(self.membership, 50, unit='days', remark='promo')
+        self.membership.refresh_from_db()
+        # Full notes still logged (import + add-on line).
+        self.assertIn('Add-on days (imported): 48', self.membership.notes)
+        self.assertIn('Add-on +50 day', self.membership.notes)
+        # UI shows only last non–add-on line.
+        self.assertEqual(
+            membership_remark_for_display(self.membership.notes),
+            'GymOWl membership 1',
+        )
+
+    def test_remark_ui_empty_when_only_addon_logs(self):
+        self.assertEqual(
+            membership_remark_for_display(
+                'Add-on days (imported): 48\n'
+                'Add-on +10 days (10 calendar days) → end 2026-11-19.\n'
+                'Removed add-on days (10). End date → 2026-11-09.'
+            ),
+            '',
+        )
+
+    def test_remark_ui_last_non_addon_change(self):
+        notes = (
+            'GymOWl membership 1\n'
+            'Add-on +5 days (5 calendar days) → end 2026-11-14.\n'
+            'Upgraded from A → B; credit ₹100.'
+        )
+        self.assertEqual(
+            membership_remark_for_display(notes),
+            'Upgraded from A → B; credit ₹100.',
+        )

@@ -37,7 +37,7 @@
                 <tbody>
                     {% for cmd in biometric_commands %}
                     <tr>
-                        <td class="text-nowrap">{{ cmd.created_at|date:"d M, Y H:i" }}</td>
+                        <td class="text-nowrap">{{ cmd.created_at|date:"d-m-Y H:i" }}</td>
                         <td>{{ cmd.get_action_display }}</td>
                         <td>{{ cmd.get_status_display }}</td>
                         <td>{% if cmd.requested_by %}{{ cmd.requested_by.get_full_name|default:cmd.requested_by.username }}{% endif %}</td>

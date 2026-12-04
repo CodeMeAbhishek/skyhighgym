@@ -11,8 +11,8 @@
         </div>
         {% if can_export %}
         <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-outline-success btn-sm" href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}&method={{ payment_method }}&type={{ payment_type }}&search={{ search|urlencode }}&format=xlsx"><i class="fas fa-file-excel" aria-hidden="true"></i> Excel</a>
-            <a class="btn btn-outline-secondary btn-sm" href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}&method={{ payment_method }}&type={{ payment_type }}&search={{ search|urlencode }}&format=csv"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
+            <a class="btn btn-outline-success btn-sm" href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}&method={{ payment_method }}&type={{ payment_type }}&tax={{ tax }}&category={{ category }}&trainer={{ trainer_id }}&created_by={{ created_by }}&search={{ search|urlencode }}&format=xlsx"><i class="fas fa-file-excel" aria-hidden="true"></i> Excel</a>
+            <a class="btn btn-outline-secondary btn-sm" href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}&method={{ payment_method }}&type={{ payment_type }}&tax={{ tax }}&category={{ category }}&trainer={{ trainer_id }}&created_by={{ created_by }}&search={{ search|urlencode }}&format=csv"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
         </div>
         {% endif %}
     </div>
@@ -29,6 +29,32 @@
                     <input type="date" class="form-control" id="to" name="to" value="{{ date_to|date:'Y-m-d' }}">
                 </div>
                 <div class="col-6 col-md-2">
+                    <label class="form-label" for="tax">Tax</label>
+                    <select class="form-select" id="tax" name="tax">
+                        <option value="">All</option>
+                        <option value="with" {% if tax == 'with' %}selected{% endif %}>With GST</option>
+                        <option value="without" {% if tax == 'without' %}selected{% endif %}>Without GST</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="category">Membership type</label>
+                    <select class="form-select" id="category" name="category">
+                        <option value="">All</option>
+                        {% for value, label in category_choices %}
+                        <option value="{{ value }}" {% if category == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="type">Sale type</label>
+                    <select class="form-select" id="type" name="type">
+                        <option value="">All</option>
+                        {% for value, label in type_choices %}
+                        <option value="{{ value }}" {% if payment_type == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
                     <label class="form-label" for="method">Method</label>
                     <select class="form-select" id="method" name="method">
                         <option value="">All</option>
@@ -37,20 +63,33 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-6 col-md-2">
-                    <label class="form-label" for="type">Type</label>
-                    <select class="form-select" id="type" name="type">
-                        <option value="">All</option>
-                        <option value="GYM" {% if payment_type == 'GYM' %}selected{% endif %}>Gym</option>
-                        <option value="PP" {% if payment_type == 'PP' %}selected{% endif %}>PP</option>
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="trainer">Trainer</label>
+                    <select class="form-select" id="trainer" name="trainer">
+                        <option value="">All trainers</option>
+                        {% for t in trainers %}
+                        <option value="{{ t.pk }}" {% if trainer_id == t.pk|stringformat:"s" %}selected{% endif %}>{{ t.name }}</option>
+                        {% endfor %}
                     </select>
                 </div>
-                <div class="col-12 col-md-3">
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="created_by">Closed by</label>
+                    <select class="form-select" id="created_by" name="created_by">
+                        <option value="">All staff</option>
+                        {% for u in staff_choices %}
+                        <option value="{{ u.pk }}" {% if created_by == u.pk|stringformat:"s" %}selected{% endif %}>
+                            {{ u.get_full_name|default:u.username }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12 col-md-4">
                     <label class="form-label" for="search">Search</label>
                     <input type="search" class="form-control" id="search" name="search" value="{{ search }}" placeholder="Name, reg, invoice" autocomplete="off" data-member-live-search="1" data-member-live-enter="submit" data-member-live-dest="profile">
                 </div>
-                <div class="col-12 col-md-1">
-                    <button type="submit" class="btn btn-primary w-100"><i class="fas fa-arrow-right" aria-hidden="true"></i> Go</button>
+                <div class="col-12 col-md-2 d-flex flex-wrap gap-2">
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-filter" aria-hidden="true"></i> Apply</button>
+                    <a class="btn btn-outline-secondary" href="{% url 'members:report_sales' %}">Clear</a>
                 </div>
             </form>
         </div>
@@ -109,7 +148,7 @@
             <tbody>
                 {% for p in page_obj %}
                 <tr>
-                    <td class="text-nowrap">{{ p.payment_date|date:"d M Y" }}</td>
+                    <td class="text-nowrap">{{ p.payment_date|date:"d-m-Y" }}</td>
                     <td>{{ p.invoice_number|default:"—" }}</td>
                     <td>
                         <a href="{% url 'members:member_detail' p.member.pk %}">{{ p.member.name }}</a>
@@ -135,6 +174,6 @@
         </table>
     </div>
 
-        {% include "members/reports/_pagination.html" with aria_label="Sales report pages" %}
+    {% include "members/reports/_pagination.html" with aria_label="Sales report pages" %}
 </div>
 {% endblock %}

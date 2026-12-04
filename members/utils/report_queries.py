@@ -62,6 +62,9 @@ def sales_payments_qs(
     payment_method: str = '',
     payment_type: str = '',
     created_by: str | int | None = None,
+    category: str = '',
+    trainer_id: str | int | None = None,
+    tax: str = '',
     search: str = '',
 ):
     """
@@ -71,7 +74,10 @@ def sales_payments_qs(
     - payment_date: date_from / date_to
     - invoice: invoice_from / invoice_to on Coalesce(invoice_date, payment_date)
     - due: due_from / due_to on rem_amount_due_date (GymOWl Due Date)
-    - created_by: staff user id who recorded the payment
+    - created_by: staff user id who recorded the payment (GymOWl Closed By)
+    - category: package category (GymOWl Membership Type)
+    - trainer_id: period trainer / assigned_trainer
+    - tax: with | without (CGST+SGST)
     """
     date_from, date_to = normalize_date_bounds(date_from, date_to)
     invoice_from, invoice_to = normalize_date_bounds(invoice_from, invoice_to)
@@ -79,7 +85,14 @@ def sales_payments_qs(
 
     qs = (
         PaymentHistory.objects.filter(refers_to__isnull=True)
-        .select_related('member', 'period', 'period__package', 'created_by')
+        .select_related(
+            'member',
+            'period',
+            'period__package',
+            'period__trainer',
+            'period__assigned_trainer',
+            'created_by',
+        )
         .order_by('-payment_date', '-pk')
     )
     if date_from is not None:
@@ -112,11 +125,27 @@ def sales_payments_qs(
             Q(payment_method=method) | Q(pk__in=split_pks)
         ).distinct()
     ptype = (payment_type or '').strip().upper()
-    if ptype in {'GYM', 'PP'}:
+    valid_types = {c[0] for c in PaymentHistory.PAYMENT_TYPE_CHOICES}
+    if ptype in valid_types:
         qs = qs.filter(payment_type=ptype)
     created_by_raw = str(created_by or '').strip()
     if created_by_raw.isdigit():
         qs = qs.filter(created_by_id=int(created_by_raw))
+    cat = (category or '').strip().upper()
+    if cat:
+        qs = qs.filter(period__package__category=cat)
+    trainer_raw = str(trainer_id or '').strip()
+    if trainer_raw.isdigit():
+        tid = int(trainer_raw)
+        qs = qs.filter(Q(period__assigned_trainer_id=tid) | Q(period__trainer_id=tid))
+    tax_mode = (tax or '').strip().lower()
+    if tax_mode == 'with':
+        qs = qs.filter(Q(cgst_amount__gt=0) | Q(sgst_amount__gt=0))
+    elif tax_mode == 'without':
+        qs = qs.filter(
+            Q(cgst_amount__isnull=True) | Q(cgst_amount=0),
+            Q(sgst_amount__isnull=True) | Q(sgst_amount=0),
+        )
     term = (search or '').strip()
     if term:
         qs = qs.filter(
@@ -229,7 +258,10 @@ def apply_payment_hub_kpi(qs, kpi: str):
     if key == 'renewal':
         return _renewal_payments_qs(qs), key
     if key == 'due_paid':
-        return qs.filter(notes__istartswith=BALANCE_PAYMENT_NOTE_PREFIX), key
+        return qs.filter(
+            Q(clears_payment__isnull=False)
+            | Q(notes__istartswith=BALANCE_PAYMENT_NOTE_PREFIX)
+        ), key
     return qs, key
 
 
@@ -252,7 +284,10 @@ def payment_hub_kpis(base_qs) -> dict[str, Any]:
     renewal_amount = _sum_amount(renewal_qs)
     renewal_count = renewal_qs.count()
 
-    due_paid_qs = base_qs.filter(notes__istartswith=BALANCE_PAYMENT_NOTE_PREFIX)
+    due_paid_qs = base_qs.filter(
+        Q(clears_payment__isnull=False)
+        | Q(notes__istartswith=BALANCE_PAYMENT_NOTE_PREFIX)
+    )
     due_paid_amount = _sum_amount(due_paid_qs)
     due_paid_count = due_paid_qs.count()
 
@@ -268,13 +303,27 @@ def payment_hub_kpis(base_qs) -> dict[str, Any]:
     }
 
 
-def balance_due_rows(*, search: str = '') -> tuple[list[dict[str, Any]], Decimal]:
-    """Members with rem_amount > 0 on non-refund payments."""
+def balance_due_rows(
+    *,
+    search: str = '',
+    date_from: Optional[date] = None,
+    date_to: Optional[date] = None,
+) -> tuple[list[dict[str, Any]], Decimal]:
+    """Members with rem_amount > 0 on non-refund payments.
+
+    Optional date_from/date_to limit which due payments are included (GymOWl
+    Balance Due date window on the payment date).
+    """
+    date_from, date_to = normalize_date_bounds(date_from, date_to)
     dues_qs = (
         PaymentHistory.objects.filter(refers_to__isnull=True, rem_amount__gt=0)
         .select_related('member', 'period')
         .order_by('member__name', '-payment_date')
     )
+    if date_from is not None:
+        dues_qs = dues_qs.filter(payment_date__gte=date_from)
+    if date_to is not None:
+        dues_qs = dues_qs.filter(payment_date__lte=date_to)
     term = (search or '').strip()
     if term:
         dues_qs = dues_qs.filter(
@@ -302,14 +351,35 @@ def balance_due_rows(*, search: str = '') -> tuple[list[dict[str, Any]], Decimal
     return rows, grand_total
 
 
-def expired_members_qs(*, search: str = ''):
+def expired_members_qs(
+    *,
+    search: str = '',
+    date_from: Optional[date] = None,
+    date_to: Optional[date] = None,
+    category: str = '',
+    trainer_id: str | int | None = None,
+):
     """Members with past membership and no current/future (non-transferred) period."""
+    date_from, date_to = normalize_date_bounds(date_from, date_to)
     qs = (
         Member.objects.all()
         .annotate(**get_member_list_annotations())
         .filter(has_past_any=True, has_current_or_future_any=False)
         .order_by('-latest_past_end_any', 'name')
     )
+    if date_from is not None:
+        qs = qs.filter(latest_past_end_any__gte=date_from)
+    if date_to is not None:
+        qs = qs.filter(latest_past_end_any__lte=date_to)
+    cat = (category or '').strip().upper()
+    if cat:
+        qs = qs.filter(memberships__package__category=cat).distinct()
+    trainer_raw = str(trainer_id or '').strip()
+    if trainer_raw.isdigit():
+        tid = int(trainer_raw)
+        qs = qs.filter(
+            Q(memberships__assigned_trainer_id=tid) | Q(memberships__trainer_id=tid)
+        ).distinct()
     term = (search or '').strip()
     if term:
         qs = qs.filter(
@@ -317,7 +387,12 @@ def expired_members_qs(*, search: str = ''):
             | Q(reg_no__icontains=term)
             | Q(phone__icontains=term)
         )
-    return qs.prefetch_related('memberships', 'memberships__package')
+    return qs.prefetch_related(
+        'memberships',
+        'memberships__package',
+        'memberships__trainer',
+        'memberships__assigned_trainer',
+    )
 
 
 def expired_member_row(member) -> dict[str, Any]:
@@ -410,12 +485,16 @@ def due_membership_qs(
     without_resale: bool = False,
     exclude_upcoming: bool = False,
     search: str = '',
+    category: str = '',
+    trainer_id: str | int | None = None,
 ):
     """
     Membership periods whose end_date falls in [date_from, date_to].
 
     - without_resale: exclude members who already have a RESALE payment
     - exclude_upcoming: exclude periods that have not started yet (start_date > today)
+    - category: package category (GymOWl Membership Type)
+    - trainer_id: assigned_trainer or trainer
     """
     date_from, date_to = normalize_date_bounds(date_from, date_to)
     today = timezone.now().date()
@@ -446,6 +525,15 @@ def due_membership_qs(
             member_id=OuterRef('member_id'),
         )
         qs = qs.annotate(_has_resale=Exists(resale_members)).filter(_has_resale=False)
+
+    cat = (category or '').strip().upper()
+    if cat:
+        qs = qs.filter(package__category=cat)
+
+    trainer_raw = str(trainer_id or '').strip()
+    if trainer_raw.isdigit():
+        tid = int(trainer_raw)
+        qs = qs.filter(Q(assigned_trainer_id=tid) | Q(trainer_id=tid))
 
     term = (search or '').strip()
     if term:
@@ -654,7 +742,7 @@ def pt_sales_row(membership: MemberMembership) -> dict[str, Any]:
             if not invoice and pay.invoice_number:
                 invoice = pay.invoice_number
     if amount == 0 and package is not None:
-        amount = package.base_rate or package.rack_rate or Decimal('0')
+        amount = package.rack_rate or package.base_rate or Decimal('0')
 
     sessions = package.session_limit if package is not None else None
     today = timezone.localdate()

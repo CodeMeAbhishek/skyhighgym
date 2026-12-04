@@ -12,20 +12,27 @@ from classes.models import ClassBooking, GroupClass
 from crm.bootstrap import ensure_crm_defaults
 from crm.models import CRMSettings, Lead, LeadFollowUp, LeadSource, LeadStatus
 from crm.services.conversion import mark_lead_converted
-from members.models import Employee, Member
+from members.models import Employee, Member, PaymentHistory
 
 
 User = get_user_model()
 
 
-@override_settings(SECURE_SSL_REDIRECT=False)
+@override_settings(
+    SECURE_SSL_REDIRECT=False,
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+    EMAIL_HOST_PASSWORD='',
+)
 class Phase6CrmTests(TestCase):
     def setUp(self):
+        from unittest.mock import patch
+
         ensure_crm_defaults(force_check=True)
         self.user = User.objects.create_superuser('crm_admin', 'c@b.com', 'pass')
         self.agent = User.objects.create_user('agent1', 'a@b.com', 'pass')
         self.client = Client()
-        self.client.force_login(self.user)
+        with patch('members.signals.send_login_logout_notification_email'):
+            self.client.force_login(self.user)
         self.source = LeadSource.objects.filter(is_active=True).first()
         self.status = LeadStatus.objects.filter(name__iexact='New').first()
         settings = CRMSettings.get_settings()
@@ -84,6 +91,47 @@ class Phase6CrmTests(TestCase):
         self.assertContains(resp, 'Queue Lead')
         self.assertContains(resp, 'Total Follow Ups')
         self.assertNotContains(resp, 'Due today')
+
+    def test_balance_due_followups_on_dashboard_and_queue(self):
+        from crm.services.followup_queue import build_followup_rows
+
+        member = Member.objects.create(
+            reg_no='DUE1',
+            name='Due Member',
+            phone='+919900011100',
+        )
+        PaymentHistory.objects.create(
+            member=member,
+            payment_date=date.today() - timedelta(days=3),
+            amount=Decimal('5000.00'),
+            rem_amount=Decimal('1500.00'),
+            rem_amount_due_date=date.today(),
+            payment_type='GYM',
+            payment_method='CASH',
+        )
+        rows = build_followup_rows(
+            user=self.user,
+            today=date.today(),
+            follow_type='balance_due',
+            date_from=date.today(),
+            date_to=date.today(),
+        )
+        self.assertTrue(any(r['kind'] == 'balance_due' and r['member_id'] == member.pk for r in rows))
+        self.assertTrue(any('Outstanding ₹1500' in (r.get('comment') or '') for r in rows))
+
+        dash = self.client.get(
+            reverse('dashboard'),
+            {'from': date.today().isoformat(), 'to': date.today().isoformat(), 'fu_type': 'balance_due'},
+        )
+        self.assertEqual(dash.status_code, 200)
+        self.assertContains(dash, 'Due Member')
+        self.assertContains(dash, 'Balance Due')
+        self.assertContains(dash, 'Collect dues')
+
+        queue = self.client.get(reverse('crm:follow_up_queue'), {'follow_type': 'balance_due'})
+        self.assertEqual(queue.status_code, 200)
+        self.assertContains(queue, 'Due Member')
+        self.assertContains(queue, 'Collect dues')
 
     def test_mark_lead_converted_sets_status(self):
         lead = Lead.objects.create(

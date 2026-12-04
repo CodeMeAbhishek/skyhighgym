@@ -29,9 +29,9 @@
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
     <div>
         <h2 class="mb-1">Saved {{ plan.get_kind_display|lower }} plan</h2>
-        <p class="text-muted mb-0">{{ member.reg_no }} — {{ member.name }} · {{ plan.created_at|date:"d M Y H:i" }}</p>
+        <p class="text-muted mb-0">{{ member.reg_no }} — {{ member.name }} · {{ plan.created_at|date:"d-m-Y H:i" }}</p>
         {% if plan.emailed_at %}
-        <p class="small text-muted mb-0">Last emailed {{ plan.emailed_at|date:"d M Y H:i" }}</p>
+        <p class="small text-muted mb-0">Last emailed {{ plan.emailed_at|date:"d-m-Y H:i" }}</p>
         {% endif %}
     </div>
     <div class="d-flex gap-2 flex-wrap">

@@ -37,7 +37,7 @@
                     {% for cell in week %}
                     {% if cell %}
                     <td><span class="profile-day profile-day-{{ cell.status }}{% if cell.is_today %} is-today{% endif %}"
-                              title="{{ cell.date|date:'D, d M Y' }} — {{ cell.status }}">{{ cell.day }}</span></td>
+                              title="{{ cell.date|date:'d-m-Y' }} — {{ cell.status }}">{{ cell.day }}</span></td>
                     {% else %}
                     <td></td>
                     {% endif %}
@@ -55,7 +55,7 @@
                 <tbody>
                     {% for punch in recent_punches %}
                     <tr>
-                        <td class="text-nowrap">{{ punch.punched_at|date:"d M, Y H:i" }}</td>
+                        <td class="text-nowrap">{{ punch.punched_at|date:"d-m-Y H:i" }}</td>
                         <td>{{ punch.verify_label }}</td>
                         <td class="small text-muted text-nowrap">{% if punch.device_role %}{{ punch.device_role }} · {% endif %}{{ punch.device_label|default:"" }}</td>
                     </tr>

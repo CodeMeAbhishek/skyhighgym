@@ -76,7 +76,9 @@
                        id="{{ picker_id }}-pkg-{{ pkg.pk }}"
                        value="{{ pkg.pk }}"
                        {% if selected_package_id and selected_package_id|stringformat:"s" == pkg.pk|stringformat:"s" %}checked{% endif %}
-                       data-base-rate="{{ pkg.base_rate }}"
+                       data-rack-rate="{{ pkg.rack_rate }}"
+                       data-base-rate="{{ pkg.rack_rate }}"
+                       data-floor-rate="{{ pkg.base_rate }}"
                        data-grace-days="{{ pkg.upgrade_grace_days|default:0 }}"
                        data-category="{{ pkg.category }}"
                        data-label="{{ pkg.name }} ({{ pkg.get_duration_display_label }})">
@@ -90,7 +92,7 @@
                 {% endif %}
               </td>
               <td>{{ pkg.get_duration_display_label }}</td>
-              <td class="text-end">₹{{ pkg.base_rate }}</td>
+              <td class="text-end">₹{{ pkg.rack_rate }}</td>
             </tr>
             {% endfor %}
           </tbody>

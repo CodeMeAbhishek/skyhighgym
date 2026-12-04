@@ -1165,7 +1165,7 @@ def _parse_followup_date(raw: str):
     raw = (raw or '').strip()
     if not raw:
         return None
-    for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%d-%m-%Y'):
+    for fmt in ('%Y-%m-%d', '%d-%m-%Y', '%d-%m-%Y'):
         try:
             return datetime.strptime(raw, fmt).date()
         except ValueError:
@@ -1222,6 +1222,7 @@ def follow_up_queue(request):
         dismissed_renewal=set(session.get('dash_renewal_fu_done') or []),
         dismissed_birthday=set(session.get('fu_birthday_done') or []),
         dismissed_expired=set(session.get('fu_expired_done') or []),
+        dismissed_balance_due=set(session.get('fu_balance_due_done') or []),
     )
     page_obj = Paginator(rows, filters['per_page']).get_page(request.GET.get('page'))
     q = request.GET.copy()
@@ -1268,6 +1269,7 @@ def follow_up_export(request):
         dismissed_renewal=set(session.get('dash_renewal_fu_done') or []),
         dismissed_birthday=set(session.get('fu_birthday_done') or []),
         dismissed_expired=set(session.get('fu_expired_done') or []),
+        dismissed_balance_due=set(session.get('fu_balance_due_done') or []),
     )
 
     wb = Workbook()
@@ -1281,7 +1283,7 @@ def follow_up_export(request):
         ws.cell(row=1, column=col, value=h)
     for i, row in enumerate(rows, 2):
         when = row.get('when')
-        when_s = when.strftime('%d %b, %Y %I:%M %p') if when else ''
+        when_s = when.strftime('%d-%m-%Y %I:%M %p') if when else ''
         ws.cell(row=i, column=1, value=when_s)
         ws.cell(row=i, column=2, value=row.get('status_label') or '')
         ws.cell(row=i, column=3, value=row.get('follow_up_type') or '')
@@ -1320,7 +1322,7 @@ def follow_up_history(request, follow_up_id):
     items = []
     for ix in follow_up.lead.interactions.order_by('-created_at')[:20]:
         items.append({
-            'when': ix.created_at.strftime('%d %b %Y %H:%M'),
+            'when': ix.created_at.strftime('%d-%m-%Y %H:%M'),
             'type': ix.get_interaction_type_display(),
             'subject': ix.subject or '',
             'description': ix.description or '',
@@ -1332,7 +1334,7 @@ def follow_up_history(request, follow_up_id):
         if not (fu.notes or '').strip():
             continue
         items.append({
-            'when': (fu.completed_at or fu.scheduled_date).strftime('%d %b %Y %H:%M'),
+            'when': (fu.completed_at or fu.scheduled_date).strftime('%d-%m-%Y %H:%M'),
             'type': 'Follow Up',
             'subject': fu.get_convertibility_display() if fu.convertibility else '',
             'description': fu.notes,
@@ -1434,6 +1436,7 @@ def _mark_synthetic_done(session, kind: str, member_id: int) -> bool:
         'renewal': 'dash_renewal_fu_done',
         'birthday': 'fu_birthday_done',
         'expired': 'fu_expired_done',
+        'balance_due': 'fu_balance_due_done',
     }
     session_key = key_map.get(kind)
     if not session_key or not member_id:
@@ -1491,7 +1494,7 @@ def synthetic_follow_up_response(request):
     key = _synthetic_history_key(kind, member_id)
     items = list(hist.get(key) or [])
     items.insert(0, {
-        'when': timezone.localtime().strftime('%d %b %Y %H:%M'),
+        'when': timezone.localtime().strftime('%d-%m-%Y %H:%M'),
         'type': 'Follow Up',
         'subject': data['customer_response'][:200],
         'description': data['customer_remarks'],

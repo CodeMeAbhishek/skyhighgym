@@ -306,6 +306,51 @@ class SplitPaymentPermissionTests(TestCase):
         self.assertFalse(hk_payment.get('split_payment', False))
 
 
+class CollectDuesAndMembershipOpsPermissionTests(TestCase):
+
+    def test_collect_dues_and_membership_ops_in_fallback(self):
+        from members.enhanced_permissions import EXTENDED_FALLBACK
+        self.assertEqual(EXTENDED_FALLBACK.get('collect_dues'), 'add')
+        self.assertEqual(EXTENDED_FALLBACK.get('upgrade'), 'change')
+        self.assertEqual(EXTENDED_FALLBACK.get('transfer'), 'change')
+        self.assertEqual(EXTENDED_FALLBACK.get('freeze'), 'change')
+        self.assertEqual(EXTENDED_FALLBACK.get('addon'), 'change')
+
+    def test_access_control_lists_new_actions(self):
+        from members.staff_views import _ACTION_LABELS, _PERM_ACTIONS
+        for action in ('collect_dues', 'upgrade', 'transfer', 'freeze', 'addon'):
+            self.assertIn(action, _PERM_ACTIONS)
+            self.assertIn(action, _ACTION_LABELS)
+
+    def test_front_desk_preset_grants_collect_dues(self):
+        from members.enhanced_permissions import _JOB_ROLE_PERMISSIONS
+        pay = _JOB_ROLE_PERMISSIONS['Front Desk']['PaymentHistory']
+        self.assertTrue(pay.get('collect_dues'))
+        mm = _JOB_ROLE_PERMISSIONS['Front Desk']['MemberMembership']
+        self.assertTrue(mm.get('upgrade'))
+        self.assertTrue(mm.get('transfer'))
+        self.assertTrue(mm.get('freeze'))
+        # Add-on days: Gym Owner / Admin only
+        self.assertFalse(mm.get('addon'))
+
+    def test_receptionist_collect_dues_but_not_upgrade(self):
+        from members.enhanced_permissions import _JOB_ROLE_PERMISSIONS
+        pay = _JOB_ROLE_PERMISSIONS['Receptionist']['PaymentHistory']
+        self.assertTrue(pay.get('collect_dues'))
+        mm = _JOB_ROLE_PERMISSIONS['Receptionist']['MemberMembership']
+        self.assertFalse(mm.get('upgrade'))
+        self.assertFalse(mm.get('transfer'))
+        self.assertFalse(mm.get('freeze'))
+        self.assertFalse(mm.get('addon'))
+
+    def test_addon_days_owner_only_in_presets(self):
+        from members.enhanced_permissions import _JOB_ROLE_PERMISSIONS
+        self.assertTrue(_JOB_ROLE_PERMISSIONS['Gym Owner']['MemberMembership'].get('addon'))
+        self.assertFalse(_JOB_ROLE_PERMISSIONS['Branch Manager']['MemberMembership'].get('addon'))
+        self.assertFalse(_JOB_ROLE_PERMISSIONS['Front Desk']['MemberMembership'].get('addon'))
+        self.assertFalse(_JOB_ROLE_PERMISSIONS['Receptionist']['MemberMembership'].get('addon', False))
+
+
 # ---------------------------------------------------------------------------
 # 6. Invoice log: one row per mode with proportional tax
 # ---------------------------------------------------------------------------

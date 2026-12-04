@@ -103,7 +103,7 @@
             <tbody>
                 {% for shift in page_obj %}
                 <tr>
-                    <td class="text-nowrap">{{ shift.work_date|date:"d M Y" }}</td>
+                    <td class="text-nowrap">{{ shift.work_date|date:"d-m-Y" }}</td>
                     <td>{{ shift.employee.name }}</td>
                     <td>
                         {% if shift.employee.is_shift_time %}

@@ -1,15 +1,17 @@
-"""Unified Follow Up rows: CRM LeadFollowUp + member renewal / birthday / expired."""
+"""Unified Follow Up rows: CRM LeadFollowUp + member renewal / birthday / expired / balance due."""
 
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
-from django.db.models import Min, Q
+from django.db.models import Min, Q, Sum
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from crm.models import LeadFollowUp
-from members.models import Member, MemberMembership
+from members.models import Member, MemberMembership, PaymentHistory
 
 # GymOWl Follow Type labels (filter UI parity)
 GYMOWL_FOLLOW_TYPES = [
@@ -47,7 +49,7 @@ def _matches_follow_type(follow_type_l: str, *, kind: str, type_label: str) -> b
     kind_l = (kind or '').strip().lower()
 
     mapping = {
-        'balance_due': (),  # no generator yet
+        'balance_due': ('balance_due',),
         'enquiry': ('crm',),
         'feedback': (),
         'membership_renewal': ('renewal',),
@@ -81,10 +83,11 @@ def _row_when_date(when) -> date | None:
 # Staff call order: hottest first, then soonest due, then work type, then name
 _HEAT_RANK = {'HOT': 0, 'WARM': 1, 'COLD': 2}
 _KIND_RANK = {
-    'expired': 0,   # already lapsed — call first
-    'birthday': 1,  # same-day goodwill
-    'renewal': 2,   # ending soon
-    'crm': 3,       # enquiry / scheduled CRM
+    'balance_due': 0,  # money owed — collect first
+    'expired': 1,      # already lapsed
+    'birthday': 2,     # same-day goodwill
+    'renewal': 3,      # ending soon
+    'crm': 4,          # enquiry / scheduled CRM
 }
 
 
@@ -116,16 +119,19 @@ def build_followup_rows(
     dismissed_renewal: set | None = None,
     dismissed_birthday: set | None = None,
     dismissed_expired: set | None = None,
+    dismissed_balance_due: set | None = None,
     include_crm: bool = True,
     include_renewal: bool = True,
     include_birthday: bool = True,
     include_expired: bool = True,
+    include_balance_due: bool = True,
 ) -> list[dict[str, Any]]:
     today = today or timezone.localdate()
     now = timezone.now()
     dismissed_renewal = dismissed_renewal or set()
     dismissed_birthday = dismissed_birthday or set()
     dismissed_expired = dismissed_expired or set()
+    dismissed_balance_due = dismissed_balance_due or set()
     rows: list[dict[str, Any]] = []
     follow_type_l = _norm_type(follow_type)
     convertibility_u = (convertibility or '').strip().upper()
@@ -448,6 +454,85 @@ def build_followup_rows(
                             if end == today
                             else f'Membership ended on {end.strftime("%d-%m-%Y")}' if end else 'Membership expired'
                         ),
+                        'allocate': '—',
+                        'scheduled_by': 'System',
+                        'lead_id': None,
+                        'lead_pk': None,
+                        'member_id': m.pk,
+                        'source': '—',
+                        'lead_status': '—',
+                        'lead_status_color': '#6c757d',
+                        'obj': None,
+                    }
+                    if _passes_common(row):
+                        rows.append(row)
+
+        if include_balance_due and _matches_follow_type(
+            follow_type_l, kind='balance_due', type_label='Balance Due'
+        ):
+            if not allocate_to_me and not (assigned_to and assigned_to.isdigit()):
+                # Unpaid rem on sale payments. Stamp on rem_amount_due_date when set;
+                # otherwise show on "today" so Dashboard always surfaces open dues.
+                dues = (
+                    PaymentHistory.objects.filter(
+                        refers_to__isnull=True,
+                        rem_amount__gt=0,
+                    )
+                    .values('member_id')
+                    .annotate(
+                        total_due=Coalesce(Sum('rem_amount'), Decimal('0')),
+                        earliest_due=Min('rem_amount_due_date'),
+                    )
+                    .order_by('earliest_due', 'member_id')
+                )
+                member_ids = [d['member_id'] for d in dues if d['member_id']]
+                members_by_id = {
+                    m.pk: m
+                    for m in Member.objects.filter(pk__in=member_ids).only('id', 'name', 'phone')
+                }
+                for d in dues[:300]:
+                    mid = d['member_id']
+                    if not mid or mid in dismissed_balance_due:
+                        continue
+                    m = members_by_id.get(mid)
+                    if not m:
+                        continue
+                    total_due = d['total_due'] or Decimal('0')
+                    if total_due <= 0:
+                        continue
+                    due_day = d['earliest_due'] or today
+                    # Date-scoped queues: due-date in range, or undated dues when today is in range.
+                    if date_scoped:
+                        if d['earliest_due'] is not None:
+                            if due_day < date_from or due_day > date_to:
+                                continue
+                        elif not (date_from <= today <= date_to):
+                            continue
+                        if d['earliest_due'] is None:
+                            due_day = today
+                    when = _aware_end_of_day(due_day)
+                    amt = f'{total_due:.0f}' if total_due == total_due.to_integral_value() else f'{total_due}'
+                    if d['earliest_due']:
+                        comment = (
+                            f'Outstanding ₹{amt} — collect by {d["earliest_due"].strftime("%d-%m-%Y")}'
+                        )
+                    else:
+                        comment = f'Outstanding ₹{amt} — no due date set'
+                    row = {
+                        'kind': 'balance_due',
+                        'pk': f'due-{m.pk}',
+                        'name': m.name,
+                        'phone': m.phone or '',
+                        'follow_up_type': 'Balance Due',
+                        'follow_up_type_key': 'BALANCE_DUE',
+                        'when': when,
+                        'due_on': due_day,
+                        'status_label': _status_for_when(when, False),
+                        'convertibility': 'HOT',
+                        'convertibility_display': 'Hot',
+                        'score': 'HOT',
+                        'comment': comment,
+                        'amount_due': total_due,
                         'allocate': '—',
                         'scheduled_by': 'System',
                         'lead_id': None,

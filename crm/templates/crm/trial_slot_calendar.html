@@ -68,7 +68,7 @@
     </form>
 
     <p class="text-muted small mb-2">
-        Week of {{ week_start|date:"d M Y" }} – {{ week_end|date:"d M Y" }}
+        Week of {{ week_start|date:"d-m-Y" }} – {{ week_end|date:"d-m-Y" }}
         · {{ slot_count_week }} slot{{ slot_count_week|pluralize }}
     </p>
 
@@ -77,13 +77,13 @@
         <a class="trial-day-chip{% if day.is_focus %} is-focus{% endif %}{% if day.is_today %} is-today{% endif %}"
            href="?week={{ week_start|date:'Y-m-d' }}&amp;day={{ day.date|date:'Y-m-d' }}&amp;show={{ show }}">
             <div class="trial-day-label small">{{ day.date|date:"D" }}</div>
-            <div class="fw-semibold">{{ day.date|date:"d M" }}</div>
+            <div class="fw-semibold">{{ day.date|date:"d-m" }}</div>
             <div class="small text-muted">{{ day.slots|length }} slot{{ day.slots|length|pluralize }}</div>
         </a>
         {% endfor %}
     </div>
 
-    <h3 class="h5 mb-2">{{ focus_day|date:"l, d M Y" }}</h3>
+    <h3 class="h5 mb-2">{{ focus_day|date:"d-m-Y" }}</h3>
 
     {% if day_slots %}
     <div class="table-responsive">

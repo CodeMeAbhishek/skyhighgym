@@ -46,11 +46,19 @@
     </div>
 
     {% has_permission request.user 'Member' 'renew' as rail_can_renew %}
+    {% has_permission request.user 'PaymentHistory' 'collect_dues' as rail_can_collect_dues %}
     {% if rail_can_renew %}
     <a href="{% url 'members:renew_member' member.pk %}"
-       class="btn member-rail-cta mb-4 text-nowrap"
+       class="btn member-rail-cta mb-3 text-nowrap"
        style="background-color: var(--rail-accent); color: var(--rail-accent-text);">
         <i class="fas fa-plus me-1" aria-hidden="true"></i> Add to New Sale
+    </a>
+    {% endif %}
+    {% if rail_can_collect_dues and member_outstanding_dues and member_outstanding_dues > 0 %}
+    <a href="{% url 'members:collect_member_dues' member.pk %}?next={{ request.path|urlencode }}"
+       class="btn btn-warning text-dark w-100 text-nowrap mb-4">
+        <i class="fas fa-hand-holding-usd me-1" aria-hidden="true"></i>
+        Collect dues ₹{{ member_outstanding_dues|floatformat:0 }}
     </a>
     {% endif %}
 

@@ -191,13 +191,19 @@
       return;
     }
     var pk = radio.value;
-    var base = parseFloat((meta[pk] && meta[pk].base_rate) || radio.getAttribute('data-base-rate')) || 0;
+    var list = parseFloat((meta[pk] && meta[pk].rack_rate) || radio.getAttribute('data-rack-rate') || radio.getAttribute('data-base-rate')) || 0;
+    var floor = parseFloat((meta[pk] && meta[pk].base_rate) || radio.getAttribute('data-floor-rate') || '0') || 0;
     var discount = Math.max(0, num(discountEl));
+    var maxDiscount = Math.max(0, Math.round((list - floor) * 100) / 100);
+    if (floor > 0 && discount > maxDiscount) {
+      discount = maxDiscount;
+      if (discountEl) discountEl.value = discount.toFixed(2);
+    }
     var surcharge = Math.max(0, num(surchargeEl));
-    var due = Math.max(0, Math.round((base - credit - discount + surcharge) * 100) / 100);
+    var due = Math.max(0, Math.round((list - credit - discount + surcharge) * 100) / 100);
     if (preview) {
       preview.textContent =
-        'Selected ₹' + base.toFixed(2) +
+        'Selected ₹' + list.toFixed(2) +
         ' − credit ₹' + credit.toFixed(2) +
         ' − discount ₹' + discount.toFixed(2) +
         ' + surcharge ₹' + surcharge.toFixed(2) +

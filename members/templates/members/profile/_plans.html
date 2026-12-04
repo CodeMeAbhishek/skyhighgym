@@ -25,7 +25,7 @@
             <tbody>
                 {% for plan in member_plans %}
                 <tr>
-                    <td class="text-nowrap">{{ plan.created_at|date:"d M, Y" }}</td>
+                    <td class="text-nowrap">{{ plan.created_at|date:"d-m-Y" }}</td>
                     <td>{{ plan.get_kind_display }}</td>
                     {% if plan_kind == plan_kind_diet %}
                     <td>{% if plan.calories %}{{ plan.calories }} kcal{% endif %}</td>

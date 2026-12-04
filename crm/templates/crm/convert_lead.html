@@ -27,7 +27,7 @@
                         <strong>Source:</strong> {{ lead.source.name }}<br>
                         <strong>Status:</strong> {{ lead.status.name }}<br>
                         <strong>Interest:</strong> {{ lead.get_score_tier_display }}<br>
-                        <strong>Created:</strong> {{ lead.created_at|date:"M d, Y" }}
+                        <strong>Created:</strong> {{ lead.created_at|date:"d-m-Y" }}
                     </div>
                 </div>
                 {% if lead.interested_in %}

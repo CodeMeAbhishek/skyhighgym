@@ -210,7 +210,7 @@
                         <td><a href="{% url 'members:member_detail' referred_by.pk %}">{{ referred_by.name }}</a></td>
                         <td>Referred this member</td>
                         <td>{% if own_referral_reward %}{{ own_referral_reward.get_status_display }}{% endif %}</td>
-                        <td>{% if own_referral_reward %}{{ own_referral_reward.applied_at|date:"d M, Y" }}{% endif %}</td>
+                        <td>{% if own_referral_reward %}{{ own_referral_reward.applied_at|date:"d-m-Y" }}{% endif %}</td>
                     </tr>
                     {% endif %}
                     {% for other in referrals_made %}
@@ -218,7 +218,7 @@
                         <td><a href="{% url 'members:member_detail' other.pk %}">{{ other.name }}</a></td>
                         <td>Referred by this member</td>
                         <td>{% if other.referral_reward %}{{ other.referral_reward.get_status_display }}{% endif %}</td>
-                        <td>{% if other.referral_reward %}{{ other.referral_reward.applied_at|date:"d M, Y" }}{% endif %}</td>
+                        <td>{% if other.referral_reward %}{{ other.referral_reward.applied_at|date:"d-m-Y" }}{% endif %}</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -248,7 +248,7 @@
                     {% for booking in group_bookings %}
                     <tr>
                         <td>{{ booking.group_class.name }}</td>
-                        <td class="text-nowrap">{{ booking.group_class.session_date|date:"d M, Y" }}</td>
+                        <td class="text-nowrap">{{ booking.group_class.session_date|date:"d-m-Y" }}</td>
                         <td class="text-nowrap">{{ booking.group_class.start_time|time:"H:i" }}–{{ booking.group_class.end_time|time:"H:i" }}</td>
                         <td>{% if booking.group_class.instructor %}{{ booking.group_class.instructor.name }}{% endif %}</td>
                         <td>{{ booking.get_status_display }}</td>

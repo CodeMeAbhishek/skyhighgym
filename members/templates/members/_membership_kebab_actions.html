@@ -6,11 +6,15 @@
 {% has_permission request.user 'MemberMembership' 'change' as can_edit_membership %}
 {% has_permission request.user 'MemberMembership' 'delete' as can_delete_membership %}
 {% has_permission request.user 'MemberMembership' 'convert' as can_convert_membership %}
+{% has_permission request.user 'MemberMembership' 'upgrade' as can_upgrade_membership %}
+{% has_permission request.user 'MemberMembership' 'transfer' as can_transfer_membership %}
+{% has_permission request.user 'MemberMembership' 'freeze' as can_freeze_membership %}
+{% has_permission request.user 'MemberMembership' 'addon' as can_addon_membership %}
 {% has_permission request.user 'Member' 'renew' as can_renew_member %}
 {% has_permission request.user 'MemberMembership' 'view' as can_view_membership_sections %}
 {% with whatsapp_link=membership_whatsapp_links|get_item:m.pk %}
 {% with m_active=m.get_status %}
-{% if can_edit_membership or can_delete_membership or can_convert_membership or can_renew_member or whatsapp_link or can_view_membership_sections %}
+{% if can_edit_membership or can_delete_membership or can_convert_membership or can_renew_member or can_upgrade_membership or can_transfer_membership or can_freeze_membership or can_addon_membership or whatsapp_link or can_view_membership_sections %}
 <div class="dropdown d-inline-block">
     <button type="button"
             class="btn btn-sm btn-link text-secondary px-2"
@@ -31,7 +35,7 @@
             </a>
         </li>
         {% endif %}
-        {% if can_edit_membership and not m.transferred_to and m_active != 'Expired' and m_active != 'Expired - Transferred' and m_active != 'Unknown' %}
+        {% if can_freeze_membership and not m.transferred_to and m_active != 'Expired' and m_active != 'Expired - Transferred' and m_active != 'Unknown' %}
             {% if m.is_suspended or m.freeze_pending %}
             <li>
                 <a class="dropdown-item" href="{% url 'members:unfreeze_membership' member.pk m.pk %}">
@@ -83,16 +87,16 @@
             </a>
         </li>
         {% endif %}
-        {% if can_edit_membership and not m.transferred_to and m_active != 'Expired - Transferred' and m_active != 'Unknown' %}
+        {% if not m.transferred_to and m_active != 'Expired - Transferred' and m_active != 'Unknown' %}
         {% if m_active != 'Expired' %}
-        {% if gym.allow_upgrade_membership %}
+        {% if can_upgrade_membership and gym.allow_upgrade_membership %}
         <li>
             <a class="dropdown-item" href="{% url 'members:upgrade_membership' member.pk m.pk %}">
                 <i class="fas fa-level-up-alt fa-fw me-2" aria-hidden="true"></i> Upgrade
             </a>
         </li>
         {% endif %}
-        {% if membership_settings.allow_freeze_membership and not m.is_suspended and not m.freeze_pending %}
+        {% if can_freeze_membership and membership_settings.allow_freeze_membership and not m.is_suspended and not m.freeze_pending %}
         <li>
             <a class="dropdown-item" href="{% url 'members:freeze_membership' member.pk m.pk %}">
                 <i class="fas fa-snowflake fa-fw me-2" aria-hidden="true"></i> Freeze
@@ -100,7 +104,7 @@
         </li>
         {% endif %}
         {% endif %}
-        {% if gym.allow_addon_days %}
+        {% if can_addon_membership and gym.allow_addon_days %}
         <li>
             <a class="dropdown-item" href="{% url 'members:addon_membership_days' member.pk m.pk %}">
                 <i class="fas fa-calendar-plus fa-fw me-2" aria-hidden="true"></i> Add-On Days
@@ -115,7 +119,7 @@
             </a>
         </li>
         {% endif %}
-        {% if can_edit_membership and not m.transferred_to and gym.allow_transfer_membership %}
+        {% if can_transfer_membership and not m.transferred_to and gym.allow_transfer_membership %}
         <li>
             <a class="dropdown-item" href="{% url 'members:transfer_membership' member.pk m.pk %}">
                 <i class="fas fa-arrow-right fa-fw me-2" aria-hidden="true"></i> Transfer

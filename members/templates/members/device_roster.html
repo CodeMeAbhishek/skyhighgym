@@ -95,7 +95,7 @@
             <span class="text-muted small">User</span>
             {% endif %}
           </td>
-          <td class="text-muted small text-nowrap">{{ row.synced_at|date:"d M Y, H:i" }}</td>
+          <td class="text-muted small text-nowrap">{{ row.synced_at|date:"d-m-Y H:i" }}</td>
           <td>
             {% if row.matched_member %}
             <a href="{% url 'members:member_biometric' row.matched_member.pk %}" class="btn btn-xs btn-outline-secondary" style="font-size:0.75rem;padding:2px 7px;">

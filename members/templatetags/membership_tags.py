@@ -316,3 +316,10 @@ def get_item(mapping, key):
         return mapping.get(key)
     except Exception:
         return None
+
+
+@register.filter
+def membership_remark_display(notes):
+    """Last non–add-on note line for the memberships Remark column (DB notes unchanged)."""
+    from members.membership_addon import membership_remark_for_display
+    return membership_remark_for_display(notes)

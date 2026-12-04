@@ -69,6 +69,7 @@ def _package_meta_json() -> str:
         str(p.pk): {
             'duration_value': p.duration_value,
             'duration_unit': p.duration_unit,
+            'rack_rate': str(p.rack_rate),
             'base_rate': str(p.base_rate),
             'program_type': p.program_type,
             'legacy_plan': p.legacy_plan_label(),
@@ -190,18 +191,23 @@ def member_registration_wizard(request):
     )
 
     sale_list_total = Decimal('0')
+    sale_base_floor = Decimal('0')
     if request.method == 'POST' and plan_form.is_valid():
         cd = plan_form.cleaned_data
         sale_list_total = Decimal(str(cd.get('suggested_amount') or 0))
+        sale_base_floor = Decimal(str(cd.get('suggested_floor') or 0))
         if cd.get('program_selection') == 'PP':
             sale_list_total = Decimal(str(cd.get('suggested_amount') or cd.get('suggested_pp_amount') or 0))
+            sale_base_floor = Decimal(str(cd.get('suggested_floor') or cd.get('suggested_pp_floor') or 0))
         elif cd.get('add_pp'):
             sale_list_total += Decimal(str(cd.get('suggested_pp_amount') or 0))
+            sale_base_floor += Decimal(str(cd.get('suggested_pp_floor') or 0))
 
     can_apply_discount = has_model_permission(request.user, 'PaymentHistory', 'discount')
     payment_form = MemberRegistrationPaymentForm(
         request.POST or None,
         sale_list_total=sale_list_total,
+        sale_base_floor=sale_base_floor,
         apply_gst=bool(gym_profile.apply_gst),
     )
 

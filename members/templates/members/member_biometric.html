@@ -173,7 +173,7 @@
               {% elif du.privilege > 0 %}<span class="badge bg-info text-dark">Level {{ du.privilege }}</span>
               {% else %}<span class="badge bg-secondary">User</span>{% endif %}
             </td>
-            <td class="text-muted small">{{ du.synced_at|date:"d M Y, H:i" }}</td>
+            <td class="text-muted small">{{ du.synced_at|date:"d-m-Y H:i" }}</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -230,7 +230,7 @@
         <tbody>
           {% for cmd in commands %}
           <tr>
-            <td class="text-muted small text-nowrap">{{ cmd.created_at|date:"d M, H:i" }}</td>
+            <td class="text-muted small text-nowrap">{{ cmd.created_at|date:"d-m-Y H:i" }}</td>
             <td>
               {% if cmd.action == 'ENROLL' %}<span class="badge bg-success">Registered</span>
               {% elif cmd.action == 'BLOCK' %}<span class="badge bg-danger">Suspended</span>

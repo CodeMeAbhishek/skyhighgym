@@ -39,7 +39,7 @@
                 <small class="text-muted">
                     <strong>Member:</strong> {{ lead.converted_to_member.name }}<br>
                     <strong>Registration no.:</strong> {{ lead.converted_to_member.reg_no }}<br>
-                    <strong>Joined:</strong> {{ lead.converted_at|date:"M d, Y H:i" }}
+                    <strong>Joined:</strong> {{ lead.converted_at|date:"d-m-Y H:i" }}
                 </small>
             </div>
         {% endif %}
@@ -131,7 +131,7 @@
                         <span class="badge text-bg-warning text-dark">Booked · awaiting confirm</span>
                         {% endif %}
                         {% if lead.trial_start_date %}
-                        <div class="small text-muted mt-1">{{ lead.trial_start_date|date:"d M Y" }}{% if lead.trial_end_date and lead.trial_end_date != lead.trial_start_date %} – {{ lead.trial_end_date|date:"d M Y" }}{% endif %}</div>
+                        <div class="small text-muted mt-1">{{ lead.trial_start_date|date:"d-m-Y" }}{% if lead.trial_end_date and lead.trial_end_date != lead.trial_start_date %} – {{ lead.trial_end_date|date:"d-m-Y" }}{% endif %}</div>
                         {% endif %}
                         <div class="mt-1">
                             <a class="small" href="{% url 'crm:trial_management' %}">Trial list</a>
@@ -145,14 +145,14 @@
 
                 <div class="mb-3">
                     <strong>Created:</strong><br>
-                    {{ lead.created_at|date:"M d, Y H:i" }}
+                    {{ lead.created_at|date:"d-m-Y H:i" }}
                     <br><small class="text-muted">{{ lead.days_since_created }} days ago</small>
                 </div>
                 
                 {% if lead.last_contacted %}
                 <div class="mb-3">
                     <strong>Last Contacted:</strong><br>
-                    {{ lead.last_contacted|date:"M d, Y H:i" }}
+                    {{ lead.last_contacted|date:"d-m-Y H:i" }}
                     {% if lead.days_since_last_contact %}
                         <br><small class="text-muted">{{ lead.days_since_last_contact }} days ago</small>
                     {% endif %}
@@ -259,7 +259,7 @@
                                     {% endif %}
                                 </div>
                                 <div class="text-end">
-                                    <small class="text-muted">{{ interaction.created_at|date:"M d, Y H:i" }}</small>
+                                    <small class="text-muted">{{ interaction.created_at|date:"d-m-Y H:i" }}</small>
                                     <br><small class="text-muted">by {{ interaction.created_by.username }}</small>
                                 </div>
                             </div>
@@ -293,7 +293,7 @@
                             </div>
                             <div class="text-end">
                                 {% if task.due_date %}
-                                    <small class="text-muted">{{ task.due_date|date:"M d, Y H:i" }}</small>
+                                    <small class="text-muted">{{ task.due_date|date:"d-m-Y H:i" }}</small>
                                     {% if task.is_overdue %}
                                         <br><small class="text-danger">Overdue</small>
                                     {% endif %}
@@ -326,7 +326,7 @@
                     {% for follow_up in follow_ups %}
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <div>
-                            <strong>{{ follow_up.scheduled_date|date:"M d, Y H:i" }}</strong>
+                            <strong>{{ follow_up.scheduled_date|date:"d-m-Y H:i" }}</strong>
                             {% if follow_up.notes %}
                                 <br><small class="text-muted">{{ follow_up.notes }}</small>
                             {% endif %}

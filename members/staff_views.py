@@ -578,25 +578,29 @@ def staff_shift_edit(request, pk):
 
 # Ordered list of (model_name, display_label) for the permission matrix rows
 _PERM_MODELS = [
-    ('Member',           'Members'),
-    ('PaymentHistory',   'Payments & Billing'),
-    ('MemberMembership', 'Memberships'),
-    ('MemberPlan',       'Pricing Plans'),
-    ('Lead',             'CRM / Leads'),
-    ('Employee',         'Team / Employees'),
-    ('StaffShift',       'Staff Shifts'),
-    ('Expense',          'Expenses'),
-    ('Coupon',           'Coupons / Discounts'),
-    ('MemberReportCard', 'Report Cards'),
-    ('AttendanceRecord', 'Attendance'),
-    ('AuditLog',         'Audit Log'),
-    ('ActivityLog',      'Activity Log'),
+    ('Member',             'Members'),
+    ('PaymentHistory',     'Payments & Billing'),
+    ('MemberMembership',   'Memberships'),
+    ('MembershipPackage',  'Membership Packages'),
+    ('MemberPlan',         'Pricing Plans'),
+    ('Lead',               'CRM / Leads'),
+    ('Employee',           'Team / Employees'),
+    ('StaffShift',         'Staff Shifts'),
+    ('Expense',            'Expenses'),
+    ('Coupon',             'Coupons / Discounts'),
+    ('MemberReportCard',   'Report Cards'),
+    ('AttendanceRecord',   'Attendance'),
+    ('AuditLog',           'Audit Log'),
+    ('ActivityLog',        'Activity Log'),
 ]
 
 # Actions shown per module (column headers)
-_PERM_ACTIONS = ['view', 'add', 'change', 'delete', 'export', 'audit',
-                 'renew', 'edit_profile', 'refund', 'invoice', 'discount', 'split_payment',
-                 'convert', 'generate', 'email', 'bulk_email', 'manage']
+_PERM_ACTIONS = [
+    'view', 'add', 'change', 'delete', 'export', 'audit',
+    'renew', 'edit_profile', 'refund', 'invoice', 'discount', 'split_payment',
+    'collect_dues', 'upgrade', 'transfer', 'freeze', 'addon',
+    'convert', 'generate', 'email', 'bulk_email', 'manage',
+]
 
 # Human-readable labels for action columns
 _ACTION_LABELS = {
@@ -604,6 +608,8 @@ _ACTION_LABELS = {
     'export': 'Export', 'audit': 'Audit', 'renew': 'Renew',
     'edit_profile': 'Edit Profile', 'refund': 'Refund', 'invoice': 'Invoice',
     'discount': 'Discount', 'split_payment': 'Split Payment',
+    'collect_dues': 'Collect Dues',
+    'upgrade': 'Upgrade', 'transfer': 'Transfer', 'freeze': 'Freeze', 'addon': 'Add-on Days',
     'convert': 'Convert', 'generate': 'Generate',
     'email': 'Email', 'bulk_email': 'Bulk Email', 'manage': 'Manage',
 }

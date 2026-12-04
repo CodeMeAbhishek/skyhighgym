@@ -18,12 +18,16 @@ from members.models import MembershipPackage
 _LEGACY_PACKAGE_NAMES = ('Imported Plan', 'GYM WORKOUT(4 days)')
 
 
-def _can_manage_packages(user) -> bool:
-    return (
-        user.is_superuser
-        or has_model_permission(user, 'MemberMembership', 'change')
-        or has_model_permission(user, 'Member', 'add')
-    )
+def _can_view_packages(user) -> bool:
+    return user.is_superuser or has_model_permission(user, 'MembershipPackage', 'view')
+
+
+def _can_add_packages(user) -> bool:
+    return user.is_superuser or has_model_permission(user, 'MembershipPackage', 'add')
+
+
+def _can_change_packages(user) -> bool:
+    return user.is_superuser or has_model_permission(user, 'MembershipPackage', 'change')
 
 
 def _catalogue_qs():
@@ -48,14 +52,23 @@ def _category_counts() -> list[dict]:
 @login_required
 @require_http_methods(['GET'])
 def package_list(request):
-    if not _can_manage_packages(request.user):
-        raise PermissionDenied('You do not have permission to manage packages.')
+    if not _can_view_packages(request.user):
+        raise PermissionDenied('You do not have permission to view membership packages.')
     from django.core.paginator import Paginator
 
     # Default: show active + inactive so Deactivate flips the row to Activate.
     # ?active=1 = active packages only. Legacy ?all=1 still means "show all".
+    # Category: GymOWl always lands on General Training (plan_type=1). Same here —
+    # omit category → GENERAL_TRAINING. Pass category=all to list every category.
     active_only = request.GET.get('active') == '1' and request.GET.get('all') != '1'
-    category = (request.GET.get('category') or '').strip()
+    raw_category = (request.GET.get('category') or '').strip()
+    valid_categories = {key for key, _label in MembershipPackage.CATEGORY_CHOICES}
+    if raw_category == 'all':
+        category = ''
+    elif raw_category in valid_categories:
+        category = raw_category
+    else:
+        category = MembershipPackage.CATEGORY_GENERAL
     q = (request.GET.get('q') or '').strip()
 
     qs = _catalogue_qs().order_by('sort_order', 'name', 'duration_value')
@@ -77,6 +90,8 @@ def package_list(request):
             'category': category,
             'q': q,
             'category_cards': _category_counts(),
+            'can_add_package': _can_add_packages(request.user),
+            'can_change_package': _can_change_packages(request.user),
         },
     )
 
@@ -84,8 +99,8 @@ def package_list(request):
 @login_required
 @require_http_methods(['GET', 'POST'])
 def package_create(request):
-    if not _can_manage_packages(request.user):
-        raise PermissionDenied('You do not have permission to manage packages.')
+    if not _can_add_packages(request.user):
+        raise PermissionDenied('You do not have permission to add membership packages.')
     form = MembershipPackageForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
         pkg = form.save()
@@ -94,33 +109,52 @@ def package_create(request):
     return render(
         request,
         'members/package_form.html',
-        {'form': form, 'title': 'Add membership package'},
+        {
+            'form': form,
+            'title': 'Add membership package',
+            'can_save': True,
+        },
     )
 
 
 @login_required
 @require_http_methods(['GET', 'POST'])
 def package_edit(request, pk):
-    if not _can_manage_packages(request.user):
-        raise PermissionDenied('You do not have permission to manage packages.')
+    if not _can_view_packages(request.user):
+        raise PermissionDenied('You do not have permission to view membership packages.')
+    can_change = _can_change_packages(request.user)
     pkg = get_object_or_404(MembershipPackage, pk=pk)
-    form = MembershipPackageForm(request.POST or None, instance=pkg)
-    if request.method == 'POST' and form.is_valid():
-        pkg = form.save()
-        messages.success(request, f'Package “{pkg.name}” updated.')
-        return redirect('members:package_list')
+    form = MembershipPackageForm(
+        request.POST or None if can_change else None,
+        instance=pkg,
+    )
+    if not can_change:
+        for field in form.fields.values():
+            field.disabled = True
+    if request.method == 'POST':
+        if not can_change:
+            raise PermissionDenied('You do not have permission to edit membership packages.')
+        if form.is_valid():
+            pkg = form.save()
+            messages.success(request, f'Package “{pkg.name}” updated.')
+            return redirect('members:package_list')
     return render(
         request,
         'members/package_form.html',
-        {'form': form, 'title': f'Edit package: {pkg.name}', 'package': pkg},
+        {
+            'form': form,
+            'title': f'Edit package: {pkg.name}',
+            'package': pkg,
+            'can_save': can_change,
+        },
     )
 
 
 @login_required
 @require_http_methods(['POST'])
 def package_toggle_active(request, pk):
-    if not _can_manage_packages(request.user):
-        raise PermissionDenied('You do not have permission to manage packages.')
+    if not _can_change_packages(request.user):
+        raise PermissionDenied('You do not have permission to edit membership packages.')
     pkg = get_object_or_404(MembershipPackage, pk=pk)
     pkg.is_active = not pkg.is_active
     pkg.save(update_fields=['is_active', 'updated_at'])

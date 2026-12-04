@@ -1323,7 +1323,7 @@
             {# Permissions used across GymOWl-aligned groups #}
             {% has_permission user 'Lead' 'view' as can_view_crm %}
             {% has_permission user 'Member' 'view' as can_view_members_nav %}
-            {% has_permission user 'Member' 'add' as can_manage_packages_nav %}
+            {% has_permission user 'MembershipPackage' 'view' as can_manage_packages_nav %}
             {% has_permission user 'AttendanceRecord' 'view' as can_view_attendance %}
             {% has_permission user 'PaymentHistory' 'view' as can_view_payment_reports %}
             {% has_permission user 'Expense' 'view' as can_view_expenses %}
@@ -1826,7 +1826,8 @@
           input.type = visible ? 'text' : 'password';
           var icon = btn.querySelector('i');
           if (icon) {
-            icon.className = visible ? 'fas fa-eye-slash' : 'fas fa-eye';
+            // Closed eye = hidden; open eye = visible.
+            icon.className = visible ? 'fas fa-eye' : 'fas fa-eye-slash';
           }
           btn.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
           btn.setAttribute('aria-pressed', visible ? 'true' : 'false');
@@ -1839,17 +1840,27 @@
             btn.dataset.toggleBound = '1';
             btn.setAttribute('type', 'button');
             btn.setAttribute('aria-pressed', 'false');
+            // Ensure default matches closed/hidden state.
+            var targetId = btn.getAttribute('data-target');
+            var input = targetId ? document.getElementById(targetId) : null;
+            if (!input) {
+              var group = btn.closest('.input-group');
+              input = group ? group.querySelector('input[type="password"], input') : null;
+            }
+            if (input && input.type === 'password') {
+              setVisible(input, btn, false);
+            }
             btn.addEventListener('click', function (e) {
               e.preventDefault();
               e.stopPropagation();
-              var targetId = btn.getAttribute('data-target');
-              var input = targetId ? document.getElementById(targetId) : null;
-              if (!input) {
-                var group = btn.closest('.input-group');
-                input = group ? group.querySelector('input') : null;
+              var tid = btn.getAttribute('data-target');
+              var el = tid ? document.getElementById(tid) : null;
+              if (!el) {
+                var grp = btn.closest('.input-group');
+                el = grp ? grp.querySelector('input') : null;
               }
-              if (!input) return;
-              setVisible(input, btn, input.type === 'password');
+              if (!el) return;
+              setVisible(el, btn, el.type === 'password');
             });
           });
         }

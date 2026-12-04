@@ -15,11 +15,11 @@
 </div>
 {% endif %}
 
-<div class="shg-sale">
+<div class="shg-sale{% if collect_dues %} shg-sale-collect-dues{% endif %}">
 {% if not panel %}
 <div class="shg-sale-head">
     <div>
-        <h1>{% if payment %}Edit payment{% else %}Add payment{% endif %}</h1>
+        <h1>{% if collect_dues %}Collect dues{% elif payment %}Edit payment{% else %}Add payment{% endif %}</h1>
         <p class="text-muted mb-0">{{ member.name }}{% if member.reg_no %} · {{ member.reg_no }}{% endif %}</p>
     </div>
     <a href="{{ payments_next }}" class="btn btn-sm btn-outline-secondary">
@@ -27,34 +27,53 @@
     </a>
 </div>
 {% else %}
-<p class="h5 mb-3">{% if payment %}Edit payment{% else %}Add payment{% endif %} — {{ member.name }}</p>
+<p class="h5 mb-3">{% if collect_dues %}Collect dues{% elif payment %}Edit payment{% else %}Add payment{% endif %} — {{ member.name }}</p>
+{% endif %}
+
+{% if collect_dues and dues_summary %}
+<div class="alert alert-warning mb-3" role="status">
+    <p class="mb-2 fw-semibold">Outstanding balance — receipts link to the open invoice and membership period. Clearing rem updates door access when a payment-due block applies.</p>
+    <ul class="mb-0 small">
+        {% for line in dues_summary.lines %}
+        <li>
+            Invoice {{ line.invoice }}
+            {% if line.package_name %} · {{ line.package_name }}{% endif %}
+            · ₹{{ line.rem|floatformat:2 }} due
+            {% if line.due_date %} (due {{ line.due_date|date:"d-m-Y" }}){% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    <p class="mb-0 mt-2">Total due: <strong>₹{{ dues_summary.total|floatformat:2 }}</strong></p>
+</div>
 {% endif %}
 
 <form method="post" action="{{ request.path }}" class="js-payment-panel-form js-busy-on-submit" id="payment-sale-form"
       data-seed-method="{{ seed_method|default:'OTHER' }}"
       data-seed-paid="{{ seed_paid|default:'' }}"
       data-seed-surcharge="{{ seed_surcharge|default:'0' }}"
-      data-can-split="{% if can_split %}1{% else %}0{% endif %}">
+      data-can-split="{% if can_split %}1{% else %}0{% endif %}"
+      {% if collect_dues %}data-collect-dues="1" data-dues-max="{{ dues_summary.total|floatformat:2 }}"{% endif %}>
     {% csrf_token %}
     {% if panel %}<input type="hidden" name="panel" value="1">{% endif %}
     <input type="hidden" name="next" value="{{ payments_next }}">
+    {% if collect_dues and dues_original_id %}<input type="hidden" name="original" value="{{ dues_original_id }}">{% endif %}
     {{ split_rows|json_script:"payment-split-seed" }}
 
     <div class="d-none" aria-hidden="true">
         {{ form.amount }}
-        {{ form.rem_amount }}
+        {% if form.rem_amount %}{{ form.rem_amount }}{% else %}<input type="hidden" name="rem_amount" value="0" id="id_rem_amount">{% endif %}
         {{ form.payment_method }}
-        {{ form.surcharge_amount }}
-        {{ form.generate_invoice }}
-        {% if not can_apply_discount %}{{ form.discount_amount }}{% endif %}
+        {% if form.surcharge_amount %}{{ form.surcharge_amount }}{% endif %}
+        {% if form.generate_invoice %}{{ form.generate_invoice }}{% endif %}
+        {% if form.discount_amount and not can_apply_discount %}{{ form.discount_amount }}{% endif %}
     </div>
 
     <div class="wizard-section">
         <h2 class="wizard-section-title">Payment</h2>
         <div class="row g-3">
             <div class="col-md-4">{% include 'members/_wizard_field.html' with field=form.payment_date %}</div>
-            {% if form.invoice_date %}<div class="col-md-4">{% include 'members/_wizard_field.html' with field=form.invoice_date %}</div>{% endif %}
-            <div class="col-md-4">{% include 'members/_wizard_field.html' with field=form.payment_type %}</div>
+            {% if form.invoice_date and not collect_dues %}<div class="col-md-4">{% include 'members/_wizard_field.html' with field=form.invoice_date %}</div>{% endif %}
+            {% if form.payment_type %}<div class="col-md-4">{% include 'members/_wizard_field.html' with field=form.payment_type %}</div>{% endif %}
             {% if form.period %}<div class="col-12">{% include 'members/_wizard_field.html' with field=form.period %}</div>{% endif %}
         </div>
     </div>
@@ -92,12 +111,13 @@
 
         <aside class="shg-sale-totals" id="saleCalculator" aria-label="Payment totals">
             <div class="mb-2">
-                <label class="form-label mb-1" for="saleBillAmount">Bill amount</label>
+                <label class="form-label mb-1" for="saleBillAmount">{% if collect_dues %}Amount due{% else %}Bill amount{% endif %}</label>
                 <div class="shg-sale-input-affix">
-                    <input type="number" class="form-control" id="saleBillAmount" min="0" step="0.01" inputmode="decimal" value="{{ seed_bill|default:'' }}" placeholder="0.00">
+                    <input type="number" class="form-control" id="saleBillAmount" min="0" step="0.01" inputmode="decimal" value="{{ seed_bill|default:'' }}" placeholder="0.00"{% if collect_dues %} readonly{% endif %}>
                     <span class="affix">₹</span>
                 </div>
             </div>
+            {% if not collect_dues %}
             <div class="mb-2">
                 <label class="form-label mb-1" for="id_discount_amount">Total Discount</label>
                 {% if can_apply_discount %}
@@ -125,8 +145,9 @@
                     <span class="affix">%</span>
                 </div>
             </div>
+            {% endif %}
             <div class="shg-sale-row"><span>Payable Amount</span><strong id="salePayable">₹0.00</strong></div>
-            {% if can_apply_discount and form.coupon_code %}
+            {% if not collect_dues and can_apply_discount and form.coupon_code %}
             <div class="mb-2 mt-2" id="saleCouponRow">
                 <label class="form-label mb-1" for="{{ form.coupon_code.id_for_label }}">Coupon Code</label>
                 <div class="input-group">
@@ -135,6 +156,7 @@
                 </div>
             </div>
             {% endif %}
+            {% if not collect_dues and form.apply_taxes %}
             <div class="shg-sale-tax-box" id="saleTaxBox">
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                     <div class="form-check mb-0">
@@ -153,16 +175,29 @@
                 <div class="shg-sale-row"><span>SGST (<span id="saleSgstRate">0</span>%)</span><strong id="saleSgst">₹0.00</strong></div>
                 <div class="shg-sale-row"><span>Total Taxes (₹)</span><strong id="saleTaxTotal">₹0.00</strong></div>
             </div>
+            {% endif %}
+            {% if collect_dues %}
+            <div class="mb-2 mt-2" id="saleCollectPaidWrap">
+                <label class="form-label mb-1" for="saleCollectPaid">Amount collecting</label>
+                <div class="shg-sale-input-affix">
+                    <input type="number" class="form-control" id="saleCollectPaid" min="0" step="0.01" inputmode="decimal"
+                           value="{{ seed_paid|default:'' }}" placeholder="0.00"
+                           max="{{ dues_summary.total|floatformat:2 }}">
+                    <span class="affix">₹</span>
+                </div>
+                <p class="form-text mb-0">Partial OK — leftover rem stays on the original invoice.</p>
+            </div>
+            {% endif %}
             <div class="shg-sale-row"><span>Amount Paid (₹)</span><strong id="salePaid">0</strong></div>
-            <div class="shg-sale-row"><span>Remaining Amount</span><strong id="saleRemaining">₹0.00</strong></div>
-            {% if form.rem_amount_due_date %}
+            <div class="shg-sale-row"><span>{% if collect_dues %}Left on invoice{% else %}Remaining Amount{% endif %}</span><strong id="saleRemaining">₹0.00</strong></div>
+            {% if form.rem_amount_due_date and not collect_dues %}
             <div class="mb-2 mt-2" id="saleDueWrap" hidden>
                 <label class="form-label mb-1" for="{{ form.rem_amount_due_date.id_for_label }}">Remaining Amount Due Date</label>
                 {{ form.rem_amount_due_date }}
             </div>
             {% endif %}
             <div class="shg-sale-grand">
-                <span class="label" id="saleGrandLabel">Total Amount</span>
+                <span class="label" id="saleGrandLabel">{% if collect_dues %}Collecting{% else %}Total Amount{% endif %}</span>
                 <span class="value"><span id="saleGrand">₹0</span><span class="tax-inc" id="saleTaxInc" hidden>(Tax Inc.)</span></span>
             </div>
         </aside>
@@ -170,7 +205,7 @@
 
     <div class="shg-sale-actions">
         <a href="{{ payments_next }}" class="btn btn-outline-secondary">Cancel</a>
-        <button type="submit" class="btn btn-primary is-waiting" id="saleSubmit" disabled>{% if payment %}Save{% else %}Add payment{% endif %}</button>
+        <button type="submit" class="btn btn-primary is-waiting" id="saleSubmit" disabled>{% if collect_dues %}Collect dues{% elif payment %}Save{% else %}Add payment{% endif %}</button>
     </div>
 </form>
 </div>
@@ -181,10 +216,13 @@
   if (!form) return;
   var MODE_EXTRAS = {{ mode_extras_json|safe }};
   var CAN_SPLIT = form.getAttribute('data-can-split') === '1';
+  var COLLECT_DUES = form.getAttribute('data-collect-dues') === '1';
+  var DUES_MAX = parseFloat(form.getAttribute('data-dues-max') || '0') || 0;
   var methodInput = document.getElementById('id_payment_method');
   var discountEl = document.getElementById('id_discount_amount');
   var reverseEl = document.getElementById('saleReverse');
   var billEl = document.getElementById('saleBillAmount');
+  var collectPaidEl = document.getElementById('saleCollectPaid');
   var surchargeEl = document.getElementById('saleSurchargePct');
   var surchargeAmountEl = document.getElementById('id_surcharge_amount');
   var paidEl = document.getElementById('id_amount');
@@ -211,10 +249,11 @@
   }
   function refreshSale() {
     var list = Math.max(0, money(billEl));
-    var applyTax = !!(applyTaxEl && applyTaxEl.checked);
+    if (COLLECT_DUES && DUES_MAX > 0) list = Math.min(list, DUES_MAX);
+    var applyTax = !COLLECT_DUES && !!(applyTaxEl && applyTaxEl.checked);
     var taxRate = applyTax ? (parseFloat(taxRateEl && taxRateEl.value ? taxRateEl.value : '0') || 0) : 0;
-    var reverse = Math.max(0, money(reverseEl));
-    var surchargePct = Math.max(0, money(surchargeEl));
+    var reverse = COLLECT_DUES ? 0 : Math.max(0, money(reverseEl));
+    var surchargePct = COLLECT_DUES ? 0 : Math.max(0, money(surchargeEl));
     var discount = 0;
     var base = 0;
     if (reverse > 0) {
@@ -226,7 +265,7 @@
       }
       base = reverse;
     } else {
-      discount = Math.max(0, money(discountEl));
+      discount = COLLECT_DUES ? 0 : Math.max(0, money(discountEl));
       if (discount > list && list >= 0) {
         discount = 0;
         if (discountEl) discountEl.value = '0';
@@ -243,23 +282,36 @@
     var taxTotal = round2(cgst + sgst);
     var halfLabel = applyTax ? (taxRate / 2) : 0;
     var paid = paidFromModes();
+    if (paid <= 0 && collectPaidEl) paid = Math.max(0, money(collectPaidEl));
+    if (COLLECT_DUES && DUES_MAX > 0 && paid > DUES_MAX) paid = DUES_MAX;
+    if (collectPaidEl && document.activeElement !== collectPaidEl) {
+      collectPaidEl.value = paid > 0 ? paid.toFixed(2) : '';
+    }
     if (paidEl) paidEl.value = paid.toFixed(2);
     if (surchargeAmountEl) surchargeAmountEl.value = Math.max(0, round2(payable - base)).toFixed(2);
     lastPayable = payable;
-    var remaining = Math.max(0, round2(payable - paid));
-    if (remEl) remEl.value = remaining.toFixed(2);
+    // Collect dues: rem always 0 on the new receipt; leftover stays on the open invoice.
+    var remaining = COLLECT_DUES
+      ? Math.max(0, round2((DUES_MAX || payable) - paid))
+      : Math.max(0, round2(payable - paid));
+    if (remEl) remEl.value = COLLECT_DUES ? '0.00' : remaining.toFixed(2);
     var payableLabel = document.getElementById('salePayable');
     if (payableLabel) payableLabel.textContent = rupee(payable);
-    document.getElementById('saleCgst').textContent = rupee(cgst);
-    document.getElementById('saleSgst').textContent = rupee(sgst);
-    document.getElementById('saleTaxTotal').textContent = rupee(taxTotal);
-    document.getElementById('saleCgstRate').textContent = String(halfLabel);
-    document.getElementById('saleSgstRate').textContent = String(halfLabel);
+    var cgstEl = document.getElementById('saleCgst');
+    if (cgstEl) cgstEl.textContent = rupee(cgst);
+    var sgstEl = document.getElementById('saleSgst');
+    if (sgstEl) sgstEl.textContent = rupee(sgst);
+    var taxTotalEl = document.getElementById('saleTaxTotal');
+    if (taxTotalEl) taxTotalEl.textContent = rupee(taxTotal);
+    var cgstRateEl = document.getElementById('saleCgstRate');
+    if (cgstRateEl) cgstRateEl.textContent = String(halfLabel);
+    var sgstRateEl = document.getElementById('saleSgstRate');
+    if (sgstRateEl) sgstRateEl.textContent = String(halfLabel);
     var paidLabel = document.getElementById('salePaid');
     if (paidLabel) paidLabel.textContent = rupee(paid);
     document.getElementById('saleRemaining').textContent = rupee(remaining);
     var dueWrap = document.getElementById('saleDueWrap');
-    if (dueWrap) dueWrap.hidden = remaining <= 0;
+    if (dueWrap) dueWrap.hidden = COLLECT_DUES || remaining <= 0;
     var couponRow = document.getElementById('saleCouponRow');
     if (couponRow) couponRow.hidden = reverse > 0;
     var grand = document.getElementById('saleGrand');
@@ -267,7 +319,7 @@
     var taxInc = document.getElementById('saleTaxInc');
     if (taxInc) taxInc.hidden = !applyTax;
     if (taxRateEl) taxRateEl.disabled = !applyTax;
-    syncSubmit(list, remaining);
+    syncSubmit(COLLECT_DUES ? paid : list, COLLECT_DUES ? 0 : remaining);
   }
   function dueDateValid() {
     var el = document.getElementById('id_rem_amount_due_date');
@@ -381,6 +433,19 @@
     });
   });
   if (billEl) billEl.addEventListener('input', refreshSale);
+  if (collectPaidEl) {
+    collectPaidEl.addEventListener('input', function () {
+      var v = Math.max(0, money(collectPaidEl));
+      if (COLLECT_DUES && DUES_MAX > 0 && v > DUES_MAX) {
+        v = DUES_MAX;
+        collectPaidEl.value = v.toFixed(2);
+      }
+      var first = form.querySelector('.js-mode-amount');
+      if (first && selectedModes().length <= 1) first.value = v ? v.toFixed(2) : '';
+      if (paidEl) paidEl.value = v.toFixed(2);
+      refreshSale();
+    });
+  }
   if (discountEl) discountEl.addEventListener('input', function () {
     if (fillingDiscount) return;
     if (reverseEl && money(reverseEl) > 0) reverseEl.value = '0';

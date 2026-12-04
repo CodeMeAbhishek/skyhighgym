@@ -74,7 +74,7 @@
                         {% else %}—{% endif %}
                     </td>
                     <td class="text-nowrap">
-                        {% if r.referral_date %}{{ r.referral_date|date:"d M Y" }}{% else %}—{% endif %}
+                        {% if r.referral_date %}{{ r.referral_date|date:"d-m-Y" }}{% else %}—{% endif %}
                     </td>
                     <td>
                         {% if r.referrer %}

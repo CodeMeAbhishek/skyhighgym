@@ -35,7 +35,7 @@
             {% for s in upcoming_slots %}
             <li class="mb-1">
                 <a href="{% url 'crm:trial_slot_detail' s.pk %}">{{ s.get_activity_type_display }}</a>
-                — {{ s.slot_date|date:"d M" }} {{ s.start_time|time:"H:i" }}
+                — {{ s.slot_date|date:"d-m" }} {{ s.start_time|time:"H:i" }}
                 · {{ s.active_bookings }}/{{ s.capacity }} booked
             </li>
             {% endfor %}
@@ -146,7 +146,7 @@
                         {% endif %}
                     </td>
                     <td>{{ lead.status.name }}</td>
-                    <td class="text-nowrap">{{ lead.created_at|date:"d M Y" }}</td>
+                    <td class="text-nowrap">{{ lead.created_at|date:"d-m-Y" }}</td>
                     <td class="text-end text-nowrap">
                         <a class="btn btn-sm btn-outline-primary" href="{% url 'crm:lead_detail' lead.pk %}"><i class="fas fa-eye" aria-hidden="true"></i> View</a>
                         {% if can_change %}

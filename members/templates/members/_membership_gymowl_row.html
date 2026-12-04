@@ -8,10 +8,12 @@
     <td class="text-nowrap">
         {% if m.package and m.package.session_limit is not None %}{{ m.package.session_limit }}{% endif %}
     </td>
-    <td class="text-nowrap">{% if m.start_date %}{{ m.start_date|date:"d M, Y" }}{% endif %}</td>
-    <td class="text-nowrap">{% if m.end_date %}{{ m.end_date|date:"d M, Y" }}{% endif %}</td>
+    <td class="text-nowrap">{% if m.start_date %}{{ m.start_date|date:"d-m-Y" }}{% endif %}</td>
+    <td class="text-nowrap">{% if m.end_date %}{{ m.end_date|date:"d-m-Y" }}{% endif %}</td>
     <td class="text-nowrap">{{ m.add_on_days|default:0 }}</td>
-    <td class="col-remark small text-muted"{% if m.notes %} title="{{ m.notes }}"{% endif %}>{% if m.notes %}{{ m.notes|truncatechars:56 }}{% endif %}</td>
+    {% with remark=m.notes|membership_remark_display %}
+    <td class="col-remark small text-muted"{% if remark %} title="{{ remark }}"{% endif %}>{% if remark %}{{ remark|truncatechars:56 }}{% endif %}</td>
+    {% endwith %}
     <td>{% firstof m.assigned_trainer.name m.trainer.name "" %}</td>
     <td class="shg-status-cell">
         {% if m.get_status == 'Active' %}

@@ -68,7 +68,7 @@
             <tbody>
                 {% for r in page_obj %}
                 <tr>
-                    <td class="text-nowrap">{{ r.sent_at|date:"d M Y H:i" }}</td>
+                    <td class="text-nowrap">{{ r.sent_at|date:"d-m-Y H:i" }}</td>
                     <td>{{ r.channel }}</td>
                     <td>
                         {{ r.kind }}

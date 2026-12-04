@@ -38,8 +38,14 @@
 
 ## Deferred
 
-- Balance Due / Feedback / Trial / Anniversary / Absent Member **row generators** (options shown; empty until automation exists)
+- Feedback / Trial / Anniversary / Absent Member **row generators** (options shown; empty until automation exists)
 - GymOWl deep-link `?filter_follow_up_status=2` alias (SHG uses `status=DONE`)
+
+## Balance Due generator (2026-12-04)
+
+- `kind=balance_due` from `PaymentHistory` with `rem_amount > 0`
+- Dashboard + CRM Follow Up filter **Balance Due**
+- Collect dues action on Dashboard row menu; clearing rem removes the row automatically
 
 ## Post-implement verification
 

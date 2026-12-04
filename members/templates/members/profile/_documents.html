@@ -18,7 +18,7 @@
                         {% else %}
                         <span class="text-break">{{ slot.doc.filename }}</span>
                         {% endif %}
-                        <span class="small text-muted">· {{ slot.doc.uploaded_at|date:"d M, Y" }}</span>
+                        <span class="small text-muted">· {{ slot.doc.uploaded_at|date:"d-m-Y" }}</span>
                         {% if can_upload_doc or user.is_superuser %}
                         <form method="post" action="{% url 'members:member_document_delete' member.pk slot.doc.pk %}" class="ms-auto"
                               onsubmit="return confirm('Remove this document?');">

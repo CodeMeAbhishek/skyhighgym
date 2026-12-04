@@ -61,7 +61,7 @@
                         <strong>{{ c.name }}</strong>
                         {% if not c.is_active %}<span class="badge bg-secondary ms-1">Inactive</span>{% endif %}
                     </td>
-                    <td>{{ c.session_date|date:"D, M d, Y" }}</td>
+                    <td>{{ c.session_date|date:"d-m-Y" }}</td>
                     <td>{{ c.start_time|time:"H:i" }} – {{ c.end_time|time:"H:i" }}</td>
                     <td>{{ c.instructor.name|default:"—" }}</td>
                     <td>{{ c.active_bookings }}/{{ c.capacity }}</td>

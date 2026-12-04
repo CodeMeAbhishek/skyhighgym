@@ -87,7 +87,7 @@
             <tbody>
                 {% for r in page_obj %}
                 <tr>
-                    <td class="text-nowrap">{{ r.date|date:"d M Y" }}</td>
+                    <td class="text-nowrap">{{ r.date|date:"d-m-Y" }}</td>
                     <td>
                         <a href="{% url 'members:member_detail' r.member.pk %}">{{ r.member.name }}</a>
                         <div class="text-muted small">{{ r.member.reg_no }}</div>

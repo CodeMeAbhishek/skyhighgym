@@ -7,19 +7,19 @@ from django.core.management.base import BaseCommand
 
 from members.models import MemberMembership, MembershipPackage
 
-# Screen price is GymOWl rake_price. base_price is often 1 and must not be used.
+# GymOWl rake_price (list) + base_price (hard floor). Active GT bases are ₹1 by design.
 CATALOGUE = [
-    # name, months, sessions, price, active, program, category
-    ('GYM WORKOUT', 1, 25, '3000', True, 'GP', MembershipPackage.CATEGORY_GENERAL),
-    ('GYM WORKOUT', 3, 75, '7000', True, 'GP', MembershipPackage.CATEGORY_GENERAL),
-    ('GYM WORKOUT', 6, 150, '11000', True, 'GP', MembershipPackage.CATEGORY_GENERAL),
-    ('GYM WORKOUT', 12, 300, '18000', True, 'GP', MembershipPackage.CATEGORY_GENERAL),
-    ('Gym Workout', 2, 50, '6000', False, 'GP', MembershipPackage.CATEGORY_GENERAL),
-    ('GYM WORKOUT', 8, 200, '13000', False, 'GP', MembershipPackage.CATEGORY_GENERAL),
-    ('GYM WORKOUT', 13, 325, '13000', False, 'GP', MembershipPackage.CATEGORY_GENERAL),
-    ('Personal Training', 1, 12, '9000', True, 'PP', MembershipPackage.CATEGORY_PT),
-    ('Personal Training', 2, 24, '18000', True, 'PP', MembershipPackage.CATEGORY_PT),
-    ('Personal Training', 3, 36, '25000', True, 'PP', MembershipPackage.CATEGORY_PT),
+    # name, months, sessions, rack, base, active, program, category
+    ('GYM WORKOUT', 1, 25, '3000', '1', True, 'GP', MembershipPackage.CATEGORY_GENERAL),
+    ('GYM WORKOUT', 3, 75, '7000', '1', True, 'GP', MembershipPackage.CATEGORY_GENERAL),
+    ('GYM WORKOUT', 6, 150, '11000', '1', True, 'GP', MembershipPackage.CATEGORY_GENERAL),
+    ('GYM WORKOUT', 12, 300, '18000', '1', True, 'GP', MembershipPackage.CATEGORY_GENERAL),
+    ('Gym Workout', 2, 50, '6000', '6000', False, 'GP', MembershipPackage.CATEGORY_GENERAL),
+    ('GYM WORKOUT', 8, 200, '13000', '9500', False, 'GP', MembershipPackage.CATEGORY_GENERAL),
+    ('GYM WORKOUT', 13, 325, '13000', '1', False, 'GP', MembershipPackage.CATEGORY_GENERAL),
+    ('Personal Training', 1, 12, '9000', '6000', True, 'PP', MembershipPackage.CATEGORY_PT),
+    ('Personal Training', 2, 24, '18000', '16000', True, 'PP', MembershipPackage.CATEGORY_PT),
+    ('Personal Training', 3, 36, '25000', '25000', True, 'PP', MembershipPackage.CATEGORY_PT),
 ]
 MONTH_CHOICES = (1, 2, 3, 6, 8, 12, 13)
 
@@ -53,13 +53,11 @@ class Command(BaseCommand):
         delete_extras = bool(options.get('delete_extras'))
         by_key = {}
         catalogue_ids = set()
-        # GymOWl list order within category: longer durations first, then shorter.
-        sort_base = {
-            MembershipPackage.CATEGORY_GENERAL: 10,
-            MembershipPackage.CATEGORY_PT: 100,
-        }
-        for index, (name, months, sessions, price, active, program, category) in enumerate(CATALOGUE):
-            price_d = Decimal(price)
+        # Display order: 1..n by duration within each category (shortest first).
+        sort_by_category = {}
+        for name, months, sessions, rack, base, active, program, category in CATALOGUE:
+            rack_d = Decimal(rack)
+            base_d = Decimal(base)
             pkg = (
                 MembershipPackage.objects.filter(
                     name=name,
@@ -84,16 +82,26 @@ class Command(BaseCommand):
             pkg.duration_value = months
             pkg.duration_unit = MembershipPackage.UNIT_MONTHS
             pkg.session_limit = sessions
-            pkg.rack_rate = price_d
-            pkg.base_rate = price_d
+            pkg.rack_rate = rack_d
+            pkg.base_rate = base_d
             pkg.is_active = active
             pkg.program_type = program
             pkg.category = category
-            pkg.sort_order = sort_base.get(category, 200) + index
             pkg.save()
             catalogue_ids.add(pkg.pk)
             by_key[(program, months)] = pkg
-            self.stdout.write(f'package {pkg.pk} {name} {months}m ₹{price_d} active={active}')
+            sort_by_category.setdefault(category, []).append(pkg)
+            self.stdout.write(
+                f'package {pkg.pk} {name} {months}m rack=₹{rack_d} base=₹{base_d} active={active}'
+            )
+
+        for _category, pkgs in sort_by_category.items():
+            pkgs.sort(key=lambda p: (p.duration_value, p.name, p.pk))
+            for index, pkg in enumerate(pkgs, start=1):
+                if pkg.sort_order != index:
+                    pkg.sort_order = index
+                    pkg.save(update_fields=['sort_order', 'updated_at'])
+                self.stdout.write(f'  sort {pkg.pk} → {index}')
 
         # Retag memberships onto catalogue packages before deactivating/deleting extras.
         moved = 0

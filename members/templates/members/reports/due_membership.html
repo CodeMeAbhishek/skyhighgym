@@ -12,11 +12,11 @@
         {% if can_export %}
         <div class="d-flex flex-wrap gap-2">
             <a class="btn btn-outline-success btn-sm"
-               href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}{% if without_resale %}&without_resale=on{% endif %}{% if exclude_upcoming %}&exclude_upcoming=on{% endif %}{% if search %}&search={{ search|urlencode }}{% endif %}&format=xlsx">
+               href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}{% if without_resale %}&without_resale=on{% endif %}{% if exclude_upcoming %}&exclude_upcoming=on{% endif %}{% if category %}&category={{ category }}{% endif %}{% if trainer_id %}&trainer={{ trainer_id }}{% endif %}{% if search %}&search={{ search|urlencode }}{% endif %}&format=xlsx">
                 <i class="fas fa-file-excel" aria-hidden="true"></i> Excel
             </a>
             <a class="btn btn-outline-secondary btn-sm"
-               href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}{% if without_resale %}&without_resale=on{% endif %}{% if exclude_upcoming %}&exclude_upcoming=on{% endif %}{% if search %}&search={{ search|urlencode }}{% endif %}&format=csv">
+               href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}{% if without_resale %}&without_resale=on{% endif %}{% if exclude_upcoming %}&exclude_upcoming=on{% endif %}{% if category %}&category={{ category }}{% endif %}{% if trainer_id %}&trainer={{ trainer_id }}{% endif %}{% if search %}&search={{ search|urlencode }}{% endif %}&format=csv">
                 <i class="fas fa-file-csv" aria-hidden="true"></i> CSV
             </a>
         </div>
@@ -34,11 +34,29 @@
                     <label class="form-label" for="to">End to</label>
                     <input type="date" class="form-control" id="to" name="to" value="{{ date_to|date:'Y-m-d' }}">
                 </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="category">Membership type</label>
+                    <select class="form-select" id="category" name="category">
+                        <option value="">All</option>
+                        {% for value, label in category_choices %}
+                        <option value="{{ value }}" {% if category == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="trainer">Trainer</label>
+                    <select class="form-select" id="trainer" name="trainer">
+                        <option value="">All trainers</option>
+                        {% for t in trainers %}
+                        <option value="{{ t.pk }}" {% if trainer_id == t.pk|stringformat:"s" %}selected{% endif %}>{{ t.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
                 <div class="col-12 col-md-3">
                     <label class="form-label" for="search">Search</label>
                     <input type="search" class="form-control" id="search" name="search" value="{{ search }}" placeholder="Name, reg, or phone" autocomplete="off" data-member-live-search="1" data-member-live-enter="submit" data-member-live-dest="profile">
                 </div>
-                <div class="col-12 col-md-3">
+                <div class="col-12 col-md-4">
                     <div class="form-check mb-1">
                         <input class="form-check-input" type="checkbox" name="without_resale" value="on" id="without_resale"{% if without_resale %} checked{% endif %}>
                         <label class="form-check-label" for="without_resale">Without Resale</label>
@@ -99,8 +117,8 @@
                         <div class="text-muted small">{{ row.member.reg_no }} · {{ row.member.phone|default:"No phone" }}</div>
                     </td>
                     <td>{{ row.plan }}</td>
-                    <td class="text-nowrap">{% if row.start_date %}{{ row.start_date|date:"d M Y" }}{% else %}—{% endif %}</td>
-                    <td class="text-nowrap">{% if row.end_date %}{{ row.end_date|date:"d M Y" }}{% else %}—{% endif %}</td>
+                    <td class="text-nowrap">{% if row.start_date %}{{ row.start_date|date:"d-m-Y" }}{% else %}—{% endif %}</td>
+                    <td class="text-nowrap">{% if row.end_date %}{{ row.end_date|date:"d-m-Y" }}{% else %}—{% endif %}</td>
                     <td>{% if row.trainer_name %}{{ row.trainer_name }}{% else %}—{% endif %}</td>
                     <td class="text-end">{% if row.price is not None %}₹{{ row.price }}{% else %}—{% endif %}</td>
                     <td class="text-end">{% if row.discount is not None %}₹{{ row.discount }}{% else %}—{% endif %}</td>

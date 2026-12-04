@@ -273,7 +273,7 @@ def report_card_delete(request, card_pk):
     member_id = card.member_id
     if request.method == 'POST':
         member_name = card.member.name
-        recorded = card.recorded_on.strftime('%d %b %Y')
+        recorded = card.recorded_on.strftime('%d-%m-%Y')
         card.delete()
         messages.success(request, f'Report card for {member_name} on {recorded} was deleted.')
         return redirect('members:member_report_card_list', pk=member_id)
