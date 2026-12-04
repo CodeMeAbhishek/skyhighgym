@@ -86,3 +86,32 @@ class RbacSsotGapTests(TestCase):
         self.assertFalse(has_model_permission(self.user, 'Employee', 'view'))
         self.assertEqual(self.client.get(reverse('members:staff_shift_list')).status_code, 200)
         self.assertEqual(self.client.get(reverse('members:employee_list')).status_code, 403)
+
+    def test_ensure_default_roles_does_not_readd_staff(self):
+        """Generic Staff must not OR-union with job roles (leaks freeze/discount)."""
+        from members.enhanced_permissions import ensure_default_roles
+        from members.models import UserProfile
+
+        UserProfile.objects.update_or_create(
+            user=self.user,
+            defaults={'account_type': UserProfile.ACCOUNT_STAFF},
+        )
+        UserRole.objects.get_or_create(
+            user=self.user,
+            role=Role.objects.get(name='Staff'),
+            defaults={'is_active': True},
+        )
+        ensure_default_roles(assign_users=True)
+        names = set(
+            UserRole.objects.filter(user=self.user, is_active=True)
+            .values_list('role__name', flat=True)
+        )
+        self.assertNotIn('Staff', names)
+        self.assertEqual(
+            names,
+            {'Receptionist', 'Sales Consultant', 'Personal Trainer'},
+        )
+        if hasattr(self.user, '_vfg_perm_cache'):
+            del self.user._vfg_perm_cache
+        self.assertFalse(has_model_permission(self.user, 'MemberMembership', 'freeze'))
+        self.assertFalse(has_model_permission(self.user, 'PaymentHistory', 'discount'))

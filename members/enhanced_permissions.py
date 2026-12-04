@@ -1291,6 +1291,7 @@ def ensure_default_roles(*, assign_users: bool = True) -> dict:
         return result
 
     from gym_manager.brand import is_developer_account
+    from members.models import Employee
 
     # Assign Access Levels to all active users (including developers — no permission bypass)
     for user in User.objects.filter(is_active=True):
@@ -1311,7 +1312,27 @@ def ensure_default_roles(*, assign_users: bool = True) -> dict:
                 _, created = assign_role_to_user(user, 'Admin')
                 if created:
                     result['assignments'] += 1
-            elif profile and profile.account_type == UserProfile.ACCOUNT_STAFF:
+                continue
+
+            # Linked employees with job roles use job-role RBAC only — never also
+            # pile on generic Staff (OR-union would leak freeze/discount/etc.).
+            emp = Employee.objects.filter(user=user).first()
+            if emp is not None:
+                slugs = []
+                try:
+                    slugs = emp.get_job_role_slugs()
+                except Exception:
+                    if getattr(emp, 'job_role', None):
+                        slugs = [emp.job_role]
+                if slugs and slugs != ['other']:
+                    before = UserRole.objects.filter(user=user, is_active=True).count()
+                    assign_role_for_employee(emp)
+                    after = UserRole.objects.filter(user=user, is_active=True).count()
+                    if after > before:
+                        result['assignments'] += after - before
+                    continue
+
+            if profile and profile.account_type == UserProfile.ACCOUNT_STAFF:
                 _, created = assign_role_to_user(user, 'Staff')
                 if created:
                     result['assignments'] += 1
