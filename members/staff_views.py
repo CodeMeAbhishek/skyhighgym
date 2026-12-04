@@ -619,6 +619,7 @@ _JOB_ROLE_DISPLAY = [
     ('gym_owner',        'Gym Owner'),
     ('branch_manager',   'Branch Manager'),
     ('front_desk',       'Front Desk'),
+    ('sales_consultant', 'Sales Consultant'),
     ('receptionist',     'Receptionist'),
     ('diet_consultant',  'Diet Consultant'),
     ('personal_trainer', 'Personal Trainer'),

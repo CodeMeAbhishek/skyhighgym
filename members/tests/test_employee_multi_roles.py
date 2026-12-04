@@ -79,6 +79,37 @@ class EmployeeMultiRoleTests(TestCase):
         self.assertIn('Front Desk', names)
         self.assertIn('Personal Trainer', names)
 
+    def test_sales_consultant_role_seeded_and_assigned(self):
+        """GymOWl Sales consultant maps to SHG Sales Consultant RBAC role."""
+        self.assertTrue(Role.objects.filter(name='Sales Consultant').exists())
+        emp = Employee.objects.create(
+            name='Sales Desk',
+            phone='+919876500003',
+            email='salesdesk@skyhigh.test',
+            job_roles=[
+                Employee.JOB_RECEPTIONIST,
+                Employee.JOB_SALES_CONSULTANT,
+                Employee.JOB_PERSONAL_TRAINER,
+            ],
+        )
+        user = User.objects.create_user(
+            username='salesdesk',
+            email='salesdesk@skyhigh.test',
+            password='x',
+            is_staff=True,
+        )
+        emp.user = user
+        emp.save()
+        assign_role_for_employee(emp)
+        names = set(
+            UserRole.objects.filter(user=user).values_list('role__name', flat=True)
+        )
+        self.assertEqual(
+            names,
+            {'Receptionist', 'Sales Consultant', 'Personal Trainer'},
+        )
+        self.assertEqual(emp.job_role, Employee.JOB_SALES_CONSULTANT)
+
         emp.job_roles = [Employee.JOB_HOUSEKEEPING]
         emp.save()
         assign_role_for_employee(emp)

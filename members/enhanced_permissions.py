@@ -933,6 +933,7 @@ JOB_ROLE_TO_RBAC_ROLE = {
     'gym_owner': 'Gym Owner',
     'branch_manager': 'Branch Manager',
     'front_desk': 'Front Desk',
+    'sales_consultant': 'Sales Consultant',
     'receptionist': 'Receptionist',
     'diet_consultant': 'Diet Consultant',
     'personal_trainer': 'Personal Trainer',
@@ -1002,6 +1003,20 @@ _JOB_ROLE_PERMISSIONS = {
         'Lead':            {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'manage': _N},
         'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'Coupon':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N},  # view only — apply during renewals
+    },
+    # GymOWl "Sales consultant" matrix (Skyhigh live 2026-12-04): desk sales +
+    # enquiry/follow-up verbs, renew/resale/upgrade, pay balance, reports, diet
+    # assign, workout card. No employees/expenses/config/addon/freeze/transfer.
+    'Sales Consultant': {
+        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'renew': _F, 'edit_profile': _N, 'bulk_email': _N},
+        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _F, 'audit': _N, 'refund': _N, 'invoice': _F, 'discount': _N, 'split_payment': _F, 'collect_dues': _F},
+        'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'convert': _N, 'upgrade': _F, 'transfer': _N, 'freeze': _N, 'addon': _N},
+        'MembershipPackage':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'MemberPlan':      {'view': _F, 'add': _N, 'change': _F, 'delete': _N, 'export': _N, 'generate': _N, 'email': _N},
+        'Lead':            {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'manage': _F},
+        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'MemberReportCard':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'Coupon':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N},
     },
     'Diet Consultant': {
         'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N},
@@ -1120,7 +1135,7 @@ def ensure_membership_ops_permissions() -> int:
 
 def seed_job_role_roles() -> list:
     """
-    Idempotently create one Role row per named job role (8 roles + variants).
+    Idempotently create one Role row per named job role (incl. Sales Consultant).
     Returns list of newly-created role names.
     Safe to call repeatedly — skips already-existing rows.
     """
@@ -1135,6 +1150,11 @@ def seed_job_role_roles() -> list:
         )
         if was_created:
             created.append(role_name)
+        elif role_name == 'Sales Consultant' and not (role.permissions or {}):
+            # Backfill if an empty placeholder row already exists
+            role.permissions = permissions
+            role.description = role.description or f'Default permissions for {role_name}'
+            role.save(update_fields=['permissions', 'description'])
     return created
 
 

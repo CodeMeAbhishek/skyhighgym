@@ -2247,6 +2247,7 @@ class Employee(models.Model):
     JOB_GYM_OWNER = 'gym_owner'
     JOB_BRANCH_MANAGER = 'branch_manager'
     JOB_FRONT_DESK = 'front_desk'
+    JOB_SALES_CONSULTANT = 'sales_consultant'
     JOB_RECEPTIONIST = 'receptionist'
     JOB_DIET_CONSULTANT = 'diet_consultant'
     JOB_PERSONAL_TRAINER = 'personal_trainer'
@@ -2261,6 +2262,7 @@ class Employee(models.Model):
         (JOB_GYM_OWNER, 'Gym Owner'),
         (JOB_BRANCH_MANAGER, 'Branch Manager'),
         (JOB_FRONT_DESK, 'Front Desk'),
+        (JOB_SALES_CONSULTANT, 'Sales Consultant'),
         (JOB_RECEPTIONIST, 'Receptionist'),
         (JOB_DIET_CONSULTANT, 'Diet Consultant'),
         (JOB_PERSONAL_TRAINER, 'Personal Trainer'),
@@ -2388,6 +2390,7 @@ class Employee(models.Model):
         JOB_GYM_OWNER,
         JOB_BRANCH_MANAGER,
         JOB_FRONT_DESK,
+        JOB_SALES_CONSULTANT,
         JOB_RECEPTIONIST,
         JOB_DIET_CONSULTANT,
         JOB_PERSONAL_TRAINER,

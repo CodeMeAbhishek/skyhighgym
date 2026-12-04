@@ -112,8 +112,9 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 ## RBAC / Permissions (as of 2026-12-01; addon update 2026-12-04)
 - `Role`, `UserRole`, `PermissionMatrix` models in `members/models.py`
 - `has_model_permission(user, model_label, action)` in `members/enhanced_permissions.py`
-- 8 job roles: `gym_owner`, `branch_manager`, `front_desk`, `receptionist`, `diet_consultant`, `personal_trainer`, `general_trainer`, `housekeeping` + `other`
+- 9 job roles: `gym_owner`, `branch_manager`, `front_desk`, `sales_consultant`, `receptionist`, `diet_consultant`, `personal_trainer`, `general_trainer`, `housekeeping` + `other`
 - `JOB_ROLE_TO_RBAC_ROLE` dict maps job slug → RBAC Role name
+- **Sales Consultant (2026-12-04):** GymOWl desk-sales matrix — members + renew/resale/upgrade, pay balance, enquiry/follow-up verbs, packages view, diet assign, reports/export; no employees/expenses/addon/freeze/transfer. Sachin Pathare = Receptionist + Sales Consultant + Personal Trainer (matched to GymOWl)
 - `seed_job_role_roles()` is idempotent — runs on `ensure_default_roles()` → auto-seeds on `migrate`
 - `assign_role_for_employee(employee)` wires RBAC role from job_role
 - `discount` permission action on `PaymentHistory` — hides discount/coupon fields in wizard + renewal
