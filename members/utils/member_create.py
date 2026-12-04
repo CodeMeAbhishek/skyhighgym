@@ -430,13 +430,25 @@ def create_member_from_cleaned_data(
                 f'Referral bonus: extended {referrer.name} ({referrer.reg_no}) by 1 month.',
             )
 
-    # Expiry BLOCK schedule is independent of reader push. Add-member never auto-ENROLLs
-    # (confirm_device_mapping=False from the sale sheet); staff push from Biometric.
+    # After the sale invoice: schedule expiry/due blocks and push to readers when
+    # auto_enroll_new_members is on (no wait for Biometric → Push to reader).
+    _first_membership = member.memberships.order_by('-start_date', '-pk').first()
+    _sale_payment = (
+        PaymentHistory.objects.filter(member=member, refers_to__isnull=True)
+        .order_by('-pk')
+        .first()
+    )
     try:
-        from members.utils.scheduled_blocks import schedule_block_for_membership
-        _first_membership = member.memberships.order_by('-start_date').first()
-        if _first_membership:
-            schedule_block_for_membership(_first_membership)
+        from members.utils.device_access import sync_member_reader_after_sale
+
+        sync_member_reader_after_sale(
+            member,
+            membership=_first_membership,
+            payment=_sale_payment,
+            requested_by=getattr(request, 'user', None),
+            detail='auto: new member sale — push to reader',
+            enroll_mode='new',
+        )
     except Exception:
         pass  # Never block member creation on device errors
 
@@ -452,19 +464,6 @@ def create_member_from_cleaned_data(
                 source=DeviceUserMapping.SOURCE_REGISTRATION,
                 user=getattr(request, 'user', None),
             )
-            try:
-                from members.models import DeviceCommandLog, GymProfileSettings
-                from members.utils.device_access import queue_device_command
-                _gym = GymProfileSettings.load()
-                if _gym.allow_push_fingerprint and _gym.auto_enroll_new_members:
-                    queue_device_command(
-                        member,
-                        action=DeviceCommandLog.ACTION_ENROLL,
-                        requested_by=getattr(request, 'user', None),
-                        detail='auto: new member registered (wizard)',
-                    )
-            except Exception:
-                pass  # Never block member creation on device errors
 
     messages.success(
         request,

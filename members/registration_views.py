@@ -226,11 +226,11 @@ def member_registration_wizard(request):
                 cleaned['discount_amount'] = None
                 cleaned['coupon_code'] = ''
             try:
-                # Reader push is a profile action (Biometric → Push to reader).
+                # Push to readers runs inside create when auto_enroll_new_members is on.
                 _member, redirect_url = create_member_from_cleaned_data(
                     request,
                     cleaned,
-                    confirm_device_mapping=False,
+                    confirm_device_mapping=True,
                     lead_id=lead_id or None,
                     raw_splits=_raw_splits_from_post(request.POST),
                 )

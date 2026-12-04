@@ -6,11 +6,17 @@
         <p class="mb-2"><span class="badge bg-info text-dark">Frozen — no gym entry</span>
             <span class="small text-muted">Membership dates are paused; check-ins still record until you unfreeze.</span>
         </p>
-        {% elif member.is_device_blocked %}
+        {% endif %}
+        {% if member.is_device_blocked %}
         <p class="mb-2"><span class="badge bg-danger">Door access blocked</span>
-            <span class="small text-muted">Membership can still be Active by dates. Use Biometric → Restore to put them back on the reader.</span>
+            <span class="small text-muted">Membership can still be Active by dates. Use Biometric → Unblock / Restore to put them back on the reader.</span>
         </p>
-        {% elif can_view_attendance and not membership_active_today %}
+        {% else %}
+        <p class="mb-2"><span class="badge bg-success">Door access unblocked</span>
+            <span class="small text-muted">Allowed on the readers when registered. Use Biometric → Block to remove them.</span>
+        </p>
+        {% endif %}
+        {% if can_view_attendance and not membership_active_today and not membership_frozen_today %}
         <p class="mb-2"><span class="badge bg-danger">No active membership today</span>
             <span class="small text-muted">Check-ins still record. Use Biometric → Block if you need to stop door entry.</span>
         </p>

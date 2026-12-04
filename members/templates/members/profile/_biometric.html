@@ -6,9 +6,17 @@
         </a>
     </div>
     <div class="p-3">
-        <p class="mb-3">
+        <p class="mb-2">
             Door PIN:
             {% if device_pin %}<strong>{{ device_pin }}</strong>{% else %}<span class="text-danger">add a phone number first</span>{% endif %}
+        </p>
+        <p class="mb-3">
+            Access status:
+            {% if member.is_device_blocked %}
+            <span class="badge bg-danger" title="Removed from door readers">Blocked</span>
+            {% else %}
+            <span class="badge bg-success" title="Allowed on door readers (when registered)">Unblocked</span>
+            {% endif %}
         </p>
         {% if can_change_member %}
         <div class="d-flex flex-wrap gap-2 mb-4">

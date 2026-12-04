@@ -3001,45 +3001,31 @@ def renew_member(request, pk):
                                     created_by=request.user,
                                 )
                 
-                # Expiry schedule + payment-due schedule/block; then restore access only if no overdue rem
+                # Expiry + payment-due schedules, then push to readers (no wait for manual push).
                 try:
-                    from members.models import DeviceCommandLog, GymProfileSettings
-                    from members.utils.device_access import queue_device_command
-                    from members.utils.scheduled_blocks import (
-                        member_has_overdue_payment_due,
-                        schedule_block_for_membership,
-                        sync_payment_due_device_access,
-                    )
-                    _gym = GymProfileSettings.load()
-                    # Cancel old scheduled membership block; schedule new one for the new end date
+                    from members.utils.device_access import sync_member_reader_after_sale
+
                     _new_period = locals().get('new_gp_period') or locals().get('new_pp_period')
-                    if _new_period:
-                        schedule_block_for_membership(_new_period)
-                    # Rem due date → block from that date until rem cleared
                     _due_payments = []
                     if locals().get('invoice_payment'):
                         _due_payments.append(invoice_payment)
                     if locals().get('pp_payment'):
                         _due_payments.append(pp_payment)
-                    for _pay in _due_payments:
+                    _primary_pay = _due_payments[0] if _due_payments else None
+                    for _pay in _due_payments[1:]:
                         try:
+                            from members.utils.scheduled_blocks import sync_payment_due_device_access
                             sync_payment_due_device_access(_pay, requested_by=request.user)
                         except Exception:
                             pass
-                    member.refresh_from_db(fields=['is_device_blocked'])
-                    if (
-                        _gym.allow_push_fingerprint
-                        and _gym.auto_enroll_on_renewal
-                        and member.is_device_blocked
-                        and member.terminal_pin
-                        and not member_has_overdue_payment_due(member)
-                    ):
-                        queue_device_command(
-                            member,
-                            action=DeviceCommandLog.ACTION_UNBLOCK,
-                            requested_by=request.user,
-                            detail='auto: membership renewed',
-                        )
+                    sync_member_reader_after_sale(
+                        member,
+                        membership=_new_period,
+                        payment=_primary_pay,
+                        requested_by=request.user,
+                        detail='auto: membership renewed — push to reader',
+                        enroll_mode='renewal',
+                    )
                 except Exception:
                     pass  # Never block renewal on device errors
 
@@ -4307,29 +4293,16 @@ def upgrade_membership(request, pk, membership_pk):
                 request=request,
             )
             try:
-                from members.models import DeviceCommandLog, GymProfileSettings
-                from members.utils.device_access import queue_device_command
-                from members.utils.scheduled_blocks import (
-                    member_has_overdue_payment_due,
-                    schedule_block_for_membership,
+                from members.utils.device_access import sync_member_reader_after_sale
+
+                sync_member_reader_after_sale(
+                    member,
+                    membership=membership,
+                    payment=payment,
+                    requested_by=request.user,
+                    detail='auto: membership upgraded — push to reader',
+                    enroll_mode='renewal',
                 )
-                _gym = GymProfileSettings.load()
-                schedule_block_for_membership(membership)
-                member.refresh_from_db(fields=['is_device_blocked'])
-                if (
-                    _gym.allow_push_fingerprint
-                    and _gym.auto_enroll_on_renewal
-                    and member.is_device_blocked
-                    and member.terminal_pin
-                    and membership.get_status() not in ('Expired', 'Expired - Transferred', 'Unknown')
-                    and not member_has_overdue_payment_due(member)
-                ):
-                    queue_device_command(
-                        member,
-                        action=DeviceCommandLog.ACTION_UNBLOCK,
-                        requested_by=request.user,
-                        detail='auto: membership upgraded',
-                    )
             except Exception:
                 pass
             messages.success(

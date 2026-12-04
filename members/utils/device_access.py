@@ -390,3 +390,106 @@ def queue_device_command(
             _push_to_all_devices(cmd_body, log)
 
     return log
+
+
+def _membership_allows_door_access(membership) -> bool:
+    """True when this period should currently admit the member (not frozen/expired/transferred)."""
+    from members.models import MemberMembership
+
+    if membership is None:
+        return False
+    if getattr(membership, 'transferred_to_id', None):
+        return False
+    if getattr(membership, 'is_suspended', False):
+        return False
+    try:
+        membership.refresh_status(save=True)
+    except Exception:
+        pass
+    status = getattr(membership, 'status', None) or ''
+    # ACTIVE covers current and not-yet-started periods (refresh_status only
+    # expires after end_date). Firmware does not enforce soft start dates.
+    return status == MemberMembership.STATUS_ACTIVE
+
+
+def sync_member_reader_after_sale(
+    member: Member,
+    *,
+    membership=None,
+    payment=None,
+    requested_by=None,
+    detail: str = '',
+    enroll_mode: str = 'renewal',
+) -> DeviceCommandLog | None:
+    """
+    After a new-member / resale invoice: schedule expiry & payment-due blocks, then
+    push the member to the readers immediately (no wait for manual Push to reader).
+
+    enroll_mode:
+      - 'new'      → respects auto_enroll_new_members
+      - 'renewal'  → respects auto_enroll_on_renewal (also used for upgrade/resale)
+      - 'transfer' → respects auto_enroll_on_transfer
+    """
+    from members.models import DeviceCommandLog, GymProfileSettings, MemberMembership
+    from members.utils.scheduled_blocks import (
+        member_has_overdue_payment_due,
+        schedule_block_for_membership,
+        sync_payment_due_device_access,
+    )
+
+    gym = GymProfileSettings.load()
+
+    period = membership
+    if period is None:
+        period = (
+            MemberMembership.objects.filter(member=member)
+            .order_by('-start_date', '-pk')
+            .first()
+        )
+    if period is not None:
+        try:
+            schedule_block_for_membership(period)
+        except Exception:
+            pass
+
+    if payment is not None:
+        try:
+            sync_payment_due_device_access(payment, requested_by=requested_by)
+        except Exception:
+            pass
+
+    if not gym.allow_push_fingerprint:
+        return None
+
+    flag_ok = {
+        'new': bool(gym.auto_enroll_new_members),
+        'renewal': bool(gym.auto_enroll_on_renewal),
+        'transfer': bool(gym.auto_enroll_on_transfer),
+    }.get(enroll_mode, bool(gym.auto_enroll_on_renewal))
+    if not flag_ok:
+        return None
+
+    pin = _member_pin(member)
+    if not pin:
+        return None
+
+    member.refresh_from_db()
+    if member_has_overdue_payment_due(member):
+        return None
+    if not _membership_allows_door_access(period):
+        return None
+
+    # Prefer UNBLOCK when software says blocked (clears flag + restores face).
+    # Otherwise ENROLL so USERINFO (+ saved face) is pushed without waiting for
+    # Biometric → Push to reader.
+    action = (
+        DeviceCommandLog.ACTION_UNBLOCK
+        if member.is_device_blocked
+        else DeviceCommandLog.ACTION_ENROLL
+    )
+    return queue_device_command(
+        member,
+        action=action,
+        requested_by=requested_by,
+        detail=detail or f'auto: {enroll_mode} sale — push to reader',
+    )
