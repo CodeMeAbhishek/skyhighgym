@@ -60,6 +60,6 @@ build/
 staticfiles/**/*.gz
 
 
-# GymOWl migration extracts (PII)
+# GymOWl migration extracts (PII) — root-only (do not ignore templates/.../reports/)
 artifacts/
-reports/
+/reports/

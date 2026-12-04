@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+
+{% block title %}Referral Report | {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 1100px;">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+            <h2 class="mb-1"><i class="fas fa-user-friends me-2" aria-hidden="true"></i>Referral report</h2>
+            <p class="text-muted mb-0">Members who joined via referral, with reward status when a bonus was applied or skipped.</p>
+        </div>
+        {% if can_export %}
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-success btn-sm" href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}&status={{ status }}&search={{ search|urlencode }}&format=xlsx"><i class="fas fa-file-excel" aria-hidden="true"></i> Excel</a>
+            <a class="btn btn-outline-secondary btn-sm" href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}&status={{ status }}&search={{ search|urlencode }}&format=csv"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="card shadow-sm mb-3">
+        <div class="card-body">
+            <form method="get" class="row g-3 align-items-end">
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="from">From</label>
+                    <input type="date" class="form-control" id="from" name="from" value="{{ date_from|date:'Y-m-d' }}">
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="to">To</label>
+                    <input type="date" class="form-control" id="to" name="to" value="{{ date_to|date:'Y-m-d' }}">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="status">Reward status</label>
+                    <select class="form-select" id="status" name="status">
+                        <option value="">All</option>
+                        {% for value, label in status_choices %}
+                        <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12 col-md-3">
+                    <label class="form-label" for="search">Search</label>
+                    <input type="text" class="form-control" id="search" name="search" value="{{ search }}" placeholder="Member or referrer">
+                </div>
+                <div class="col-12 col-md-2">
+                    <button type="submit" class="btn btn-primary w-100"><i class="fas fa-arrow-right" aria-hidden="true"></i> Go</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="border rounded p-3 mb-3" style="max-width: 220px;">
+        <div class="text-muted small">Total referrals</div>
+        <div class="fs-4 fw-semibold">{{ total_count }}</div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    <th>Member</th>
+                    <th>Date of referral</th>
+                    <th>Referred by</th>
+                    <th>Referral type</th>
+                    <th>Email</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in page_obj %}
+                <tr>
+                    <td>
+                        {% if r.member %}
+                        <a href="{% url 'members:member_detail' r.member.pk %}">{{ r.member.name }}</a>
+                        <div class="text-muted small">{{ r.member.reg_no }} · {{ r.member.phone|default:"No phone" }}</div>
+                        {% else %}—{% endif %}
+                    </td>
+                    <td class="text-nowrap">
+                        {% if r.referral_date %}{{ r.referral_date|date:"d M Y" }}{% else %}—{% endif %}
+                    </td>
+                    <td>
+                        {% if r.referrer %}
+                        <a href="{% url 'members:member_detail' r.referrer.pk %}">{{ r.referrer.name }}</a>
+                        <div class="text-muted small">{{ r.referrer.reg_no }}</div>
+                        {% else %}—{% endif %}
+                    </td>
+                    <td>{{ r.referral_type }}</td>
+                    <td class="small">{{ r.email|default:"—" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center py-5">
+                        <div class="text-muted mb-1">No referrals in this date range.</div>
+                        <div class="small text-muted">Referrals appear when a new member has a referring member, or when a referral reward is applied or skipped.</div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+    <nav class="mt-3" aria-label="Referral report pages">
+        <ul class="pagination pagination-sm">
+            {% if page_obj.has_previous %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}&status={{ status }}&search={{ search|urlencode }}">Prev</a></li>
+            {% endif %}
+            <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
+            {% if page_obj.has_next %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}&status={{ status }}&search={{ search|urlencode }}">Next</a></li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+</div>
+{% endblock %}

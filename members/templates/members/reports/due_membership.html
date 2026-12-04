@@ -1,0 +1,141 @@
+{% extends 'base.html' %}
+
+{% block title %}Due Membership Report | {{ gym.short_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2 px-sm-3" style="max-width: 1200px;">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+            <h2 class="mb-1"><i class="fas fa-calendar-alt me-2" aria-hidden="true"></i>Due membership</h2>
+            <p class="text-muted mb-0">Memberships ending in the selected date window — renewal pipeline, not payment dues.</p>
+        </div>
+        {% if can_export %}
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-success btn-sm"
+               href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}{% if without_resale %}&without_resale=on{% endif %}{% if exclude_upcoming %}&exclude_upcoming=on{% endif %}{% if search %}&search={{ search|urlencode }}{% endif %}&format=xlsx">
+                <i class="fas fa-file-excel" aria-hidden="true"></i> Excel
+            </a>
+            <a class="btn btn-outline-secondary btn-sm"
+               href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}{% if without_resale %}&without_resale=on{% endif %}{% if exclude_upcoming %}&exclude_upcoming=on{% endif %}{% if search %}&search={{ search|urlencode }}{% endif %}&format=csv">
+                <i class="fas fa-file-csv" aria-hidden="true"></i> CSV
+            </a>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="card shadow-sm mb-3">
+        <div class="card-body">
+            <form method="get" class="row g-3 align-items-end">
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="from">End from</label>
+                    <input type="date" class="form-control" id="from" name="from" value="{{ date_from|date:'Y-m-d' }}">
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="to">End to</label>
+                    <input type="date" class="form-control" id="to" name="to" value="{{ date_to|date:'Y-m-d' }}">
+                </div>
+                <div class="col-12 col-md-3">
+                    <label class="form-label" for="search">Search</label>
+                    <input type="text" class="form-control" id="search" name="search" value="{{ search }}" placeholder="Name, reg, or phone">
+                </div>
+                <div class="col-12 col-md-3">
+                    <div class="form-check mb-1">
+                        <input class="form-check-input" type="checkbox" name="without_resale" value="on" id="without_resale"{% if without_resale %} checked{% endif %}>
+                        <label class="form-check-label" for="without_resale">Without Resale</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="exclude_upcoming" value="on" id="exclude_upcoming"{% if exclude_upcoming %} checked{% endif %}>
+                        <label class="form-check-label" for="exclude_upcoming">Exclude Upcoming</label>
+                    </div>
+                </div>
+                <div class="col-12 col-md-2 d-flex flex-wrap gap-2">
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-filter" aria-hidden="true"></i> Apply</button>
+                    <a class="btn btn-outline-secondary" href="{% url 'members:report_due_membership' %}">Clear</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-md-4">
+            <div class="border rounded p-3">
+                <div class="text-muted small">Members</div>
+                <div class="fs-4 fw-semibold">{{ member_count }}</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-4">
+            <div class="border rounded p-3">
+                <div class="text-muted small">Expected business</div>
+                <div class="fs-4 fw-semibold">₹{{ expected_business }}</div>
+            </div>
+        </div>
+        <div class="col-12 col-md-4">
+            <div class="border rounded p-3">
+                <div class="text-muted small">Periods in window</div>
+                <div class="fs-4 fw-semibold">{{ row_count }}</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    <th>Member</th>
+                    <th>Plan</th>
+                    <th>Start</th>
+                    <th>End</th>
+                    <th>Trainer</th>
+                    <th class="text-end">Price</th>
+                    <th class="text-end">Discount</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in display_rows %}
+                <tr>
+                    <td>
+                        <a href="{% url 'members:member_detail' row.member.pk %}">{{ row.member.name }}</a>
+                        <div class="text-muted small">{{ row.member.reg_no }} · {{ row.member.phone|default:"No phone" }}</div>
+                    </td>
+                    <td>{{ row.plan }}</td>
+                    <td class="text-nowrap">{% if row.start_date %}{{ row.start_date|date:"d M Y" }}{% else %}—{% endif %}</td>
+                    <td class="text-nowrap">{% if row.end_date %}{{ row.end_date|date:"d M Y" }}{% else %}—{% endif %}</td>
+                    <td>{% if row.trainer_name %}{{ row.trainer_name }}{% else %}—{% endif %}</td>
+                    <td class="text-end">{% if row.price is not None %}₹{{ row.price }}{% else %}—{% endif %}</td>
+                    <td class="text-end">{% if row.discount is not None %}₹{{ row.discount }}{% else %}—{% endif %}</td>
+                    <td>{{ row.status }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="text-center py-5">
+                        <p class="text-muted mb-1">No memberships ending in this window.</p>
+                        <p class="text-muted small mb-0">Try a wider date range, clear the filters, or open Members → Renewal.</p>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+    <nav class="mt-3" aria-label="Due membership pages">
+        <ul class="pagination pagination-sm">
+            {% if page_obj.has_previous %}
+            <li class="page-item">
+                <a class="page-link"
+                   href="?page={{ page_obj.previous_page_number }}&from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}{% if without_resale %}&without_resale=on{% endif %}{% if exclude_upcoming %}&exclude_upcoming=on{% endif %}{% if search %}&search={{ search|urlencode }}{% endif %}">Prev</a>
+            </li>
+            {% endif %}
+            <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
+            {% if page_obj.has_next %}
+            <li class="page-item">
+                <a class="page-link"
+                   href="?page={{ page_obj.next_page_number }}&from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}{% if without_resale %}&without_resale=on{% endif %}{% if exclude_upcoming %}&exclude_upcoming=on{% endif %}{% if search %}&search={{ search|urlencode }}{% endif %}">Next</a>
+            </li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+</div>
+{% endblock %}
