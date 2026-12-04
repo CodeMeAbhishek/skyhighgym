@@ -686,6 +686,22 @@ def access_control(request):
                     continue
                 model_perms[action] = checked
             new_perms[model_name] = model_perms
+
+        # Guard: empty/all-deny POST (e.g. accidental Save with no boxes) used to
+        # wipe desk roles and hide the whole sidebar for staff.
+        any_grant = any(
+            bool(v)
+            for model_perms in new_perms.values()
+            for v in (model_perms or {}).values()
+        )
+        if not any_grant:
+            messages.error(
+                request,
+                f'Not saved — that would remove every permission for "{rbac_role_name}". '
+                f'Tick at least View (or Restore defaults), then save again.',
+            )
+            return redirect(f'{request.path}?role={selected_slug}')
+
         role_obj.permissions = new_perms
         role_obj.save(update_fields=['permissions'])
         # Keep legacy PermissionMatrix in sync so leftover rows cannot

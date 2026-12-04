@@ -1165,10 +1165,17 @@ _GYMOWL_SYNCED_JOB_ROLES = ('Receptionist', 'Sales Consultant', 'Personal Traine
 
 def force_sync_job_role_permissions(role_names=None) -> list:
     """
-    Overwrite Role.permissions from _JOB_ROLE_PERMISSIONS for the given names
-    (default: GymOWl-synced desk roles). Returns names that changed.
+    Overwrite Role.permissions from _JOB_ROLE_PERMISSIONS for the given names.
+
+    Default: all named job-role presets (restores accidental Access Control wipes).
+    Pass ``_GYMOWL_SYNCED_JOB_ROLES`` to limit to desk roles only.
+    Returns names that changed.
     """
-    names = tuple(role_names) if role_names is not None else _GYMOWL_SYNCED_JOB_ROLES
+    names = (
+        tuple(role_names)
+        if role_names is not None
+        else tuple(_JOB_ROLE_PERMISSIONS.keys())
+    )
     updated = []
     for role_name in names:
         permissions = _JOB_ROLE_PERMISSIONS.get(role_name)
