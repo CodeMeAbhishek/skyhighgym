@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block title %}Create Login | {{ gym.short_name }}{% endblock %}
+{% block content %}
+<div class="container" style="max-width: 520px; margin-top: 2rem;">
+    <h2 class="h4 mb-2">Create login for {{ employee.name }}</h2>
+    <p class="text-muted">
+        Login uses their email. The password is set to their mobile number.
+        No email is sent — give them the credentials in person.
+    </p>
+    <div class="card shadow-sm mb-3">
+        <div class="card-body">
+            <dl class="row mb-0">
+                <dt class="col-sm-4">Email</dt>
+                <dd class="col-sm-8">{{ employee.email|default:"— (add email on Edit first)" }}</dd>
+                <dt class="col-sm-4">Mobile</dt>
+                <dd class="col-sm-8">{{ employee.phone|default:"— (add phone on Edit first)" }}</dd>
+            </dl>
+        </div>
+    </div>
+    <form method="post" action="{% url 'members:employee_create_login' employee.pk %}" class="d-flex gap-2 js-busy-on-submit">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-primary"
+                {% if not employee.email or not employee.phone %}disabled{% endif %}>
+            <i class="fas fa-user-check me-1" aria-hidden="true"></i>Create login
+        </button>
+        <a href="{% url 'members:employee_list' %}" class="btn btn-outline-secondary">Cancel</a>
+    </form>
+</div>
+{% endblock %}

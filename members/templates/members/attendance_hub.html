@@ -175,17 +175,22 @@
                     <thead>
                         <tr>
                             <th scope="col">Time</th>
-                            <th scope="col">Member</th>
+                            <th scope="col">Name</th>
                             <th scope="col">Verify</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for punch in recent_punches %}
-                        <tr {% if not punch.member_id %}class="table-warning"{% endif %}>
+                        <tr {% if not punch.is_identified %}class="table-warning"{% endif %}>
                             <td class="text-nowrap fw-semibold">{{ punch.punched_at|date:"H:i:s" }}</td>
                             <td>
-                                {% if punch.member %}
-                                <a href="{% url 'members:member_detail' punch.member.pk %}" class="text-decoration-none">{{ punch.member.name }}</a>
+                                {% if punch.display_kind == 'member' and punch.display_url %}
+                                <a href="{{ punch.display_url }}" class="text-decoration-none">{{ punch.display_name }}</a>
+                                {% elif punch.display_kind == 'staff' or punch.display_kind == 'owner' %}
+                                {% if punch.display_url %}<a href="{{ punch.display_url }}" class="text-decoration-none">{{ punch.display_name }}</a>{% else %}<span class="fw-semibold">{{ punch.display_name }}</span>{% endif %}
+                                {% if punch.display_badge %}<span class="badge bg-info-subtle text-dark border ms-1">{{ punch.display_badge }}</span>{% endif %}
+                                {% elif punch.display_kind == 'roster' %}
+                                <span class="fw-semibold">{{ punch.display_name }}</span>
                                 {% else %}
                                 <span class="text-dark fw-semibold">Unmapped</span>
                                 {% endif %}

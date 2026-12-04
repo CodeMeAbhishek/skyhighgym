@@ -1,0 +1,88 @@
+"""Staff can be assigned multiple job roles."""
+
+from django.contrib.auth import get_user_model
+from django.test import Client, TestCase, override_settings
+from django.urls import reverse
+
+from members.enhanced_permissions import assign_role_for_employee, seed_job_role_roles
+from members.models import Employee, Role, UserRole
+
+
+User = get_user_model()
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class EmployeeMultiRoleTests(TestCase):
+    def setUp(self):
+        seed_job_role_roles()
+        self.admin = User.objects.create_superuser('role_admin', 'ra@test.com', 'pass')
+        self.client = Client()
+        self.client.force_login(self.admin)
+
+    def test_normalize_and_primary_prefers_owner(self):
+        roles = Employee.normalize_job_roles(
+            [Employee.JOB_GENERAL_TRAINER, Employee.JOB_FRONT_DESK, Employee.JOB_GYM_OWNER]
+        )
+        self.assertEqual(
+            roles,
+            [Employee.JOB_GYM_OWNER, Employee.JOB_FRONT_DESK, Employee.JOB_GENERAL_TRAINER],
+        )
+        self.assertEqual(Employee.primary_job_role(roles), Employee.JOB_GYM_OWNER)
+
+    def test_create_with_multiple_roles(self):
+        resp = self.client.post(
+            reverse('members:employee_add'),
+            {
+                'name': 'Multi Role Staff',
+                'phone': '9876500001',
+                'email': 'multi@skyhigh.test',
+                'job_roles': [Employee.JOB_FRONT_DESK, Employee.JOB_PERSONAL_TRAINER],
+                'activities': 'PT',
+                'is_active': 'on',
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        emp = Employee.objects.get(email='multi@skyhigh.test')
+        self.assertEqual(
+            emp.get_job_role_slugs(),
+            [Employee.JOB_FRONT_DESK, Employee.JOB_PERSONAL_TRAINER],
+        )
+        self.assertEqual(emp.job_role, Employee.JOB_FRONT_DESK)
+        self.assertTrue(emp.is_trainer)
+        self.assertTrue(Employee.objects.filter(Employee.trainer_q(), pk=emp.pk).exists())
+        self.assertContains(
+            self.client.get(reverse('members:employee_list')),
+            'Front Desk, Personal Trainer',
+        )
+
+    def test_assign_role_for_employee_unions_rbac(self):
+        emp = Employee.objects.create(
+            name='Dual',
+            phone='+919876500002',
+            email='dual@skyhigh.test',
+            job_role=Employee.JOB_FRONT_DESK,
+            job_roles=[Employee.JOB_FRONT_DESK, Employee.JOB_PERSONAL_TRAINER],
+        )
+        user = User.objects.create_user(
+            username='dualstaff',
+            email='dual@skyhigh.test',
+            password='x',
+            is_staff=True,
+        )
+        emp.user = user
+        emp.save(update_fields=['user', 'updated_at'])
+        assign_role_for_employee(emp)
+        names = set(
+            UserRole.objects.filter(user=user).values_list('role__name', flat=True)
+        )
+        self.assertIn('Front Desk', names)
+        self.assertIn('Personal Trainer', names)
+
+        emp.job_roles = [Employee.JOB_HOUSEKEEPING]
+        emp.save()
+        assign_role_for_employee(emp)
+        names = set(
+            UserRole.objects.filter(user=user).values_list('role__name', flat=True)
+        )
+        self.assertEqual(names, {'Housekeeping'})
+        self.assertTrue(Role.objects.filter(name='Housekeeping').exists())

@@ -982,8 +982,7 @@ class RenewalForm(forms.Form):
         self.fields['pp_package'].queryset = active.filter(program_type='PP')
         self.fields['trainer'].queryset = Employee.objects.filter(
             is_active=True,
-            job_role__in=(Employee.JOB_PERSONAL_TRAINER, Employee.JOB_GENERAL_TRAINER),
-        ).order_by('name')
+        ).filter(Employee.trainer_q()).order_by('name')
         self.fields['package'].label_from_instance = (
             lambda obj: (
                 f'{obj.get_category_display()} · {obj.name} — ₹{obj.base_rate} / '
@@ -1250,8 +1249,7 @@ class EditMembershipForm(forms.ModelForm):
         self.fields['plan'].choices = MemberMembership.PLAN_CHOICES
         self.fields['assigned_trainer'].queryset = Employee.objects.filter(
             is_active=True,
-            job_role=Employee.JOB_TRAINER,
-        ).order_by('name')
+        ).filter(Employee.trainer_q()).order_by('name')
         self.fields['assigned_trainer'].required = False
         self.fields['assigned_trainer'].empty_label = 'No trainer assigned'
 
@@ -1886,8 +1884,7 @@ class TransferMembershipForm(forms.Form):
         self.fields['target_member'].label_from_instance = lambda obj: f"{obj.name} (Reg No: {obj.reg_no})"
         self.fields['trainer'].queryset = Employee.objects.filter(
             is_active=True,
-            job_role=Employee.JOB_TRAINER,
-        ).order_by('name')
+        ).filter(Employee.trainer_q()).order_by('name')
         if source_membership is not None and not self.is_bound:
             source_trainer = (
                 getattr(source_membership, 'trainer', None)
@@ -2477,8 +2474,7 @@ class MemberRegistrationPlanForm(forms.Form):
         ).order_by('sort_order', 'name')
         self.fields['trainer'].queryset = Employee.objects.filter(
             is_active=True,
-            job_role__in=(Employee.JOB_PERSONAL_TRAINER, Employee.JOB_GENERAL_TRAINER),
-        ).order_by('name')
+        ).filter(Employee.trainer_q()).order_by('name')
         self.fields['trainer'].widget = forms.HiddenInput(attrs={'id': 'id_trainer'})
         self.fields['membership_start_date'].widget = forms.HiddenInput(
             attrs={'id': 'id_membership_start_date'}
@@ -2729,10 +2725,18 @@ class MemberRegistrationDeviceForm(forms.Form):
 
 
 class EmployeeForm(forms.ModelForm):
+    job_roles = forms.MultipleChoiceField(
+        choices=Employee.JOB_ROLE_CHOICES,
+        required=True,
+        widget=forms.CheckboxSelectMultiple(attrs={'class': 'shg-job-roles'}),
+        label='Job roles',
+        help_text='Select one or more roles for this staff member.',
+    )
+
     class Meta:
         model = Employee
         fields = [
-            'name', 'phone', 'email', 'job_role', 'activities',
+            'name', 'phone', 'email', 'activities',
             'gender', 'marital_status', 'date_of_birth', 'anniversary_date',
             'address',
             'emergency_contact_name', 'emergency_contact_phone',
@@ -2744,9 +2748,16 @@ class EmployeeForm(forms.ModelForm):
         ]
         widgets = {
             'name': forms.TextInput(attrs={'class': 'form-control'}),
-            'phone': forms.TextInput(attrs={'class': 'form-control'}),
-            'email': forms.EmailInput(attrs={'class': 'form-control'}),
-            'job_role': forms.Select(attrs={'class': 'form-select'}),
+            'phone': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': '10-digit mobile (also used as login password)',
+                'inputmode': 'tel',
+            }),
+            'email': forms.EmailInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Login email (owner hands password = mobile)',
+                'autocomplete': 'email',
+            }),
             'activities': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'PT, Yoga, Zumba…'}),
             'gender': forms.RadioSelect(),
             'marital_status': forms.RadioSelect(),
@@ -2763,6 +2774,52 @@ class EmployeeForm(forms.ModelForm):
             'is_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # New staff: email + phone required so login can be created with mobile password.
+        if not self.instance or not self.instance.pk:
+            self.fields['email'].required = True
+            self.fields['phone'].required = True
+        if self.instance and self.instance.pk:
+            self.fields['job_roles'].initial = self.instance.get_job_role_slugs()
+        elif not self.is_bound:
+            self.fields['job_roles'].initial = [Employee.JOB_GENERAL_TRAINER]
+
+    def clean_job_roles(self):
+        roles = self.cleaned_data.get('job_roles') or []
+        return Employee.normalize_job_roles(roles)
+
+    def clean_phone(self):
+        raw = (self.cleaned_data.get('phone') or '').strip()
+        if not raw:
+            if self.fields['phone'].required:
+                raise forms.ValidationError('Mobile number is required.')
+            return ''
+        from members.utils.phone import normalize_member_phone, terminal_pin
+        try:
+            terminal_pin(raw)  # validates 10-digit mobile
+            e164 = normalize_member_phone(raw)
+            return e164 or raw
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc)) from exc
+
+    def clean_email(self):
+        email = (self.cleaned_data.get('email') or '').strip().lower()
+        if not email:
+            if self.fields['email'].required:
+                raise forms.ValidationError('Email is required for staff login.')
+            return ''
+        return email
+
+    def save(self, commit=True):
+        emp = super().save(commit=False)
+        emp.job_roles = self.cleaned_data.get('job_roles') or [Employee.JOB_GENERAL_TRAINER]
+        emp.sync_job_roles_fields()
+        if commit:
+            emp.save()
+            self.save_m2m()
+        return emp
 
 
 class StaffShiftForm(forms.ModelForm):

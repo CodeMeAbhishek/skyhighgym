@@ -274,8 +274,7 @@ def _follow_ups_context(request, member, base_context):
         'follow_up_kinds': MemberFollowUp.KIND_CHOICES,
         'follow_up_trainers': Employee.objects.filter(
             is_active=True,
-            job_role__in=(Employee.JOB_PERSONAL_TRAINER, Employee.JOB_GENERAL_TRAINER),
-        ).order_by('name'),
+        ).filter(Employee.trainer_q()).order_by('name'),
     }
 
 

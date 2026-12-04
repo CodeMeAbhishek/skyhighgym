@@ -7,6 +7,10 @@
     .shg-radio-row label { display: flex; align-items: center; gap: .4rem; cursor: pointer; }
     .shg-radio-row input[type=radio] { accent-color: var(--bs-primary); width: 1.1em; height: 1.1em; }
     .shg-shift-block { background: var(--bs-tertiary-bg, #f8f9fa); border-radius: .5rem; padding: .9rem 1rem; }
+    .shg-job-roles-grid ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .35rem .75rem; }
+    .shg-job-roles-grid li { margin: 0; }
+    .shg-job-roles-grid label { display: flex; align-items: center; gap: .45rem; cursor: pointer; font-weight: 500; }
+    .shg-job-roles-grid input[type=checkbox] { accent-color: var(--bs-primary); width: 1.1em; height: 1.1em; flex-shrink: 0; }
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 {% endblock %}
@@ -24,6 +28,11 @@
         {% csrf_token %}
         {% if form.non_field_errors %}
         <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+        {% endif %}
+        {% if login_hint %}
+        <div class="alert alert-info" role="status">
+            <i class="fas fa-info-circle me-1" aria-hidden="true"></i>{{ login_hint }}
+        </div>
         {% endif %}
 
         {# ── 1. BASIC INFO ─────────────────────────────────────────────────── #}
@@ -77,10 +86,13 @@
                             </div>
                         </div>
                         <div class="row g-2">
-                            <div class="col-sm-6">
-                                <label class="form-label" for="{{ form.job_role.id_for_label }}">Job role</label>
-                                {{ form.job_role }}
-                                {{ form.job_role.errors }}
+                            <div class="col-12">
+                                <label class="form-label">Job roles</label>
+                                <p class="form-text small text-muted mb-2">Select one or more. Access permissions follow all selected roles.</p>
+                                <div class="shg-job-roles-grid border rounded p-2">
+                                    {{ form.job_roles }}
+                                </div>
+                                {{ form.job_roles.errors }}
                             </div>
                             <div class="col-sm-6">
                                 <label class="form-label" for="{{ form.activities.id_for_label }}">Specialties</label>

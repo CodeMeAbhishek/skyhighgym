@@ -720,8 +720,7 @@ class TrialSlotCreateForm(forms.Form):
 
         self.fields['trainer'].queryset = Employee.objects.filter(
             is_active=True,
-            job_role=Employee.JOB_TRAINER,
-        ).order_by('name')
+        ).filter(Employee.trainer_q()).order_by('name')
 
     def clean(self):
         cleaned = super().clean()

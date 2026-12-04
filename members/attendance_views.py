@@ -138,8 +138,10 @@ def attendance_hub(request):
         .select_related('member')
         .order_by('-punched_at', '-pk')[:10]
     )
+    from members.utils.punch_display import enrich_punches_for_display
     for punch in recent_punches:
         punch.verify_label = verify_label(punch.verify_type)
+    enrich_punches_for_display(recent_punches)
 
     present_members = list(
         Member.objects.filter(
@@ -226,15 +228,32 @@ def attendance_desk(request):
     punch_qs = PunchLog.objects.filter(punched_at__gte=day_start, punched_at__lte=day_end).select_related('member')
     if member_search_q:
         from django.db.models import Q
+        from members.models import Employee
+        from members.utils.phone import terminal_pin as _terminal_pin
+
+        staff_pins = []
+        for emp in Employee.objects.filter(
+            Q(name__icontains=member_search_q) | Q(phone__icontains=member_search_q)
+        ).exclude(phone='').only('phone'):
+            try:
+                pin = _terminal_pin(emp.phone)
+            except ValueError:
+                pin = None
+            if pin:
+                staff_pins.append(pin)
+
         punch_qs = punch_qs.filter(
             Q(member__name__icontains=member_search_q)
             | Q(member__phone__icontains=member_search_q)
             | Q(member__reg_no__icontains=member_search_q)
+            | Q(pin__icontains=member_search_q)
+            | Q(pin__in=staff_pins)
         )
     day_punches = list(punch_qs.order_by('-punched_at', '-pk')[:80])
 
     # Build sn → device label map (e.g. "Main Entrance · P")
     from members.models import Device as _Device
+    from members.utils.punch_display import enrich_punches_for_display
     _device_map = {
         d.serial_number: d
         for d in _Device.objects.filter(is_active=True)
@@ -251,6 +270,7 @@ def attendance_desk(request):
         else:
             punch.device_label = punch.device_sn or '—'
             punch.device_role = ''
+    enrich_punches_for_display(day_punches)
 
     stats = _day_punch_stats(attendance_date)
 

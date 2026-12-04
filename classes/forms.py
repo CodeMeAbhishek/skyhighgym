@@ -66,8 +66,7 @@ class GroupClassForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields['instructor'].queryset = Employee.objects.filter(
             is_active=True,
-            job_role=Employee.JOB_TRAINER,
-        ).order_by('name')
+        ).filter(Employee.trainer_q()).order_by('name')
         self.fields['instructor'].required = False
         self.fields['instructor'].empty_label = '— Unassigned —'
         self.fields['session_date'].input_formats = ['%Y-%m-%d']
@@ -130,8 +129,7 @@ class GroupClassCreateForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.fields['instructor'].queryset = Employee.objects.filter(
             is_active=True,
-            job_role=Employee.JOB_TRAINER,
-        ).order_by('name')
+        ).filter(Employee.trainer_q()).order_by('name')
 
     def clean(self):
         cleaned = super().clean()

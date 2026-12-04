@@ -499,12 +499,23 @@
                 {% if today_punches %}
                 <div class="table-responsive" style="max-height: 220px; overflow-y: auto;">
                     <table class="table table-sm table-hover mb-0 align-middle">
-                        <thead class="table-light sticky-top"><tr><th>Time</th><th>Member</th><th>Method</th><th>Door PIN</th></tr></thead>
+                        <thead class="table-light sticky-top"><tr><th>Time</th><th>Name</th><th>Method</th><th>Door PIN</th></tr></thead>
                         <tbody>
                             {% for punch in today_punches %}
-                            <tr {% if not punch.member_id %}class="table-warning"{% endif %}>
+                            <tr {% if not punch.is_identified %}class="table-warning"{% endif %}>
                                 <td class="text-nowrap">{{ punch.punched_at|date:"H:i" }}</td>
-                                <td>{% if punch.member %}<a href="{% url 'members:member_detail' punch.member.pk %}">{{ punch.member.name }}</a>{% else %}<span class="text-muted">Needs linking</span>{% endif %}</td>
+                                <td>
+                                    {% if punch.display_kind == 'member' and punch.display_url %}
+                                    <a href="{{ punch.display_url }}">{{ punch.display_name }}</a>
+                                    {% elif punch.display_kind == 'staff' or punch.display_kind == 'owner' %}
+                                    {% if punch.display_url %}<a href="{{ punch.display_url }}">{{ punch.display_name }}</a>{% else %}{{ punch.display_name }}{% endif %}
+                                    {% if punch.display_badge %}<span class="badge bg-info text-dark ms-1">{{ punch.display_badge }}</span>{% endif %}
+                                    {% elif punch.display_kind == 'roster' %}
+                                    {{ punch.display_name }} <span class="badge bg-secondary">Reader</span>
+                                    {% else %}
+                                    <span class="text-muted">Needs linking</span>
+                                    {% endif %}
+                                </td>
                                 <td><span class="badge bg-secondary">{{ punch.verify_label }}</span></td>
                                 <td><code>{{ punch.pin }}</code></td>
                             </tr>

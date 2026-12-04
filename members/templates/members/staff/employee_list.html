@@ -2,6 +2,33 @@
 
 {% block title %}Staff | {{ gym.short_name }}{% endblock %}
 
+{% block extra_css %}
+<style>
+    .emp-actions-menu form {
+        margin: 0;
+    }
+    .emp-actions-menu .dropdown-item-btn {
+        all: unset;
+        display: block;
+        width: 100%;
+        cursor: pointer;
+        box-sizing: border-box;
+        padding: var(--bs-dropdown-item-padding-y, 0.25rem) var(--bs-dropdown-item-padding-x, 1rem);
+        color: inherit;
+    }
+    .emp-actions-menu .dropdown-item-btn:hover,
+    .emp-actions-menu .dropdown-item-btn:focus {
+        background-color: var(--bs-dropdown-link-hover-bg, #f8f9fa);
+    }
+    .emp-actions-menu .dropdown-item-btn.text-danger {
+        color: var(--bs-danger, #dc3545) !important;
+    }
+    .emp-actions-menu .dropdown-item-btn.text-success {
+        color: var(--bs-success, #198754) !important;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="container-fluid px-2 px-sm-3" style="max-width: 1100px;">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
@@ -60,14 +87,19 @@
                     <th>Activities</th>
                     <th>Status</th>
                     <th>Login</th>
-                    {% if can_manage %}<th></th>{% endif %}
+                    {% if can_manage %}<th class="text-end">Actions</th>{% endif %}
                 </tr>
             </thead>
             <tbody>
                 {% for emp in page_obj %}
                 <tr{% if not emp.is_active %} class="table-secondary"{% endif %}>
-                    <td class="fw-semibold">{{ emp.name }}</td>
-                    <td>{{ emp.get_job_role_display }}</td>
+                    <td class="fw-semibold">
+                        {{ emp.name }}
+                        {% if emp.is_device_blocked and not emp.is_protected %}
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-1" title="Blocked on Essl">Essl blocked</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ emp.job_roles_display }}</td>
                     <td>
                         {{ emp.phone|default:"—" }}
                         {% if emp.email %}<div class="text-muted small">{{ emp.email }}</div>{% endif %}
@@ -85,55 +117,79 @@
                         <span class="badge bg-primary" title="{{ emp.user.email }}">
                             <i class="fas fa-user-check me-1"></i>Linked
                         </span>
-                        {% elif can_manage %}
-                            {% if emp.pk in pending_invite_map %}
-                            {# Pending invite exists — offer resend + copy #}
-                            <div class="d-flex flex-wrap gap-1 align-items-center">
-                                <form method="post" action="{% url 'members:employee_resend_invite' emp.pk %}" class="d-inline js-emp-resend">
-                                    {% csrf_token %}
-                                    <button type="submit" class="btn btn-xs btn-outline-primary" style="font-size:0.75rem; padding:2px 7px;">
-                                        <i class="fas fa-paper-plane me-1"></i>Send
-                                    </button>
-                                </form>
-                                <a href="{% url 'members:employee_invite' emp.pk %}" class="btn btn-xs btn-outline-secondary" style="font-size:0.75rem; padding:2px 7px;" title="View / copy invite link">
-                                    <i class="fas fa-link"></i>
-                                </a>
-                            </div>
-                            {% else %}
-                            <a href="{% url 'members:employee_invite' emp.pk %}" class="btn btn-xs btn-outline-secondary" style="font-size:0.75rem; padding:2px 7px;">
-                                <i class="fas fa-link me-1"></i>Create Login
-                            </a>
-                            {% endif %}
                         {% else %}
                         <span class="text-muted small">—</span>
                         {% endif %}
                     </td>
                     {% if can_manage %}
-                    <td class="text-end text-nowrap">
-                        <a href="{% url 'members:employee_edit' emp.pk %}" class="btn btn-sm btn-outline-primary"><i class="fas fa-edit" aria-hidden="true"></i> Edit</a>
-                        {% if not emp.is_protected %}
-                        <form method="post" action="{% url 'members:employee_toggle' emp.pk %}" class="d-inline js-emp-toggle">
-                            {% csrf_token %}
-                            {% if emp.is_active %}
-                            <button type="submit" class="btn btn-sm btn-outline-warning" data-active="1">
-                                <i class="fas fa-ban" aria-hidden="true"></i> Deactivate
+                    <td class="text-end">
+                        {# GymOWl-style ⋮ actions menu #}
+                        <div class="dropdown">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-dark dropdown-toggle"
+                                    data-bs-toggle="dropdown"
+                                    data-bs-popper-config='{"strategy":"fixed"}'
+                                    aria-expanded="false"
+                                    title="More"
+                                    aria-label="More actions for {{ emp.name }}">
+                                <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
                             </button>
-                            {% else %}
-                            <button type="submit" class="btn btn-sm btn-outline-success" data-active="0">
-                                <i class="fas fa-check-circle" aria-hidden="true"></i> Activate
-                            </button>
-                            {% endif %}
-                        </form>
-                        {% endif %}
-                        {% if can_delete and not emp.is_protected %}
-                        <button type="button" class="btn btn-sm btn-outline-danger"
-                                data-bs-toggle="modal"
-                                data-bs-target="#deleteEmpModal"
-                                data-emp-pk="{{ emp.pk }}"
-                                data-emp-name="{{ emp.name|escapejs }}">
-                            <i class="fas fa-trash-alt" aria-hidden="true"></i> Delete
-                        </button>
-                        {% endif %}
+                            <ul class="dropdown-menu dropdown-menu-end emp-actions-menu shg-actions-menu">
+                                <li>
+                                    <a class="dropdown-item" href="{% url 'members:employee_edit' emp.pk %}">Edit</a>
+                                </li>
+                                {% if not emp.user and emp.email and emp.phone %}
+                                <li>
+                                    <a class="dropdown-item" href="{% url 'members:employee_create_login' emp.pk %}">Create login</a>
+                                </li>
+                                {% endif %}
+                                {% if not emp.is_protected %}
+                                <li>
+                                    <form method="post" action="{% url 'members:employee_toggle' emp.pk %}" class="js-emp-toggle">
+                                        {% csrf_token %}
+                                        {% if emp.is_active %}
+                                        <button type="submit" class="dropdown-item-btn" data-active="1">Deactivate</button>
+                                        {% else %}
+                                        <button type="submit" class="dropdown-item-btn" data-active="0">Activate</button>
+                                        {% endif %}
+                                    </form>
+                                </li>
+                                {% if can_delete %}
+                                <li>
+                                    <button type="button" class="dropdown-item text-danger"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#deleteEmpModal"
+                                            data-emp-pk="{{ emp.pk }}"
+                                            data-emp-name="{{ emp.name|escapejs }}">
+                                        Delete
+                                    </button>
+                                </li>
+                                {% endif %}
+                                <li><hr class="dropdown-divider"></li>
+                                <li>
+                                    <form method="post" action="{% url 'members:employee_device_action' emp.pk %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="ENROLL">
+                                        <button type="submit" class="dropdown-item-btn">Add to Essl</button>
+                                    </form>
+                                </li>
+                                <li>
+                                    <form method="post" action="{% url 'members:employee_device_action' emp.pk %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="BLOCK">
+                                        <button type="submit" class="dropdown-item-btn text-danger">Block from Essl</button>
+                                    </form>
+                                </li>
+                                <li>
+                                    <form method="post" action="{% url 'members:employee_device_action' emp.pk %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="UNBLOCK">
+                                        <button type="submit" class="dropdown-item-btn text-success">UnBlock from Essl</button>
+                                    </form>
+                                </li>
+                                {% endif %}
+                            </ul>
+                        </div>
                     </td>
                     {% endif %}
                 </tr>
@@ -159,9 +215,33 @@
     {% endif %}
 </div>
 
+{% if can_delete %}
+<div class="modal fade" id="deleteEmpModal" tabindex="-1" aria-labelledby="deleteEmpModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title" id="deleteEmpModalLabel"><i class="fas fa-exclamation-triangle me-2"></i>Delete Staff Member</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Permanently delete <strong id="deleteEmpName"></strong>?</p>
+                <p class="text-muted small mb-0">This cannot be undone. Linked attendance records for this employee will also be removed.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <form id="deleteEmpForm" method="post" class="d-inline js-busy-on-submit">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger"><i class="fas fa-trash-alt me-1"></i>Delete permanently</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
 {% block extrajs %}
 <script>
-// Toggle: use global fetch mechanism + DOM update on fetch:success
 document.querySelectorAll('.js-emp-toggle').forEach(function (form) {
     form.setAttribute('data-fetch-submit', '');
 });
@@ -176,65 +256,23 @@ document.addEventListener('fetch:success', function (e) {
     if (json.is_active) {
         badge.textContent = 'Active'; badge.className = 'badge bg-success emp-status-badge';
         btn.dataset.active = '1';
-        btn.className = 'btn btn-sm btn-outline-warning';
-        btn.innerHTML = '<i class="fas fa-ban" aria-hidden="true"></i> Deactivate';
+        btn.textContent = 'Deactivate';
         row.classList.remove('table-secondary');
     } else {
         badge.textContent = 'Inactive'; badge.className = 'badge bg-secondary emp-status-badge';
         btn.dataset.active = '0';
-        btn.className = 'btn btn-sm btn-outline-success';
-        btn.innerHTML = '<i class="fas fa-check-circle" aria-hidden="true"></i> Activate';
+        btn.textContent = 'Activate';
         row.classList.add('table-secondary');
     }
 });
 
-// Resend invite: use global fetch mechanism + visual feedback on fetch:success
-document.querySelectorAll('.js-emp-resend').forEach(function (form) {
-    form.setAttribute('data-fetch-submit', '');
-});
-document.addEventListener('fetch:success', function (e) {
-    var form = e.target;
-    if (!form.classList.contains('js-emp-resend')) return;
-    var btn = form.querySelector('button[type="submit"]');
-    btn.innerHTML = '<i class="fas fa-check me-1"></i>Sent!';
-    btn.className = 'btn btn-xs btn-success';
-    setTimeout(function () {
-        btn.innerHTML = '<i class="fas fa-paper-plane me-1"></i>Send';
-        btn.className = 'btn btn-xs btn-outline-primary';
-    }, 2500);
-});
+var deleteModal = document.getElementById('deleteEmpModal');
+if (deleteModal) {
+    deleteModal.addEventListener('show.bs.modal', function (e) {
+        var btn = e.relatedTarget;
+        document.getElementById('deleteEmpName').textContent = btn.dataset.empName;
+        document.getElementById('deleteEmpForm').action = '/members/staff/' + btn.dataset.empPk + '/delete/';
+    });
+}
 </script>
-{% endblock %}
-
-{% if can_delete %}
-{# Single shared delete-confirm modal — JS swaps in name + form action per row #}
-<div class="modal fade" id="deleteEmpModal" tabindex="-1" aria-labelledby="deleteEmpModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header bg-danger text-white">
-                <h5 class="modal-title" id="deleteEmpModalLabel"><i class="fas fa-exclamation-triangle me-2"></i>Delete Staff Member</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <p>Permanently delete <strong id="deleteEmpName"></strong>?</p>
-                <p class="text-muted small mb-0">This cannot be undone. All attendance records linked to this employee will also be removed.</p>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <form id="deleteEmpForm" method="post" class="d-inline js-busy-on-submit">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-danger"><i class="fas fa-trash-alt me-1"></i>Delete permanently</button>
-                </form>
-            </div>
-        </div>
-    </div>
-</div>
-<script>
-document.getElementById('deleteEmpModal').addEventListener('show.bs.modal', function (e) {
-    var btn = e.relatedTarget;
-    document.getElementById('deleteEmpName').textContent = btn.dataset.empName;
-    document.getElementById('deleteEmpForm').action = '/members/staff/' + btn.dataset.empPk + '/delete/';
-});
-</script>
-{% endif %}
 {% endblock %}

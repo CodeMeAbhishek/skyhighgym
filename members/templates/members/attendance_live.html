@@ -129,9 +129,9 @@
                 </div>
                 {% if gym.allow_member_search_in_attendance %}
                 <div class="col-12 col-sm-6 col-md-4">
-                    <label class="form-label" for="att_member_search">Search member</label>
+                    <label class="form-label" for="att_member_search">Search name</label>
                     <input type="search" class="form-control" id="att_member_search" name="search"
-                           placeholder="Name, phone or reg no." value="{{ member_search_q }}"
+                           placeholder="Member, staff, phone or PIN" value="{{ member_search_q }}"
                            autocomplete="off"
                            data-member-live-search="1"
                            data-member-live-enter="submit"
@@ -185,7 +185,7 @@
                 <thead>
                     <tr>
                         <th scope="col">Time</th>
-                        <th scope="col">Member</th>
+                        <th scope="col">Name</th>
                         <th scope="col">Device</th>
                         <th scope="col">Verify</th>
                         <th scope="col">Device PIN</th>
@@ -193,13 +193,17 @@
                 </thead>
                 <tbody>
                     {% for punch in day_punches %}
-                    <tr {% if not punch.member_id %}class="table-warning"{% endif %}>
+                    <tr {% if not punch.is_identified %}class="table-warning"{% endif %}>
                         <td class="att-feed-row-time text-nowrap">{{ punch.punched_at|date:"H:i:s" }}</td>
                         <td>
-                            {% if punch.member %}
-                            <a href="{% url 'members:member_detail' punch.member.pk %}" class="fw-semibold text-decoration-none">
-                                {{ punch.member.name }}
-                            </a>
+                            {% if punch.display_kind == 'member' and punch.display_url %}
+                            <a href="{{ punch.display_url }}" class="fw-semibold text-decoration-none">{{ punch.display_name }}</a>
+                            {% elif punch.display_kind == 'staff' or punch.display_kind == 'owner' %}
+                            {% if punch.display_url %}<a href="{{ punch.display_url }}" class="fw-semibold text-decoration-none">{{ punch.display_name }}</a>{% else %}<span class="fw-semibold">{{ punch.display_name }}</span>{% endif %}
+                            {% if punch.display_badge %}<span class="badge bg-info-subtle text-dark border ms-1">{{ punch.display_badge }}</span>{% endif %}
+                            {% elif punch.display_kind == 'roster' %}
+                            <span class="fw-semibold">{{ punch.display_name }}</span>
+                            <span class="badge bg-secondary-subtle text-dark border ms-1">{{ punch.display_badge }}</span>
                             {% else %}
                             <span class="att-feed-chip att-feed-chip--unmapped">Unmapped</span>
                             {% endif %}

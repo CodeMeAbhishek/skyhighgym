@@ -76,7 +76,7 @@ def employee_list(request):
     if active_only:
         qs = qs.filter(is_active=True)
     if job_role:
-        qs = qs.filter(job_role=job_role)
+        qs = qs.filter(Employee.role_q(job_role))
     if search:
         qs = qs.filter(
             Q(name__icontains=search)
@@ -88,21 +88,12 @@ def employee_list(request):
     paginator = Paginator(qs, 40)
     page_obj = paginator.get_page(request.GET.get('page'))
 
-    # Mark protected employees (superuser or developer) — delete button hidden for these
-    from gym_manager.brand import is_developer_account
+    # Mark protected employees (owners / developers) — no deactivate/delete/Essl block
     for emp in page_obj.object_list:
-        u = emp.user
-        emp.is_protected = bool(u and (u.is_superuser or is_developer_account(u)))
+        emp.is_protected = _employee_is_protected(emp)
 
-    # Build a {employee_pk: invite} map for employees with a pending invite
-    page_pks = [e.pk for e in page_obj.object_list]
-    pending_invites = EmployeeInvite.objects.filter(
-        employee_id__in=page_pks, status=EmployeeInvite.PENDING
-    ).order_by('-created_at')
-    pending_invite_map = {}
-    for inv in pending_invites:
-        if inv.employee_id not in pending_invite_map:
-            pending_invite_map[inv.employee_id] = inv
+    from members.models import GymProfileSettings
+    gym = GymProfileSettings.load()
 
     return render(
         request,
@@ -119,11 +110,20 @@ def employee_list(request):
                 or has_model_permission(request.user, 'Employee', 'delete')
             ),
             'trainer_count': Employee.objects.filter(
-                is_active=True, job_role=Employee.JOB_TRAINER
-            ).count(),
-            'pending_invite_map': pending_invite_map,
+                is_active=True
+            ).filter(Employee.trainer_q()).count(),
+            'allow_push_fingerprint': bool(gym.allow_push_fingerprint),
         },
     )
+
+
+def _employee_is_protected(employee: Employee) -> bool:
+    """Owners and developer accounts cannot be deactivated, deleted, or Essl-blocked."""
+    from gym_manager.brand import is_developer_account
+    if employee.has_job_role(Employee.JOB_GYM_OWNER):
+        return True
+    u = employee.user
+    return bool(u and (u.is_superuser or is_developer_account(u)))
 
 
 def _upload_employee_media(request, emp):
@@ -139,6 +139,8 @@ def _upload_employee_media(request, emp):
             messages.warning(request, f'ID proof not saved to cloud: {err}')
 
 
+@login_required
+@require_http_methods(['GET', 'POST'])
 def employee_create(request):
     if not _can_manage_employees(request.user):
         raise PermissionDenied('You do not have permission to add staff.')
@@ -148,7 +150,20 @@ def employee_create(request):
         try:
             emp = form.save()
             _upload_employee_media(request, emp)
-            messages.success(request, f'Added staff member “{emp.name}”.')
+
+            # Auto-create login: email + password = mobile (owner hands credentials).
+            from members.utils.employee_login import (
+                employee_password_from_phone,
+                ensure_employee_login,
+            )
+            password = employee_password_from_phone(emp.phone)
+            ensure_employee_login(emp, requested_by=request.user)
+            messages.success(
+                request,
+                f'Added “{emp.name}”. Login email: {emp.email} · Password: {password} '
+                f'(hand these to staff — no email sent). Use ⋮ → Add to Essl when ready for the readers.',
+            )
+
             return redirect('members:employee_list')
         except Exception as exc:  # noqa: BLE001
             messages.error(request, client_safe_error(exc, action='add this staff member'))
@@ -156,7 +171,14 @@ def employee_create(request):
     return render(
         request,
         'members/staff/employee_form.html',
-        {'form': form, 'title': 'Add staff member'},
+        {
+            'form': form,
+            'title': 'Add staff member',
+            'login_hint': (
+                'Login is created automatically: email to sign in, mobile number as password. '
+                'No invite email is sent — give the credentials to the staff member.'
+            ),
+        },
     )
 
 
@@ -172,6 +194,12 @@ def employee_edit(request, pk):
         try:
             emp = form.save()
             _upload_employee_media(request, emp)
+            if emp.user_id:
+                try:
+                    from members.enhanced_permissions import assign_role_for_employee
+                    assign_role_for_employee(emp)
+                except Exception:
+                    pass
             messages.success(request, f'Updated “{emp.name}”.')
             return redirect('members:employee_list')
         except Exception as exc:  # noqa: BLE001
@@ -199,8 +227,7 @@ def employee_toggle_active(request, pk):
         raise PermissionDenied('You do not have permission to update staff.')
 
     employee = get_object_or_404(Employee, pk=pk)
-    from gym_manager.brand import is_developer_account
-    if employee.user and (employee.user.is_superuser or is_developer_account(employee.user)):
+    if _employee_is_protected(employee):
         raise PermissionDenied('Owner and developer accounts cannot be deactivated.')
     employee.is_active = not employee.is_active
     employee.save(update_fields=['is_active', 'updated_at'])
@@ -219,13 +246,101 @@ def employee_delete(request, pk):
         raise PermissionDenied('You do not have permission to delete staff.')
 
     employee = get_object_or_404(Employee, pk=pk)
-    # Protect owner (superuser) and developer accounts from deletion
-    from gym_manager.brand import is_developer_account
-    if employee.user and (employee.user.is_superuser or is_developer_account(employee.user)):
+    if _employee_is_protected(employee):
         raise PermissionDenied('Owner and developer accounts cannot be deleted.')
     name = employee.name
+    # Remove from readers when deleting (best-effort).
+    try:
+        from members.utils.employee_device_access import block_employee_from_readers
+        if employee.phone:
+            block_employee_from_readers(employee)
+    except Exception:
+        pass
     employee.delete()
     messages.success(request, f'”{name}” has been permanently deleted.')
+    return redirect('members:employee_list')
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def employee_create_login(request, pk):
+    """Create login for existing staff: email + mobile password (no invite email)."""
+    if not _can_manage_employees(request.user):
+        raise PermissionDenied('You do not have permission to manage employee accounts.')
+
+    employee = get_object_or_404(Employee, pk=pk)
+    if request.method == 'GET':
+        return render(request, 'members/staff/employee_create_login.html', {
+            'employee': employee,
+        })
+
+    if employee.user_id:
+        messages.info(
+            request,
+            f'{employee.name} already has a login ({employee.user.email or employee.user.username}).',
+        )
+        return redirect('members:employee_list')
+
+    try:
+        from members.utils.employee_login import (
+            employee_password_from_phone,
+            ensure_employee_login,
+        )
+        password = employee_password_from_phone(employee.phone)
+        ensure_employee_login(employee, requested_by=request.user)
+        messages.success(
+            request,
+            f'Login created for {employee.name}. Email: {employee.email} · '
+            f'Password: {password} (hand to staff — no email sent).',
+        )
+    except Exception as exc:  # noqa: BLE001
+        messages.error(request, client_safe_error(exc, action='create this login'))
+    return redirect('members:employee_list')
+
+
+@login_required
+@require_http_methods(['POST'])
+def employee_device_action(request, pk):
+    """Essl actions for staff: enroll / block / unblock (owners excluded)."""
+    if not _can_manage_employees(request.user):
+        raise PermissionDenied('You do not have permission to manage staff device access.')
+
+    employee = get_object_or_404(Employee, pk=pk)
+    if _employee_is_protected(employee):
+        raise PermissionDenied('Owner accounts cannot be blocked or removed from Essl here.')
+
+    action = (request.POST.get('action') or '').strip().upper()
+    try:
+        from members.utils.employee_device_access import (
+            block_employee_from_readers,
+            push_employee_to_readers,
+            unblock_employee_on_readers,
+        )
+        if action == 'ENROLL':
+            queued = push_employee_to_readers(employee, include_biodata=False)
+            messages.success(
+                request,
+                f'Queued “Add to Essl” for {employee.name}'
+                + (f' ({queued} command(s)).' if queued else ' (software only — live push off).'),
+            )
+        elif action == 'BLOCK':
+            queued = block_employee_from_readers(employee)
+            messages.success(
+                request,
+                f'Blocked {employee.name} from Essl'
+                + (f' ({queued} reader(s)).' if queued else ' (software flag set).'),
+            )
+        elif action == 'UNBLOCK':
+            queued = unblock_employee_on_readers(employee)
+            messages.success(
+                request,
+                f'Unblocked {employee.name} on Essl'
+                + (f' ({queued} command(s)).' if queued else ' (software only — live push off).'),
+            )
+        else:
+            messages.error(request, 'Unknown device action.')
+    except Exception as exc:  # noqa: BLE001
+        messages.error(request, client_safe_error(exc, action='update Essl access'))
     return redirect('members:employee_list')
 
 
@@ -453,84 +568,19 @@ def access_control(request):
 
 
 # ---------------------------------------------------------------------------
-# Employee invite provisioning
+# Employee login provisioning (mobile password; invite email retired)
 # ---------------------------------------------------------------------------
-
-import secrets
 
 
 @login_required
 @require_http_methods(['GET', 'POST'])
 def employee_create_invite(request, pk):
     """
-    Generate a one-time invite link for an employee to set their own password.
-    Shows the link to the Owner to copy+share. No auto-email.
+    Legacy invite URL — now creates login with mobile password (no email).
+
+    Kept so old “Create Login” links still work.
     """
-    if not (request.user.is_superuser or has_model_permission(request.user, 'Employee', 'change')):
-        raise PermissionDenied('You do not have permission to manage employee accounts.')
-
-    employee = get_object_or_404(Employee, pk=pk)
-
-    # If employee already has a linked User account, redirect
-    if employee.user:
-        messages.info(request, f'{employee.name} already has a login account ({employee.user.email or employee.user.username}).')
-        return redirect('members:employee_list')
-
-    if request.method == 'POST':
-        login_email = (request.POST.get('login_email') or '').strip()
-        if not login_email:
-            messages.error(request, 'Please enter a login email address.')
-        else:
-            from django.core.validators import validate_email
-            from django.core.exceptions import ValidationError
-            try:
-                validate_email(login_email)
-            except ValidationError:
-                messages.error(request, 'Please enter a valid email address.')
-                return render(request, 'members/staff/employee_invite.html', {'employee': employee})
-
-            # Check if email already taken
-            from django.contrib.auth.models import User
-            if User.objects.filter(email__iexact=login_email).exists():
-                messages.error(request, f'An account with email {login_email} already exists.')
-                return render(request, 'members/staff/employee_invite.html', {'employee': employee})
-
-            # Invalidate old pending invites for this employee
-            EmployeeInvite.objects.filter(
-                employee=employee, status=EmployeeInvite.PENDING
-            ).update(status=EmployeeInvite.EXPIRED)
-
-            token = secrets.token_urlsafe(40)
-            invite = EmployeeInvite.objects.create(
-                employee=employee,
-                token=token,
-                login_email=login_email,
-                created_by=request.user,
-            )
-            invite_url = invite.get_invite_url(request)
-
-            # Auto-send invite email via Resend
-            email_sent = False
-            email_error = ''
-            if login_email:
-                try:
-                    from members.utils.invite_email import send_employee_invite_email
-                    email_sent = send_employee_invite_email(invite, request)
-                    if not email_sent:
-                        email_error = 'Email could not be delivered — share the link manually.'
-                except Exception as _exc:
-                    email_error = f'Email error: {_exc}'
-
-            return render(request, 'members/staff/employee_invite.html', {
-                'employee': employee,
-                'invite': invite,
-                'invite_url': invite_url,
-                'show_link': True,
-                'email_sent': email_sent,
-                'email_error': email_error,
-            })
-
-    return render(request, 'members/staff/employee_invite.html', {'employee': employee})
+    return employee_create_login(request, pk)
 
 
 @login_required

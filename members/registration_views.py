@@ -104,8 +104,7 @@ def _sale_sheet_catalog():
     trainers = list(
         Employee.objects.filter(
             is_active=True,
-            job_role__in=(Employee.JOB_PERSONAL_TRAINER, Employee.JOB_GENERAL_TRAINER),
-        ).order_by('name')
+        ).filter(Employee.trainer_q()).order_by('name')
     )
     payment_modes = [(value, label) for value, label in PAYMENT_METHOD_CHOICES if value]
     # Distinct GST rates configured on active packages (Tax & package admin).

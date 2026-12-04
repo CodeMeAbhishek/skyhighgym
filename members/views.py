@@ -1201,6 +1201,7 @@ def _build_dashboard_metrics(today):
 def _today_punch_feed(today):
     """Live biometric feed — not cached so check-ins show immediately."""
     from .models import PunchLog
+    from members.utils.punch_display import enrich_punches_for_display
     from members.utils.punch_ingest import verify_label
 
     today_start = timezone.make_aware(datetime.combine(today, datetime.min.time()))
@@ -1211,6 +1212,7 @@ def _today_punch_feed(today):
     )
     for punch in today_punches:
         punch.verify_label = verify_label(punch.verify_type)
+    enrich_punches_for_display(today_punches)
     return {
         'today_punches': today_punches,
         'today_checkin_count': (

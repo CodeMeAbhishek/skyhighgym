@@ -1,8 +1,8 @@
 """
-Forgot username / forgot password recovery for Admin and Staff accounts.
+Forgot password recovery for Admin and Staff accounts.
 
-- Forgot username: email registered address with username (system SMTP)
-- Forgot password: OTP to the account email, then set a new password
+Login is email + password, so recovery is email-only:
+OTP to the account email, then set a new password.
 """
 
 import logging
@@ -34,13 +34,13 @@ def _mask_email(email):
     return f'{masked_local}@{masked_domain}'
 
 
-def _find_recoverable_user(*, username=None, email=None):
+def _find_recoverable_user(*, email=None):
+    """Active staff/admin with a usable password and matching email."""
+    email = (email or '').strip()
+    if not email or '@' not in email:
+        return None
     qs = User.objects.filter(is_active=True).filter(Q(is_superuser=True) | Q(is_staff=True))
-    user = None
-    if username:
-        user = qs.filter(username__iexact=username.strip()).first()
-    elif email:
-        user = qs.filter(email__iexact=email.strip()).first()
+    user = qs.filter(email__iexact=email).first()
     if not user:
         return None
     try:
@@ -67,89 +67,56 @@ def _clear_reset_session(request):
 
 @require_http_methods(['GET', 'POST'])
 def forgot_account_view(request):
-    """Choose forgot username or forgot password and start the flow."""
+    """Start forgot-password: email → OTP."""
     if request.user.is_authenticated:
         return redirect('members:dashboard')
 
     if request.method == 'POST':
-        action = (request.POST.get('action') or '').strip()
-        if action == 'forgot_username':
-            email = (request.POST.get('email') or '').strip()
-            if not email or '@' not in email:
-                messages.error(request, 'Enter the email address registered on your account.')
-                return redirect('forgot_account')
+        action = (request.POST.get('action') or 'forgot_password').strip()
+        if action != 'forgot_password':
+            messages.error(request, 'Invalid recovery action.')
+            return redirect('forgot_account')
 
-            user = _find_recoverable_user(email=email)
-            if user and user.email:
-                try:
-                    send_system_mail(
-                        subject=f'{gym_name()} — Your username',
-                        message=(
-                            f'Hello,\n\n'
-                            f'A username reminder was requested for {gym_name()}.\n\n'
-                            f'Your username is: {user.username}\n\n'
-                            f'If you did not request this, you can ignore this email.\n'
-                        ),
-                        recipient_list=[user.email],
-                    )
-                except Exception as e:
-                    logging.exception('Failed to send username reminder: %s', e)
-                    messages.error(request, 'Could not send email. Please try again later or contact support.')
-                    return redirect('forgot_account')
+        email = (request.POST.get('email') or request.POST.get('identifier') or '').strip()
+        if not email or '@' not in email:
+            messages.error(request, 'Enter the email address you use to sign in.')
+            return redirect('forgot_account')
 
+        user = _find_recoverable_user(email=email)
+        if not user or not user.email:
+            # Same response whether or not the account exists (no email enumeration).
             messages.success(
                 request,
-                f'If an account exists for {_mask_email(email)}, the username was sent to that address.',
+                'If that account exists, an OTP was sent to the registered email.',
             )
             return redirect('custom_login')
 
-        if action == 'forgot_password':
-            identifier = (request.POST.get('identifier') or '').strip()
-            if not identifier:
-                messages.error(request, 'Enter your username or registered email.')
-                return redirect('forgot_account')
+        otp = str(random.randint(100000, 999999))
+        request.session['pwd_reset_user_id'] = user.id
+        request.session['pwd_reset_otp'] = otp
+        request.session['pwd_reset_otp_time'] = timezone.now().isoformat()
+        request.session['pwd_reset_verified'] = False
 
-            if '@' in identifier:
-                user = _find_recoverable_user(email=identifier)
-            else:
-                user = _find_recoverable_user(username=identifier)
-
-            if not user or not user.email:
-                messages.success(
-                    request,
-                    'If that account exists, an OTP was sent to the registered email.',
-                )
-                return redirect('custom_login')
-
-            otp = str(random.randint(100000, 999999))
-            request.session['pwd_reset_user_id'] = user.id
-            request.session['pwd_reset_otp'] = otp
-            request.session['pwd_reset_otp_time'] = timezone.now().isoformat()
-            request.session['pwd_reset_verified'] = False
-
-            try:
-                send_system_mail(
-                    subject=f'{gym_name()} — Password reset OTP',
-                    message=(
-                        f'Your OTP to reset the password for username "{user.username}" is: {otp}\n\n'
-                        f'This code expires in 5 minutes.\n'
-                        f'If you did not request a reset, ignore this email.\n'
-                    ),
-                    recipient_list=[user.email],
-                )
-                messages.info(
-                    request,
-                    f'An OTP was sent to {_mask_email(user.email)}. Enter it to continue.',
-                )
-                return redirect('forgot_password_otp')
-            except Exception as e:
-                logging.exception('Failed to send password reset OTP: %s', e)
-                _clear_reset_session(request)
-                messages.error(request, 'Could not send OTP. Please try again later.')
-                return redirect('forgot_account')
-
-        messages.error(request, 'Invalid recovery action.')
-        return redirect('forgot_account')
+        try:
+            send_system_mail(
+                subject=f'{gym_name()} — Password reset OTP',
+                message=(
+                    f'Your OTP to reset your {gym_name()} password is: {otp}\n\n'
+                    f'This code expires in 5 minutes.\n'
+                    f'If you did not request a reset, ignore this email.\n'
+                ),
+                recipient_list=[user.email],
+            )
+            messages.info(
+                request,
+                f'An OTP was sent to {_mask_email(user.email)}. Enter it to continue.',
+            )
+            return redirect('forgot_password_otp')
+        except Exception as e:
+            logging.exception('Failed to send password reset OTP: %s', e)
+            _clear_reset_session(request)
+            messages.error(request, 'Could not send OTP. Please try again later.')
+            return redirect('forgot_account')
 
     return render(request, 'forgot_account.html')
 
@@ -232,7 +199,9 @@ def forgot_password_reset_view(request):
         if errors:
             for err in errors:
                 messages.error(request, err)
-            return render(request, 'forgot_password_reset.html', {'username': user.username})
+            return render(request, 'forgot_password_reset.html', {
+                'masked_email': _mask_email(user.email),
+            })
 
         user.set_password(password)
         user.save()
@@ -240,4 +209,6 @@ def forgot_password_reset_view(request):
         messages.success(request, 'Password updated. You can log in with your new password.')
         return redirect('custom_login')
 
-    return render(request, 'forgot_password_reset.html', {'username': user.username})
+    return render(request, 'forgot_password_reset.html', {
+        'masked_email': _mask_email(user.email),
+    })

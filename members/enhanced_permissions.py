@@ -1003,16 +1003,44 @@ def seed_job_role_roles() -> list:
 
 def assign_role_for_employee(employee) -> None:
     """
-    Assign the matching RBAC Role to an employee's linked User account based on their job_role.
+    Assign RBAC Role(s) for an employee's job role(s).
+
+    Supports multiple job roles: unions permissions via multiple UserRole rows.
+    Stale job-role assignments (from the known job-role map) are removed.
     If the employee has no linked User, does nothing.
     """
     if not employee.user:
         return
-    role_name = JOB_ROLE_TO_RBAC_ROLE.get(employee.job_role, 'Staff')
+
+    slugs = []
     try:
-        assign_role_to_user(employee.user, role_name)
+        slugs = employee.get_job_role_slugs()
+    except Exception:
+        if getattr(employee, 'job_role', None):
+            slugs = [employee.job_role]
+    if not slugs:
+        slugs = ['other']
+
+    desired_names = {
+        JOB_ROLE_TO_RBAC_ROLE.get(slug, 'Staff') for slug in slugs
+    }
+    known_job_role_names = set(JOB_ROLE_TO_RBAC_ROLE.values()) | {'Staff'}
+
+    try:
+        from members.models import UserRole
+        stale = UserRole.objects.filter(
+            user=employee.user,
+            role__name__in=known_job_role_names,
+        ).exclude(role__name__in=desired_names)
+        stale.delete()
     except Exception:
         pass
+
+    for role_name in desired_names:
+        try:
+            assign_role_to_user(employee.user, role_name)
+        except Exception:
+            pass
 
 
 def ensure_default_roles(*, assign_users: bool = True) -> dict:

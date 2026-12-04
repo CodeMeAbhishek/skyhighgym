@@ -54,17 +54,18 @@ class Phase5StaffTests(TestCase):
             {
                 'name': 'Desk Meera',
                 'phone': '9000011111',
-                'email': '',
-                'job_role': Employee.JOB_FRONT_DESK,
+                'email': 'desk.meera@skyhigh.test',
+                'job_roles': [Employee.JOB_FRONT_DESK],
                 'activities': '',
                 'is_active': 'on',
                 'notes': '',
             },
         )
         self.assertEqual(resp.status_code, 302)
-        self.assertTrue(
-            Employee.objects.filter(name='Desk Meera', job_role=Employee.JOB_FRONT_DESK).exists()
-        )
+        emp = Employee.objects.get(name='Desk Meera', job_role=Employee.JOB_FRONT_DESK)
+        self.assertEqual(emp.get_job_role_slugs(), [Employee.JOB_FRONT_DESK])
+        self.assertIsNotNone(emp.user_id)
+        self.assertTrue(emp.user.check_password('9000011111'))
 
     def test_member_detail_shows_trainer(self):
         resp = self.client.get(reverse('members:member_detail', args=[self.member.pk]))

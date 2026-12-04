@@ -2247,7 +2247,14 @@ class Employee(models.Model):
     name = models.CharField(max_length=100)
     phone = models.CharField(max_length=20, blank=True, default='')
     email = models.EmailField(blank=True, default='')
+    # Primary role (kept for filters / legacy); synced from job_roles[0] on save.
     job_role = models.CharField(max_length=32, choices=JOB_ROLE_CHOICES, default=JOB_GENERAL_TRAINER, db_index=True)
+    # All assigned roles (ordered unique slugs). Client can assign more than one.
+    job_roles = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='List of job role slugs (e.g. front_desk + personal_trainer).',
+    )
     activities = models.CharField(
         max_length=255,
         blank=True,
@@ -2310,6 +2317,10 @@ class Employee(models.Model):
     shift2_in_time = models.TimeField(null=True, blank=True, help_text='Default Shift 2 start time (optional)')
     shift2_out_time = models.TimeField(null=True, blank=True, help_text='Default Shift 2 end time (optional)')
     is_active = models.BooleanField(default=True, db_index=True)
+    is_device_blocked = models.BooleanField(
+        default=False,
+        help_text='Software flag for Essl/device deny (Block from Essl). Owners are never blocked via UI.',
+    )
     user = models.OneToOneField(
         'auth.User',
         null=True,
@@ -2331,11 +2342,107 @@ class Employee(models.Model):
         ]
 
     def __str__(self):
-        return f'{self.name} ({self.get_job_role_display()})'
+        return f'{self.name} ({self.job_roles_display})'
+
+    # Prefer owner as primary when present, else first selected.
+    _JOB_ROLE_PRIMARY_PRIORITY = (
+        JOB_GYM_OWNER,
+        JOB_BRANCH_MANAGER,
+        JOB_FRONT_DESK,
+        JOB_RECEPTIONIST,
+        JOB_DIET_CONSULTANT,
+        JOB_PERSONAL_TRAINER,
+        JOB_GENERAL_TRAINER,
+        JOB_HOUSEKEEPING,
+        JOB_OTHER,
+    )
+
+    @classmethod
+    def normalize_job_roles(cls, roles) -> list[str]:
+        """Unique valid role slugs, stable order by JOB_ROLE_CHOICES."""
+        allowed = {c[0] for c in cls.JOB_ROLE_CHOICES}
+        seen: set[str] = set()
+        cleaned: list[str] = []
+        for raw in roles or []:
+            slug = (raw or '').strip()
+            if slug in allowed and slug not in seen:
+                seen.add(slug)
+                cleaned.append(slug)
+        if not cleaned:
+            return [cls.JOB_GENERAL_TRAINER]
+        # Stable display order matching choices
+        order = {slug: i for i, (slug, _) in enumerate(cls.JOB_ROLE_CHOICES)}
+        cleaned.sort(key=lambda s: order.get(s, 99))
+        return cleaned
+
+    @classmethod
+    def primary_job_role(cls, roles: list[str]) -> str:
+        roles = cls.normalize_job_roles(roles)
+        for slug in cls._JOB_ROLE_PRIMARY_PRIORITY:
+            if slug in roles:
+                return slug
+        return roles[0]
+
+    def get_job_role_slugs(self) -> list[str]:
+        roles = self.job_roles if isinstance(self.job_roles, list) else []
+        if roles:
+            return self.normalize_job_roles(roles)
+        if self.job_role:
+            return self.normalize_job_roles([self.job_role])
+        return [self.JOB_GENERAL_TRAINER]
+
+    def has_job_role(self, slug: str) -> bool:
+        return slug in self.get_job_role_slugs()
+
+    @property
+    def job_roles_display(self) -> str:
+        labels = dict(self.JOB_ROLE_CHOICES)
+        return ', '.join(labels.get(s, s) for s in self.get_job_role_slugs())
+
+    def sync_job_roles_fields(self) -> None:
+        """Keep job_roles + primary job_role consistent before save."""
+        roles = self.get_job_role_slugs()
+        self.job_roles = roles
+        self.job_role = self.primary_job_role(roles)
+
+    def save(self, *args, **kwargs):
+        self.sync_job_roles_fields()
+        super().save(*args, **kwargs)
 
     @property
     def is_trainer(self) -> bool:
-        return self.job_role == self.JOB_TRAINER and self.is_active
+        if not self.is_active:
+            return False
+        roles = self.get_job_role_slugs()
+        return (
+            self.JOB_PERSONAL_TRAINER in roles
+            or self.JOB_GENERAL_TRAINER in roles
+        )
+
+    @classmethod
+    def trainer_q(cls):
+        """Q filter: staff with a personal or general trainer role."""
+        from django.db.models import Q
+        return (
+            Q(job_role__in=(cls.JOB_PERSONAL_TRAINER, cls.JOB_GENERAL_TRAINER))
+            | Q(job_roles__contains=[cls.JOB_PERSONAL_TRAINER])
+            | Q(job_roles__contains=[cls.JOB_GENERAL_TRAINER])
+        )
+
+    @classmethod
+    def role_q(cls, slug: str):
+        """Q filter: staff that have this role (primary or multi)."""
+        from django.db.models import Q
+        return Q(job_role=slug) | Q(job_roles__contains=[slug])
+
+    @property
+    def terminal_pin(self):
+        """10-digit eSSL User ID derived from phone, or None."""
+        from members.utils.phone import terminal_pin as to_terminal_pin
+        try:
+            return to_terminal_pin(self.phone)
+        except ValueError:
+            return None
 
 
 class EmployeeInvite(models.Model):
