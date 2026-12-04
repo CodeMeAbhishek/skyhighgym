@@ -144,6 +144,20 @@ class EmployeeDeviceAccessTests(TestCase):
         self.staff.refresh_from_db()
         self.assertTrue(self.staff.is_device_blocked)
 
+    def test_deactivate_blocks_and_activate_restores_essl(self):
+        self.assertTrue(self.staff.is_active)
+        resp = self.client.post(reverse('members:employee_toggle', args=[self.staff.pk]))
+        self.assertEqual(resp.status_code, 302)
+        self.staff.refresh_from_db()
+        self.assertFalse(self.staff.is_active)
+        self.assertTrue(self.staff.is_device_blocked)
+
+        resp = self.client.post(reverse('members:employee_toggle', args=[self.staff.pk]))
+        self.assertEqual(resp.status_code, 302)
+        self.staff.refresh_from_db()
+        self.assertTrue(self.staff.is_active)
+        self.assertFalse(self.staff.is_device_blocked)
+
     def test_owner_cannot_be_blocked_via_ui(self):
         resp = self.client.post(
             reverse('members:employee_device_action', args=[self.owner.pk]),

@@ -232,10 +232,40 @@ def employee_toggle_active(request, pk):
     employee.is_active = not employee.is_active
     employee.save(update_fields=['is_active', 'updated_at'])
     state = 'active' if employee.is_active else 'inactive'
+
+    # Mirror member freeze/expiry: deactivate → Essl block; activate → restore.
+    device_note = ''
+    try:
+        from members.utils.employee_device_access import (
+            block_employee_from_readers,
+            unblock_employee_on_readers,
+        )
+        if employee.phone:
+            if employee.is_active:
+                queued = unblock_employee_on_readers(employee)
+                device_note = (
+                    f' Restored on readers'
+                    + (f' ({queued} cmd).' if queued else '.')
+                )
+            else:
+                queued = block_employee_from_readers(employee)
+                device_note = (
+                    f' Blocked on readers'
+                    + (f' ({queued} cmd).' if queued else '.')
+                )
+    except Exception as device_exc:  # noqa: BLE001
+        device_note = f' (Essl update skipped: {device_exc})'
+
+    employee.refresh_from_db()
+    msg = f'”{employee.name}” is now {state}.{device_note}'
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-        return JsonResponse({'ok': True, 'is_active': employee.is_active,
-                             'msg': f'”{employee.name}” is now {state}.'})
-    messages.success(request, f'”{employee.name}” is now {state}.')
+        return JsonResponse({
+            'ok': True,
+            'is_active': employee.is_active,
+            'is_device_blocked': bool(employee.is_device_blocked),
+            'msg': msg,
+        })
+    messages.success(request, msg)
     return redirect('members:employee_list')
 
 
