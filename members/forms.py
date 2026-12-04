@@ -2822,19 +2822,17 @@ class EmployeeForm(forms.ModelForm):
     def clean(self):
         cleaned = super().clean()
         emp_type = cleaned.get('employee_type') or Employee.EMPLOYEE_TYPE_FULL_TIME
-        if emp_type == Employee.EMPLOYEE_TYPE_FULL_TIME:
-            cleaned['shift1_in_time'] = None
-            cleaned['shift1_out_time'] = None
-            cleaned['shift2_in_time'] = None
-            cleaned['shift2_out_time'] = None
-            return cleaned
 
         s1_in = cleaned.get('shift1_in_time')
         s1_out = cleaned.get('shift1_out_time')
-        if not s1_in:
-            self.add_error('shift1_in_time', 'Shift 1 in time is required for Shift Time staff.')
-        if not s1_out:
-            self.add_error('shift1_out_time', 'Shift 1 out time is required for Shift Time staff.')
+        # Shift Time: Shift 1 required. Full Time: shifts optional (defaults for attendance).
+        if emp_type == Employee.EMPLOYEE_TYPE_SHIFT_TIME:
+            if not s1_in:
+                self.add_error('shift1_in_time', 'Shift 1 in time is required for Shift Time staff.')
+            if not s1_out:
+                self.add_error('shift1_out_time', 'Shift 1 out time is required for Shift Time staff.')
+        elif (s1_in and not s1_out) or (s1_out and not s1_in):
+            self.add_error('shift1_out_time', 'Provide both Shift 1 in and out times, or leave both blank.')
         if s1_in and s1_out and s1_in == s1_out:
             self.add_error('shift1_out_time', 'Shift 1 out time must differ from in time.')
 
@@ -2850,11 +2848,6 @@ class EmployeeForm(forms.ModelForm):
         emp = super().save(commit=False)
         emp.job_roles = self.cleaned_data.get('job_roles') or [Employee.JOB_GENERAL_TRAINER]
         emp.sync_job_roles_fields()
-        if emp.employee_type == Employee.EMPLOYEE_TYPE_FULL_TIME:
-            emp.shift1_in_time = None
-            emp.shift1_out_time = None
-            emp.shift2_in_time = None
-            emp.shift2_out_time = None
         if commit:
             emp.save()
             self.save_m2m()

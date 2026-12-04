@@ -173,15 +173,15 @@
                         <label class="form-label" for="{{ form.employee_type.id_for_label }}">Employee type <span class="text-danger">*</span></label>
                         {{ form.employee_type }}
                         {{ form.employee_type.errors }}
-                        <div class="form-text">Full Time = no fixed windows. Shift Time = set Shift 1 (and optional Shift 2).</div>
+                        <div class="form-text">Both types can set shifts. Shift Time requires Shift 1; Full Time shifts are optional defaults for attendance.</div>
                     </div>
                 </div>
-                <div id="shg-shift-windows" class="{% if form.employee_type.value != 'shift_time' %}d-none{% endif %}">
+                <div id="shg-shift-windows">
                     <p class="text-muted small mb-3">Default work hours — used when logging Employee Attendance.</p>
                     <div class="row g-3">
                         <div class="col-md-6">
                             <div class="shg-shift-block">
-                                <p class="fw-semibold mb-2 small">Shift 1 <span class="text-danger">*</span></p>
+                                <p class="fw-semibold mb-2 small">Shift 1 <span id="shg-shift1-req" class="text-danger {% if form.employee_type.value != 'shift_time' %}d-none{% endif %}">*</span></p>
                                 <div class="row g-2">
                                     <div class="col-6">
                                         <label class="form-label small" for="{{ form.shift1_in_time.id_for_label }}">In time</label>
@@ -311,15 +311,14 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     var typeSelect = document.getElementById('id_employee_type');
-    var shiftBox = document.getElementById('shg-shift-windows');
-    function syncShiftVisibility() {
-        if (!typeSelect || !shiftBox) return;
-        var isShift = typeSelect.value === 'shift_time';
-        shiftBox.classList.toggle('d-none', !isShift);
+    var shift1Req = document.getElementById('shg-shift1-req');
+    function syncShiftRequired() {
+        if (!typeSelect || !shift1Req) return;
+        shift1Req.classList.toggle('d-none', typeSelect.value !== 'shift_time');
     }
     if (typeSelect) {
-        typeSelect.addEventListener('change', syncShiftVisibility);
-        syncShiftVisibility();
+        typeSelect.addEventListener('change', syncShiftRequired);
+        syncShiftRequired();
     }
 });
 </script>

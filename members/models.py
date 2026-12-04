@@ -2323,7 +2323,7 @@ class Employee(models.Model):
         choices=EMPLOYEE_TYPE_CHOICES,
         default=EMPLOYEE_TYPE_FULL_TIME,
         db_index=True,
-        help_text='Full Time = no fixed shift windows; Shift Time = Shift 1/2 templates.',
+        help_text='Full Time or Shift Time. Both may store Shift 1/2 defaults; Shift Time requires Shift 1.',
     )
     # Default shift times (template for attendance) — used when employee_type=shift_time
     shift1_in_time = models.TimeField(null=True, blank=True, help_text='Default Shift 1 start time')
@@ -2432,9 +2432,7 @@ class Employee(models.Model):
         return self.employee_type == self.EMPLOYEE_TYPE_FULL_TIME
 
     def expected_shift_minutes(self) -> int | None:
-        """Scheduled daily minutes from Shift 1 (+ Shift 2 if set). Full Time → None."""
-        if not self.is_shift_time:
-            return None
+        """Scheduled daily minutes from Shift 1 (+ Shift 2 if set), if configured."""
         from datetime import datetime, timedelta
 
         total = 0

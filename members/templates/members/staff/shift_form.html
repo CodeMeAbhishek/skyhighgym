@@ -87,11 +87,11 @@
       return;
     }
     if (hint) {
-      hint.textContent = d.type === 'shift_time'
-        ? ('Employee type: Shift Time' + (d.shift1_in ? (' · Shift 1 ' + d.shift1_in + '–' + d.shift1_out) : ''))
-        : 'Employee type: Full Time (no fixed shift window)';
+      var label = d.type === 'shift_time' ? 'Shift Time' : 'Full Time';
+      hint.textContent = 'Employee type: ' + label
+        + (d.shift1_in ? (' · Shift 1 ' + d.shift1_in + '–' + d.shift1_out) : '');
     }
-    if (tpl) tpl.hidden = d.type !== 'shift_time';
+    if (tpl) tpl.hidden = !(d.shift1_in || d.shift2_in);
     if (btn2) btn2.hidden = !(d.shift2_in && d.shift2_out);
   }
 

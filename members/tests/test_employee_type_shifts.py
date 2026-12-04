@@ -58,36 +58,26 @@ class EmployeeTypeShiftTests(TestCase):
         self.assertTrue(emp.is_shift_time)
         self.assertEqual(emp.expected_shift_minutes(), 555)  # 06:00–11:15 + 16:00–20:00
 
-    def test_full_time_clears_shift_windows(self):
-        emp = Employee.objects.create(
-            name='Was Shift',
-            phone='+919876500097',
-            email='was@test.com',
-            job_role=Employee.JOB_FRONT_DESK,
-            job_roles=[Employee.JOB_FRONT_DESK],
-            employee_type=Employee.EMPLOYEE_TYPE_SHIFT_TIME,
-            shift1_in_time=time(6, 0),
-            shift1_out_time=time(14, 0),
-        )
+    def test_full_time_keeps_optional_shift_windows(self):
         resp = self.client.post(
-            reverse('members:employee_edit', args=[emp.pk]),
+            reverse('members:employee_add'),
             {
-                'name': emp.name,
+                'name': 'Full Time Staff',
                 'phone': '9876500097',
-                'email': emp.email,
+                'email': 'ft97@test.com',
                 'job_roles': [Employee.JOB_FRONT_DESK],
                 'employee_type': Employee.EMPLOYEE_TYPE_FULL_TIME,
-                'shift1_in_time': '06:00',
-                'shift1_out_time': '14:00',
+                'shift1_in_time': '09:00',
+                'shift1_out_time': '18:00',
                 'is_active': 'on',
             },
         )
         self.assertEqual(resp.status_code, 302)
-        emp.refresh_from_db()
+        emp = Employee.objects.get(email='ft97@test.com')
         self.assertEqual(emp.employee_type, Employee.EMPLOYEE_TYPE_FULL_TIME)
-        self.assertIsNone(emp.shift1_in_time)
-        self.assertIsNone(emp.shift1_out_time)
-        self.assertIsNone(emp.expected_shift_minutes())
+        self.assertEqual(emp.shift1_in_time, time(9, 0))
+        self.assertEqual(emp.shift1_out_time, time(18, 0))
+        self.assertEqual(emp.expected_shift_minutes(), 9 * 60)
 
     def test_list_and_attendance_show_type(self):
         Employee.objects.create(
