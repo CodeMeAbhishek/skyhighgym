@@ -115,6 +115,7 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 - 9 job roles: `gym_owner`, `branch_manager`, `front_desk`, `sales_consultant`, `receptionist`, `diet_consultant`, `personal_trainer`, `general_trainer`, `housekeeping` + `other`
 - `JOB_ROLE_TO_RBAC_ROLE` dict maps job slug → RBAC Role name
 - **Sales Consultant (2026-12-04):** GymOWl desk-sales matrix — members + renew/resale/upgrade, pay balance, enquiry/follow-up verbs, packages view, diet assign, reports/export; no employees/expenses/addon/freeze/transfer. Sachin Pathare = Receptionist + Sales Consultant + Personal Trainer (matched to GymOWl)
+- **GymOWl Access Control sync:** Receptionist = `Member.view` only; Personal Trainer = `AttendanceRecord.view` only; Sales Consultant = full desk matrix. `force_sync_job_role_permissions()` re-applies after `ensure_*` backfills. Capture: `docs/audit/imports/gymowl_access_control/` + parity `51_sachin_sales_consultant_roles.md`
 - `seed_job_role_roles()` is idempotent — runs on `ensure_default_roles()` → auto-seeds on `migrate`
 - `assign_role_for_employee(employee)` wires RBAC role from job_role
 - `discount` permission action on `PaymentHistory` — hides discount/coupon fields in wizard + renewal

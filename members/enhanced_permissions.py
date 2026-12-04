@@ -761,6 +761,8 @@ def ensure_membership_package_role_permissions() -> int:
         'Viewer': {'view': True, 'add': False, 'change': False, 'delete': False},
     }
     for role_name, perms in _JOB_ROLE_PERMISSIONS.items():
+        if 'MembershipPackage' not in (perms or {}):
+            continue  # don't invent package keys on sparse GymOWl roles
         pkg = perms.get('MembershipPackage') or {
             'view': False, 'add': False, 'change': False, 'delete': False,
         }
@@ -994,40 +996,35 @@ _JOB_ROLE_PERMISSIONS = {
         'Coupon':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N},  # view only — apply during renewals
         'MemberReportCard':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
     },
+    # GymOWl Receptionist (Skyhigh 2026-12-04 Access Control): only `members`.
     'Receptionist': {
-        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _F, 'edit_profile': _N, 'bulk_email': _N},
-        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'refund': _N, 'invoice': _F, 'discount': _N, 'split_payment': _F, 'collect_dues': _F},
-        'MemberMembership':{'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'convert': _N, 'upgrade': _N, 'transfer': _N, 'freeze': _N, 'addon': _N},
-        'MembershipPackage':{'view': _N, 'add': _N, 'change': _N, 'delete': _N},
-        'MemberPlan':      {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'generate': _N, 'email': _N},
-        'Lead':            {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'manage': _N},
-        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
-        'Coupon':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N},  # view only — apply during renewals
+        'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N},
     },
-    # GymOWl "Sales consultant" matrix (Skyhigh live 2026-12-04): desk sales +
-    # enquiry/follow-up verbs, renew/resale/upgrade, pay balance, reports, diet
-    # assign, workout card. No employees/expenses/config/addon/freeze/transfer.
+    # GymOWl Sales consultant (42 checks). Mapped from live Access Control —
+    # renew/resale/upgrade/pay balance/enquiry+follow-up verbs/packages/diet
+    # assign/workout card/reports. Explicit GymOWl denials: profile edit,
+    # freeze/transfer/addon, employees, expenses, config, payment edit.
     'Sales Consultant': {
-        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'renew': _F, 'edit_profile': _N, 'bulk_email': _N},
+        'Member':          {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _F, 'audit': _N, 'renew': _F, 'edit_profile': _N, 'bulk_email': _N},
         'PaymentHistory':  {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _F, 'audit': _N, 'refund': _N, 'invoice': _F, 'discount': _N, 'split_payment': _F, 'collect_dues': _F},
-        'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'convert': _N, 'upgrade': _F, 'transfer': _N, 'freeze': _N, 'addon': _N},
+        'MemberMembership':{'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _F, 'audit': _N, 'convert': _N, 'upgrade': _F, 'transfer': _N, 'freeze': _N, 'addon': _N},
         'MembershipPackage':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'MemberPlan':      {'view': _F, 'add': _N, 'change': _F, 'delete': _N, 'export': _N, 'generate': _N, 'email': _N},
         'Lead':            {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'manage': _F},
         'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'MemberReportCard':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'Coupon':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'Employee':        {'view': _N, 'add': _N, 'change': _N, 'delete': _N},
+        'Expense':         {'view': _N, 'add': _N, 'change': _N, 'delete': _N},
     },
     'Diet Consultant': {
         'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N},
         'MemberReportCard':{'view': _F, 'add': _F, 'change': _F, 'delete': _N},
         'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
     },
+    # GymOWl Personal trainer (Skyhigh 2026-12-04): only `attendance report`.
     'Personal Trainer': {
-        'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N},
-        'MemberReportCard':{'view': _F, 'add': _F, 'change': _F, 'delete': _N},
         'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
-        'StaffShift':      {'view': _F, 'add': _N, 'change': _N},
     },
     'General Trainer': {
         'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N},
@@ -1057,6 +1054,8 @@ def ensure_payment_sale_permissions() -> int:
         },
     }
     for role_name, perms in _JOB_ROLE_PERMISSIONS.items():
+        if 'PaymentHistory' not in (perms or {}):
+            continue  # don't invent payment keys on sparse GymOWl roles
         pay = perms.get('PaymentHistory') or {}
         desired[role_name] = {
             'add': bool(pay.get('add')),
@@ -1099,6 +1098,8 @@ def ensure_membership_ops_permissions() -> int:
         'Viewer': {'upgrade': False, 'transfer': False, 'freeze': False, 'addon': False},
     }
     for role_name, perms in _JOB_ROLE_PERMISSIONS.items():
+        if 'MemberMembership' not in (perms or {}):
+            continue  # don't invent membership-ops keys on sparse GymOWl roles
         mm = perms.get('MemberMembership') or {}
         desired[role_name] = {
             'upgrade': bool(mm.get('upgrade')),
@@ -1133,11 +1134,42 @@ def ensure_membership_ops_permissions() -> int:
     return updated
 
 
+# Roles whose Permission JSON is force-synced from GymOWl Access Control captures.
+_GYMOWL_SYNCED_JOB_ROLES = ('Receptionist', 'Sales Consultant', 'Personal Trainer')
+
+
+def force_sync_job_role_permissions(role_names=None) -> list:
+    """
+    Overwrite Role.permissions from _JOB_ROLE_PERMISSIONS for the given names
+    (default: GymOWl-synced desk roles). Returns names that changed.
+    """
+    names = tuple(role_names) if role_names is not None else _GYMOWL_SYNCED_JOB_ROLES
+    updated = []
+    for role_name in names:
+        permissions = _JOB_ROLE_PERMISSIONS.get(role_name)
+        if permissions is None:
+            continue
+        role, _ = Role.objects.get_or_create(
+            name=role_name,
+            defaults={
+                'description': f'Default permissions for {role_name}',
+                'permissions': permissions,
+            },
+        )
+        if role.permissions != permissions:
+            role.permissions = permissions
+            role.description = role.description or f'Default permissions for {role_name}'
+            role.save(update_fields=['permissions', 'description'])
+            updated.append(role_name)
+    return updated
+
+
 def seed_job_role_roles() -> list:
     """
     Idempotently create one Role row per named job role (incl. Sales Consultant).
     Returns list of newly-created role names.
     Safe to call repeatedly — skips already-existing rows.
+    Force-syncs GymOWl-captured Receptionist / Sales Consultant / Personal Trainer.
     """
     created = []
     for role_name, permissions in _JOB_ROLE_PERMISSIONS.items():
@@ -1150,11 +1182,7 @@ def seed_job_role_roles() -> list:
         )
         if was_created:
             created.append(role_name)
-        elif role_name == 'Sales Consultant' and not (role.permissions or {}):
-            # Backfill if an empty placeholder row already exists
-            role.permissions = permissions
-            role.description = role.description or f'Default permissions for {role_name}'
-            role.save(update_fields=['permissions', 'description'])
+    force_sync_job_role_permissions()
     return created
 
 
@@ -1219,7 +1247,7 @@ def ensure_default_roles(*, assign_users: bool = True) -> dict:
         result['roles_created'] = create_default_roles()
         result['matrices_created'] = ensure_permission_matrices()
 
-    # Seed the 8 named job-role Roles (idempotent)
+    # Seed named job-role Roles (idempotent)
     job_created = seed_job_role_roles()
     result['roles_created'] = list(result['roles_created']) + job_created
 
@@ -1231,6 +1259,8 @@ def ensure_default_roles(*, assign_users: bool = True) -> dict:
     ensure_lead_role_permissions()
     ensure_payment_sale_permissions()
     ensure_membership_ops_permissions()
+    # Re-apply GymOWl Access Control captures after ensure_* backfills
+    force_sync_job_role_permissions()
 
     if not assign_users:
         return result

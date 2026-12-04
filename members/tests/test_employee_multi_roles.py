@@ -4,7 +4,12 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
-from members.enhanced_permissions import assign_role_for_employee, seed_job_role_roles
+from members.enhanced_permissions import (
+    assign_role_for_employee,
+    force_sync_job_role_permissions,
+    has_model_permission,
+    seed_job_role_roles,
+)
 from members.models import Employee, Role, UserRole
 
 
@@ -109,6 +114,22 @@ class EmployeeMultiRoleTests(TestCase):
             {'Receptionist', 'Sales Consultant', 'Personal Trainer'},
         )
         self.assertEqual(emp.job_role, Employee.JOB_SALES_CONSULTANT)
+        force_sync_job_role_permissions()
+        # GymOWl-sparse per-role matrices; union still grants desk sales.
+        self.assertEqual(
+            set((Role.objects.get(name='Receptionist').permissions or {}).keys()),
+            {'Member'},
+        )
+        self.assertEqual(
+            set((Role.objects.get(name='Personal Trainer').permissions or {}).keys()),
+            {'AttendanceRecord'},
+        )
+        if hasattr(user, '_vfg_perm_cache'):
+            del user._vfg_perm_cache
+        self.assertTrue(has_model_permission(user, 'Member', 'renew'))
+        self.assertTrue(has_model_permission(user, 'AttendanceRecord', 'view'))
+        self.assertFalse(has_model_permission(user, 'MemberMembership', 'freeze'))
+        self.assertFalse(has_model_permission(user, 'Employee', 'view'))
 
         emp.job_roles = [Employee.JOB_HOUSEKEEPING]
         emp.save()

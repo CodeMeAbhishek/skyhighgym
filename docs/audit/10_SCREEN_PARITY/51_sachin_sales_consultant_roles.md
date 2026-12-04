@@ -2,7 +2,7 @@
 
 ## GymOWl ONLY
 
-Employee Emp ID `619713` — **SACHIN PATHARE** (`sachin1712@gmail.com`, mobile `9924593159`)
+Employee Emp ID `619713` — **SACHIN PATHARE** (`sachin1712@gmail.com`)
 
 Assigned roles (`userRole` from `/employees/detail?id=619713`):
 
@@ -10,51 +10,48 @@ Assigned roles (`userRole` from `/employees/detail?id=619713`):
 2. Sales consultant
 3. Personal trainer
 
-Activities: Personal Training, General Training
+### REA / capture method
 
-Access Control (`/employees/access-control?role_name=…`) selected permissions:
+- Live Inertia pages: `/employees/access-control?role_name=Receptionist|Sales%20consultant|Personal%20trainer` (authenticated fetch; no Submit).
+- SPA asset: `EmployeeAccessControl-*.js` — REA `analyze_javascript_application` on exported stub confirms routes `admin.employees.access-control` + `admin.employees.submit-permissions`.
+- Cursor CDP `:9222` is **not** a Chrome DevTools target (`invalid_endpoint_response`); matrices taken from Inertia `data-page` props instead.
+- Evidence (local, may contain role labels only): `docs/audit/imports/gymowl_access_control/sachin_role_permissions.json`
 
-| Role | Selected count | Notes |
-|------|----------------|-------|
-| Receptionist | 1 | `members` only |
-| Personal trainer | 1 | `attendance report` only |
-| Sales consultant | 42 | Desk sales bulk (union of all three) |
+### Per-role selected permissions (source of truth)
 
-Sales consultant checked capabilities (union source of truth):
+| Role | Selected | Exact checks |
+|------|----------|--------------|
+| Receptionist | 1 / 121 | `members` only |
+| Personal trainer | 1 / 121 | `attendance report` only |
+| Sales consultant | 42 / 121 | dashboard (+followup/lead widgets), enquiries (+open/close/not interested/CNC/sale/schedule/report), followups (+done/edit/report), members (+attendance/birthday/anniversary), Member Profile renew/resale/upgrade/pay_balance/view invoice+attendance+health, membership package, payments (+pay_balance/view_invoice), workout card, Diet Plan+assign, Analytics, Biometric+add, reports (attendance/balance due/due membership/pt/sms), expired member report |
 
-- Dashboard (+ followup list, lead type)
-- Enquiries (+ open/close/not interested/call not connected/sale/schedule/report)
-- Followups (+ done, edit response, generate report)
-- Members (+ attendance / birthday / anniversary views)
-- Member Profile: renew, resale, upgrade, pay balance, view invoice / attendance / health assessment
-- Membership package (view)
-- Payments (+ pay balance, view invoice)
-- Members workout card
-- Diet Plan (+ Assign)
-- Analytics
-- Reports: attendance, balance due, due membership, pt, sms
-- Biometric (+ Add)
-- Expired member report
-
-Not granted on Sales consultant: employees, expenses, configuration, gym details, sales report parent alone, membership freeze/transfer (not in Member Profile list), enquiry Edit.
+**Explicitly not selected on Sales consultant (notable):** Member Profile edit / freeze / transfer / addon; Enquiries.edit / send_sms; Employees.*; Expenses.*; Configuration; Gym Details; payment edit/extend/date change; sales report.
 
 ## SHG ONLY
 
 Employee pk `32` — same email/phone.
 
-**Before:** `job_roles` = branch_manager + personal_trainer + general_trainer → RBAC Branch Manager / Personal Trainer / General Trainer / Staff (over-privileged vs GymOWl).
+**job_roles:** `sales_consultant`, `receptionist`, `personal_trainer`  
+**RBAC:** Sales Consultant + Receptionist + Personal Trainer (union)
 
-**After:**
+### Per-role SHG presets (force-synced from GymOWl capture)
 
-- `job_roles` = `sales_consultant`, `receptionist`, `personal_trainer`
-- `activities` = `Personal Training, General Training`
-- RBAC UserRoles = Sales Consultant, Receptionist, Personal Trainer
+| SHG Role | Permission JSON |
+|----------|-----------------|
+| Receptionist | `Member.view` only |
+| Personal Trainer | `AttendanceRecord.view` only |
+| Sales Consultant | Members view/add/renew/export; payments view/add/invoice/split/collect_dues/export; membership view/add/upgrade/export; packages view; diet/workout (`MemberPlan` view+change); Lead view/add/change/export/manage; attendance view; report-card view; coupon view; Employee/Expense all False. No edit_profile / freeze / transfer / addon / discount |
 
-New SHG job role + RBAC preset **Sales Consultant** mirrors GymOWl desk-sales matrix (members/payments/leads/upgrade/renew/collect dues/packages/diet plan change/reports export; no employees/expenses/addon/freeze/transfer/discount).
+`force_sync_job_role_permissions()` overwrites these three after `ensure_*` backfills so sparse GymOWl roles stay sparse.
+
+### Intentional SHG gaps vs GymOWl Sales consultant
+
+- **Biometric / Analytics** nav remain owner/superuser-gated in SHG shell (no matching PermissionMatrix model yet).
+- GymOWl verb-level enquiry SMS / CNC are covered by Lead `change`/`manage` coarse mapping.
 
 ## Post-implement verification
 
-- [x] GymOWl role list + Access Control matrices read (no save on GymOWl)
-- [x] SHG employee roles updated on shared DB
-- [x] Effective SHG perms: renew/upgrade/collect dues/Lead manage True; freeze/transfer/addon/discount/Employee/Expense False
-- [x] Access Control UI lists Sales Consultant tab
+- [x] GymOWl per-role matrices read (no save)
+- [x] REA SPA route evidence retained
+- [x] SHG role JSON force-synced; Sachin UserRoles = three GymOWl roles
+- [x] Effective: renew/upgrade/collect dues/Lead manage True; freeze/transfer/addon/discount/Employee/Expense False
