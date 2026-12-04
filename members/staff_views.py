@@ -353,6 +353,7 @@ def staff_shift_list(request):
     date_from = (request.GET.get('from') or '').strip()
     date_to = (request.GET.get('to') or '').strip()
     employee_id = (request.GET.get('employee') or '').strip()
+    emp_type = (request.GET.get('type') or '').strip()
 
     qs = StaffShift.objects.select_related('employee', 'recorded_by').order_by(
         '-work_date', '-start_time'
@@ -375,6 +376,34 @@ def staff_shift_list(request):
 
     if employee_id.isdigit():
         qs = qs.filter(employee_id=int(employee_id))
+    if emp_type in (
+        Employee.EMPLOYEE_TYPE_FULL_TIME,
+        Employee.EMPLOYEE_TYPE_SHIFT_TIME,
+    ):
+        qs = qs.filter(employee__employee_type=emp_type)
+
+    # Analytics for the filtered range (before pagination)
+    shift_rows = list(qs[:2000])  # bound for safety
+    total_minutes = 0
+    full_time_logs = 0
+    shift_time_logs = 0
+    for row in shift_rows:
+        mins = row.duration_minutes
+        if mins:
+            total_minutes += mins
+        if row.employee_id and row.employee.employee_type == Employee.EMPLOYEE_TYPE_FULL_TIME:
+            full_time_logs += 1
+        elif row.employee_id:
+            shift_time_logs += 1
+
+    staff_counts = {
+        'full_time': Employee.objects.filter(
+            is_active=True, employee_type=Employee.EMPLOYEE_TYPE_FULL_TIME
+        ).count(),
+        'shift_time': Employee.objects.filter(
+            is_active=True, employee_type=Employee.EMPLOYEE_TYPE_SHIFT_TIME
+        ).count(),
+    }
 
     paginator = Paginator(qs, 50)
     page_obj = paginator.get_page(request.GET.get('page'))
@@ -387,8 +416,13 @@ def staff_shift_list(request):
             'date_from': date_from,
             'date_to': date_to,
             'employee_id': employee_id,
+            'emp_type': emp_type,
             'employees': Employee.objects.filter(is_active=True).order_by('name'),
             'can_manage': _can_manage_shifts(request.user),
+            'analytics_total_hours': round(total_minutes / 60.0, 1) if total_minutes else 0,
+            'analytics_full_time_logs': full_time_logs,
+            'analytics_shift_time_logs': shift_time_logs,
+            'staff_counts': staff_counts,
         },
     )
 
@@ -401,8 +435,14 @@ def staff_shift_create(request):
 
     initial = {'work_date': timezone.now().date()}
     emp = (request.GET.get('employee') or '').strip()
+    emp_obj = None
     if emp.isdigit():
         initial['employee'] = int(emp)
+        emp_obj = Employee.objects.filter(pk=int(emp)).first()
+        if emp_obj and emp_obj.is_shift_time and emp_obj.shift1_in_time:
+            initial['start_time'] = emp_obj.shift1_in_time
+            if emp_obj.shift1_out_time:
+                initial['end_time'] = emp_obj.shift1_out_time
 
     form = StaffShiftForm(request.POST or None, initial=initial if request.method == 'GET' else None)
     if request.method == 'POST' and form.is_valid():
@@ -418,10 +458,30 @@ def staff_shift_create(request):
         except Exception as exc:  # noqa: BLE001
             messages.error(request, client_safe_error(exc, action='save this shift'))
 
+    shift_defaults = {
+        str(e.pk): {
+            'type': e.employee_type,
+            'type_label': e.get_employee_type_display(),
+            'shift1_in': e.shift1_in_time.strftime('%H:%M') if e.shift1_in_time else '',
+            'shift1_out': e.shift1_out_time.strftime('%H:%M') if e.shift1_out_time else '',
+            'shift2_in': e.shift2_in_time.strftime('%H:%M') if e.shift2_in_time else '',
+            'shift2_out': e.shift2_out_time.strftime('%H:%M') if e.shift2_out_time else '',
+        }
+        for e in Employee.objects.filter(is_active=True).only(
+            'pk', 'employee_type',
+            'shift1_in_time', 'shift1_out_time',
+            'shift2_in_time', 'shift2_out_time',
+        )
+    }
+
     return render(
         request,
         'members/staff/shift_form.html',
-        {'form': form, 'title': 'Record staff shift'},
+        {
+            'form': form,
+            'title': 'Record staff shift',
+            'shift_defaults_json': shift_defaults,
+        },
     )
 
 
@@ -441,10 +501,30 @@ def staff_shift_edit(request, pk):
         except Exception as exc:  # noqa: BLE001
             messages.error(request, client_safe_error(exc, action='update this shift'))
 
+    shift_defaults = {
+        str(e.pk): {
+            'type': e.employee_type,
+            'type_label': e.get_employee_type_display(),
+            'shift1_in': e.shift1_in_time.strftime('%H:%M') if e.shift1_in_time else '',
+            'shift1_out': e.shift1_out_time.strftime('%H:%M') if e.shift1_out_time else '',
+            'shift2_in': e.shift2_in_time.strftime('%H:%M') if e.shift2_in_time else '',
+            'shift2_out': e.shift2_out_time.strftime('%H:%M') if e.shift2_out_time else '',
+        }
+        for e in Employee.objects.filter(is_active=True).only(
+            'pk', 'employee_type',
+            'shift1_in_time', 'shift1_out_time',
+            'shift2_in_time', 'shift2_out_time',
+        )
+    }
     return render(
         request,
         'members/staff/shift_form.html',
-        {'form': form, 'title': 'Edit staff shift', 'shift': shift},
+        {
+            'form': form,
+            'title': 'Edit staff shift',
+            'shift': shift,
+            'shift_defaults_json': shift_defaults,
+        },
     )
 
 

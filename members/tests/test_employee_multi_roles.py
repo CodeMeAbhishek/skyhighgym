@@ -37,6 +37,7 @@ class EmployeeMultiRoleTests(TestCase):
                 'phone': '9876500001',
                 'email': 'multi@skyhigh.test',
                 'job_roles': [Employee.JOB_FRONT_DESK, Employee.JOB_PERSONAL_TRAINER],
+                'employee_type': Employee.EMPLOYEE_TYPE_FULL_TIME,
                 'activities': 'PT',
                 'is_active': 'on',
             },

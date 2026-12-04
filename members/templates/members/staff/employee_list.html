@@ -83,6 +83,7 @@
                 <tr>
                     <th>Name</th>
                     <th>Role</th>
+                    <th>Type</th>
                     <th>Contact</th>
                     <th>Activities</th>
                     <th>Status</th>
@@ -100,6 +101,13 @@
                         {% endif %}
                     </td>
                     <td>{{ emp.job_roles_display }}</td>
+                    <td>
+                        {% if emp.is_shift_time %}
+                        <span class="badge bg-primary-subtle text-dark border">Shift Time</span>
+                        {% else %}
+                        <span class="badge bg-secondary-subtle text-dark border">Full Time</span>
+                        {% endif %}
+                    </td>
                     <td>
                         {{ emp.phone|default:"—" }}
                         {% if emp.email %}<div class="text-muted small">{{ emp.email }}</div>{% endif %}
@@ -194,7 +202,7 @@
                     {% endif %}
                 </tr>
                 {% empty %}
-                <tr><td colspan="7" class="text-muted text-center py-4">No staff match these filters. Try clearing search or add a staff member.</td></tr>
+                <tr><td colspan="8" class="text-muted text-center py-4">No staff match these filters. Try clearing search or add a staff member.</td></tr>
                 {% endfor %}
             </tbody>
         </table>

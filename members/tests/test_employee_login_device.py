@@ -56,6 +56,7 @@ class EmployeeLoginTests(TestCase):
                 'phone': '9924593159',
                 'email': 'sachin1712@gmail.com',
                 'job_roles': [Employee.JOB_BRANCH_MANAGER],
+                'employee_type': Employee.EMPLOYEE_TYPE_FULL_TIME,
                 'activities': 'PT',
                 'is_active': 'on',
                 'notes': '',
@@ -93,6 +94,7 @@ class EmployeeLoginTests(TestCase):
                 'phone': '',
                 'email': '',
                 'job_roles': [Employee.JOB_FRONT_DESK],
+                'employee_type': Employee.EMPLOYEE_TYPE_FULL_TIME,
                 'is_active': 'on',
             },
         )

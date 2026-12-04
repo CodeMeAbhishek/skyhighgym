@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}{{ title }} | {{ gym.short_name }}{% endblock %}
 
@@ -16,6 +17,7 @@
                     <label class="form-label" for="{{ form.employee.id_for_label }}">Staff</label>
                     {{ form.employee }}
                     {{ form.employee.errors }}
+                    <div id="empTypeHint" class="form-text"></div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label" for="{{ form.work_date.id_for_label }}">Date</label>
@@ -35,6 +37,10 @@
                         <div class="form-text">Leave blank if still on shift.</div>
                     </div>
                 </div>
+                <div class="mb-3" id="shiftTemplateHint" hidden>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="btnUseShift1">Use Shift 1 defaults</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="btnUseShift2">Use Shift 2 defaults</button>
+                </div>
                 <div class="mb-3">
                     <label class="form-label" for="{{ form.notes.id_for_label }}">Notes</label>
                     {{ form.notes }}
@@ -48,4 +54,57 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extrajs %}
+{% if shift_defaults_json %}{{ shift_defaults_json|json_script:"shift-defaults-data" }}{% endif %}
+<script>
+(function () {
+  var raw = document.getElementById('shift-defaults-data');
+  var defaults = raw ? JSON.parse(raw.textContent) : {};
+  var emp = document.getElementById('id_employee');
+  var start = document.getElementById('id_start_time');
+  var end = document.getElementById('id_end_time');
+  var hint = document.getElementById('empTypeHint');
+  var tpl = document.getElementById('shiftTemplateHint');
+  var btn1 = document.getElementById('btnUseShift1');
+  var btn2 = document.getElementById('btnUseShift2');
+
+  function current() {
+    return emp && defaults[emp.value] ? defaults[emp.value] : null;
+  }
+
+  function applyPair(inn, out) {
+    if (start && inn) start.value = inn;
+    if (end && out) end.value = out;
+  }
+
+  function sync() {
+    var d = current();
+    if (!d) {
+      if (hint) hint.textContent = '';
+      if (tpl) tpl.hidden = true;
+      return;
+    }
+    if (hint) {
+      hint.textContent = d.type === 'shift_time'
+        ? ('Employee type: Shift Time' + (d.shift1_in ? (' · Shift 1 ' + d.shift1_in + '–' + d.shift1_out) : ''))
+        : 'Employee type: Full Time (no fixed shift window)';
+    }
+    if (tpl) tpl.hidden = d.type !== 'shift_time';
+    if (btn2) btn2.hidden = !(d.shift2_in && d.shift2_out);
+  }
+
+  if (emp) emp.addEventListener('change', sync);
+  if (btn1) btn1.addEventListener('click', function () {
+    var d = current();
+    if (d) applyPair(d.shift1_in, d.shift1_out);
+  });
+  if (btn2) btn2.addEventListener('click', function () {
+    var d = current();
+    if (d) applyPair(d.shift2_in, d.shift2_out);
+  });
+  sync();
+})();
+</script>
 {% endblock %}

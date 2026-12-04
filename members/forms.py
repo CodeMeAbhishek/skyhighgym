@@ -2741,6 +2741,7 @@ class EmployeeForm(forms.ModelForm):
             'address',
             'emergency_contact_name', 'emergency_contact_phone',
             'joining_date',
+            'employee_type',
             'shift1_in_time', 'shift1_out_time',
             'shift2_in_time', 'shift2_out_time',
             'photo', 'id_proof',
@@ -2767,6 +2768,10 @@ class EmployeeForm(forms.ModelForm):
             'emergency_contact_name': forms.TextInput(attrs={'class': 'form-control'}),
             'emergency_contact_phone': forms.TextInput(attrs={'class': 'form-control'}),
             'joining_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'employee_type': forms.Select(attrs={
+                'class': 'form-select',
+                'id': 'id_employee_type',
+            }),
             'shift1_in_time': forms.TimeInput(attrs={'class': 'form-control', 'type': 'time'}),
             'shift1_out_time': forms.TimeInput(attrs={'class': 'form-control', 'type': 'time'}),
             'shift2_in_time': forms.TimeInput(attrs={'class': 'form-control', 'type': 'time'}),
@@ -2785,6 +2790,8 @@ class EmployeeForm(forms.ModelForm):
             self.fields['job_roles'].initial = self.instance.get_job_role_slugs()
         elif not self.is_bound:
             self.fields['job_roles'].initial = [Employee.JOB_GENERAL_TRAINER]
+        self.fields['employee_type'].required = True
+        self.fields['employee_type'].label = 'Employee type'
 
     def clean_job_roles(self):
         roles = self.cleaned_data.get('job_roles') or []
@@ -2812,10 +2819,42 @@ class EmployeeForm(forms.ModelForm):
             return ''
         return email
 
+    def clean(self):
+        cleaned = super().clean()
+        emp_type = cleaned.get('employee_type') or Employee.EMPLOYEE_TYPE_FULL_TIME
+        if emp_type == Employee.EMPLOYEE_TYPE_FULL_TIME:
+            cleaned['shift1_in_time'] = None
+            cleaned['shift1_out_time'] = None
+            cleaned['shift2_in_time'] = None
+            cleaned['shift2_out_time'] = None
+            return cleaned
+
+        s1_in = cleaned.get('shift1_in_time')
+        s1_out = cleaned.get('shift1_out_time')
+        if not s1_in:
+            self.add_error('shift1_in_time', 'Shift 1 in time is required for Shift Time staff.')
+        if not s1_out:
+            self.add_error('shift1_out_time', 'Shift 1 out time is required for Shift Time staff.')
+        if s1_in and s1_out and s1_in == s1_out:
+            self.add_error('shift1_out_time', 'Shift 1 out time must differ from in time.')
+
+        s2_in = cleaned.get('shift2_in_time')
+        s2_out = cleaned.get('shift2_out_time')
+        if (s2_in and not s2_out) or (s2_out and not s2_in):
+            self.add_error('shift2_out_time', 'Provide both Shift 2 in and out times, or leave both blank.')
+        if s2_in and s2_out and s2_in == s2_out:
+            self.add_error('shift2_out_time', 'Shift 2 out time must differ from in time.')
+        return cleaned
+
     def save(self, commit=True):
         emp = super().save(commit=False)
         emp.job_roles = self.cleaned_data.get('job_roles') or [Employee.JOB_GENERAL_TRAINER]
         emp.sync_job_roles_fields()
+        if emp.employee_type == Employee.EMPLOYEE_TYPE_FULL_TIME:
+            emp.shift1_in_time = None
+            emp.shift1_out_time = None
+            emp.shift2_in_time = None
+            emp.shift2_out_time = None
         if commit:
             emp.save()
             self.save_m2m()

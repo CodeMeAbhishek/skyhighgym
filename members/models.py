@@ -2311,7 +2311,21 @@ class Employee(models.Model):
     ]
     marital_status = models.CharField(max_length=1, choices=MARITAL_CHOICES, blank=True, default='')
     anniversary_date = models.DateField(null=True, blank=True, help_text='Wedding anniversary (optional)')
-    # Default shift times (template for attendance)
+    # GymOWl Employee Type: Full Time (no fixed windows) vs Shift Time (Shift 1/2 templates)
+    EMPLOYEE_TYPE_FULL_TIME = 'full_time'
+    EMPLOYEE_TYPE_SHIFT_TIME = 'shift_time'
+    EMPLOYEE_TYPE_CHOICES = [
+        (EMPLOYEE_TYPE_FULL_TIME, 'Full Time'),
+        (EMPLOYEE_TYPE_SHIFT_TIME, 'Shift Time'),
+    ]
+    employee_type = models.CharField(
+        max_length=16,
+        choices=EMPLOYEE_TYPE_CHOICES,
+        default=EMPLOYEE_TYPE_FULL_TIME,
+        db_index=True,
+        help_text='Full Time = no fixed shift windows; Shift Time = Shift 1/2 templates.',
+    )
+    # Default shift times (template for attendance) — used when employee_type=shift_time
     shift1_in_time = models.TimeField(null=True, blank=True, help_text='Default Shift 1 start time')
     shift1_out_time = models.TimeField(null=True, blank=True, help_text='Default Shift 1 end time')
     shift2_in_time = models.TimeField(null=True, blank=True, help_text='Default Shift 2 start time (optional)')
@@ -2408,6 +2422,34 @@ class Employee(models.Model):
     def save(self, *args, **kwargs):
         self.sync_job_roles_fields()
         super().save(*args, **kwargs)
+
+    @property
+    def is_shift_time(self) -> bool:
+        return self.employee_type == self.EMPLOYEE_TYPE_SHIFT_TIME
+
+    @property
+    def is_full_time(self) -> bool:
+        return self.employee_type == self.EMPLOYEE_TYPE_FULL_TIME
+
+    def expected_shift_minutes(self) -> int | None:
+        """Scheduled daily minutes from Shift 1 (+ Shift 2 if set). Full Time → None."""
+        if not self.is_shift_time:
+            return None
+        from datetime import datetime, timedelta
+
+        total = 0
+        for start, end in (
+            (self.shift1_in_time, self.shift1_out_time),
+            (self.shift2_in_time, self.shift2_out_time),
+        ):
+            if not start or not end:
+                continue
+            s = datetime.combine(datetime.today().date(), start)
+            e = datetime.combine(datetime.today().date(), end)
+            if e < s:
+                e += timedelta(days=1)
+            total += int((e - s).total_seconds() // 60)
+        return total or None
 
     @property
     def is_trainer(self) -> bool:

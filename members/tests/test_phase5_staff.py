@@ -56,6 +56,7 @@ class Phase5StaffTests(TestCase):
                 'phone': '9000011111',
                 'email': 'desk.meera@skyhigh.test',
                 'job_roles': [Employee.JOB_FRONT_DESK],
+                'employee_type': Employee.EMPLOYEE_TYPE_FULL_TIME,
                 'activities': '',
                 'is_active': 'on',
                 'notes': '',
