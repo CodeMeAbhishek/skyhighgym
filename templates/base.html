@@ -29,6 +29,7 @@
     <link href="{% static 'shg_theme.css' %}" rel="stylesheet">
     <link href="{% static 'shg_sale_sheet.css' %}?v=20261203c" rel="stylesheet">
     <link href="{% static 'shg_member_live_search.css' %}?v=20261203a" rel="stylesheet">
+    <link href="{% static 'shg_photo_lightbox.css' %}?v=20261204a" rel="stylesheet">
     {% block extra_css %}{% endblock %}
     <!-- Custom CSS -->
     <style>
@@ -1677,6 +1678,7 @@
     {% if user.is_authenticated %}
     <script>window.SHG_MEMBER_LIVE_SEARCH_URL = "{% url 'members:member_live_search' %}";</script>
     <script src="{% static 'shg_member_live_search.js' %}?v=20261203a"></script>
+    <script src="{% static 'shg_photo_lightbox.js' %}?v=20261204a"></script>
     {% endif %}
     <script>
       // Sidebar: desktop collapse to icon rail; mobile drawer

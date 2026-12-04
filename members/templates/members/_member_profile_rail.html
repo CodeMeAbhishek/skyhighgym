@@ -11,9 +11,19 @@
 
     <div class="member-rail-identity d-flex align-items-center gap-3 mb-4">
         {% if member.has_photo or member_photos_enabled %}
-        {% with photo_src=member|member_photo_url:120 %}
+        {% with photo_src=member|member_photo_url:120 photo_full=member|member_photo_url:800 %}
         {% if photo_src %}
-        <img src="{{ photo_src }}" alt="" class="rounded-circle member-rail-avatar flex-shrink-0" width="64" height="64" style="object-fit: cover;">
+        <img src="{{ photo_src }}"
+             alt="{{ member.name }}"
+             class="rounded-circle member-rail-avatar flex-shrink-0 shg-photo-zoom"
+             width="64" height="64"
+             style="object-fit: cover;"
+             data-shg-photo-zoom
+             data-full-src="{{ photo_full|default:photo_src }}"
+             data-caption="{{ member.name }}"
+             tabindex="0"
+             role="button"
+             aria-label="View photo of {{ member.name }}">
         {% else %}
         <div class="rounded-circle member-rail-avatar flex-shrink-0 d-inline-flex align-items-center justify-content-center">
             <i class="fas fa-user fa-lg" aria-hidden="true"></i>

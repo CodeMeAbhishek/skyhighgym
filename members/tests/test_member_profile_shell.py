@@ -22,6 +22,16 @@ class MemberProfileShellTests(TestCase):
             reverse('members:member_detail', kwargs={'pk': self.member.pk})
         ).content.decode()
 
+    def test_photo_click_opens_lightbox_markup(self):
+        self.member.photo_cloudinary_id = 'sky-high-gym/members/photos/test'
+        self.member.save(update_fields=['photo_cloudinary_id'])
+        with override_settings(MEMBER_PHOTOS_ENABLED=True):
+            html = self.client.get(
+                reverse('members:member_detail', kwargs={'pk': self.member.pk})
+            ).content.decode()
+        self.assertIn('data-shg-photo-zoom', html)
+        self.assertIn('shg_photo_lightbox.js', html)
+
     def test_rail_identity_is_horizontal_card(self):
         # GymOWl: avatar left, name + Client ID right, inside a tinted box
         self.assertIn('member-rail-identity', self.html)

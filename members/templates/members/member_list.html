@@ -15,6 +15,9 @@
         border: 1px solid #dee2e6;
         vertical-align: middle;
     }
+    button.shg-photo-zoom .member-list-avatar {
+        display: block;
+    }
     .member-list-avatar--placeholder {
         display: inline-flex;
         align-items: center;
@@ -267,27 +270,37 @@
                         {% for member in members %}
                             <tr>                                <td>
                                     <div class="d-flex align-items-center gap-2">
-                                        <a href="{% url 'members:member_detail' member.pk %}" class="flex-shrink-0 text-decoration-none" title="View {{ member.name }}">
-                                            {% if member.has_photo or member_photos_enabled %}
-                                            {% with photo_src=member|member_photo_url:96 %}
-                                            {% if photo_src %}
+                                        {% if member.has_photo or member_photos_enabled %}
+                                        {% with photo_src=member|member_photo_url:96 photo_full=member|member_photo_url:800 %}
+                                        {% if photo_src %}
+                                        <button type="button"
+                                                class="flex-shrink-0 border-0 bg-transparent p-0 shg-photo-zoom"
+                                                data-shg-photo-zoom
+                                                data-full-src="{{ photo_full|default:photo_src }}"
+                                                data-caption="{{ member.name }}"
+                                                aria-label="View photo of {{ member.name }}"
+                                                title="View photo">
                                             <img src="{{ photo_src }}"
                                                  alt=""
                                                  class="member-list-avatar"
                                                  width="40" height="40"
                                                  loading="lazy">
-                                            {% else %}
+                                        </button>
+                                        {% else %}
+                                        <a href="{% url 'members:member_detail' member.pk %}" class="flex-shrink-0 text-decoration-none" title="View {{ member.name }}">
                                             <span class="member-list-avatar member-list-avatar--placeholder" aria-hidden="true">
                                                 {{ member.name|slice:":1"|upper }}
                                             </span>
-                                            {% endif %}
-                                            {% endwith %}
-                                            {% else %}
-                                            <span class="member-list-avatar member-list-avatar--placeholder" aria-hidden="true">
-                                                {{ member.name|slice:":1"|upper }}
-                                            </span>
-                                            {% endif %}
                                         </a>
+                                        {% endif %}
+                                        {% endwith %}
+                                        {% else %}
+                                        <a href="{% url 'members:member_detail' member.pk %}" class="flex-shrink-0 text-decoration-none" title="View {{ member.name }}">
+                                            <span class="member-list-avatar member-list-avatar--placeholder" aria-hidden="true">
+                                                {{ member.name|slice:":1"|upper }}
+                                            </span>
+                                        </a>
+                                        {% endif %}
                                         <a href="{% url 'members:member_detail' member.pk %}" class="text-decoration-none flex-grow-1 min-w-0">
                                             {{ member.name }}
                                             <div class="small text-muted">{{ member.reg_no }}</div>
