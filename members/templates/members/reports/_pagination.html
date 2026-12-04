@@ -47,17 +47,23 @@
     </ul>
     {% endif %}
     {% if page_sizes %}
-    <label class="small text-muted mb-0 d-flex align-items-center gap-1">
-        <span>Rows</span>
-        <select class="form-select form-select-sm"
+    <form method="get" class="d-flex align-items-center gap-1 mb-0" aria-label="Rows per page">
+        {% for key, value in request.GET.items %}
+            {% if key != 'page' and key != 'per_page' %}
+            <input type="hidden" name="{{ key }}" value="{{ value }}">
+            {% endif %}
+        {% endfor %}
+        <span class="small text-muted">Rows</span>
+        <select name="per_page"
+                class="form-select form-select-sm"
                 style="width: auto; min-width: 4.5rem;"
                 aria-label="Rows per page"
-                onchange="(function(sel){var u=new URL(window.location.href);u.searchParams.set('per_page',sel.value);u.searchParams.delete('page');window.location=u;})(this)">
+                onchange="this.form.submit()">
             {% for size in page_sizes %}
             <option value="{{ size }}" {% if per_page == size %}selected{% endif %}>{{ size }}</option>
             {% endfor %}
         </select>
-    </label>
+    </form>
     {% endif %}
 </nav>
 {% endif %}

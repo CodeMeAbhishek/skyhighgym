@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from django.core.paginator import Paginator
 
-REPORT_PAGE_SIZES = (10, 25, 50)
-DEFAULT_REPORT_PAGE_SIZE = 25  # GymOWl uses a small page size; staff can switch via Rows.
+REPORT_PAGE_SIZES = (5, 10, 25, 50)
+DEFAULT_REPORT_PAGE_SIZE = 5  # GymOWl-style short pages; staff can switch via Rows.
 
 
 def report_per_page(request) -> int:

@@ -2,6 +2,29 @@
 
 {% block title %}Membership packages | {{ gym.short_name }}{% endblock %}
 
+{% block extra_css %}
+<style>
+    .pkg-actions-menu form { margin: 0; }
+    .pkg-actions-menu .dropdown-item-btn {
+        display: block;
+        width: 100%;
+        padding: 0.35rem 1rem;
+        clear: both;
+        font-weight: 400;
+        color: var(--bs-dropdown-link-color);
+        text-align: inherit;
+        background: transparent;
+        border: 0;
+        cursor: pointer;
+    }
+    .pkg-actions-menu .dropdown-item-btn:hover,
+    .pkg-actions-menu .dropdown-item-btn:focus {
+        background-color: var(--bs-dropdown-link-hover-bg);
+        color: var(--bs-dropdown-link-hover-color);
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="container-fluid px-2 px-sm-3" style="max-width: 1100px;">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -15,9 +38,11 @@
             {% else %}
             <a href="{% url 'members:package_list' %}?active=1{% if category %}&amp;category={{ category }}{% endif %}{% if q %}&amp;q={{ q|urlencode }}{% endif %}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-filter" aria-hidden="true"></i> Active only</a>
             {% endif %}
+            {% if can_add_package %}
             <a href="{% url 'members:package_create' %}" class="btn btn-primary btn-sm">
                 <i class="fas fa-plus me-1"></i>Add package
             </a>
+            {% endif %}
         </div>
     </div>
 
@@ -32,11 +57,6 @@
             </a>
         </div>
         {% endfor %}
-        {% if category %}
-        <div class="col-12">
-            <a href="{% url 'members:package_list' %}{% if active_only %}?active=1{% endif %}{% if q %}{% if active_only %}&amp;{% else %}?{% endif %}q={{ q|urlencode }}{% endif %}" class="small">Clear category filter</a>
-        </div>
-        {% endif %}
     </div>
 
     <form method="get" class="row g-2 align-items-end mb-3" role="search" aria-label="Search packages">
@@ -80,7 +100,7 @@
                     <td class="text-end">
                         {% if pkg.session_limit is not None %}{{ pkg.session_limit }}{% else %}—{% endif %}
                     </td>
-                    <td class="text-end">₹{{ pkg.base_rate }}</td>
+                    <td class="text-end">₹{{ pkg.rack_rate }}</td>
                     <td class="text-end">{{ pkg.tax_rate_percent }}%</td>
                     <td>
                         {% if pkg.is_active %}
@@ -90,19 +110,46 @@
                         {% endif %}
                     </td>
                     <td class="text-nowrap text-end">
-                        <a href="{% url 'members:package_edit' pkg.pk %}" class="btn btn-sm btn-outline-primary"><i class="fas fa-edit" aria-hidden="true"></i> Edit</a>
-                        <form method="post" action="{% url 'members:package_toggle' pkg.pk %}" class="d-inline js-pkg-toggle" data-fetch-submit>
-                            {% csrf_token %}
-                            {% if pkg.is_active %}
-                            <button type="submit" class="btn btn-sm btn-outline-warning" data-active="1">
-                                <i class="fas fa-ban" aria-hidden="true"></i> Deactivate
+                        <div class="dropdown d-inline-block">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-dark dropdown-toggle"
+                                    data-bs-toggle="dropdown"
+                                    data-bs-popper-config='{"strategy":"fixed"}'
+                                    aria-expanded="false"
+                                    title="More"
+                                    aria-label="More actions for {{ pkg.name }}">
+                                <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
                             </button>
-                            {% else %}
-                            <button type="submit" class="btn btn-sm btn-outline-success" data-active="0">
-                                <i class="fas fa-check-circle" aria-hidden="true"></i> Activate
-                            </button>
-                            {% endif %}
-                        </form>
+                            <ul class="dropdown-menu dropdown-menu-end pkg-actions-menu shg-actions-menu">
+                                {% if can_change_package %}
+                                <li>
+                                    <a class="dropdown-item" href="{% url 'members:package_edit' pkg.pk %}">
+                                        <i class="fas fa-edit fa-fw me-2" aria-hidden="true"></i>Edit
+                                    </a>
+                                </li>
+                                <li>
+                                    <form method="post" action="{% url 'members:package_toggle' pkg.pk %}" class="js-pkg-toggle" data-fetch-submit>
+                                        {% csrf_token %}
+                                        {% if pkg.is_active %}
+                                        <button type="submit" class="dropdown-item-btn" data-active="1">
+                                            <i class="fas fa-ban fa-fw me-2" aria-hidden="true"></i>Deactivate
+                                        </button>
+                                        {% else %}
+                                        <button type="submit" class="dropdown-item-btn" data-active="0">
+                                            <i class="fas fa-check-circle fa-fw me-2" aria-hidden="true"></i>Activate
+                                        </button>
+                                        {% endif %}
+                                    </form>
+                                </li>
+                                {% else %}
+                                <li>
+                                    <a class="dropdown-item" href="{% url 'members:package_edit' pkg.pk %}">
+                                        <i class="fas fa-eye fa-fw me-2" aria-hidden="true"></i>View
+                                    </a>
+                                </li>
+                                {% endif %}
+                            </ul>
+                        </div>
                     </td>
                 </tr>
                 {% empty %}
@@ -136,14 +183,14 @@ document.addEventListener('fetch:success', function (e) {
     if (json.is_active) {
         badge.textContent = 'Active'; badge.className = 'badge bg-success pkg-status-badge';
         btn.dataset.active = '1';
-        btn.className = 'btn btn-sm btn-outline-warning';
-        btn.innerHTML = '<i class="fas fa-ban" aria-hidden="true"></i> Deactivate';
+        btn.className = 'dropdown-item-btn';
+        btn.innerHTML = '<i class="fas fa-ban fa-fw me-2" aria-hidden="true"></i>Deactivate';
         row.classList.remove('table-secondary');
     } else {
         badge.textContent = 'Inactive'; badge.className = 'badge bg-secondary pkg-status-badge';
         btn.dataset.active = '0';
-        btn.className = 'btn btn-sm btn-outline-success';
-        btn.innerHTML = '<i class="fas fa-check-circle" aria-hidden="true"></i> Activate';
+        btn.className = 'dropdown-item-btn';
+        btn.innerHTML = '<i class="fas fa-check-circle fa-fw me-2" aria-hidden="true"></i>Activate';
         row.classList.add('table-secondary');
     }
 });

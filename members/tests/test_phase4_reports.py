@@ -196,7 +196,17 @@ class Phase4ReportsTests(TestCase):
     def test_report_pagination_respects_per_page(self):
         from django.test import RequestFactory
 
-        from members.utils.report_pagination import paginate_report
+        from members.utils.report_pagination import (
+            DEFAULT_REPORT_PAGE_SIZE,
+            paginate_report,
+        )
+
+        self.assertEqual(DEFAULT_REPORT_PAGE_SIZE, 5)
+
+        default_req = RequestFactory().get('/reports/')
+        _, default_ctx = paginate_report(default_req, list(range(12)))
+        self.assertEqual(default_ctx['per_page'], 5)
+        self.assertEqual(len(default_ctx['page_obj'].object_list), 5)
 
         req = RequestFactory().get('/reports/', {'per_page': '10', 'page': '2'})
         page_obj, ctx = paginate_report(req, list(range(25)))
@@ -211,11 +221,11 @@ class Phase4ReportsTests(TestCase):
             {
                 'from': today.isoformat(),
                 'to': (today + timedelta(days=30)).isoformat(),
-                'per_page': '10',
             },
         )
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.context['per_page'], 10)
+        self.assertEqual(resp.context['per_page'], 5)
         self.assertContains(resp, 'Showing')
-        self.assertContains(resp, 'Rows')
+        self.assertContains(resp, 'name="per_page"')
+        self.assertContains(resp, 'onchange="this.form.submit()"')
 

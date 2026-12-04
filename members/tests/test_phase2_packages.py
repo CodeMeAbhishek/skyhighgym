@@ -130,13 +130,52 @@ class PackageUITests(TestCase):
         self.gp, _ = _seed_packages()
 
     @override_settings(SECURE_SSL_REDIRECT=False)
+    def test_package_list_requires_membership_package_view(self):
+        from members.models import Role, UserRole
+        from members.enhanced_permissions import ensure_membership_package_role_permissions
+
+        staff = User.objects.create_user(username='pkgstaff', password='pass')
+        role = Role.objects.create(
+            name='Pkg No Access',
+            permissions={
+                'Member': {'view': True, 'add': True},
+                'MembershipPackage': {
+                    'view': False, 'add': False, 'change': False, 'delete': False,
+                },
+            },
+        )
+        UserRole.objects.create(user=staff, role=role)
+        ensure_membership_package_role_permissions()
+        c = Client()
+        c.force_login(staff)
+        resp = c.get(reverse('members:package_list'))
+        self.assertEqual(resp.status_code, 403)
+
+        role.permissions['MembershipPackage'] = {
+            'view': True, 'add': False, 'change': False, 'delete': False,
+        }
+        role.save(update_fields=['permissions'])
+        # Clear per-request cache by re-login
+        c.force_login(staff)
+        resp = c.get(reverse('members:package_list'))
+        self.assertEqual(resp.status_code, 200)
+        resp = c.post(reverse('members:package_toggle', args=[self.gp.pk]))
+        self.assertEqual(resp.status_code, 403)
+
+    @override_settings(SECURE_SSL_REDIRECT=False)
     def test_package_list_and_toggle(self):
         list_url = reverse('members:package_list')
         resp = self.client.get(list_url)
         self.assertEqual(resp.status_code, 200)
+        # GymOWl parity: General Training selected by default (not all categories).
+        self.assertEqual(resp.context['category'], MembershipPackage.CATEGORY_GENERAL)
         self.assertContains(resp, 'Monthly General')
+        self.assertNotContains(resp, 'Monthly Personal Training')
         self.assertContains(resp, 'Sessions')
         self.assertContains(resp, 'General Training')
+        self.assertContains(resp, 'fa-ellipsis-v')
+        self.assertContains(resp, 'More actions for')
+        self.assertNotContains(resp, 'btn-outline-primary')
 
         resp = self.client.get(list_url, {'category': MembershipPackage.CATEGORY_GENERAL})
         self.assertEqual(resp.status_code, 200)
@@ -144,6 +183,13 @@ class PackageUITests(TestCase):
         resp = self.client.get(list_url, {'category': MembershipPackage.CATEGORY_PT})
         self.assertEqual(resp.status_code, 200)
         self.assertNotContains(resp, 'Monthly General')
+        self.assertContains(resp, 'Monthly Personal Training')
+
+        resp = self.client.get(list_url, {'category': 'all'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context['category'], '')
+        self.assertContains(resp, 'Monthly General')
+        self.assertContains(resp, 'Monthly Personal Training')
 
         resp = self.client.get(list_url, {'q': 'General'})
         self.assertEqual(resp.status_code, 200)
