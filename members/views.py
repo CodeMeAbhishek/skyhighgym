@@ -536,9 +536,8 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
         context['attendance_present_month'] = present_this_month
         context['attendance_absent_month'] = absent_this_month
         context['attendance_period'] = attendance_period
-        context['can_view_attendance'] = (
-            has_model_permission(self.request.user, 'AttendanceRecord', 'view')
-            or has_model_permission(self.request.user, 'Member', 'view')
+        context['can_view_attendance'] = has_model_permission(
+            self.request.user, 'AttendanceRecord', 'view'
         )
 
         if original_membership:
@@ -2531,6 +2530,8 @@ def renew_member(request, pk):
     """Renew / sell membership on an existing member file."""
     if not has_model_permission(request.user, 'Member', 'renew'):
         raise PermissionDenied("You do not have permission to renew members.")
+    if not has_model_permission(request.user, 'MemberMembership', 'add'):
+        raise PermissionDenied("You do not have permission to add membership periods.")
     # Ensure the `request` object is passed correctly to the `renew_member` function
     if not request:
         raise ValueError("The `request` object is missing. Ensure it is passed correctly.")
@@ -4156,7 +4157,7 @@ def transfer_quick_add_member(request, pk, membership_pk):
 def upgrade_membership(request, pk, membership_pk):
     """Upgrade an active membership to another package (credit remaining paid value)."""
     if not has_model_permission(request.user, 'MemberMembership', 'upgrade'):
-        raise PermissionDenied("You do not have permission to upgrade memberships.")
+        raise PermissionDenied('You do not have permission to upgrade memberships.')
     from members.models import GymProfileSettings
     if not GymProfileSettings.load().allow_upgrade_membership:
         raise PermissionDenied("Membership upgrades are disabled by your gym configuration.")
@@ -6413,8 +6414,10 @@ def _member_plan_generate_for_kind(request, pk, *, kind: str):
 
     member = get_object_or_404(Member, pk=pk)
     can_generate = has_model_permission(request.user, 'MemberPlan', 'generate')
+    # GymOWl Diet Plan.assign / workout assign maps to MemberPlan.change
+    can_assign = has_model_permission(request.user, 'MemberPlan', 'change')
     can_view = has_model_permission(request.user, 'MemberPlan', 'view')
-    if not (can_generate or can_view):
+    if not (can_generate or can_assign or can_view):
         raise PermissionDenied('You do not have permission to access member plans.')
 
     profile = MemberBodyProfile.objects.filter(member=member).first()
@@ -6437,8 +6440,8 @@ def _member_plan_generate_for_kind(request, pk, *, kind: str):
     kind_label = 'Workout' if kind == MemberPlan.KIND_WORKOUT else 'Diet'
 
     if request.method == 'POST':
-        if not can_generate:
-            raise PermissionDenied('You do not have permission to generate member plans.')
+        if not (can_generate or can_assign):
+            raise PermissionDenied('You do not have permission to generate or assign member plans.')
         form = MemberBodyProfileForm(request.POST, instance=profile)
         if form.is_valid():
             body = _body_snapshot_from_cleaned(form.cleaned_data)

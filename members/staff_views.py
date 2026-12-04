@@ -27,11 +27,7 @@ from members.utils.client_messages import client_safe_error
 
 
 def _can_view_employees(user) -> bool:
-    return (
-        user.is_superuser
-        or has_model_permission(user, 'Employee', 'view')
-        or has_model_permission(user, 'Member', 'view')
-    )
+    return user.is_superuser or has_model_permission(user, 'Employee', 'view')
 
 
 def _can_manage_employees(user) -> bool:
@@ -47,7 +43,6 @@ def _can_view_shifts(user) -> bool:
         user.is_superuser
         or has_model_permission(user, 'StaffShift', 'view')
         or has_model_permission(user, 'Employee', 'view')
-        or has_model_permission(user, 'Member', 'view')
     )
 
 
@@ -600,6 +595,8 @@ _PERM_ACTIONS = [
     'renew', 'edit_profile', 'refund', 'invoice', 'discount', 'split_payment',
     'collect_dues', 'upgrade', 'transfer', 'freeze', 'addon',
     'convert', 'generate', 'email', 'bulk_email', 'manage',
+    'sale', 'schedule_followup', 'followup_done', 'followup_response',
+    'bulk_assign', 'send_sms',
 ]
 
 # Human-readable labels for action columns
@@ -612,6 +609,9 @@ _ACTION_LABELS = {
     'upgrade': 'Upgrade', 'transfer': 'Transfer', 'freeze': 'Freeze', 'addon': 'Add-on Days',
     'convert': 'Convert', 'generate': 'Generate',
     'email': 'Email', 'bulk_email': 'Bulk Email', 'manage': 'Manage',
+    'sale': 'Sale', 'schedule_followup': 'Schedule Follow-up',
+    'followup_done': 'Follow-up Done', 'followup_response': 'Follow-up Response',
+    'bulk_assign': 'Bulk Assign', 'send_sms': 'Send SMS',
 }
 
 # Job roles shown in the tab switcher (excludes developer/legacy roles)
@@ -671,14 +671,37 @@ def access_control(request):
     if request.method == 'POST' and role_obj:
         # Rebuild permissions JSON from checkboxes
         new_perms = {}
+        base_actions = [a for a in _PERM_ACTIONS if a not in EXTENDED_FALLBACK]
+        ext_actions = [a for a in _PERM_ACTIONS if a in EXTENDED_FALLBACK]
         for model_name, _ in _PERM_MODELS:
             model_perms = {}
-            for action in _PERM_ACTIONS:
-                field_name = f'{model_name}__{action}'
-                model_perms[action] = field_name in request.POST
+            for action in base_actions:
+                model_perms[action] = f'{model_name}__{action}' in request.POST
+            for action in ext_actions:
+                checked = f'{model_name}__{action}' in request.POST
+                parent = EXTENDED_FALLBACK[action]
+                # Unchecked extended verb + parent granted → omit key so
+                # has_model_permission inherits parent (AC shows every verb).
+                if not checked and model_perms.get(parent):
+                    continue
+                model_perms[action] = checked
             new_perms[model_name] = model_perms
         role_obj.permissions = new_perms
         role_obj.save(update_fields=['permissions'])
+        # Keep legacy PermissionMatrix in sync so leftover rows cannot
+        # disagree with Access Control JSON (SSOT = Role.permissions).
+        from members.models import PermissionMatrix
+        for model_name, model_perms in new_perms.items():
+            matrix, _ = PermissionMatrix.objects.get_or_create(
+                role=role_obj, model_name=model_name,
+            )
+            matrix.can_view = bool(model_perms.get('view'))
+            matrix.can_add = bool(model_perms.get('add'))
+            matrix.can_change = bool(model_perms.get('change') or model_perms.get('manage'))
+            matrix.can_delete = bool(model_perms.get('delete'))
+            matrix.can_export = bool(model_perms.get('export'))
+            matrix.can_audit = bool(model_perms.get('audit'))
+            matrix.save()
         messages.success(request, f'Permissions for "{rbac_role_name}" saved.')
         return redirect(f'{request.path}?role={selected_slug}')
 

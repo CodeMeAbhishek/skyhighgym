@@ -25,11 +25,7 @@ User = get_user_model()
 
 
 def _can_view_expenses(user) -> bool:
-    return (
-        user.is_superuser
-        or has_model_permission(user, 'Expense', 'view')
-        or has_model_permission(user, 'Member', 'view')
-    )
+    return user.is_superuser or has_model_permission(user, 'Expense', 'view')
 
 
 def _can_add_expenses(user) -> bool:

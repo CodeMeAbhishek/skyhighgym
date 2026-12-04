@@ -585,7 +585,7 @@ def add_task(request, lead_id):
 
 @login_required
 def add_follow_up(request, lead_id):
-    require_lead_permission(request.user, 'change')
+    require_lead_permission(request.user, 'schedule_followup')
     """Schedule follow-up for a lead"""
     lead = get_object_or_404(Lead, pk=lead_id)
     
@@ -703,7 +703,7 @@ def _member_matching_lead_phone(lead):
 @login_required
 def convert_lead(request, lead_id):
     """Confirm conversion, then open member registration with lead pre-fill."""
-    require_lead_permission(request.user, 'change')
+    require_lead_permission(request.user, 'sale')
     lead = get_object_or_404(Lead, pk=lead_id)
     matched_member = _member_matching_lead_phone(lead)
 
@@ -754,7 +754,7 @@ def convert_lead(request, lead_id):
 @login_required
 def lead_resale(request, lead_id):
     """Enquiry → Renew: open Renew Membership for the matched / converted member."""
-    require_lead_permission(request.user, 'change')
+    require_lead_permission(request.user, 'sale')
     if not has_model_permission(request.user, 'Member', 'renew'):
         from django.core.exceptions import PermissionDenied
         raise PermissionDenied('You do not have permission to renew members.')
@@ -856,7 +856,7 @@ def complete_task(request, task_id):
 
 @login_required
 def complete_follow_up(request, follow_up_id):
-    require_lead_permission(request.user, 'change')
+    require_lead_permission(request.user, 'followup_done')
     """Mark follow-up as completed"""
     follow_up = get_object_or_404(LeadFollowUp, pk=follow_up_id)
     
@@ -1251,7 +1251,7 @@ def follow_up_queue(request):
 @login_required
 def follow_up_export(request):
     """Generate XLS Report for Follow Up queue (GymOWl parity)."""
-    require_lead_permission(request.user, 'view')
+    require_lead_permission(request.user, 'export')
     from openpyxl import Workbook
     from crm.services.followup_queue import build_followup_rows
 
@@ -1382,7 +1382,7 @@ def lead_edit_modal(request, pk):
 @require_POST
 def follow_up_response(request, follow_up_id):
     """Save GymOWl-style follow-up response (+ optional mark done)."""
-    require_lead_permission(request.user, 'change')
+    require_lead_permission(request.user, 'followup_response')
     follow_up = get_object_or_404(LeadFollowUp, pk=follow_up_id)
     form = FollowUpResponseForm(request.POST)
     next_url = (request.POST.get('next') or '').strip()
@@ -1561,7 +1561,7 @@ def synthetic_follow_up_history(request):
 @require_POST
 def bulk_assign_leads(request):
     """Assign multiple enquiries to one staff user."""
-    require_lead_permission(request.user, 'change')
+    require_lead_permission(request.user, 'bulk_assign')
     raw_ids = request.POST.getlist('lead_ids')
     assignee_id = (request.POST.get('assigned_to') or '').strip()
     next_url = (request.POST.get('next') or reverse('crm:lead_list')).strip()

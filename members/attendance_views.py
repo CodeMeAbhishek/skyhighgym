@@ -23,10 +23,7 @@ from members.utils.attendance_calendar import current_present_streak, max_presen
 
 
 def _can_view_attendance(user):
-    return (
-        has_model_permission(user, 'AttendanceRecord', 'view')
-        or has_model_permission(user, 'Member', 'view')
-    )
+    return has_model_permission(user, 'AttendanceRecord', 'view')
 
 
 def _can_mark_attendance(user):

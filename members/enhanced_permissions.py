@@ -122,8 +122,12 @@ def has_model_permission(user, model, action):
 
     allowed_by_json = False
     denied_explicitly = False
+    model_in_any_role_json = False
     for role in user_roles:
-        perms = (role.permissions or {}).get(model_name) or {}
+        role_perms = role.permissions or {}
+        if model_name in role_perms:
+            model_in_any_role_json = True
+        perms = role_perms.get(model_name) or {}
         if action in perms:
             if perms.get(action):
                 allowed_by_json = True
@@ -139,6 +143,12 @@ def has_model_permission(user, model, action):
     if denied_explicitly:
         return _store(False)
 
+    # If any assigned role declares this model in Role.permissions JSON, that
+    # JSON is the sole source of truth — do not resurrect grants from legacy
+    # PermissionMatrix rows (Access Control writes JSON).
+    if model_in_any_role_json:
+        return _store(False)
+
     permission_matrix = PermissionMatrix.objects.filter(
         role__in=user_roles,
         model_name=model_name,
@@ -151,12 +161,8 @@ def has_model_permission(user, model, action):
     if permission_matrix.exists() and action == 'manage':
         return _store(permission_matrix.filter(can_change=True).exists())
 
-    # Legacy roles: no granular JSON key → inherit from matrix parent (unless explicitly denied)
-    if (
-        permission_matrix.exists()
-        and action in EXTENDED_FALLBACK
-        and not denied_explicitly
-    ):
+    # Legacy roles: no model key in JSON → inherit from matrix parent
+    if permission_matrix.exists() and action in EXTENDED_FALLBACK:
         parent = EXTENDED_FALLBACK[action]
         if parent in MATRIX_ACTIONS:
             return _store(permission_matrix.filter(**{f'can_{parent}': True}).exists())
@@ -1004,9 +1010,11 @@ _JOB_ROLE_PERMISSIONS = {
         'MemberMembership':{'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'convert': _N, 'upgrade': _N, 'transfer': _N, 'freeze': _N, 'addon': _N},
         'MembershipPackage':{'view': _N, 'add': _N, 'change': _N, 'delete': _N},
         'MemberPlan':      {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'generate': _N, 'email': _N},
-        'Lead':            {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'manage': _N},
+        'Lead':            {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'manage': _N, 'sale': _N, 'schedule_followup': _N, 'followup_done': _N, 'followup_response': _N, 'bulk_assign': _N, 'send_sms': _N},
         'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'Coupon':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N},  # view only — apply during renewals
+        'Employee':        {'view': _N, 'add': _N, 'change': _N, 'delete': _N},
+        'Expense':         {'view': _N, 'add': _N, 'change': _N, 'delete': _N},
     },
     # SHG desk sales ∪ GymOWl Sales consultant (42 checks): renew/resale/upgrade,
     # pay balance, enquiry/follow-up verbs, packages, diet assign, workout card,
@@ -1017,10 +1025,16 @@ _JOB_ROLE_PERMISSIONS = {
         'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'convert': _N, 'upgrade': _F, 'transfer': _N, 'freeze': _N, 'addon': _N},
         'MembershipPackage':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'MemberPlan':      {'view': _F, 'add': _N, 'change': _F, 'delete': _N, 'export': _N, 'generate': _N, 'email': _N},
-        'Lead':            {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'manage': _F},
+        'Lead':            {
+            'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'manage': _F,
+            'sale': _F, 'schedule_followup': _F, 'followup_done': _F, 'followup_response': _F,
+            'bulk_assign': _F, 'send_sms': _N,
+        },
         'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'MemberReportCard':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'Coupon':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'Employee':        {'view': _N, 'add': _N, 'change': _N, 'delete': _N},
+        'Expense':         {'view': _N, 'add': _N, 'change': _N, 'delete': _N},
     },
     'Diet Consultant': {
         'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N},
@@ -1034,6 +1048,8 @@ _JOB_ROLE_PERMISSIONS = {
         'MemberReportCard':{'view': _F, 'add': _F, 'change': _F, 'delete': _N},
         'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'StaffShift':      {'view': _F, 'add': _N, 'change': _N},
+        'Employee':        {'view': _N, 'add': _N, 'change': _N, 'delete': _N},
+        'Expense':         {'view': _N, 'add': _N, 'change': _N, 'delete': _N},
     },
     'General Trainer': {
         'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N},

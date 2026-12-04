@@ -159,6 +159,8 @@ def member_registration_wizard(request):
     """Single sale sheet: identity, plan, payment, and device PIN on one POST."""
     if not has_model_permission(request.user, 'Member', 'add'):
         raise PermissionDenied('You do not have permission to add members.')
+    if not has_model_permission(request.user, 'MemberMembership', 'add'):
+        raise PermissionDenied('You do not have permission to add membership periods.')
 
     if request.GET.get('reset') == '1':
         _clear_session(request)

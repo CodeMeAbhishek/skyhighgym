@@ -159,6 +159,9 @@
     <h1 class="mb-0">Enquiry</h1>
     <div class="d-flex flex-wrap gap-2">
         {% has_permission user 'Lead' 'add' as can_add_enquiry %}
+        {% has_permission user 'Lead' 'change' as can_change_enquiry %}
+        {% has_permission user 'Lead' 'sale' as can_sale_enquiry %}
+        {% has_permission user 'Lead' 'schedule_followup' as can_schedule_followup %}
         {% if can_add_enquiry %}
         <a href="{% url 'crm:inquiry_intake' %}" class="btn btn-outline-primary btn-sm">
             <i class="fas fa-bolt me-1"></i> Quick Inquiry
@@ -385,16 +388,21 @@
                                         <a href="{% url 'members:member_detail' lead.converted_to_member.pk %}" class="btn btn-sm btn-outline-primary" title="View Member Profile">
                                             <i class="fas fa-eye"></i>
                                         </a>
+                                        {% if can_sale_enquiry %}
                                         <a href="{% url 'crm:lead_resale' lead.pk %}" class="btn btn-sm btn-outline-success" title="Renew Membership">
                                             <i class="fas fa-sync-alt"></i>
                                         </a>
+                                        {% endif %}
                                     {% else %}
+                                        {% if can_sale_enquiry %}
                                         <a href="{% url 'crm:convert_lead' lead.pk %}" class="btn btn-sm btn-outline-success" title="Sale Enquiry">
                                             <i class="fas fa-user-plus"></i>
                                         </a>
                                         <a href="{% url 'crm:lead_resale' lead.pk %}" class="btn btn-sm btn-outline-secondary" title="Renew (existing member)">
                                             <i class="fas fa-sync-alt"></i>
                                         </a>
+                                        {% endif %}
+                                        {% if can_change_enquiry %}
                                         <button type="button"
                                                 class="btn btn-sm btn-outline-warning edit-enquiry-btn"
                                                 title="Edit Enquiry"
@@ -404,6 +412,8 @@
                                                 data-lead-name="{{ lead.full_name }}">
                                             <i class="fas fa-edit"></i>
                                         </button>
+                                        {% endif %}
+                                        {% if can_schedule_followup %}
                                         <button type="button"
                                                 class="btn btn-sm btn-outline-info schedule-follow-up-btn"
                                                 title="Schedule Follow Up"
@@ -413,12 +423,14 @@
                                                 data-lead-name="{{ lead.full_name }}">
                                             <i class="fas fa-redo"></i>
                                         </button>
+                                        {% endif %}
                                         <div class="btn-group">
                                             <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="More actions">
                                                 <i class="fas fa-ellipsis-v"></i>
                                             </button>
                                             <ul class="dropdown-menu dropdown-menu-end">
                                                 <li><a class="dropdown-item" href="{% url 'crm:lead_detail' lead.pk %}"><i class="fas fa-eye me-2" aria-hidden="true"></i> View Details</a></li>
+                                                {% if can_change_enquiry %}
                                                 {% for s in named_status_actions %}
                                                 <li>
                                                     <form method="post" action="{% url 'crm:set_lead_status' lead.pk %}">
@@ -429,6 +441,7 @@
                                                     </form>
                                                 </li>
                                                 {% endfor %}
+                                                {% endif %}
                                                 {% has_permission user 'Lead' 'delete' as can_delete_enquiry %}
                                                 {% if can_delete_enquiry and gym.allow_delete_enquiry %}
                                                 <li><hr class="dropdown-divider"></li>

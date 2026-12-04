@@ -20,7 +20,6 @@ def _can_view(user) -> bool:
     return (
         user.is_superuser
         or has_model_permission(user, 'MemberReportCard', 'view')
-        or has_model_permission(user, 'Member', 'view')
     )
 
 

@@ -40,3 +40,4 @@ Employee pk `32` — same email. **job_roles:** sales_consultant + receptionist 
 - [x] SHG Receptionist renew/payments restored (not sparse)
 - [x] SHG PT report-card restored
 - [x] Effective Sachin: renew/upgrade/collect dues/Lead manage/report-card add True; freeze/Employee False
+- [x] **SSOT gaps closed (2026-12-04):** removed `Member.view` fallbacks; JSON blocks stale PermissionMatrix; AC save syncs matrix; Lead sale/schedule/done/response/bulk_assign wired; `MemberMembership.add` on new/renew; `MemberPlan.change` for diet/workout assign; nav uses model-specific flags. Tests: `members.tests.test_rbac_ssot_gaps`

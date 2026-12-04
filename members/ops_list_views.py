@@ -16,8 +16,7 @@ from .models import Device, DeviceUserMapping, MemberMembership
 def membership_list(request):
     """All membership periods (GymOwl Memberships list equivalent)."""
     if not (
-        has_model_permission(request.user, 'Member', 'view')
-        or has_model_permission(request.user, 'MemberMembership', 'view')
+        has_model_permission(request.user, 'MemberMembership', 'view')
         or request.user.is_superuser
     ):
         from django.core.exceptions import PermissionDenied

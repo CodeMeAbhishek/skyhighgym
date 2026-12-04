@@ -67,7 +67,6 @@ def _can_view_payment_reports(user) -> bool:
     return (
         user.is_superuser
         or has_model_permission(user, 'PaymentHistory', 'view')
-        or has_model_permission(user, 'Member', 'view')
     )
 
 
@@ -84,7 +83,6 @@ def _can_view_attendance_reports(user) -> bool:
     return (
         user.is_superuser
         or has_model_permission(user, 'AttendanceRecord', 'view')
-        or has_model_permission(user, 'Member', 'view')
     )
 
 

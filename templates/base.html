@@ -1329,6 +1329,10 @@
             {% has_permission user 'Expense' 'view' as can_view_expenses %}
             {% has_permission user 'Coupon' 'view' as can_view_coupons %}
             {% has_permission user 'Employee' 'view' as can_view_staff %}
+            {% has_permission user 'StaffShift' 'view' as can_view_shifts %}
+            {% has_permission user 'MemberPlan' 'view' as can_view_member_plans %}
+            {% has_permission user 'MemberReportCard' 'view' as can_view_report_cards %}
+            {% has_permission user 'MemberMembership' 'view' as can_view_memberships_nav %}
             {% has_permission user 'AuditLog' 'view' as can_view_audit %}
             {% has_permission user 'Role' 'manage' as can_manage_roles %}
             {% has_permission user 'Lead' 'manage' as can_manage_crm %}
@@ -1378,25 +1382,27 @@
                             <i class="fas fa-box-open"></i> <span>Membership Packages</span>
                         </a>
                         {% endif %}
-                        {% if can_view_members_nav or user.is_superuser %}
+                        {% if can_view_memberships_nav or user.is_superuser %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:membership_list' %}active{% endif %}" href="{% url 'members:membership_list' %}">
                             <i class="fas fa-id-card"></i> <span>Memberships</span>
                         </a>
                         {% endif %}
-                        {% if can_view_payment_reports or can_view_members_nav or user.is_superuser %}
+                        {% if can_view_payment_reports or user.is_superuser %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:membership_analytics' %}active{% endif %}" href="{% url 'members:membership_analytics' %}">
                             <i class="fas fa-chart-pie"></i> <span>Membership Analytics</span>
                         </a>
                         {% endif %}
+                        {% if can_view_member_plans or user.is_superuser %}
                         <a class="nav-link {% if 'workout_card' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:workout_card_list' %}">
                             <i class="fas fa-dumbbell"></i> <span>Members Workout Card</span>
                         </a>
+                        {% endif %}
                     </nav>
                 </div>
                 {% endif %}
 
                 {# —— Attendance (expandable, same pattern as Members) —— #}
-                {% if can_view_attendance or can_view_members_nav or user.is_superuser %}
+                {% if can_view_attendance or user.is_superuser %}
                 <button type="button"
                         class="nav-link nav-group-toggle {% if request.resolver_match.view_name == 'members:attendance' or request.resolver_match.view_name == 'members:attendance_live' or request.resolver_match.view_name == 'members:attendance_leaders' or request.resolver_match.view_name == 'members:attendance_streaks' or request.resolver_match.view_name == 'members:attendance_mark' or request.resolver_match.view_name == 'members:unmapped_punches' %}active{% endif %}"
                         data-bs-toggle="collapse"
@@ -1425,7 +1431,7 @@
                 {% endif %}
 
                 {# —— Reports (expandable) —— #}
-                {% if can_view_payment_reports or can_view_attendance or can_view_members_nav or user.is_superuser %}
+                {% if can_view_payment_reports or can_view_attendance or can_view_report_cards or user.is_superuser %}
                 <button type="button"
                         class="nav-link nav-group-toggle {% if request.resolver_match.view_name == 'members:report_sales' or request.resolver_match.view_name == 'members:report_balance_due' or request.resolver_match.view_name == 'members:report_due_membership' or request.resolver_match.view_name == 'members:report_expired' or request.resolver_match.view_name == 'members:report_attendance' or request.resolver_match.view_name == 'members:report_messages' or request.resolver_match.view_name == 'members:report_pt_sales' or request.resolver_match.view_name == 'members:report_referrals' or request.resolver_match.view_name == 'members:report_coupons' or 'report_card' in request.resolver_match.view_name %}active{% endif %}"
                         data-bs-toggle="collapse"
@@ -1437,7 +1443,7 @@
                 </button>
                 <div class="collapse {% if request.resolver_match.view_name == 'members:report_sales' or request.resolver_match.view_name == 'members:report_balance_due' or request.resolver_match.view_name == 'members:report_due_membership' or request.resolver_match.view_name == 'members:report_expired' or request.resolver_match.view_name == 'members:report_attendance' or request.resolver_match.view_name == 'members:report_messages' or request.resolver_match.view_name == 'members:report_pt_sales' or request.resolver_match.view_name == 'members:report_referrals' or request.resolver_match.view_name == 'members:report_coupons' or 'report_card' in request.resolver_match.view_name %}show{% endif %}" id="navReportsGroup" data-nav-group="reports" data-nav-default-open="1">
                     <nav class="nav flex-column gap-1">
-                        {% if can_view_payment_reports or can_view_members_nav or user.is_superuser %}
+                        {% if can_view_payment_reports or user.is_superuser %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:report_balance_due' %}active{% endif %}" href="{% url 'members:report_balance_due' %}">
                             <i class="fas fa-rupee-sign"></i> <span>Balance Due Reports</span>
                         </a>
@@ -1449,9 +1455,6 @@
                         </a>
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:report_expired' %}active{% endif %}" href="{% url 'members:report_expired' %}">
                             <i class="fas fa-user-clock"></i> <span>Expired Member Report</span>
-                        </a>
-                        <a class="nav-link {% if 'report_card' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:report_card_list' %}">
-                            <i class="fas fa-clipboard-list"></i> <span>Members Report Card</span>
                         </a>
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:report_messages' %}active{% endif %}" href="{% url 'members:report_messages' %}">
                             <i class="fas fa-comment-dots"></i> <span>Messages sent</span>
@@ -1466,7 +1469,12 @@
                             <i class="fas fa-ticket-alt"></i> <span>Coupon Report</span>
                         </a>
                         {% endif %}
-                        {% if can_view_attendance or can_view_members_nav or user.is_superuser %}
+                        {% if can_view_report_cards or user.is_superuser %}
+                        <a class="nav-link {% if 'report_card' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:report_card_list' %}">
+                            <i class="fas fa-clipboard-list"></i> <span>Members Report Card</span>
+                        </a>
+                        {% endif %}
+                        {% if can_view_attendance or user.is_superuser %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:report_attendance' %}active{% endif %}" href="{% url 'members:report_attendance' %}">
                             <i class="fas fa-calendar-check"></i> <span>Attendance Report</span>
                         </a>
@@ -1476,7 +1484,7 @@
                 {% endif %}
 
                 {# —— DietPlan Management (GymOWl top-level; AI diet hub) —— #}
-                {% if can_view_members_nav or user.is_superuser %}
+                {% if can_view_member_plans or user.is_superuser %}
                 <a class="nav-link {% if request.resolver_match.view_name == 'members:diet_plan_list' or request.resolver_match.view_name == 'members:member_diet_generate' %}active{% endif %}"
                    href="{% url 'members:diet_plan_list' %}">
                             <i class="fas fa-utensils"></i> <span>Diet Plans</span>
@@ -1484,7 +1492,7 @@
                 {% endif %}
 
                 {# —— Team —— #}
-                {% if can_view_staff or can_view_members_nav or user.is_superuser %}
+                {% if can_view_staff or can_view_shifts or user.is_superuser %}
                 <button type="button"
                         class="nav-link nav-group-toggle {% if 'employee' in request.resolver_match.view_name or 'staff_shift' in request.resolver_match.view_name or 'access_control' in request.resolver_match.view_name %}active{% endif %}"
                         data-bs-toggle="collapse"
@@ -1496,18 +1504,22 @@
                 </button>
                 <div class="collapse {% if 'employee' in request.resolver_match.view_name or 'staff_shift' in request.resolver_match.view_name or 'access_control' in request.resolver_match.view_name %}show{% endif %}" id="navTeamGroup" data-nav-group="team" data-nav-default-open="1">
                     <nav class="nav flex-column gap-1">
+                        {% if can_view_staff or user.is_superuser %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:employee_list' or request.resolver_match.view_name == 'members:employee_add' or request.resolver_match.view_name == 'members:employee_edit' or request.resolver_match.view_name == 'members:employee_invite' or request.resolver_match.view_name == 'members:access_control' %}active{% endif %}" href="{% url 'members:employee_list' %}">
                             <i class="fas fa-id-badge"></i> <span>Employees</span>
                         </a>
+                        {% endif %}
+                        {% if can_view_shifts or can_view_staff or user.is_superuser %}
                         <a class="nav-link {% if 'staff_shift' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:staff_shift_list' %}">
                             <i class="fas fa-clock"></i> <span>Employee Attendance</span>
                         </a>
+                        {% endif %}
                     </nav>
                 </div>
                 {% endif %}
 
                 {# —— Business Setting —— #}
-                {% if can_view_payment_reports or can_view_expenses or can_view_coupons or can_view_members_nav or can_view_crm or user.is_superuser %}
+                {% if can_view_payment_reports or can_view_expenses or can_view_coupons or can_view_crm or can_view_staff or user.is_superuser %}
                 <button type="button"
                         class="nav-link nav-group-toggle {% if request.resolver_match.view_name == 'members:payment_list' or 'expense' in request.resolver_match.view_name or 'coupon' in request.resolver_match.view_name or 'classes:' in request.resolver_match.view_name or 'crm:trial_' in request.resolver_match.view_name %}active{% endif %}"
                         data-bs-toggle="collapse"
@@ -1520,12 +1532,12 @@
                 <div class="collapse {% if request.resolver_match.view_name == 'members:payment_list' or 'expense' in request.resolver_match.view_name or 'coupon' in request.resolver_match.view_name or 'classes:' in request.resolver_match.view_name or 'crm:trial_' in request.resolver_match.view_name %}show{% endif %}" id="navBusinessGroup" data-nav-group="business" data-nav-default-open="1">
                     <nav class="nav flex-column gap-1">
                         {# Employees + Employee Attendance moved to Team section above #}
-                        {% if can_view_payment_reports or can_view_members_nav or user.is_superuser %}
+                        {% if can_view_payment_reports or user.is_superuser %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:payment_list' %}active{% endif %}" href="{% url 'members:payment_list' %}">
                             <i class="fas fa-money-check-alt"></i> <span>Payments</span>
                         </a>
                         {% endif %}
-                        {% if can_view_expenses or can_view_members_nav or user.is_superuser %}
+                        {% if can_view_expenses or user.is_superuser %}
                         <a class="nav-link {% if 'expense' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:expense_list' %}">
                             <i class="fas fa-receipt"></i> <span>Expense Management</span>
                         </a>
@@ -1540,7 +1552,7 @@
                             <i class="fas fa-walking"></i> <span>Trial Management</span>
                         </a>
                         {% endif %}
-                        {% if can_view_members_nav or can_view_staff or user.is_superuser %}
+                        {% if can_view_staff or user.is_superuser %}
                         <a class="nav-link {% if 'classes:class' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'classes:class_list' %}">
                             <i class="fas fa-calendar-alt"></i> <span>Group Classes</span>
                         </a>
