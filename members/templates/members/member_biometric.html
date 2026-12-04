@@ -202,7 +202,7 @@
         </thead>
         <tbody>
           {% for m in mappings %}
-          <tr{% if not m.is_active %} class="table-secondary"{% endif %}>
+          <tr>
             <td class="font-monospace">{{ m.device_user_id }}</td>
             <td>{% if m.device %}{{ m.device.name|default:m.device.serial_number }}{% else %}(any){% endif %}</td>
             <td><span class="badge bg-light text-dark border">{{ m.mapping_source }}</span></td>

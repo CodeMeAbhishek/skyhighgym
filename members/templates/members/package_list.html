@@ -92,7 +92,7 @@
             </thead>
             <tbody>
                 {% for pkg in packages %}
-                <tr{% if not pkg.is_active %} class="table-secondary"{% endif %}>
+                <tr>
                     <td>{{ pkg.name }}</td>
                     <td>{{ pkg.get_category_display }}</td>
                     <td>{{ pkg.get_program_type_display }}</td>
@@ -185,13 +185,11 @@ document.addEventListener('fetch:success', function (e) {
         btn.dataset.active = '1';
         btn.className = 'dropdown-item-btn';
         btn.innerHTML = '<i class="fas fa-ban fa-fw me-2" aria-hidden="true"></i>Deactivate';
-        row.classList.remove('table-secondary');
     } else {
         badge.textContent = 'Inactive'; badge.className = 'badge bg-secondary pkg-status-badge';
         btn.dataset.active = '0';
         btn.className = 'dropdown-item-btn';
         btn.innerHTML = '<i class="fas fa-check-circle fa-fw me-2" aria-hidden="true"></i>Activate';
-        row.classList.add('table-secondary');
     }
 });
 </script>

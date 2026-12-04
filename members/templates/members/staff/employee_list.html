@@ -93,7 +93,7 @@
             </thead>
             <tbody>
                 {% for emp in page_obj %}
-                <tr{% if not emp.is_active %} class="table-secondary"{% endif %}>
+                <tr>
                     <td class="fw-semibold">
                         {{ emp.name }}
                         {% if emp.is_device_blocked and not emp.is_protected %}
@@ -265,12 +265,10 @@ document.addEventListener('fetch:success', function (e) {
         badge.textContent = 'Active'; badge.className = 'badge bg-success emp-status-badge';
         btn.dataset.active = '1';
         btn.textContent = 'Deactivate';
-        row.classList.remove('table-secondary');
     } else {
         badge.textContent = 'Inactive'; badge.className = 'badge bg-secondary emp-status-badge';
         btn.dataset.active = '0';
         btn.textContent = 'Activate';
-        row.classList.add('table-secondary');
     }
 });
 
