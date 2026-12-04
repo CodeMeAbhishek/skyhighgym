@@ -186,3 +186,36 @@ class Phase4ReportsTests(TestCase):
         body = resp.content.decode('utf-8')
         self.assertIn('Member', body)
         self.assertIn('Active Member', body)
+
+    def test_report_search_has_live_member_typeahead(self):
+        resp = self.client.get(reverse('members:report_expired'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'data-member-live-search="1"')
+        self.assertContains(resp, 'data-member-live-enter="submit"')
+
+    def test_report_pagination_respects_per_page(self):
+        from django.test import RequestFactory
+
+        from members.utils.report_pagination import paginate_report
+
+        req = RequestFactory().get('/reports/', {'per_page': '10', 'page': '2'})
+        page_obj, ctx = paginate_report(req, list(range(25)))
+        self.assertEqual(ctx['per_page'], 10)
+        self.assertEqual(page_obj.number, 2)
+        self.assertEqual(list(page_obj.object_list), list(range(10, 20)))
+        self.assertTrue(page_obj.has_other_pages)
+
+        today = date.today()
+        resp = self.client.get(
+            reverse('members:report_due_membership'),
+            {
+                'from': today.isoformat(),
+                'to': (today + timedelta(days=30)).isoformat(),
+                'per_page': '10',
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context['per_page'], 10)
+        self.assertContains(resp, 'Showing')
+        self.assertContains(resp, 'Rows')
+

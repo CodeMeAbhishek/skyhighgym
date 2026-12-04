@@ -1,0 +1,63 @@
+{% if page_obj and page_obj.paginator.count %}
+<nav class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3" aria-label="{{ aria_label|default:'Report pages' }}">
+    <p class="text-muted small mb-0">
+        Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ page_obj.paginator.count }}
+    </p>
+    {% if page_obj.has_other_pages %}
+    <ul class="pagination pagination-sm mb-0">
+        <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
+            {% if page_obj.has_previous %}
+            <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if filter_qs %}&amp;{{ filter_qs }}{% endif %}">Prev</a>
+            {% else %}
+            <span class="page-link">Prev</span>
+            {% endif %}
+        </li>
+        {% if page_numbers and page_numbers.0 > 1 %}
+        <li class="page-item">
+            <a class="page-link" href="?page=1{% if filter_qs %}&amp;{{ filter_qs }}{% endif %}">1</a>
+        </li>
+        {% if page_numbers.0 > 2 %}
+        <li class="page-item disabled"><span class="page-link">…</span></li>
+        {% endif %}
+        {% endif %}
+        {% for num in page_numbers %}
+        <li class="page-item {% if num == page_obj.number %}active{% endif %}" {% if num == page_obj.number %}aria-current="page"{% endif %}>
+            {% if num == page_obj.number %}
+            <span class="page-link">{{ num }}</span>
+            {% else %}
+            <a class="page-link" href="?page={{ num }}{% if filter_qs %}&amp;{{ filter_qs }}{% endif %}">{{ num }}</a>
+            {% endif %}
+        </li>
+        {% endfor %}
+        {% if page_numbers and page_numbers|last < page_obj.paginator.num_pages %}
+        {% if page_numbers|last < page_obj.paginator.num_pages|add:"-1" %}
+        <li class="page-item disabled"><span class="page-link">…</span></li>
+        {% endif %}
+        <li class="page-item">
+            <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if filter_qs %}&amp;{{ filter_qs }}{% endif %}">{{ page_obj.paginator.num_pages }}</a>
+        </li>
+        {% endif %}
+        <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
+            {% if page_obj.has_next %}
+            <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if filter_qs %}&amp;{{ filter_qs }}{% endif %}">Next</a>
+            {% else %}
+            <span class="page-link">Next</span>
+            {% endif %}
+        </li>
+    </ul>
+    {% endif %}
+    {% if page_sizes %}
+    <label class="small text-muted mb-0 d-flex align-items-center gap-1">
+        <span>Rows</span>
+        <select class="form-select form-select-sm"
+                style="width: auto; min-width: 4.5rem;"
+                aria-label="Rows per page"
+                onchange="(function(sel){var u=new URL(window.location.href);u.searchParams.set('per_page',sel.value);u.searchParams.delete('page');window.location=u;})(this)">
+            {% for size in page_sizes %}
+            <option value="{{ size }}" {% if per_page == size %}selected{% endif %}>{{ size }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    {% endif %}
+</nav>
+{% endif %}

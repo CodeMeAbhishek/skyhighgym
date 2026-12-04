@@ -36,7 +36,7 @@
                 </div>
                 <div class="col-12 col-md-3">
                     <label class="form-label" for="search">Search</label>
-                    <input type="text" class="form-control" id="search" name="search" value="{{ search }}" placeholder="Name, reg, or phone">
+                    <input type="search" class="form-control" id="search" name="search" value="{{ search }}" placeholder="Name, reg, or phone" autocomplete="off" data-member-live-search="1" data-member-live-enter="submit" data-member-live-dest="profile">
                 </div>
                 <div class="col-12 col-md-3">
                     <div class="form-check mb-1">
@@ -118,24 +118,6 @@
         </table>
     </div>
 
-    {% if page_obj.has_other_pages %}
-    <nav class="mt-3" aria-label="Due membership pages">
-        <ul class="pagination pagination-sm">
-            {% if page_obj.has_previous %}
-            <li class="page-item">
-                <a class="page-link"
-                   href="?page={{ page_obj.previous_page_number }}&from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}{% if without_resale %}&without_resale=on{% endif %}{% if exclude_upcoming %}&exclude_upcoming=on{% endif %}{% if search %}&search={{ search|urlencode }}{% endif %}">Prev</a>
-            </li>
-            {% endif %}
-            <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
-            {% if page_obj.has_next %}
-            <li class="page-item">
-                <a class="page-link"
-                   href="?page={{ page_obj.next_page_number }}&from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}{% if without_resale %}&without_resale=on{% endif %}{% if exclude_upcoming %}&exclude_upcoming=on{% endif %}{% if search %}&search={{ search|urlencode }}{% endif %}">Next</a>
-            </li>
-            {% endif %}
-        </ul>
-    </nav>
-    {% endif %}
+    {% include "members/reports/_pagination.html" with aria_label="Due membership pages" %}
 </div>
 {% endblock %}

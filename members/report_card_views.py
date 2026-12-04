@@ -111,8 +111,9 @@ def report_card_list(request):
         for row in MemberReportCard.objects.values('member_id').annotate(c=Count('id'))
     }
 
-    paginator = Paginator(qs, 25)
-    page_obj = paginator.get_page(request.GET.get('page'))
+    from members.utils.report_pagination import paginate_report
+
+    page_obj, page_ctx = paginate_report(request, qs)
     for card in page_obj:
         card.display_number = counts.get(card.member_id, 0)
 
@@ -120,14 +121,14 @@ def report_card_list(request):
         request,
         'members/report_cards/list.html',
         {
-            'page_obj': page_obj,
+            **page_ctx,
             'date_from': date_from,
             'date_to': date_to,
             'search': search,
             'can_add': _can_add(request.user),
             'can_change': _can_change(request.user),
             'can_delete': _can_delete(request.user),
-            'total_count': paginator.count,
+            'total_count': page_obj.paginator.count,
             'member_scoped': False,
             'member': None,
             'has_date_filter': bool(request.GET.get('from') or request.GET.get('to')),
@@ -148,8 +149,9 @@ def member_report_card_list(request, pk):
         .order_by('-recorded_on', '-pk')
     )
     total = qs.count()
-    paginator = Paginator(qs, 25)
-    page_obj = paginator.get_page(request.GET.get('page'))
+    from members.utils.report_pagination import paginate_report
+
+    page_obj, page_ctx = paginate_report(request, qs)
     for card in page_obj:
         card.display_number = total
 
@@ -157,14 +159,14 @@ def member_report_card_list(request, pk):
         request,
         'members/report_cards/list.html',
         {
-            'page_obj': page_obj,
+            **page_ctx,
             'date_from': None,
             'date_to': None,
             'search': '',
             'can_add': _can_add(request.user),
             'can_change': _can_change(request.user),
             'can_delete': _can_delete(request.user),
-            'total_count': paginator.count,
+            'total_count': page_obj.paginator.count,
             'member_scoped': True,
             'member': member,
             'has_date_filter': False,

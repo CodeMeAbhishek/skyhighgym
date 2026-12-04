@@ -28,7 +28,11 @@
             <div class="col-12 col-md-3">
                 <label class="form-label" for="q">Search</label>
                 <input type="search" class="form-control" id="q" name="q" value="{{ search }}"
-                       placeholder="Member, code, invoice">
+                       placeholder="Member, code, invoice"
+                       autocomplete="off"
+                       data-member-live-search="1"
+                       data-member-live-enter="submit"
+                       data-member-live-dest="profile">
             </div>
             <div class="col-6 col-md-3">
                 <label class="form-label" for="type">Discount type</label>
@@ -104,22 +108,6 @@
         </table>
     </div>
 
-    {% if page_obj.has_other_pages %}
-    <nav class="mt-2" aria-label="Coupon report pages">
-        <ul class="pagination pagination-sm mb-0">
-            {% if page_obj.has_previous %}
-            <li class="page-item">
-                <a class="page-link" href="?page={{ page_obj.previous_page_number }}&amp;from={{ date_from|date:'Y-m-d' }}&amp;to={{ date_to|date:'Y-m-d' }}&amp;q={{ search|urlencode }}&amp;type={{ discount_type }}">Previous</a>
-            </li>
-            {% endif %}
-            <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
-            {% if page_obj.has_next %}
-            <li class="page-item">
-                <a class="page-link" href="?page={{ page_obj.next_page_number }}&amp;from={{ date_from|date:'Y-m-d' }}&amp;to={{ date_to|date:'Y-m-d' }}&amp;q={{ search|urlencode }}&amp;type={{ discount_type }}">Next</a>
-            </li>
-            {% endif %}
-        </ul>
-    </nav>
-    {% endif %}
+        {% include "members/reports/_pagination.html" with aria_label="Coupon report pages" %}
 </div>
 {% endblock %}

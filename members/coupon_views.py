@@ -480,13 +480,15 @@ def coupon_report(request):
         paid=Coalesce(Sum('amount'), Decimal('0')),
         discounted=Coalesce(Sum('discount_amount'), Decimal('0')),
     )
-    page_obj = Paginator(qs, 40).get_page(request.GET.get('page'))
+    from members.utils.report_pagination import paginate_report
+
+    page_obj, page_ctx = paginate_report(request, qs)
 
     return render(
         request,
         'members/coupons/report.html',
         {
-            'page_obj': page_obj,
+            **page_ctx,
             'date_from': date_from,
             'date_to': date_to,
             'search': search,

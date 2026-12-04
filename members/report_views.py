@@ -11,6 +11,7 @@ from django.views.decorators.http import require_GET
 from members.enhanced_permissions import has_model_permission
 from members.models import Employee, MemberReferralReward, PaymentHistory
 from members.utils.report_export import export_tabular
+from members.utils.report_pagination import paginate_report
 from members.utils.report_queries import (
     apply_payment_hub_kpi,
     attendance_range_records,
@@ -36,6 +37,10 @@ from members.utils.report_queries import (
     sales_summary,
     param_truthy,
 )
+
+
+def _paginate_report(request, object_list):
+    return paginate_report(request, object_list)
 
 
 def _can_view_payment_reports(user) -> bool:
@@ -276,14 +281,13 @@ def sales_report(request):
             sheet_title='Sales',
         )
 
-    paginator = Paginator(qs, 50)
-    page_obj = paginator.get_page(request.GET.get('page'))
+    page_obj, page_ctx = _paginate_report(request, qs)
 
     return render(
         request,
         'members/reports/sales.html',
         {
-            'page_obj': page_obj,
+            **page_ctx,
             'summary': summary,
             'date_from': date_from,
             'date_to': date_to,
@@ -352,14 +356,13 @@ def balance_due_report(request):
             sheet_title='Balance Due',
         )
 
-    paginator = Paginator(rows, 40)
-    page_obj = paginator.get_page(request.GET.get('page'))
+    page_obj, page_ctx = _paginate_report(request, rows)
 
     return render(
         request,
         'members/reports/balance_due.html',
         {
-            'page_obj': page_obj,
+            **page_ctx,
             'grand_total': grand_total,
             'member_count': len(rows),
             'search': search,
@@ -444,14 +447,13 @@ def due_membership_report(request):
             sheet_title='Due Membership',
         )
 
-    paginator = Paginator(display_rows, 50)
-    page_obj = paginator.get_page(request.GET.get('page'))
+    page_obj, page_ctx = _paginate_report(request, display_rows)
 
     return render(
         request,
         'members/reports/due_membership.html',
         {
-            'page_obj': page_obj,
+            **page_ctx,
             'display_rows': page_obj.object_list,
             'date_from': date_from,
             'date_to': date_to,
@@ -516,18 +518,17 @@ def expired_members_report(request):
             sheet_title='Expired Members',
         )
 
-    paginator = Paginator(members, 50)
-    page_obj = paginator.get_page(request.GET.get('page'))
+    page_obj, page_ctx = _paginate_report(request, members)
     display_rows = [expired_member_row(m) for m in page_obj.object_list]
 
     return render(
         request,
         'members/reports/expired.html',
         {
-            'page_obj': page_obj,
+            **page_ctx,
             'display_rows': display_rows,
             'search': search,
-            'total_count': paginator.count,
+            'total_count': page_obj.paginator.count,
             'can_export': _can_export_payment_reports(request.user),
         },
     )
@@ -582,14 +583,13 @@ def attendance_report(request):
             sheet_title='Attendance',
         )
 
-    paginator = Paginator(qs, 50)
-    page_obj = paginator.get_page(request.GET.get('page'))
+    page_obj, page_ctx = _paginate_report(request, qs)
 
     return render(
         request,
         'members/reports/attendance.html',
         {
-            'page_obj': page_obj,
+            **page_ctx,
             'summary': summary,
             'date_from': date_from,
             'date_to': date_to,
@@ -660,19 +660,18 @@ def message_send_log_report(request):
             sheet_title='Message Log',
         )
 
-    paginator = Paginator(rows, 50)
-    page_obj = paginator.get_page(request.GET.get('page'))
+    page_obj, page_ctx = _paginate_report(request, rows)
 
     return render(
         request,
         'members/reports/messages.html',
         {
-            'page_obj': page_obj,
+            **page_ctx,
             'date_from': date_from,
             'date_to': date_to,
             'search': search,
             'kind': kind,
-            'total_count': paginator.count,
+            'total_count': page_obj.paginator.count,
             'can_export': _can_export_payment_reports(request.user),
         },
     )
@@ -747,15 +746,14 @@ def pt_sales_report(request):
             sheet_title='PT Sales',
         )
 
-    paginator = Paginator(all_rows, 50)
-    page_obj = paginator.get_page(request.GET.get('page'))
+    page_obj, page_ctx = _paginate_report(request, all_rows)
     trainers = Employee.objects.filter(is_active=True).order_by('name')
 
     return render(
         request,
         'members/reports/pt_sales.html',
         {
-            'page_obj': page_obj,
+            **page_ctx,
             'summary': summary,
             'date_from': date_from,
             'date_to': date_to,
@@ -824,20 +822,19 @@ def referral_report(request):
             sheet_title='Referrals',
         )
 
-    paginator = Paginator(rows, 50)
-    page_obj = paginator.get_page(request.GET.get('page'))
+    page_obj, page_ctx = _paginate_report(request, rows)
 
     return render(
         request,
         'members/reports/referrals.html',
         {
-            'page_obj': page_obj,
+            **page_ctx,
             'date_from': date_from,
             'date_to': date_to,
             'search': search,
             'status': status,
             'status_choices': MemberReferralReward.STATUS_CHOICES,
-            'total_count': paginator.count,
+            'total_count': page_obj.paginator.count,
             'can_export': _can_export_payment_reports(request.user),
         },
     )
