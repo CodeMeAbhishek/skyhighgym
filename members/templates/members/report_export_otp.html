@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+
+{% block title %}Report Download Verification{% endblock %}
+
+{% block content %}
+<div class="container mt-4" style="max-width: 32rem;">
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-primary text-white">
+            <h1 class="h5 mb-0">Report download verification</h1>
+        </div>
+        <div class="card-body">
+            <p class="text-muted mb-3">
+                An OTP was sent to the gym owner email addresses only.
+                Enter the code to continue the download.
+            </p>
+            {% if debug_otp %}
+            <div class="alert alert-warning py-2">For local testing, your code is <strong>{{ debug_otp }}</strong>.</div>
+            {% endif %}
+            <form method="post" action="{% url 'members:report_export_verify_otp' %}" class="js-busy-on-submit">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label" for="otp">One-Time Password (OTP)</label>
+                    <input type="text" class="form-control" id="otp" name="otp" inputmode="numeric"
+                           maxlength="6" required autofocus autocomplete="one-time-code">
+                </div>
+                <div class="d-grid gap-2">
+                    <button type="submit" class="btn btn-success" data-loading-text="Verifying…">
+                        <i class="fas fa-check-circle me-1" aria-hidden="true"></i> Verify &amp; download
+                    </button>
+                    <a href="{% url 'members:dashboard' %}" class="btn btn-outline-secondary">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

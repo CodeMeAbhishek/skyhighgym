@@ -92,16 +92,28 @@ class Phase4ReportsTests(TestCase):
         self.assertContains(resp, 'INV-R1')
         self.assertContains(resp, '₹1180.00')
 
-    def test_sales_export_xlsx(self):
+    def _authorize_report_export(self):
+        session = self.client.session
+        session['report_export_authorized'] = True
+        from django.utils import timezone
+
+        session['report_export_auth_time'] = timezone.now().isoformat()
+        session.save()
+
+    def test_sales_export_requires_otp_then_downloads(self):
+        # Without OTP → redirect to owner OTP step
+        resp = self.client.get(reverse('members:report_sales'), {'format': 'xlsx'})
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn('/reports/export-otp/', resp.url)
+
+        self._authorize_report_export()
         resp = self.client.get(reverse('members:report_sales'), {'format': 'xlsx'})
         self.assertEqual(resp.status_code, 200)
-        self.assertIn(
-            'spreadsheetml',
-            resp['Content-Type'],
-        )
+        self.assertIn('spreadsheetml', resp['Content-Type'])
         self.assertTrue(resp['Content-Disposition'].endswith('.xlsx"'))
 
     def test_sales_export_csv(self):
+        self._authorize_report_export()
         resp = self.client.get(reverse('members:report_sales'), {'format': 'csv'})
         self.assertEqual(resp.status_code, 200)
         body = resp.content.decode('utf-8')
@@ -111,6 +123,30 @@ class Phase4ReportsTests(TestCase):
         self.assertIn('Created By', body)
         self.assertIn('Active Member', body)
         self.assertIn('Report Admin', body)
+
+    def test_staff_cannot_see_or_download_report_exports(self):
+        from members.models import Role, UserRole
+
+        staff = User.objects.create_user('desk_staff', password='pass', is_staff=True)
+        role, _ = Role.objects.get_or_create(
+            name='Desk Sales Export Test',
+            defaults={
+                'permissions': {
+                    'PaymentHistory': {
+                        'view': True, 'add': True, 'export': True,
+                    },
+                    'Member': {'view': True, 'export': True},
+                },
+            },
+        )
+        UserRole.objects.get_or_create(user=staff, role=role)
+        self.client.force_login(staff)
+        page = self.client.get(reverse('members:report_sales'))
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, '>Excel<')
+        self.assertNotContains(page, 'format=xlsx')
+        denied = self.client.get(reverse('members:report_sales'), {'format': 'csv'})
+        self.assertEqual(denied.status_code, 403)
 
     def test_payment_list_shows_staff(self):
         resp = self.client.get(reverse('members:payment_list'))
@@ -369,6 +405,7 @@ class Phase4ReportsTests(TestCase):
 
     def test_due_membership_export_csv(self):
         today = date.today()
+        self._authorize_report_export()
         resp = self.client.get(
             reverse('members:report_due_membership'),
             {

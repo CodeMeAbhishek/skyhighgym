@@ -81,6 +81,8 @@ from .report_views import (
     message_send_log_report,
     pt_sales_report,
     referral_report,
+    report_export_request_otp,
+    report_export_verify_otp,
 )
 from .expense_views import expense_list, expense_add, expense_edit, expense_delete
 from .coupon_views import (
@@ -179,6 +181,8 @@ urlpatterns = [
     path('reports/pt-sales/', pt_sales_report, name='report_pt_sales'),
     path('reports/referrals/', referral_report, name='report_referrals'),
     path('reports/coupons/', coupon_report, name='report_coupons'),
+    path('reports/export-otp/', report_export_request_otp, name='report_export_request_otp'),
+    path('reports/export-otp/verify/', report_export_verify_otp, name='report_export_verify_otp'),
     path('reports/report-cards/', report_card_list, name='report_card_list'),
     path('reports/report-cards/add/', report_card_add, name='report_card_add'),
     path('reports/report-cards/<int:card_pk>/', report_card_detail, name='report_card_detail'),

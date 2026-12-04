@@ -2,14 +2,36 @@
 
 from __future__ import annotations
 
+import logging
+import random
+from datetime import timedelta
+
+from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.shortcuts import render
-from django.views.decorators.http import require_GET
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_GET, require_http_methods
 
 from members.enhanced_permissions import has_model_permission
 from members.models import Employee, MemberReferralReward, MembershipPackage, PaymentHistory
+from members.utils.mail import send_system_mail
+from members.utils.owner_export import (
+    OTP_TTL_MINUTES,
+    REPORT_EXPORT_NEXT,
+    REPORT_EXPORT_OTP,
+    REPORT_EXPORT_OTP_TIME,
+    clear_report_export_otp,
+    gate_owner_otp_file_export,
+    is_gym_owner_exporter,
+    mark_report_export_authorized,
+    owner_export_otp_recipients,
+    require_owner_exporter,
+    safe_export_next_url,
+)
 from members.utils.report_export import export_tabular
 from members.utils.report_pagination import paginate_report
 from members.utils.report_queries import (
@@ -37,6 +59,8 @@ from members.utils.report_queries import (
     sales_summary,
     param_truthy,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _report_staff_choices():
@@ -71,12 +95,8 @@ def _can_view_payment_reports(user) -> bool:
 
 
 def _can_export_payment_reports(user) -> bool:
-    return (
-        user.is_superuser
-        or has_model_permission(user, 'PaymentHistory', 'export')
-        or has_model_permission(user, 'Member', 'export')
-        or has_model_permission(user, 'PaymentHistory', 'view')
-    )
+    """Download buttons: gym owners only (OTP still required to stream)."""
+    return is_gym_owner_exporter(user)
 
 
 def _can_view_attendance_reports(user) -> bool:
@@ -87,16 +107,119 @@ def _can_view_attendance_reports(user) -> bool:
 
 
 def _can_export_attendance_reports(user) -> bool:
-    return (
-        user.is_superuser
-        or has_model_permission(user, 'AttendanceRecord', 'export')
-        or has_model_permission(user, 'Member', 'export')
-        or has_model_permission(user, 'AttendanceRecord', 'view')
-    )
+    return is_gym_owner_exporter(user)
 
 
 def _export_format(request) -> str:
     return (request.GET.get('format') or '').strip().lower()
+
+
+def _begin_file_export(request):
+    """Owner + OTP gate; returns redirect response or None when download may proceed."""
+    return gate_owner_otp_file_export(request)
+
+
+@login_required
+@require_http_methods(['GET'])
+def report_export_request_otp(request):
+    """Send OTP to owner emails, then show verify form."""
+    require_owner_exporter(request.user)
+    recipients = owner_export_otp_recipients()
+    if not recipients:
+        messages.error(
+            request,
+            'No owner email is configured for download verification. '
+            'Set EXCEL_OTP_EMAIL / admin emails first.',
+        )
+        return redirect('members:dashboard')
+
+    otp = f'{random.randint(100000, 999999)}'
+    request.session[REPORT_EXPORT_OTP] = otp
+    request.session[REPORT_EXPORT_OTP_TIME] = timezone.now().isoformat()
+
+    try:
+        send_system_mail(
+            subject='Your OTP for report download',
+            message=(
+                f'Your verification code for downloading a report is: {otp}\n\n'
+                f'This code expires in {OTP_TTL_MINUTES} minutes. '
+                f'Only gym owners receive this code.'
+            ),
+            recipient_list=recipients,
+            fail_silently=False,
+        )
+        messages.info(
+            request,
+            'An OTP has been sent to the owner email addresses. Enter it below to download.',
+        )
+    except Exception:
+        logger.exception('Report export OTP email failed')
+        if not settings.DEBUG:
+            clear_report_export_otp(request)
+            messages.error(request, 'Could not send the OTP. Please try again in a moment.')
+            return redirect('members:dashboard')
+        messages.warning(
+            request,
+            'Email could not be sent. For local testing, your code is shown below.',
+        )
+
+    return render(
+        request,
+        'members/report_export_otp.html',
+        {
+            'debug_otp': otp if settings.DEBUG else None,
+            'next_url': safe_export_next_url(
+                request.session.get(REPORT_EXPORT_NEXT),
+                reverse('members:dashboard'),
+            ),
+        },
+    )
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def report_export_verify_otp(request):
+    """Validate OTP then redirect back to the pending report download URL."""
+    require_owner_exporter(request.user)
+    if request.method != 'POST':
+        return redirect('members:report_export_request_otp')
+
+    entered = (request.POST.get('otp') or '').strip()
+    session_otp = request.session.get(REPORT_EXPORT_OTP)
+    otp_time_str = request.session.get(REPORT_EXPORT_OTP_TIME)
+    fallback = reverse('members:dashboard')
+    next_url = safe_export_next_url(request.session.get(REPORT_EXPORT_NEXT), fallback)
+
+    if not session_otp or not otp_time_str:
+        messages.error(request, 'OTP not found or session expired. Please request a new OTP.')
+        return redirect('members:report_export_request_otp')
+
+    try:
+        otp_time = timezone.datetime.fromisoformat(otp_time_str)
+        if timezone.is_naive(otp_time):
+            otp_time = timezone.make_aware(otp_time, timezone.get_current_timezone())
+    except ValueError:
+        clear_report_export_otp(request)
+        messages.error(request, 'Invalid OTP session. Please request a new OTP.')
+        return redirect('members:report_export_request_otp')
+
+    if timezone.now() - otp_time > timedelta(minutes=OTP_TTL_MINUTES):
+        clear_report_export_otp(request)
+        messages.error(request, 'OTP expired. Please request a new OTP.')
+        return redirect('members:report_export_request_otp')
+
+    if entered != session_otp:
+        messages.error(request, 'Invalid OTP. Please try again.')
+        return render(
+            request,
+            'members/report_export_otp.html',
+            {'next_url': next_url, 'debug_otp': None},
+        )
+
+    mark_report_export_authorized(request)
+    request.session.pop(REPORT_EXPORT_NEXT, None)
+    messages.success(request, 'OTP verified. Starting download…')
+    return redirect(next_url)
 
 
 @login_required
@@ -247,8 +370,9 @@ def sales_report(request):
 
     fmt = _export_format(request)
     if fmt in {'xlsx', 'csv'}:
-        if not _can_export_payment_reports(request.user):
-            raise PermissionDenied('You do not have permission to export sales reports.')
+        gated = _begin_file_export(request)
+        if gated is not None:
+            return gated
         from members.utils.payment_staff import payment_staff_label
 
         headers = [
@@ -355,8 +479,9 @@ def balance_due_report(request):
 
     fmt = _export_format(request)
     if fmt in {'xlsx', 'csv'}:
-        if not _can_export_payment_reports(request.user):
-            raise PermissionDenied('You do not have permission to export balance due reports.')
+        gated = _begin_file_export(request)
+        if gated is not None:
+            return gated
         headers = [
             'Reg No',
             'Member',
@@ -458,8 +583,9 @@ def due_membership_report(request):
 
     fmt = _export_format(request)
     if fmt in {'xlsx', 'csv'}:
-        if not _can_export_payment_reports(request.user):
-            raise PermissionDenied('You do not have permission to export due membership reports.')
+        gated = _begin_file_export(request)
+        if gated is not None:
+            return gated
         headers = [
             'Reg No',
             'Member',
@@ -545,8 +671,9 @@ def expired_members_report(request):
 
     fmt = _export_format(request)
     if fmt in {'xlsx', 'csv'}:
-        if not _can_export_payment_reports(request.user):
-            raise PermissionDenied('You do not have permission to export expired member reports.')
+        gated = _begin_file_export(request)
+        if gated is not None:
+            return gated
         headers = [
             'Reg No',
             'Member',
@@ -631,8 +758,9 @@ def attendance_report(request):
 
     fmt = _export_format(request)
     if fmt in {'xlsx', 'csv'}:
-        if not _can_export_attendance_reports(request.user):
-            raise PermissionDenied('You do not have permission to export attendance reports.')
+        gated = _begin_file_export(request)
+        if gated is not None:
+            return gated
         headers = ['Date', 'Reg No', 'Member', 'Phone', 'Status', 'Notes']
         rows = [
             [
@@ -696,8 +824,9 @@ def message_send_log_report(request):
 
     fmt = _export_format(request)
     if fmt in {'xlsx', 'csv'}:
-        if not _can_export_payment_reports(request.user):
-            raise PermissionDenied('You do not have permission to export message reports.')
+        gated = _begin_file_export(request)
+        if gated is not None:
+            return gated
         headers = [
             'Sent at',
             'Channel',
@@ -775,8 +904,9 @@ def pt_sales_report(request):
 
     fmt = _export_format(request)
     if fmt in {'xlsx', 'csv'}:
-        if not _can_export_payment_reports(request.user):
-            raise PermissionDenied('You do not have permission to export PT sales reports.')
+        gated = _begin_file_export(request)
+        if gated is not None:
+            return gated
         headers = [
             'Trainer',
             'Reg No',
@@ -858,8 +988,9 @@ def referral_report(request):
 
     fmt = _export_format(request)
     if fmt in {'xlsx', 'csv'}:
-        if not _can_export_payment_reports(request.user):
-            raise PermissionDenied('You do not have permission to export referral reports.')
+        gated = _begin_file_export(request)
+        if gated is not None:
+            return gated
         headers = [
             'Member',
             'Reg No',

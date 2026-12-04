@@ -122,6 +122,7 @@ def coupon_list(request):
             'can_add': _can_add(request.user),
             'can_change': _can_change(request.user),
             'can_delete': _can_delete(request.user),
+            'can_export': _can_export_coupons(request.user),
             'total_count': page_obj.paginator.count,
         },
     )
@@ -242,13 +243,18 @@ def coupon_toggle_status(request, pk):
     return redirect('members:coupon_list')
 
 
+def _can_export_coupons(user) -> bool:
+    """Catalog / report CSV downloads: gym owners only."""
+    from members.utils.owner_export import is_gym_owner_exporter
+
+    return is_gym_owner_exporter(user)
+
+
 def _coupon_export_recipients(request) -> list[str]:
-    """Prefer configured OTP emails, then the signed-in user's email."""
-    recipients = list(get_otp_emails() or [])
-    user_email = get_logged_in_user_email(request)
-    if user_email and user_email not in recipients:
-        recipients.append(user_email)
-    return [email for email in recipients if email]
+    """OTP goes to owner emails only — never staff inboxes."""
+    from members.utils.owner_export import owner_export_otp_recipients
+
+    return owner_export_otp_recipients()
 
 
 def _clear_coupon_export_otp(request) -> None:
@@ -295,8 +301,8 @@ def _build_coupon_catalog_csv() -> HttpResponse:
 def coupon_export_request_otp(request):
     """Send a short-lived OTP, then show the verify form (GymOWl export gate)."""
     ensure_coupon_role_permissions()
-    if not _can_view(request.user):
-        raise PermissionDenied('You do not have permission to export coupons.')
+    if not _can_export_coupons(request.user):
+        raise PermissionDenied('Only gym owners can export coupons.')
 
     recipients = _coupon_export_recipients(request)
     if not recipients:
@@ -360,8 +366,8 @@ def coupon_export_request_otp(request):
 def coupon_export_verify(request):
     """Validate OTP and stream coupon-catalog.csv; reject invalid / expired codes."""
     ensure_coupon_role_permissions()
-    if not _can_view(request.user):
-        raise PermissionDenied('You do not have permission to export coupons.')
+    if not _can_export_coupons(request.user):
+        raise PermissionDenied('Only gym owners can export coupons.')
 
     if request.method != 'POST':
         return redirect('members:coupon_export_request_otp')
@@ -456,6 +462,11 @@ def coupon_report(request):
         qs = qs.filter(coupon__discount_type=discount_type)
 
     if export:
+        from members.utils.owner_export import gate_owner_otp_file_export
+
+        gated = gate_owner_otp_file_export(request)
+        if gated is not None:
+            return gated
         response = HttpResponse(content_type='text/csv')
         response['Content-Disposition'] = 'attachment; filename="coupon-report.csv"'
         writer = csv.writer(response)
@@ -497,5 +508,6 @@ def coupon_report(request):
             'total_paid': totals['paid'],
             'total_discount': totals['discounted'],
             'row_count': qs.count(),
+            'can_export': _can_export_coupons(request.user),
         },
     )

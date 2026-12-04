@@ -1811,8 +1811,10 @@ def send_whatsapp_birthday(request, pk):
 # View to manually trigger backup email
 @login_required
 def trigger_email_backup(request):
-    if not has_model_permission(request.user, 'Member', 'export'):
-        raise PermissionDenied("You do not have permission to trigger Excel backups.")
+    from members.utils.owner_export import is_gym_owner_exporter
+
+    if not is_gym_owner_exporter(request.user):
+        raise PermissionDenied("Only gym owners can trigger Excel backups.")
     if request.method == 'POST': # Ensure it's triggered by a POST, e.g., from a form/button
         success, message = members_utils.email_excel_backup()  # Now actually calls the backup function
         if success:
@@ -3402,10 +3404,12 @@ def get_whatsapp_reminder_link(member):
 # New OTP Views for Excel Download (Single set of these views now)
 @login_required(login_url='/admin/login/')
 def request_otp_for_excel_download(request):
-    if not has_model_permission(request.user, 'Member', 'export'):
-        raise PermissionDenied("You do not have permission to export member data.")
-    # Generate OTP and send to the specific notification email accounts
-    EXCEL_OTP_EMAILS = excel_otp_emails() or get_admin_emails()
+    from members.utils.owner_export import is_gym_owner_exporter, owner_export_otp_recipients
+
+    if not is_gym_owner_exporter(request.user):
+        raise PermissionDenied("Only gym owners can download member data.")
+    # Generate OTP and send to owner emails only
+    EXCEL_OTP_EMAILS = owner_export_otp_recipients() or excel_otp_emails() or get_admin_emails()
     otp = random.randint(100000, 999999)
     request.session['excel_otp'] = str(otp)
     request.session['excel_otp_time'] = timezone.now().isoformat()
@@ -3424,8 +3428,10 @@ def request_otp_for_excel_download(request):
 
 @login_required(login_url='/admin/login/')
 def verify_otp_and_download_excel(request):
-    if not has_model_permission(request.user, 'Member', 'export'):
-        raise PermissionDenied("You do not have permission to export member data.")
+    from members.utils.owner_export import is_gym_owner_exporter
+
+    if not is_gym_owner_exporter(request.user):
+        raise PermissionDenied("Only gym owners can download member data.")
     if request.method == 'POST':
         entered_otp = request.POST.get('otp')
         session_otp = request.session.get('excel_otp')
@@ -3478,8 +3484,10 @@ def excel_options_form(request):
 
 @login_required(login_url='/admin/login/')
 def download_excel_with_options(request):
-    if not has_model_permission(request.user, 'Member', 'export'):
-        raise PermissionDenied("You do not have permission to export member data.")
+    from members.utils.owner_export import is_gym_owner_exporter
+
+    if not is_gym_owner_exporter(request.user):
+        raise PermissionDenied("Only gym owners can download member data.")
     if not request.session.get('excel_authorized', False):
         messages.error(request, 'OTP verification required before downloading Excel.')
         return redirect('members:download_excel')

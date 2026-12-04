@@ -106,6 +106,14 @@ def has_permission(user, model_name, action):
     return has_model_permission(user, model_name, action)
 
 
+@register.simple_tag
+def can_owner_export(user):
+    """True only for gym owners — download UI / OTP-gated exports."""
+    from members.utils.owner_export import is_gym_owner_exporter
+
+    return is_gym_owner_exporter(user)
+
+
 @register.filter
 def user_roles(user):
     """Get all roles for a user."""

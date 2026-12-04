@@ -9,10 +9,12 @@
             <h2 class="mb-1"><i class="fas fa-file-invoice me-2"></i>Coupon Report</h2>
             <p class="text-muted mb-0">Payments where a coupon was applied — member, discount, and invoice.</p>
         </div>
+        {% if can_export %}
         <a class="btn btn-outline-primary btn-sm"
            href="?from={{ date_from|date:'Y-m-d' }}&amp;to={{ date_to|date:'Y-m-d' }}&amp;q={{ search|urlencode }}&amp;type={{ discount_type }}&amp;export=csv">
             <i class="fas fa-file-csv me-1"></i>Download CSV
         </a>
+        {% endif %}
     </div>
 
     <div class="border rounded p-3 mb-3">

@@ -125,7 +125,7 @@
         {% if can_create_sale %}
         <a href="{% url 'members:member_add' %}" class="btn btn-sm btn-primary"><i class="fas fa-user-plus" aria-hidden="true"></i> New Sale</a>
         {% endif %}
-        {% has_permission request.user 'Member' 'export' as can_export_members %}
+        {% can_owner_export request.user as can_export_members %}
         {% if can_export_members %}
         <a href="#" id="downloadExcelBtn" class="btn btn-sm btn-success"><i class="fas fa-download" aria-hidden="true"></i> Download Member Data</a>
         {% endif %}
@@ -812,7 +812,7 @@
 </div>
 
 <!-- System Settings Header -->
-{% has_permission request.user 'Member' 'export' as can_export_backup %}
+{% can_owner_export request.user as can_export_backup %}
 {% if can_export_backup %}
 <div class="d-sm-flex align-items-center justify-content-between mt-5 mb-4">
     <h1 class="h3 mb-0 text-gray-800">
