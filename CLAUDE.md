@@ -53,6 +53,8 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 - Soft dates (`Expires` / `StartDatetime` / `EndDatetime`) are stored by the reader but **do not deny access** on this firmware (tested live)
 - Hourly cron also runs `reconcile_device_access`: batch-delete blocked members still on a roster; push active members missing from one door (name + saved face)
 - Add-on days, upgrade, unfreeze, referral extensions call `schedule_block_for_membership` so the scheduled BLOCK tracks the real end date
+- **Auto push on sale (2026-12-04):** `sync_member_reader_after_sale()` in `members/utils/device_access.py` — after new-member / renew / upgrade invoice: schedule expiry + payment-due blocks, then ENROLL (or UNBLOCK if already blocked). No wait for Biometric → Push to reader. Gated by `allow_push_fingerprint` + `auto_enroll_new_members` / `auto_enroll_on_renewal`. Skips push when overdue rem, frozen, expired, or no PIN. Wired from `member_create`, renewal, upgrade.
+- **Access status UI (2026-12-04):** `member.is_device_blocked` → **Blocked** / **Unblocked** badges on profile Biometric tab, full biometric page, and Memberships pane (green “Door access unblocked” / red “Door access blocked”)
 - **Face relay (2026-12-02):** devices do NOT sync templates to each other. After a face enrollment the device itself POSTs `cdata.aspx?table=BIODATA` (**uppercase**, `text/plain`), line `BIODATA Pin=..\tNo=..\tIndex=..\tValid=..\tDuress=..\tType=9\tMajorVer=..\tMinorVer=..\tFormat=..\tTmp=..`. `_handle_biodata` stores it and relays to other active devices (blocked members never relayed). Bulk dumps during `DATA QUERY` are stored but not relayed
 - **Reader roster (fixed 2026-12-02):** the old `C:DATA:USERINFO` / `C:DATA:ATTLOG` `pending_command` values were malformed (ADMS = `C:<numeric id>:<command>`) — removed with the unauthenticated `/iclock/trigger-*` endpoints. Now: Roster → **Refresh from reader** queues `DATA QUERY USERINFO`; the reader answers with `table=OPERLOG` lines `USER PIN=..\tName=..\tPri=..\tCard=..` → `DevicePinUser` (matched to members by phone). `Pri=14` = admin. Devices page → **Re-send punches** queues `DATA QUERY ATTLOG StartTime=..\tEndTime=..` (last 24 h, IST)
 - **Never bulk-query BIODATA** (`DATA QUERY BIODATA`): every uploaded template is relayed (2 commands each), overwriting the other reader's existing faces and queueing ~2,000 commands ahead of any BLOCK. Queue drain rate: getrequest serves 1 command per poll, but the reader re-polls right after each result (cmd 758 sent 0.4 s after 757's ACK), so ≈1 command/s. Push missing members is capped at 50 per click
@@ -107,7 +109,7 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 - Not shown as Employee records; skip all notification emails/OTPs
 - `is_developer_account()` in `gym_manager/brand.py` identifies them
 
-## RBAC / Permissions (as of 2026-12-01)
+## RBAC / Permissions (as of 2026-12-01; addon update 2026-12-04)
 - `Role`, `UserRole`, `PermissionMatrix` models in `members/models.py`
 - `has_model_permission(user, model_label, action)` in `members/enhanced_permissions.py`
 - 8 job roles: `gym_owner`, `branch_manager`, `front_desk`, `receptionist`, `diet_consultant`, `personal_trainer`, `general_trainer`, `housekeeping` + `other`
@@ -115,6 +117,7 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 - `seed_job_role_roles()` is idempotent — runs on `ensure_default_roles()` → auto-seeds on `migrate`
 - `assign_role_for_employee(employee)` wires RBAC role from job_role
 - `discount` permission action on `PaymentHistory` — hides discount/coupon fields in wizard + renewal
+- **Add-on days (`MemberMembership.addon`) — owner only (2026-12-04):** True for **Gym Owner** and **Admin**; False for Branch Manager, Front Desk, Staff, etc. `ensure_membership_ops_permissions()` force-syncs the `addon` key (including True→False). Access Control UI still lists the column for manual overrides.
 - Access Control page at `/members/staff/access-control/` (button on employee list)
 - Employee invite flow: Owner generates one-time link → auto-emailed via Resend → employee sets password → Role assigned
 - **Access Levels** (`/members/roles/`) and **User Access** (`/members/user-roles/`) pages REMOVED from codebase (2026-12-01) — redundant with invite flow
@@ -243,6 +246,24 @@ All 13 `allow_*` flags are now wired (UI + server-side) except `allow_happy_hour
 - `allow_change_package_start_date` → `readonly` + `min=max=today` on `membership_start_date` in `MemberRegistrationPlanForm`; same on `renewal_start_date`/`pp_start_date` in `RenewalForm`
 - `allow_member_search_in_attendance` → member search input in `attendance_live.html` + `attendance_desk` view filters by name/phone/reg_no
 - Other flags wired in prior session: `allow_upgrade_membership`, `allow_addon_days`, `allow_transfer_membership`, `allow_delete_membership`, `allow_referral`, `allow_edit_member_profile`, `allow_delete_enquiry`
+
+## Dates (as of 2026-12-04)
+- App-wide display: `DATE_FORMAT` / `SHORT_DATE_FORMAT` = `d-m-Y` in `gym_manager/settings.py` (DD-MM-YYYY)
+- Templates and Python display helpers normalized to `d-m-Y` / `d-m-Y H:i`
+
+## Membership Remark column (as of 2026-12-04)
+- Full history stays in `MemberMembership.notes` (including every add/remove/import add-on line)
+- UI Remark cell (`_membership_gymowl_row.html`) shows **last non–add-on line only** via `membership_remark_for_display()` / `|membership_remark_display`
+- Add-on counter column still shows `add_on_days`
+
+## GymOWl dues / imports (as of 2026-12-04)
+- Commands (local/prod code): `reconcile_gymowl_pending_dues`, `import_gymowl_shreegod_members`, `import_gymowl_delta_since`
+- Helpers: `members/utils/reconcile_dues.py`
+- Live DB already applied (shared Supabase): dues rem reconciled (~80→25 open rem), Shreegod + delta member imports
+- Extract/commit JSON under `docs/audit/imports/` (PII — keep local, not in git)
+
+## Payment Subtotal / discount (unchanged)
+- Sale UIs keep GymOWl-style **Subtotal reverse**: typing Subtotal back-calculates Discount (`list − reverse`). Partial pay still fills `rem_amount` = payable − paid. A 2026-12-04 attempt to invert that was **reverted**.
 
 ## Pending / known issues (as of 2026-12-01)
 - Supabase DB password should be rotated (exposed in a prior chat) — reset in Supabase dashboard then update `DATABASE_URL` in Render

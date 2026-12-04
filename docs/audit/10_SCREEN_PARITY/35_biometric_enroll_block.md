@@ -53,3 +53,14 @@
 | E11 | Live push | **deferred** | `DEVICE_COMMANDS_LIVE` default off; no terminal POSTs |
 
 Re-verify (2026-11-27): GymOWl `/members/profile/biometric?id=650994` still shows Block / Unblock / Add / Take FingerPrint (read-only). SHG `/members/29/biometric/` shows Enrolled + Allowed + Dry run + four actions; smoke `queue_device_command` ENROLL/BLOCK/UNBLOCK → `DRY_RUN` only.
+
+## 2026-12-04 update (live push on)
+
+| ID | Change | Result |
+|----|--------|--------|
+| E06 | Labels | **Blocked** / **Unblocked** (not Suspended/Active) on full page + profile Biometric tab |
+| E06b | Memberships pane | Red **Door access blocked** / green **Door access unblocked** from `is_device_blocked` |
+| E11 | Live push | **On in prod** (`DEVICE_COMMANDS_LIVE=True`) |
+| E12 | Auto on sale | **closed** — `sync_member_reader_after_sale` after new member / renew / upgrade; no wait for Push to reader |
+
+See also: `50_session_2026-12-04.md`, `CLAUDE.md` (Live push / Auto push on sale).

@@ -20,6 +20,8 @@ Separate inventories: `20_membership_addon_days_GYMOWL_ONLY.md`, `20_membership_
 | A05 | Show Add On Days on membership list | Yes | Add-on column | — | **closed** |
 | A06 | Remove add-on days | Modal + API | Remove on same page | — | **closed** |
 | A07 | Add on By staff attribution | Yes | Form label + audit log | — | **closed** |
+| A08 | Permission: add-on action | GymOWl guard | RBAC `addon` | — | **closed (2026-12-04)** — **Gym Owner / Admin only**; Branch Manager & Front Desk False; Access Control can override |
+| A09 | Remark column vs add-on logs | Mixed notes | Last non–add-on line | — | **closed (2026-12-04)** — UI hides add/remove/import lines; `notes` DB unchanged; Add-on column still shows counter |
 
 ## Post-implement verification
 
@@ -34,6 +36,13 @@ Separate inventories: `20_membership_addon_days_GYMOWL_ONLY.md`, `20_membership_
 GymOWl re-check (2026-11-28, read-only): Memberships list ⋮ → **Add-On Days** still shown for Ginisha Ratnani (past/expired end date) and Sandip’s second row. Modal shows Add on Days*, Remark, Days/Months, **Add on By: AJAY PATHAK**. No submit.
 
 SHG aligned: Options → Add-On Days visible on expired (non-transferred) rows; form shows Add on By.
+
+### 2026-12-04 follow-up
+
+| ID | Result | Notes |
+|----|--------|-------|
+| A08 | **closed** | Presets + live role sync; kebab gated by `can_addon_membership` |
+| A09 | **closed** | `membership_remark_for_display` + `|membership_remark_display` |
 
 ### Ready for next screen?
 
