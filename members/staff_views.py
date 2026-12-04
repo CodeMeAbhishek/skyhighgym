@@ -233,6 +233,20 @@ def employee_toggle_active(request, pk):
     employee.save(update_fields=['is_active', 'updated_at'])
     state = 'active' if employee.is_active else 'inactive'
 
+    # Linked login follows staff active flag (Django rejects inactive users at login).
+    login_note = ''
+    if employee.user_id:
+        try:
+            u = employee.user
+            if u.is_active != employee.is_active:
+                u.is_active = employee.is_active
+                u.save(update_fields=['is_active'])
+            login_note = (
+                ' Login enabled.' if employee.is_active else ' Login disabled.'
+            )
+        except Exception:
+            login_note = ' (login flag not updated)'
+
     # Mirror member freeze/expiry: deactivate → Essl block; activate → restore.
     device_note = ''
     try:
@@ -257,7 +271,7 @@ def employee_toggle_active(request, pk):
         device_note = f' (Essl update skipped: {device_exc})'
 
     employee.refresh_from_db()
-    msg = f'”{employee.name}” is now {state}.{device_note}'
+    msg = f'”{employee.name}” is now {state}.{login_note}{device_note}'
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
         return JsonResponse({
             'ok': True,
