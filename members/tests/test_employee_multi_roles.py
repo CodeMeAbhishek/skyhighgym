@@ -115,19 +115,19 @@ class EmployeeMultiRoleTests(TestCase):
         )
         self.assertEqual(emp.job_role, Employee.JOB_SALES_CONSULTANT)
         force_sync_job_role_permissions()
-        # GymOWl-sparse per-role matrices; union still grants desk sales.
-        self.assertEqual(
-            set((Role.objects.get(name='Receptionist').permissions or {}).keys()),
-            {'Member'},
-        )
-        self.assertEqual(
-            set((Role.objects.get(name='Personal Trainer').permissions or {}).keys()),
-            {'AttendanceRecord'},
-        )
+        # SHG presets kept + GymOWl grants; union still desk-sales capable.
+        recv = Role.objects.get(name='Receptionist').permissions or {}
+        self.assertTrue(recv.get('Member', {}).get('view'))
+        self.assertTrue(recv.get('Member', {}).get('renew'))  # SHG desk, not dropped
+        self.assertTrue(recv.get('PaymentHistory', {}).get('collect_dues'))
+        pt = Role.objects.get(name='Personal Trainer').permissions or {}
+        self.assertTrue(pt.get('AttendanceRecord', {}).get('view'))
+        self.assertTrue(pt.get('MemberReportCard', {}).get('add'))  # SHG PT kept
         if hasattr(user, '_vfg_perm_cache'):
             del user._vfg_perm_cache
         self.assertTrue(has_model_permission(user, 'Member', 'renew'))
         self.assertTrue(has_model_permission(user, 'AttendanceRecord', 'view'))
+        self.assertTrue(has_model_permission(user, 'MemberReportCard', 'add'))
         self.assertFalse(has_model_permission(user, 'MemberMembership', 'freeze'))
         self.assertFalse(has_model_permission(user, 'Employee', 'view'))
 

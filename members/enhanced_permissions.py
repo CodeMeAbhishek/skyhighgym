@@ -996,35 +996,44 @@ _JOB_ROLE_PERMISSIONS = {
         'Coupon':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N},  # view only — apply during renewals
         'MemberReportCard':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
     },
-    # GymOWl Receptionist (Skyhigh 2026-12-04 Access Control): only `members`.
+    # SHG Receptionist desk preset ∪ GymOWl Receptionist (`members`).
+    # Keep SHG renew/payments/leads; GymOWl only added members view.
     'Receptionist': {
-        'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N},
+        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _F, 'edit_profile': _N, 'bulk_email': _N},
+        'PaymentHistory':  {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'refund': _N, 'invoice': _F, 'discount': _N, 'split_payment': _F, 'collect_dues': _F},
+        'MemberMembership':{'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'convert': _N, 'upgrade': _N, 'transfer': _N, 'freeze': _N, 'addon': _N},
+        'MembershipPackage':{'view': _N, 'add': _N, 'change': _N, 'delete': _N},
+        'MemberPlan':      {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'generate': _N, 'email': _N},
+        'Lead':            {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'manage': _N},
+        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'Coupon':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N},  # view only — apply during renewals
     },
-    # GymOWl Sales consultant (42 checks). Mapped from live Access Control —
-    # renew/resale/upgrade/pay balance/enquiry+follow-up verbs/packages/diet
-    # assign/workout card/reports. Explicit GymOWl denials: profile edit,
-    # freeze/transfer/addon, employees, expenses, config, payment edit.
+    # SHG desk sales ∪ GymOWl Sales consultant (42 checks): renew/resale/upgrade,
+    # pay balance, enquiry/follow-up verbs, packages, diet assign, workout card,
+    # reports/export. No addon/freeze/transfer/employees/expenses.
     'Sales Consultant': {
-        'Member':          {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _F, 'audit': _N, 'renew': _F, 'edit_profile': _N, 'bulk_email': _N},
+        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'renew': _F, 'edit_profile': _N, 'bulk_email': _N},
         'PaymentHistory':  {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _F, 'audit': _N, 'refund': _N, 'invoice': _F, 'discount': _N, 'split_payment': _F, 'collect_dues': _F},
-        'MemberMembership':{'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _F, 'audit': _N, 'convert': _N, 'upgrade': _F, 'transfer': _N, 'freeze': _N, 'addon': _N},
+        'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'convert': _N, 'upgrade': _F, 'transfer': _N, 'freeze': _N, 'addon': _N},
         'MembershipPackage':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'MemberPlan':      {'view': _F, 'add': _N, 'change': _F, 'delete': _N, 'export': _N, 'generate': _N, 'email': _N},
         'Lead':            {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'manage': _F},
         'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'MemberReportCard':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'Coupon':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N},
-        'Employee':        {'view': _N, 'add': _N, 'change': _N, 'delete': _N},
-        'Expense':         {'view': _N, 'add': _N, 'change': _N, 'delete': _N},
     },
     'Diet Consultant': {
         'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N},
         'MemberReportCard':{'view': _F, 'add': _F, 'change': _F, 'delete': _N},
         'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
     },
-    # GymOWl Personal trainer (Skyhigh 2026-12-04): only `attendance report`.
+    # SHG Personal Trainer ∪ GymOWl Personal trainer (`attendance report`).
+    # Keep SHG member view + report card + shifts; GymOWl only added attendance.
     'Personal Trainer': {
+        'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N},
+        'MemberReportCard':{'view': _F, 'add': _F, 'change': _F, 'delete': _N},
         'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'StaffShift':      {'view': _F, 'add': _N, 'change': _N},
     },
     'General Trainer': {
         'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N},
