@@ -1,7 +1,7 @@
 /**
- * Add / Edit / Collect-dues payment calculator (sale sheet).
- * Call window.shgInitPaymentSaleForm(formOrRoot) after full page load or panel inject.
- * Scripts inserted via innerHTML do not run — member profile panels must call this explicitly.
+ * Shared payment calculator — same maths as Renew / Add sale.
+ * Used by Add payment, Edit payment, Collect dues (panel + full page).
+ * Call window.shgInitPaymentSaleForm(formOrRoot) after load or panel inject.
  */
 (function (global) {
   function money(el) {
@@ -16,6 +16,10 @@
   function round2(n) {
     return Math.round(n * 100) / 100;
   }
+  function paidLabel(n) {
+    // Match renew/add-sale Amount Paid row (no currency prefix).
+    return String(n % 1 === 0 ? n.toFixed(0) : n.toFixed(2));
+  }
 
   function readModeExtras(form) {
     var node = form.querySelector('#payment-mode-extras') || document.getElementById('payment-mode-extras');
@@ -27,30 +31,39 @@
     }
   }
 
+  function findForm(root) {
+    if (root && root.tagName === 'FORM' && root.id === 'payment-sale-form') return root;
+    if (root && root.querySelector) {
+      var nested = root.querySelector('#payment-sale-form');
+      if (nested) return nested;
+    }
+    return document.getElementById('payment-sale-form');
+  }
+
   function initPaymentSaleForm(root) {
-    var form =
-      root && root.id === 'payment-sale-form'
-        ? root
-        : (root && root.querySelector ? root.querySelector('#payment-sale-form') : null) ||
-          document.getElementById('payment-sale-form');
-    if (!form || form.getAttribute('data-shg-sale-bound') === '1') return form;
+    var form = findForm(root);
+    if (!form) return null;
+    // Allow re-bind after panel re-inject (clear prior flag on new DOM nodes).
+    if (form.getAttribute('data-shg-sale-bound') === '1') return form;
     form.setAttribute('data-shg-sale-bound', '1');
 
     var MODE_EXTRAS = readModeExtras(form);
     var CAN_SPLIT = form.getAttribute('data-can-split') === '1';
     var COLLECT_DUES = form.getAttribute('data-collect-dues') === '1';
     var DUES_MAX = parseFloat(form.getAttribute('data-dues-max') || '0') || 0;
-    var methodInput = form.querySelector('#id_payment_method') || document.getElementById('id_payment_method');
-    var discountEl = form.querySelector('#id_discount_amount') || document.getElementById('id_discount_amount');
-    var reverseEl = form.querySelector('#saleReverse') || document.getElementById('saleReverse');
-    var billEl = form.querySelector('#saleBillAmount') || document.getElementById('saleBillAmount');
-    var collectPaidEl = form.querySelector('#saleCollectPaid') || document.getElementById('saleCollectPaid');
-    var surchargeEl = form.querySelector('#saleSurchargePct') || document.getElementById('saleSurchargePct');
-    var surchargeAmountEl = form.querySelector('#id_surcharge_amount') || document.getElementById('id_surcharge_amount');
-    var paidEl = form.querySelector('#id_amount') || document.getElementById('id_amount');
-    var remEl = form.querySelector('#id_rem_amount') || document.getElementById('id_rem_amount');
-    var applyTaxEl = form.querySelector('#id_apply_taxes') || document.getElementById('id_apply_taxes');
-    var taxRateEl = form.querySelector('#saleTaxRate') || document.getElementById('saleTaxRate');
+    var methodInput = form.querySelector('#id_payment_method');
+    var discountEl =
+      form.querySelector('#id_discount_amount') ||
+      form.querySelector('[name="discount_amount"]');
+    var reverseEl = form.querySelector('#saleReverse');
+    var billEl = form.querySelector('#saleBillAmount');
+    var collectPaidEl = form.querySelector('#saleCollectPaid');
+    var surchargeEl = form.querySelector('#saleSurchargePct');
+    var surchargeAmountEl = form.querySelector('#id_surcharge_amount');
+    var paidEl = form.querySelector('#id_amount');
+    var remEl = form.querySelector('#id_rem_amount');
+    var applyTaxEl = form.querySelector('#id_apply_taxes');
+    var taxRateEl = form.querySelector('#saleTaxRate');
     var fillingDiscount = false;
     var lastPayable = 0;
 
@@ -71,6 +84,7 @@
       var surchargePct = COLLECT_DUES ? 0 : Math.max(0, money(surchargeEl));
       var discount = 0;
       var base = 0;
+      // Same reverse/discount path as renew / add sale.
       if (reverse > 0) {
         discount = Math.max(0, round2(list - reverse));
         if (discountEl) {
@@ -109,36 +123,40 @@
         ? Math.max(0, round2((DUES_MAX || payable) - paid))
         : Math.max(0, round2(payable - paid));
       if (remEl) remEl.value = COLLECT_DUES ? '0.00' : remaining.toFixed(2);
-      var payableLabel = form.querySelector('#salePayable') || document.getElementById('salePayable');
+
+      var payableLabel = form.querySelector('#salePayable');
       if (payableLabel) payableLabel.textContent = rupee(payable);
-      var cgstEl = form.querySelector('#saleCgst') || document.getElementById('saleCgst');
+      var cgstEl = form.querySelector('#saleCgst');
       if (cgstEl) cgstEl.textContent = rupee(cgst);
-      var sgstEl = form.querySelector('#saleSgst') || document.getElementById('saleSgst');
+      var sgstEl = form.querySelector('#saleSgst');
       if (sgstEl) sgstEl.textContent = rupee(sgst);
-      var taxTotalEl = form.querySelector('#saleTaxTotal') || document.getElementById('saleTaxTotal');
+      var taxTotalEl = form.querySelector('#saleTaxTotal');
       if (taxTotalEl) taxTotalEl.textContent = rupee(taxTotal);
-      var cgstRateEl = form.querySelector('#saleCgstRate') || document.getElementById('saleCgstRate');
+      var cgstRateEl = form.querySelector('#saleCgstRate');
       if (cgstRateEl) cgstRateEl.textContent = String(halfLabel);
-      var sgstRateEl = form.querySelector('#saleSgstRate') || document.getElementById('saleSgstRate');
+      var sgstRateEl = form.querySelector('#saleSgstRate');
       if (sgstRateEl) sgstRateEl.textContent = String(halfLabel);
-      var paidLabel = form.querySelector('#salePaid') || document.getElementById('salePaid');
-      if (paidLabel) paidLabel.textContent = rupee(paid);
-      var remLabel = form.querySelector('#saleRemaining') || document.getElementById('saleRemaining');
+      var paidLbl = form.querySelector('#salePaid');
+      if (paidLbl) paidLbl.textContent = paidLabel(paid);
+      var remLabel = form.querySelector('#saleRemaining');
       if (remLabel) remLabel.textContent = rupee(remaining);
-      var dueWrap = form.querySelector('#saleDueWrap') || document.getElementById('saleDueWrap');
+      var dueWrap = form.querySelector('#saleDueWrap');
       if (dueWrap) dueWrap.hidden = COLLECT_DUES || remaining <= 0;
-      var couponRow = form.querySelector('#saleCouponRow') || document.getElementById('saleCouponRow');
+      var couponRow = form.querySelector('#saleCouponRow');
       if (couponRow) couponRow.hidden = reverse > 0;
-      var grand = form.querySelector('#saleGrand') || document.getElementById('saleGrand');
-      if (grand) grand.textContent = '₹' + (paid % 1 === 0 ? paid.toFixed(0) : paid.toFixed(2));
-      var taxInc = form.querySelector('#saleTaxInc') || document.getElementById('saleTaxInc');
+      var grand = form.querySelector('#saleGrand');
+      if (grand) grand.textContent = '₹' + paidLabel(paid);
+      var taxInc = form.querySelector('#saleTaxInc');
       if (taxInc) taxInc.hidden = !applyTax;
       if (taxRateEl) taxRateEl.disabled = !applyTax;
       syncSubmit(COLLECT_DUES ? paid : list, COLLECT_DUES ? 0 : remaining);
+      if (typeof global.shgSyncRemDueDate === 'function') {
+        global.shgSyncRemDueDate(remEl, form);
+      }
     }
 
     function dueDateValid() {
-      var el = form.querySelector('#id_rem_amount_due_date') || document.getElementById('id_rem_amount_due_date');
+      var el = form.querySelector('#id_rem_amount_due_date');
       if (!el) return false;
       var v = (el.value || '').trim();
       if (!v) return false;
@@ -151,14 +169,14 @@
     }
 
     function syncSubmit(list, remaining) {
-      var btn = form.querySelector('#saleSubmit') || document.getElementById('saleSubmit');
+      var btn = form.querySelector('#saleSubmit');
       if (!btn) return;
       var noBill = !(list > 0);
       var needsDate = remaining > 0 && !dueDateValid();
       var blocked = noBill || needsDate;
       btn.disabled = blocked;
       btn.classList.toggle('is-waiting', blocked);
-      if (noBill) btn.title = 'Enter the bill amount first';
+      if (noBill) btn.title = COLLECT_DUES ? 'Enter the amount collecting first' : 'Enter the bill amount first';
       else if (needsDate) btn.title = 'Set the remaining amount due date';
       else btn.title = '';
     }
@@ -192,8 +210,8 @@
     }
 
     function renderModeAmounts() {
-      var box = form.querySelector('#saleModeAmounts') || document.getElementById('saleModeAmounts');
-      var countEl = form.querySelector('#shgSplitCount') || document.getElementById('shgSplitCount');
+      var box = form.querySelector('#saleModeAmounts');
+      var countEl = form.querySelector('#shgSplitCount');
       var modes = selectedModes();
       if (!box) return modes;
       var prevAmount = {};
@@ -261,7 +279,10 @@
       var modes = selectedModes();
       if (!modes.length) {
         var seedMethod = (form.getAttribute('data-seed-method') || 'OTHER').trim() || 'OTHER';
-        var seedBox = form.querySelector('#mode_' + seedMethod) || form.querySelector('#mode_OTHER') || form.querySelector('.js-pay-mode');
+        var seedBox =
+          form.querySelector('#mode_' + seedMethod) ||
+          form.querySelector('#mode_OTHER') ||
+          form.querySelector('.js-pay-mode');
         if (seedBox) {
           seedBox.checked = true;
           modes = selectedModes();
@@ -318,18 +339,44 @@
     if (surchargeEl) surchargeEl.addEventListener('input', refreshSale);
     if (taxRateEl) taxRateEl.addEventListener('change', refreshSale);
     if (applyTaxEl) applyTaxEl.addEventListener('change', refreshSale);
-    var dueDateEl = form.querySelector('#id_rem_amount_due_date') || document.getElementById('id_rem_amount_due_date');
+    var dueDateEl = form.querySelector('#id_rem_amount_due_date');
     if (dueDateEl) {
       dueDateEl.addEventListener('input', refreshSale);
       dueDateEl.addEventListener('change', refreshSale);
     }
     form.addEventListener('submit', function (ev) {
       refreshSale();
-      var btn = form.querySelector('#saleSubmit') || document.getElementById('saleSubmit');
+      var btn = form.querySelector('#saleSubmit');
       if (btn && btn.disabled) ev.preventDefault();
     });
 
-    var seedNode = form.querySelector('#payment-split-seed') || document.getElementById('payment-split-seed');
+    // --- Seeds (edit payment / collect dues) — same calculator as renew ---
+    var seedDisc = form.getAttribute('data-seed-discount');
+    if (discountEl && seedDisc !== null && seedDisc !== '' && !discountEl.value) {
+      discountEl.value = seedDisc;
+    }
+    if (reverseEl && (reverseEl.value === '' || reverseEl.value === null)) {
+      reverseEl.value = '0';
+    }
+    if (surchargeEl && (surchargeEl.value === '' || surchargeEl.value === null)) {
+      surchargeEl.value = '0';
+    }
+    var seedTax = form.getAttribute('data-seed-tax-rate');
+    if (taxRateEl && seedTax) {
+      var match = Array.prototype.find.call(taxRateEl.options, function (opt) {
+        return Math.abs(parseFloat(opt.value) - parseFloat(seedTax)) < 0.05;
+      });
+      if (match) taxRateEl.value = match.value;
+      else {
+        var opt = document.createElement('option');
+        opt.value = String(seedTax);
+        opt.textContent = seedTax + '%';
+        taxRateEl.appendChild(opt);
+        taxRateEl.value = String(seedTax);
+      }
+    }
+
+    var seedNode = form.querySelector('#payment-split-seed');
     var splits = [];
     try {
       splits = seedNode ? JSON.parse(seedNode.textContent || '[]') : [];
@@ -347,8 +394,8 @@
     }
     var seedSur = parseFloat(form.getAttribute('data-seed-surcharge') || '0') || 0;
     if (seedSur > 0 && surchargeEl && billEl) {
-      var base = Math.max(0, money(billEl) - money(discountEl));
-      if (base > 0) surchargeEl.value = ((seedSur / base) * 100).toFixed(2);
+      var surBase = Math.max(0, money(billEl) - money(discountEl));
+      if (surBase > 0) surchargeEl.value = ((seedSur / surBase) * 100).toFixed(2);
     }
     syncPayModes();
     if (CAN_SPLIT && splits.length >= 2) {
@@ -362,8 +409,13 @@
       if (firstAmt && seedPaid) firstAmt.value = seedPaid;
     }
     refreshSale();
+    form._shgRefreshSale = refreshSale;
     return form;
   }
 
   global.shgInitPaymentSaleForm = initPaymentSaleForm;
+  global.shgRefreshPaymentSale = function (root) {
+    var form = findForm(root);
+    if (form && typeof form._shgRefreshSale === 'function') form._shgRefreshSale();
+  };
 })(window);

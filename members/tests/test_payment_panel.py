@@ -53,8 +53,10 @@ class PaymentPanelTests(TestCase):
         self.assertNotIn('app-sidebar', fragment)
         # Seeds + external sale JS (panel inject must call shgInitPaymentSaleForm).
         self.assertIn('data-seed-paid="7000.00"', fragment)
+        self.assertIn('data-seed-discount="0.00"', fragment)
         self.assertIn('id="saleBillAmount"', fragment)
         self.assertIn('value="7000.00"', fragment)
+        self.assertIn('id="saleReverse"', fragment)
         self.assertIn('shg_payment_sale.js', fragment)
         self.assertIn('shgInitPaymentSaleForm', fragment)
 

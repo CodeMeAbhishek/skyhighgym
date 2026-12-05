@@ -51,6 +51,8 @@
       data-seed-method="{{ seed_method|default:'OTHER' }}"
       data-seed-paid="{{ seed_paid|default:'' }}"
       data-seed-surcharge="{{ seed_surcharge|default:'0' }}"
+      data-seed-discount="{{ seed_discount|default:'0' }}"
+      data-seed-tax-rate="{{ seed_tax_rate|default:'' }}"
       data-can-split="{% if can_split %}1{% else %}0{% endif %}"
       {% if collect_dues %}data-collect-dues="1" data-dues-max="{{ dues_summary.total|floatformat:2 }}"{% endif %}>
     {% csrf_token %}
@@ -134,7 +136,7 @@
             <div class="mb-2">
                 <label class="form-label mb-1" for="saleReverse">Subtotal</label>
                 <div class="shg-sale-input-affix">
-                    <input type="number" class="form-control" id="saleReverse" min="0" step="0.01" value="" inputmode="decimal" placeholder="0.00">
+                    <input type="number" class="form-control" id="saleReverse" min="0" step="0.01" value="0" inputmode="decimal">
                     <span class="affix">₹</span>
                 </div>
             </div>
@@ -142,7 +144,7 @@
             <div class="mb-2">
                 <label class="form-label mb-1" for="saleSurchargePct">Surcharges</label>
                 <div class="shg-sale-input-affix">
-                    <input type="number" class="form-control" id="saleSurchargePct" min="0" step="0.01" value="" placeholder="0.00">
+                    <input type="number" class="form-control" id="saleSurchargePct" min="0" step="0.01" value="0">
                     <span class="affix">%</span>
                 </div>
             </div>
@@ -211,7 +213,7 @@
 </form>
 </div>
 <script src="{% static 'shg_payment_extras.js' %}?v=2"></script>
-<script src="{% static 'shg_payment_sale.js' %}?v=1"></script>
+<script src="{% static 'shg_payment_sale.js' %}?v=2"></script>
 <script>
 (function () {
   if (typeof window.shgInitPaymentSaleForm === 'function') {

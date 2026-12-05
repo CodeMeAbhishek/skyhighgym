@@ -1931,7 +1931,7 @@ def _apply_cleaned_money_fields(payment, cleaned):
 
 
 def _payment_seed(payment):
-    """Bill the calculator should open on. Empty for a new payment."""
+    """Bill/paid/tax seeds for the shared sale calculator (same maths as renew/add sale)."""
     from decimal import Decimal
     if payment is None or not getattr(payment, 'pk', None):
         return {
@@ -1939,6 +1939,8 @@ def _payment_seed(payment):
             'seed_paid': '',
             'seed_method': 'OTHER',
             'seed_surcharge': '0',
+            'seed_discount': '0',
+            'seed_tax_rate': '',
         }
     paid = Decimal(str(payment.amount or 0))
     rem = Decimal(str(payment.rem_amount or 0))
@@ -1947,11 +1949,19 @@ def _payment_seed(payment):
     bill = paid + rem + disc - sur
     if bill < 0:
         bill = Decimal('0')
+    # Tax-inclusive rate (same as renew sale sheet): r = 100 * tax / (payable − tax).
+    seed_tax = ''
+    if payment.apply_taxes:
+        tax = Decimal(str(payment.cgst_amount or 0)) + Decimal(str(payment.sgst_amount or 0))
+        if tax > 0 and paid > tax:
+            seed_tax = f'{(tax * Decimal("100") / (paid - tax)):.2f}'
     return {
         'seed_bill': f'{bill:.2f}',
         'seed_paid': f'{paid:.2f}',
         'seed_method': payment.payment_method or 'OTHER',
         'seed_surcharge': f'{sur:.2f}',
+        'seed_discount': f'{disc:.2f}',
+        'seed_tax_rate': seed_tax,
     }
 
 
