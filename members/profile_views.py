@@ -36,6 +36,8 @@ def _can_manage_security(user):
 
 
 def _profile_context(user, **extra):
+    from members.utils.owner_export import can_manage_gym_settings
+
     return {
         'form_username': extra.get('form_username', user.username),
         'form_email': extra.get('form_email', user.email or ''),
@@ -47,6 +49,7 @@ def _profile_context(user, **extra):
             bool(getattr(settings, 'EXCEL_PASSWORD', '') or ''),
         ),
         'can_manage_security': _can_manage_security(user),
+        'can_change_password': can_manage_gym_settings(user),
         'member_email_otp_enabled': member_email_otp_enabled(),
     }
 
@@ -124,7 +127,11 @@ def profile_view(request):
             pending['last_name'] = last_name
 
         if password or password_confirm:
-            if password != password_confirm:
+            from members.utils.owner_export import can_manage_gym_settings
+
+            if not can_manage_gym_settings(user):
+                errors.append('Only gym owners can change passwords. Ask an owner if you need a reset.')
+            elif password != password_confirm:
                 errors.append('New password and confirmation do not match.')
             else:
                 try:
@@ -231,6 +238,13 @@ def profile_verify_view(request):
             })
 
         user = request.user
+        from members.utils.owner_export import can_manage_gym_settings
+
+        # Staff must never apply a password change even if one was smuggled into session.
+        if 'password' in pending and not can_manage_gym_settings(user):
+            pending.pop('password', None)
+            messages.error(request, 'Only gym owners can change passwords. That change was skipped.')
+
         try:
             if 'username' in pending:
                 user.username = pending['username']

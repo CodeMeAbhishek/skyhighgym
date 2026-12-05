@@ -942,8 +942,10 @@ def set_lead_status(request, pk):
 
 @login_required
 def crm_settings(request):
-    """CRM settings management"""
-    require_lead_permission(request.user, 'manage')
+    """CRM settings management — owner-only (hidden from desk staff)."""
+    from members.utils.owner_export import require_gym_settings_manager
+
+    require_gym_settings_manager(request.user)
     settings = CRMSettings.get_settings()
     
     if request.method == 'POST':

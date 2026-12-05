@@ -25,7 +25,8 @@ Owner review: Notion page “Sky High Gym — Owner review: what staff should no
 
 | Surface | Notes |
 | --- | --- |
-| Enquiry settings (header + sidebar) | Only if `Lead.manage` |
+| Enquiry settings (header + sidebar) | **Owner-only** (2026-12-05 follow-up; was Lead.manage) |
+| My Profile → Change password | **Owner-only** (staff cannot reset their own password in-app) |
 | Enquiry analytics | `Lead.view` |
 | Member Biometric tab / Push-Block | Desk ops |
 | Analytics, Members, Attendance, Reports (view) | Unchanged |

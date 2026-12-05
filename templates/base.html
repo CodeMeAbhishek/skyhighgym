@@ -1279,17 +1279,14 @@
                         </div>
                     </div>
                     {% can_manage_gym_settings user as can_gym_settings_hdr %}
-                    {% has_permission user 'Lead' 'manage' as can_manage_crm_hdr %}
                     <div class="shg-profile-section">
                         {% if can_gym_settings_hdr %}
                         <a class="shg-profile-link" role="menuitem" href="{% url 'members:gym_configuration_settings' %}">
                             <i class="fas fa-sliders-h fa-fw me-1 opacity-75" aria-hidden="true"></i>Configuration
                         </a>
-                        {% endif %}
-                        <a class="shg-profile-link" role="menuitem" href="{% url 'members:membership_analytics' %}">Analytics</a>
-                        {% if can_manage_crm_hdr %}
                         <a class="shg-profile-link" role="menuitem" href="{% url 'crm:settings' %}">Enquiry settings</a>
                         {% endif %}
+                        <a class="shg-profile-link" role="menuitem" href="{% url 'members:membership_analytics' %}">Analytics</a>
                         <a class="shg-profile-link" role="menuitem" href="{% url 'user_profile' %}">My Profile</a>
                     </div>
                     {% if can_gym_settings_hdr and header_devices %}
@@ -1594,11 +1591,11 @@
                         <a class="nav-link {% if request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' %}active{% endif %}" href="{% url 'crm:dashboard' %}">
                             <i class="fas fa-chart-pie"></i> <span>Enquiry analytics</span>
                         </a>
-                        {% if can_manage_crm %}
+                        {% endif %}
+                        {% if can_gym_settings %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'crm:settings' %}active{% endif %}" href="{% url 'crm:settings' %}">
                             <i class="fas fa-sliders-h"></i> <span>Enquiry settings</span>
                         </a>
-                        {% endif %}
                         {% endif %}
                         {% if can_view_audit %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:audit_dashboard' %}active{% endif %}" href="{% url 'members:audit_dashboard' %}">

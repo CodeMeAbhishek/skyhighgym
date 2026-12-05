@@ -75,9 +75,13 @@ class OwnerOnlySettingsHideTests(TestCase):
         self.assertNotIn('Security Settings', html)
         self.assertNotIn('Tax &amp; Invoice', html)
         self.assertNotIn('Tax & Invoice', html)
-        # Desk with Lead.manage may still see Enquiry settings in header
-        self.assertTrue(has_model_permission(self.staff, 'Lead', 'manage'))
-        self.assertIn('Enquiry settings', html)
+        self.assertNotIn('Enquiry settings', html)
+        # Password change fields are owner-only on My Profile
+        profile = self.staff_client.get(reverse('user_profile'))
+        self.assertEqual(profile.status_code, 200)
+        profile_html = profile.content.decode()
+        self.assertNotIn('name="password"', profile_html)
+        self.assertNotIn('Change password', profile_html)
 
     def test_staff_forbidden_on_owner_settings_urls(self):
         urls = [
@@ -87,10 +91,28 @@ class OwnerOnlySettingsHideTests(TestCase):
             reverse('members:membership_settings'),
             reverse('members:tax_invoice_settings'),
             reverse('members:security_settings'),
+            reverse('crm:settings'),
         ]
         for url in urls:
             with self.subTest(url=url):
                 self.assertEqual(self.staff_client.get(url).status_code, 403)
+
+    def test_staff_cannot_post_password_change(self):
+        resp = self.staff_client.post(
+            reverse('user_profile'),
+            {
+                'username': self.staff.username,
+                'email': self.staff.email,
+                'first_name': '',
+                'last_name': '',
+                'password': 'BrandNewPass99!',
+                'password_confirm': 'BrandNewPass99!',
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Only gym owners can change passwords')
+        self.staff.refresh_from_db()
+        self.assertFalse(self.staff.check_password('BrandNewPass99!'))
 
     def test_owner_can_open_settings(self):
         urls = [
