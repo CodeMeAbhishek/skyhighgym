@@ -91,7 +91,7 @@
     </table>
 
     {% if comments %}
-    <div class="shg-inv__comment">Comment: <strong>{{ comments|linebreaksbr }}</strong></div>
+    <div class="shg-inv__comment"{% if hide_comment %} hidden{% endif %}>Comment: <strong>{{ comments|linebreaksbr }}</strong></div>
     {% endif %}
 
     <table class="shg-inv__items">

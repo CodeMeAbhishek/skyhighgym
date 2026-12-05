@@ -5569,6 +5569,19 @@ def _invoice_balance_mode(request):
     return mode if mode in INVOICE_BALANCE_MODES else 'issued'
 
 
+def _invoice_show_comment(request):
+    """Invoice screen checkbox: ?comment=0 (or posted comment=0) leaves the Comment off."""
+    value = request.POST.get('comment') or request.GET.get('comment') or '1'
+    return value != '0'
+
+
+def _apply_invoice_comment_choice(invoice_data, request):
+    """Email / WhatsApp PDF honour the screen's "Print comment" checkbox."""
+    if not _invoice_show_comment(request):
+        invoice_data['comments'] = ''
+    return invoice_data
+
+
 def _build_invoice_context(payment, balance_mode='issued'):
     """Shared invoice template context for view + email.
 
@@ -6114,6 +6127,8 @@ def generate_invoice(request, pk, payment_pk):
     member = payment.member
     invoice_data = _build_invoice_context(payment, _invoice_balance_mode(request))
     invoice_data['for_email'] = False
+    invoice_data['show_comment'] = _invoice_show_comment(request)
+    invoice_data['hide_comment'] = not invoice_data['show_comment']
     invoice_data['email_send_success'] = request.session.pop('invoice_email_sent', None)
     invoice_data['email_send_error'] = request.session.pop('invoice_email_error', None)
     invoice_data['whatsapp_send_success'] = request.session.pop('invoice_whatsapp_sent', None)
@@ -6202,6 +6217,7 @@ def send_invoice_email(request, pk, payment_pk):
         invoice_data['for_email'] = True
         invoice_data['email_send_success'] = None
         invoice_data['email_send_error'] = None
+        _apply_invoice_comment_choice(invoice_data, request)
         html_content = render_to_string('members/invoice_email.html', invoice_data, request=request)
         try:
             pdf_bytes = invoice_html_to_pdf(html_content)
@@ -6348,6 +6364,7 @@ def send_invoice_whatsapp(request, pk, payment_pk):
         invoice_data['for_email'] = True
         invoice_data['email_send_success'] = None
         invoice_data['email_send_error'] = None
+        _apply_invoice_comment_choice(invoice_data, request)
         html_content = render_to_string('members/invoice_email.html', invoice_data, request=request)
         try:
             pdf_bytes = invoice_html_to_pdf(html_content)

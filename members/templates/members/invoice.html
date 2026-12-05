@@ -130,6 +130,22 @@
         color: {{ gym.accent_text_color|default:'#ffffff' }};
     }
     .invoice-balance-toggle__opt:focus-visible { outline: 2px solid #0d6efd; outline-offset: 2px; }
+    .invoice-comment-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 12px;
+        border: 1px solid #ced4da;
+        border-radius: 6px;
+        background: #fff;
+        color: #333;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        user-select: none;
+    }
+    .invoice-comment-toggle input { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+    .invoice-comment-toggle:focus-within { outline: 2px solid #0d6efd; outline-offset: 2px; }
 </style>
 {% endblock %}
 
@@ -172,13 +188,19 @@
                 WhatsApp Invoice
             </button>
         {% endif %}
+        {% if comments %}
+        <label class="invoice-comment-toggle" title="Show the Comment line on the printed, emailed and WhatsApp invoice">
+            <input type="checkbox" id="invoiceShowComment"{% if show_comment %} checked{% endif %}>
+            Print comment
+        </label>
+        {% endif %}
         {% if balance_mode_differs %}
         <div class="invoice-balance-toggle" role="group" aria-label="Balance shown on this invoice">
             <span class="invoice-balance-toggle__label">Balance:</span>
-            <a href="?balance=issued" class="invoice-balance-toggle__opt{% if balance_mode == 'issued' %} is-active{% endif %}"
+            <a href="?balance=issued&amp;comment={{ show_comment|yesno:'1,0' }}" class="invoice-balance-toggle__opt{% if balance_mode == 'issued' %} is-active{% endif %}"
                {% if balance_mode == 'issued' %}aria-current="true"{% endif %}
                title="Balance as it was when this bill was issued">As on bill date</a>
-            <a href="?balance=current" class="invoice-balance-toggle__opt{% if balance_mode == 'current' %} is-active{% endif %}"
+            <a href="?balance=current&amp;comment={{ show_comment|yesno:'1,0' }}" class="invoice-balance-toggle__opt{% if balance_mode == 'current' %} is-active{% endif %}"
                {% if balance_mode == 'current' %}aria-current="true"{% endif %}
                title="Count dues collected later as paid on this bill">Current</a>
         </div>
@@ -194,7 +216,7 @@
             </div>
             <div class="confirm-dialog-actions">
                 <button type="button" class="confirm-btn cancel" id="cancelSendInvoice"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
-                <a href="{% url 'members:send_invoice_email' member.pk payment.pk %}?balance={{ balance_mode|default:'issued' }}"
+                <a href="{% url 'members:send_invoice_email' member.pk payment.pk %}?balance={{ balance_mode|default:'issued' }}&amp;comment={{ show_comment|yesno:'1,0' }}"
                    class="confirm-btn send"
                    id="confirmSendInvoice"
                    style="text-decoration:none; display:inline-block;">
@@ -217,6 +239,7 @@
             <form method="post" action="{% url 'members:send_invoice_whatsapp' member.pk payment.pk %}" id="whatsappInvoiceForm" class="confirm-dialog-actions">
                 {% csrf_token %}
                 <input type="hidden" name="balance" value="{{ balance_mode|default:'issued' }}">
+                <input type="hidden" name="comment" value="{{ show_comment|yesno:'1,0' }}" data-invoice-comment-field>
                 <button type="button" class="confirm-btn cancel" id="cancelSendWhatsApp"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
                 <button type="submit" class="confirm-btn send" id="confirmSendWhatsApp"><i class="fab fa-whatsapp" aria-hidden="true"></i> Send WhatsApp</button>
             </form>
@@ -338,6 +361,33 @@
             printBtn.addEventListener('click', function () {
                 fitSheet();
                 window.print();
+            });
+        }
+
+        /* "Print comment" checkbox: hides the Comment line here (so Print follows it)
+           and carries comment=1|0 to the email link, WhatsApp form and balance links. */
+        var commentBox = document.getElementById('invoiceShowComment');
+        if (commentBox) {
+            commentBox.addEventListener('change', function () {
+                var on = commentBox.checked;
+                Array.prototype.forEach.call(document.querySelectorAll('.shg-inv__comment'), function (el) {
+                    el.hidden = !on;
+                });
+                Array.prototype.forEach.call(document.querySelectorAll('[data-invoice-comment-field]'), function (el) {
+                    el.value = on ? '1' : '0';
+                });
+                Array.prototype.forEach.call(
+                    document.querySelectorAll('#confirmSendInvoice, .invoice-balance-toggle__opt'),
+                    function (a) {
+                        var href = a.getAttribute('href');
+                        var cut = href.indexOf('?');
+                        var path = cut < 0 ? href : href.slice(0, cut);
+                        var params = new URLSearchParams(cut < 0 ? '' : href.slice(cut + 1));
+                        params.set('comment', on ? '1' : '0');
+                        a.setAttribute('href', path + '?' + params.toString());
+                    }
+                );
+                fitSheet();
             });
         }
     })();

@@ -191,6 +191,41 @@ class InvoicePrintingTests(TestCase):
         self.assertNotIn('Comment:', html)
         self.assertNotIn('+919800000001', html)
 
+    def test_comment_print_toggle_on_invoice_page(self):
+        """Checkbox (default on) decides whether the Comment prints; ?comment=0 starts it off."""
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+
+        payment = self._payment(apply_taxes=False, notes='AXIS QR')
+        admin = get_user_model().objects.create_superuser('inv_cmt', 'inv_cmt@example.com', 'x')
+        self.client.force_login(admin)
+        url = reverse('members:generate_invoice', args=[payment.member_id, payment.pk])
+
+        on = self.client.get(url).content.decode()
+        self.assertIn('id="invoiceShowComment" checked', on)
+        self.assertIn('<div class="shg-inv__comment">Comment:', on)
+
+        off = self.client.get(url + '?comment=0').content.decode()
+        self.assertNotIn('id="invoiceShowComment" checked', off)
+        self.assertIn('<div class="shg-inv__comment" hidden>Comment:', off)
+
+    def test_comment_choice_reaches_email_and_whatsapp_pdf(self):
+        from django.test import RequestFactory
+
+        from members.views import _apply_invoice_comment_choice
+
+        payment = self._payment(apply_taxes=False, notes='AXIS QR')
+        rf = RequestFactory()
+        for request, expected in (
+            (rf.get('/x/'), 'AXIS QR'),                       # default: print it
+            (rf.get('/x/', {'comment': '0'}), ''),            # email link
+            (rf.post('/x/', {'comment': '0'}), ''),           # WhatsApp form
+            (rf.post('/x/', {'comment': '1'}), 'AXIS QR'),
+        ):
+            ctx = _build_invoice_context(payment)
+            _apply_invoice_comment_choice(ctx, request)
+            self.assertEqual(ctx['comments'], expected)
+
     def test_email_whatsapp_pdf_renders_one_page(self):
         """xhtml2pdf cannot parse CSS var(): the emailed / WhatsApp PDF must still build."""
         import io
