@@ -51,6 +51,12 @@ class PaymentPanelTests(TestCase):
         self.assertIn('Edit payment', fragment)
         self.assertIn('name="panel" value="1"', fragment)
         self.assertNotIn('app-sidebar', fragment)
+        # Seeds + external sale JS (panel inject must call shgInitPaymentSaleForm).
+        self.assertIn('data-seed-paid="7000.00"', fragment)
+        self.assertIn('id="saleBillAmount"', fragment)
+        self.assertIn('value="7000.00"', fragment)
+        self.assertIn('shg_payment_sale.js', fragment)
+        self.assertIn('shgInitPaymentSaleForm', fragment)
 
         response = self.client.post(edit_url, {
             'panel': '1',

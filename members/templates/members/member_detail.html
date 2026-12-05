@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 {% load payment_tags %}
 {% load membership_tags %}
 {% load auth_extras %}
@@ -725,6 +726,9 @@
 {% endblock %}
 
 {% block extrajs %}
+{# Loaded here so Payment History panel HTML (innerHTML) can init the calculator. #}
+<script src="{% static 'shg_payment_extras.js' %}?v=2"></script>
+<script src="{% static 'shg_payment_sale.js' %}?v=1"></script>
 <script>
     // Small screens: the rail is a horizontal chip strip — bring the active section into view.
     document.addEventListener('DOMContentLoaded', function () {
@@ -753,6 +757,11 @@
         menu._shgHome.appendChild(menu);
     });
 
+    function shgBindPaymentPanel(body) {
+        if (!body || typeof window.shgInitPaymentSaleForm !== 'function') return;
+        window.shgInitPaymentSaleForm(body);
+    }
+
     /* Payment History actions stay on this member page (dialog, not a new screen). */
     document.addEventListener('click', function (event) {
         var link = event.target.closest && event.target.closest('.js-payment-panel');
@@ -768,7 +777,11 @@
         modal.show();
         fetch(link.href, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
             .then(function (res) { return res.text(); })
-            .then(function (html) { body.innerHTML = html; })
+            .then(function (html) {
+                body.innerHTML = html;
+                // innerHTML does not run <script> — bind the sale calculator explicitly.
+                shgBindPaymentPanel(body);
+            })
             .catch(function () { body.innerHTML = '<p class="text-danger mb-0">Could not open this action. Try again.</p>'; });
     });
     document.addEventListener('submit', function (event) {
@@ -789,7 +802,10 @@
                     if (data && data.redirect) window.location.assign(data.redirect);
                 });
             }
-            return res.text().then(function (html) { body.innerHTML = html; });
+            return res.text().then(function (html) {
+                body.innerHTML = html;
+                shgBindPaymentPanel(body);
+            });
         }).catch(function () {
             body.innerHTML = '<p class="text-danger mb-0">Could not save. Try again.</p>';
         });
