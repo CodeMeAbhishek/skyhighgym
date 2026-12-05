@@ -101,12 +101,14 @@
 ### Configuration page
 - New URL: `/gym-configuration/` → `members:gym_configuration_settings`
 - New template: `members/templates/members/gym_configuration_settings.html`
-- 8 categorised sections matching GymOWL layout
+- Originally 8 categorised sections matching GymOWL layout
 - Header dropdown → **Configuration** now points to this page
+- **Update 2026-12-05:** slimmed to gym-wide allow switches only — see `53_configuration_ia.md`
 
 ### Gym Details page
 - Trimmed to brand/logo/contact/accent only
 - Shows info banner linking to Configuration page
+- **Update 2026-12-05:** must not write feature flags on POST (flag-wipe bug fixed)
 
 ### Accent color contrast fix
 - `brand.py`: `_relative_luminance()` + `gym_accent_text_color()` (WCAG 2.1)

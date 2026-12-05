@@ -148,13 +148,20 @@ created_at, updated_at
 - `EmployeeForm` uses `enctype="multipart/form-data"` and `request.FILES`
 - Employee form template: `members/templates/members/staff/employee_form.html` — 6 sections
 
-## GymProfileSettings (as of 2026-12-01)
+## GymProfileSettings (as of 2026-12-05)
 Singleton (pk=1). Fields:
 - Brand: `name`, `short_name`, `branch`, `address`, `contact`, `tagline`, `accent_color`, `logo`
 - Notifications: `notify_new_member`, `notify_membership_expiry`, `notify_payment_received`
-- Terms: `terms_and_conditions`, `attendance_followup_days`
-- Feature flags: `allow_back_date_invoice`, `allow_edit_member_profile`, `allow_delete_membership`, `allow_transfer_membership`, `allow_upgrade_membership`, `allow_freeze_membership`, `apply_gst`, `allow_change_package_start_date`, `allow_addon_days`, `allow_happy_hours`, `allow_delete_enquiry`, `allow_member_search_in_attendance`, `allow_push_fingerprint`, `allow_referral`
-- Pages: Gym Details (`/gym-details/`) for brand/logo only; Configuration (`/gym-configuration/`) for all feature flags
+- Attendance: `attendance_followup_days` (feeds Attendance hub “Need follow-up” KPI)
+- Feature flags (gym-wide allow/deny): `allow_back_date_invoice`, `allow_edit_member_profile`, `allow_delete_membership`, `allow_transfer_membership`, `allow_upgrade_membership`, `allow_freeze_membership` (mirror of MembershipSettings), `apply_gst`, `allow_change_package_start_date`, `allow_addon_days`, `allow_delete_enquiry`, `allow_member_search_in_attendance`, `allow_push_fingerprint`, `allow_referral`
+- Biometric automation (edited on Door access, not Configuration): `auto_enroll_new_members`, `auto_enroll_on_renewal`, `auto_block_on_expiry`, `device_block_grace_days`, `auto_block_on_freeze`, `auto_unblock_on_unfreeze`, `auto_enroll_on_transfer`, `auto_remove_on_member_delete`
+- Orphan / stub: `terms_and_conditions` on profile unused (invoice terms = `GymTaxSettings.terms_all`); `allow_happy_hours` hidden until pricing exists
+- Page ownership:
+  - **Gym Details** (`/gym-details/`) — brand/logo/contact/notifications only (must not write feature flags)
+  - **Configuration** (`/gym-configuration/`) — gym-wide allow switches + attendance follow-up days only
+  - **Tax & Invoice** — `GymTaxSettings.terms_all` + GSTIN/SAC/prefix/template
+  - **Membership Settings** — freeze min/max/fee/frequency + allow-freeze SSOT
+  - **Door access** (`/members/devices/`) — reader list + door automation card
 
 ## Accent color system (as of 2026-12-01)
 - `gym_manager/brand.py`: `_relative_luminance()` + `gym_accent_text_color()` (WCAG 2.1)
@@ -162,11 +169,11 @@ Singleton (pk=1). Fields:
 - Always use `{{ gym.accent_text_color }}` for text ON top of `{{ gym.accent_color }}` backgrounds
 - **Do NOT use CSS variable chains for accent text color on rows/cells** — write it directly as an inline `style` attribute. CSS variable two-hop chains (`--inv-brand-text: var(--inv-brand-text-override, #fff)`) failed in production leaving black-on-black text. Pattern: `style="color: {{ gym.accent_text_color|default:'#ffffff' }};"` on the `<tr>`; `th`/`td` inherit it since no CSS rule overrides color on those children.
 
-## Header dropdown (as of 2026-12-01)
-Top-right profile menu contains (for staff/superuser):
-- **Configuration** → `/gym-configuration/` (GymOWL parity)
+## Header dropdown (as of 2026-12-05)
+Top-right profile menu (settings managers / owners — staff without Lead.manage do not see owner settings):
+- **Configuration** → `/gym-configuration/` (gym-wide allow switches)
 - Analytics
-- Enquiry settings
+- Enquiry settings (owner/settings manager)
 - My Profile
 - Log Out
 
@@ -181,7 +188,7 @@ Top-right profile menu contains (for staff/superuser):
 - 836 existing local photos bulk-uploaded via `py -3 manage.py upload_photos_cloudinary`
 - New photos uploaded at point-of-capture via `members/utils/member_photos.py`
 
-## Navigation structure (as of 2026-12-01)
+## Navigation structure (as of 2026-12-05)
 ```
 Sidebar:
   Business Setting
@@ -190,12 +197,13 @@ Sidebar:
       Employee Attendance → /members/staff/attendance/
     Payments, Expense Management, ...
   Setting
-    Biometric            → superuser only
-    Gym Details          → brand/logo/contact
+    Door access          → /members/devices/ (readers + door automation)
+    Gym Details          → brand/logo/contact/notifications
+    Tax & Invoice, Membership Settings, Security (owner/settings manager)
     (Access Levels + User Access REMOVED from codebase entirely)
 
-Header dropdown:
-  Configuration          → /gym-configuration/ (feature flags)
+Header dropdown (settings managers / owners):
+  Configuration          → /gym-configuration/ (gym-wide allow switches)
   Analytics, Enquiry settings, My Profile, Log Out
 ```
 
@@ -230,7 +238,7 @@ Safety: `https://admin.gymowl.in` and local SHG only. No GymOWl save/delete/SMS/
 
 ## Docs audit context
 Files under `docs/audit/` carry the full gym management audit — reference them for feature decisions.
-Parity notes numbered 01–43+ in `docs/audit/10_SCREEN_PARITY/`.
+Parity notes numbered 01–53+ in `docs/audit/10_SCREEN_PARITY/`.
 
 ## Employee photos + documents (as of 2026-12-01)
 - Photos and ID proof (Aadhaar/PAN) stored on Cloudinary: `sky-high-gym/employees/photos/emp_{pk}` and `sky-high-gym/employees/id_proof/emp_{pk}_proof` (both `type='authenticated'`)
@@ -243,12 +251,25 @@ Parity notes numbered 01–43+ in `docs/audit/10_SCREEN_PARITY/`.
 - Success page: green banner if sent, orange warning if email failed; Copy + Send Email buttons both present
 - Link expires in 7 days
 
-## GymProfileSettings flag wiring status (as of 2026-12-01)
-All 13 `allow_*` flags are now wired (UI + server-side) except `allow_happy_hours` (no happy-hours pricing feature exists in SHG yet — flag is a stub):
-- `allow_back_date_invoice` → `min=today` on `payment_date`/`invoice_date` in `payment_extra_fields()`, `PaymentHistoryForm`, `UpgradeMembershipForm`
-- `allow_change_package_start_date` → `readonly` + `min=max=today` on `membership_start_date` in `MemberRegistrationPlanForm`; same on `renewal_start_date`/`pp_start_date` in `RenewalForm`
-- `allow_member_search_in_attendance` → member search input in `attendance_live.html` + `attendance_desk` view filters by name/phone/reg_no
-- Other flags wired in prior session: `allow_upgrade_membership`, `allow_addon_days`, `allow_transfer_membership`, `allow_delete_membership`, `allow_referral`, `allow_edit_member_profile`, `allow_delete_enquiry`
+## GymProfileSettings flag wiring status (as of 2026-12-05)
+All Configuration allow switches are wired (UI + server) except `allow_happy_hours` (hidden stub — no happy-hours pricing):
+- `allow_back_date_invoice` → `min=today` on payment/invoice dates when off
+- `allow_change_package_start_date` → locks package start on sale/renew forms when off
+- `allow_member_search_in_attendance` → hides search box **and** `attendance_desk` ignores `?search=` when off
+- `attendance_followup_days` → Attendance hub KPI “Need follow-up” (`attendance_followup_stats`)
+- `allow_delete_enquiry` → list UI + `LeadDeleteView` server 403 when off
+- `allow_freeze_membership` → SSOT `MembershipSettings` (Config + Membership Settings stay in sync)
+- `allow_push_fingerprint` → master gate for enroll/push; automation details on Door access
+- Other ops: `allow_upgrade_membership`, `allow_addon_days`, `allow_transfer_membership`, `allow_delete_membership`, `allow_referral`, `allow_edit_member_profile`, `apply_gst`
+- Door automation flags → `device_access.sync_member_reader_after_sale`, scheduled expiry blocks, freeze/unfreeze, transfer, member delete
+- Invoice terms → `GymTaxSettings.terms_all` via `_build_invoice_context` / `terms_for_program`
+
+## Configuration IA (as of 2026-12-05)
+- Config page sections: Member & membership · Sales & desk · Door access (push master only) · Attendance follow-up
+- Not on Config: terms editor, happy hours, biometric automation, GymOWl Employee SMS/Email/Data Hide
+- Gym Details POST must never rewrite absent feature-flag checkboxes (wiped gym settings before fix)
+- Tests: `members/tests/test_config_ssot.py`, `members/tests/test_config_wiring.py`
+- Parity note: `docs/audit/10_SCREEN_PARITY/53_configuration_ia.md`
 
 ## Dates (as of 2026-12-04)
 - App-wide display: `DATE_FORMAT` / `SHORT_DATE_FORMAT` = `d-m-Y` in `gym_manager/settings.py` (DD-MM-YYYY)
