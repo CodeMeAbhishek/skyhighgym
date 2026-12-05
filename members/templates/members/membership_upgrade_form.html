@@ -82,11 +82,20 @@
                 </div>
 
                 <div class="row g-3 mb-3">
+                    {% if can_apply_discount %}
                     <div class="col-md-4">
                         <label class="form-label" for="{{ form.discount_amount.id_for_label }}">{{ form.discount_amount.label }}</label>
                         {{ form.discount_amount }}
+                        {% if form.discount_amount.help_text %}<div class="form-text">{{ form.discount_amount.help_text }}</div>{% endif %}
                         {% if form.discount_amount.errors %}<div class="text-danger small">{{ form.discount_amount.errors }}</div>{% endif %}
                     </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="{{ form.coupon_code.id_for_label }}">{{ form.coupon_code.label }}</label>
+                        {{ form.coupon_code }}
+                        {% if form.coupon_code.help_text %}<div class="form-text">{{ form.coupon_code.help_text }}</div>{% endif %}
+                        {% if form.coupon_code.errors %}<div class="text-danger small">{{ form.coupon_code.errors }}</div>{% endif %}
+                    </div>
+                    {% endif %}
                     <div class="col-md-4">
                         <label class="form-label" for="{{ form.surcharge_amount.id_for_label }}">{{ form.surcharge_amount.label }}</label>
                         {{ form.surcharge_amount }}

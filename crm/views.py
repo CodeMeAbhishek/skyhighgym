@@ -356,7 +356,17 @@ class LeadDeleteView(LoginRequiredMixin, LeadPermissionMixin, DeleteView):
     """Delete lead"""
     model = Lead
     template_name = 'crm/lead_confirm_delete.html'
-    
+
+    def dispatch(self, request, *args, **kwargs):
+        from django.core.exceptions import PermissionDenied
+
+        from members.models import GymProfileSettings
+
+        profile = GymProfileSettings.load()
+        if not profile.allow_delete_enquiry:
+            raise PermissionDenied('Enquiry delete is turned off in Configuration.')
+        return super().dispatch(request, *args, **kwargs)
+
     def get_success_url(self):
         return reverse('crm:lead_list')
     

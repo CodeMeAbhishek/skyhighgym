@@ -6,28 +6,28 @@
 {% block extra_css %}
 <style>
   .renew-status-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
     gap: 0.75rem;
   }
   @media (max-width: 576px) {
     .renew-status-grid { grid-template-columns: 1fr; }
   }
   .renew-status-card {
-    border: 1px solid var(--border-color, #dee2e6);
+        border: 1px solid var(--border-color, #dee2e6);
     border-radius: 0.5rem;
     padding: 0.75rem 0.9rem;
     background: var(--bg-lighter, #fff);
   }
   .renew-status-card h3 {
-    font-size: 0.85rem;
-    font-weight: 600;
+        font-size: 0.85rem;
+        font-weight: 600;
     margin: 0 0 0.4rem;
   }
   .field-error, .invalid-feedback {
     color: #dc3545;
-    font-size: 0.875rem;
-  }
+        font-size: 0.875rem;
+    }
 </style>
 {% endblock %}
 
@@ -39,49 +39,49 @@
       <p class="text-muted mb-0">{{ member.name }}{% if member.reg_no %} · {{ member.reg_no }}{% endif %}</p>
       {% if sale_copy.header_blurb %}
       <p class="text-muted small mb-0 mt-1">{{ sale_copy.header_blurb }}</p>
-      {% endif %}
-    </div>
+                                {% endif %}
+                            </div>
     <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-sm btn-outline-secondary">
       <i class="fas fa-arrow-left" aria-hidden="true"></i> Back to member
     </a>
-  </div>
-
+                </div>
+            
   <div class="wizard-section">
     <h3 class="wizard-section-title">Current status</h3>
     <div class="renew-status-grid">
       <div class="renew-status-card">
         <h3>General Programme</h3>
-        {% if membership_status.active_gp %}
+                                            {% if membership_status.active_gp %}
           <span class="badge bg-success">Active</span>
           <div class="small text-muted mt-1">{{ membership_status.active_gp.0.plan }} · ends {{ membership_status.active_gp.0.end_date|date:"d-m-Y" }}</div>
-        {% elif membership_status.future_gp %}
+                                            {% elif membership_status.future_gp %}
           <span class="badge bg-info text-dark">Upcoming</span>
           <div class="small text-muted mt-1">Starts {{ membership_status.future_gp.0.start_date|date:"d-m-Y" }}</div>
-        {% elif membership_status.latest_expired_gp %}
+                                            {% elif membership_status.latest_expired_gp %}
           <span class="badge bg-secondary">Expired</span>
           <div class="small text-muted mt-1">Ended {{ membership_status.latest_expired_gp.end_date|date:"d-m-Y" }}</div>
-        {% else %}
+                                            {% else %}
           <span class="badge bg-light text-dark">None</span>
-        {% endif %}
-      </div>
+                                            {% endif %}
+                                        </div>
       <div class="renew-status-card">
         <h3>Personal Programme</h3>
-        {% if membership_status.active_pp %}
+                                            {% if membership_status.active_pp %}
           <span class="badge bg-success">Active</span>
           <div class="small text-muted mt-1">{{ membership_status.active_pp.0.plan }} · ends {{ membership_status.active_pp.0.end_date|date:"d-m-Y" }}</div>
-        {% elif membership_status.future_pp %}
+                                            {% elif membership_status.future_pp %}
           <span class="badge bg-info text-dark">Upcoming</span>
           <div class="small text-muted mt-1">Starts {{ membership_status.future_pp.0.start_date|date:"d-m-Y" }}</div>
-        {% elif membership_status.latest_expired_pp %}
+                                            {% elif membership_status.latest_expired_pp %}
           <span class="badge bg-secondary">Expired</span>
           <div class="small text-muted mt-1">Ended {{ membership_status.latest_expired_pp.end_date|date:"d-m-Y" }}</div>
-        {% else %}
+                                            {% else %}
           <span class="badge bg-light text-dark">None</span>
-        {% endif %}
-      </div>
-    </div>
-  </div>
-
+                                            {% endif %}
+                                        </div>
+                        </div>
+                    </div>
+                    
   <form method="post" novalidate enctype="multipart/form-data" class="js-busy-on-submit renewal-form" id="renewal-sale-form">
     {% csrf_token %}
     <div id="has-pp-flag" data-has-pp="{{ has_pp|yesno:'1,0' }}" class="d-none" aria-hidden="true"></div>
@@ -94,9 +94,9 @@
       {{ form.renewal_end_date }}
       {{ form.add_on_days }}
       {{ form.trainer }}
-      <input type="hidden" name="renew_gp" id="auto_renew_gp" value="">
-      <input type="hidden" name="renew_pp" id="auto_renew_pp" value="">
-      <input type="hidden" name="add_pp" id="auto_add_pp" value="">
+                    <input type="hidden" name="renew_gp" id="auto_renew_gp" value="">
+                    <input type="hidden" name="renew_pp" id="auto_renew_pp" value="">
+                    <input type="hidden" name="add_pp" id="auto_add_pp" value="">
       {{ form.pp_package }}
       {{ form.pp_plan }}
       {{ form.pp_start_date }}
@@ -110,13 +110,13 @@
       {{ form.rem_amount }}
       {{ form.payment_method }}
       {{ form.generate_invoice }}
-    </div>
-
+                    </div>
+                    
     {% if form.non_field_errors %}
     <div class="alert alert-danger">
       {% for error in form.non_field_errors %}{{ error }}{% endfor %}
-    </div>
-    {% endif %}
+                        </div>
+                                            {% endif %}
 
     {% include "members/_sale_member_profile.html" with form=form %}
 
@@ -126,27 +126,27 @@
         <label class="form-label" for="{{ form.invoice_date.id_for_label }}">{{ form.invoice_date.label }}</label>
         {{ form.invoice_date }}
         {% if form.invoice_date.errors %}<div class="field-error">{{ form.invoice_date.errors }}</div>{% endif %}
-      </div>
-      {% endif %}
+                                        </div>
+                                            {% endif %}
       {% if form.payment_date %}
       <div class="col-md-6">
         <label class="form-label" for="{{ form.payment_date.id_for_label }}">{{ form.payment_date.label }}</label>
         {{ form.payment_date }}
         {% if form.payment_date.errors %}<div class="field-error">{{ form.payment_date.errors }}</div>{% endif %}
-      </div>
-      {% endif %}
-    </div>
+                                        </div>
+                                            {% endif %}
+                                        </div>
 
     <div class="wizard-section">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <h2 class="wizard-section-title mb-0">Plans</h2>
         <button type="button" class="btn btn-sm btn-outline-secondary" id="saleClearPlans">Clear Selected</button>
-      </div>
+                                        </div>
       <div class="shg-sale-tabs" role="tablist" aria-label="Plan category">
         {% for tab in plan_tabs %}
         <button type="button" class="js-sale-tab{% if forloop.first %} is-active{% endif %}" data-category="{{ tab.key }}" role="tab" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}">{{ tab.label }}</button>
         {% endfor %}
-      </div>
+                                        </div>
       {% for tab in plan_tabs %}
       <div class="js-sale-tab-panel" data-category="{{ tab.key }}" {% if not forloop.first %}hidden{% endif %}>
         <div class="table-responsive">
@@ -174,7 +174,7 @@
                     <option value="">Select Trainer</option>
                     {% for t in sale_trainers %}
                     <option value="{{ t.pk }}">{{ t.name }}</option>
-                    {% endfor %}
+                                {% endfor %}
                   </select>
                 </td>
                 <td>₹{{ pkg.rack_rate }}</td>
@@ -187,23 +187,23 @@
               {% endfor %}
             </tbody>
           </table>
-        </div>
-      </div>
+                            </div>
+                        </div>
       {% endfor %}
       {% if form.package.errors %}<div class="field-error">{{ form.package.errors }}</div>{% endif %}
       {% if form.pp_package.errors %}<div class="field-error">{{ form.pp_package.errors }}</div>{% endif %}
       {% if form.renewal_start_date.errors %}<div class="field-error">{{ form.renewal_start_date.errors }}</div>{% endif %}
       {% if form.amount.errors %}<div class="field-error">{{ form.amount.errors }}</div>{% endif %}
       {% if form.pp_amount.errors %}<div class="field-error">{{ form.pp_amount.errors }}</div>{% endif %}
-    </div>
-
+                    </div>
+                    
     <div class="shg-sale-pay-grid">
       <div>
         <div class="wizard-section">
           <h2 class="wizard-section-title">Comment</h2>
           {{ form.notes }}
           {% if form.notes.errors %}<div class="field-error">{{ form.notes.errors }}</div>{% endif %}
-        </div>
+                        </div>
         <div class="wizard-section">
           <h2 class="wizard-section-title">Payment mode</h2>
           <div class="shg-sale-modes" id="salePayModes">
@@ -211,26 +211,26 @@
             <div class="form-check">
               <input class="form-check-input js-pay-mode" type="checkbox" value="{{ value }}" data-label="{{ label }}" id="mode_{{ value }}"{% if form.payment_method.value == value %} checked{% endif %}>
               <label class="form-check-label" for="mode_{{ value }}">{{ label }}</label>
-            </div>
+                                        </div>
             {% endfor %}
-          </div>
+                                        </div>
           <div id="saleModeAmounts" class="mt-3"></div>
           <input type="hidden" name="split-count" id="shgSplitCount" value="0">
           <div class="row g-3 mt-1" id="saleModeExtras">
             <div class="col-md-6" data-field="transaction_id">
               <label class="form-label" for="{{ form.transaction_id.id_for_label }}">{{ form.transaction_id.label }}</label>
               {{ form.transaction_id }}
-            </div>
+                                        </div>
             {% if form.bank_name %}<div class="col-md-6" data-field="bank_name"><label class="form-label" for="{{ form.bank_name.id_for_label }}">{{ form.bank_name.label }}</label>{{ form.bank_name }}{% if form.bank_name.errors %}<div class="field-error">{{ form.bank_name.errors }}</div>{% endif %}</div>{% endif %}
             {% if form.cheque_number %}<div class="col-md-6" data-field="cheque_number"><label class="form-label" for="{{ form.cheque_number.id_for_label }}">{{ form.cheque_number.label }}</label>{{ form.cheque_number }}{% if form.cheque_number.errors %}<div class="field-error">{{ form.cheque_number.errors }}</div>{% endif %}</div>{% endif %}
             {% if form.approve_code %}<div class="col-md-6" data-field="approve_code"><label class="form-label" for="{{ form.approve_code.id_for_label }}">{{ form.approve_code.label }}</label>{{ form.approve_code }}</div>{% endif %}
             {% if form.card_type %}<div class="col-md-6" data-field="card_type"><label class="form-label" for="{{ form.card_type.id_for_label }}">{{ form.card_type.label }}</label>{{ form.card_type }}</div>{% endif %}
             {% if form.upi_or_ref %}<div class="col-md-6" data-field="upi_or_ref"><label class="form-label" for="{{ form.upi_or_ref.id_for_label }}">{{ form.upi_or_ref.label }}</label>{{ form.upi_or_ref }}</div>{% endif %}
-          </div>
+                                        </div>
           {% if form.payment_method.errors %}<div class="field-error">{{ form.payment_method.errors }}</div>{% endif %}
-        </div>
-      </div>
-
+                        </div>
+                    </div>
+                    
       <aside class="shg-sale-totals" id="saleCalculator" aria-label="Sale totals">
         <div class="shg-sale-row"><span>Selected Plans Total</span><strong id="saleListTotal">₹0.00</strong></div>
         <div class="mb-2">
@@ -239,26 +239,26 @@
           <div class="shg-sale-input-affix">
             {{ form.discount_amount }}
             <span class="affix">₹</span>
-          </div>
+                        </div>
           {% if form.discount_amount.errors %}<div class="field-error">{{ form.discount_amount.errors }}</div>{% endif %}
           {% else %}
           <input type="text" class="form-control" value="0.00" disabled>
-          {% endif %}
-        </div>
+                                            {% endif %}
+                                        </div>
         <div class="mb-2">
           <label class="form-label mb-1" for="saleReverse">Subtotal</label>
           <div class="shg-sale-input-affix">
             <input type="number" class="form-control" id="saleReverse" min="0" step="0.01" value="0" inputmode="decimal">
             <span class="affix">₹</span>
-          </div>
-        </div>
+                            </div>
+                        </div>
         <div class="mb-2">
           <label class="form-label mb-1" for="saleSurchargePct">Surcharges</label>
           <div class="shg-sale-input-affix">
             <input type="number" class="form-control" id="saleSurchargePct" min="0" step="0.01" value="0">
             <span class="affix">%</span>
-          </div>
-        </div>
+                    </div>
+                        </div>
         <div class="shg-sale-row"><span>Payable Amount</span><strong id="salePayable">₹0.00</strong></div>
         {% if can_apply_discount %}
         <div class="mb-2 mt-2" id="saleCouponRow">
@@ -268,8 +268,8 @@
             <button type="button" class="btn btn-outline-secondary" id="saleCouponApply" disabled title="Applied on save">Apply</button>
           </div>
           {% if form.coupon_code.errors %}<div class="field-error">{{ form.coupon_code.errors }}</div>{% endif %}
-        </div>
-        {% endif %}
+                                        </div>
+                                    {% endif %}
         <div class="shg-sale-tax-box" id="saleTaxBox">
           <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <div class="form-check mb-0">
@@ -281,13 +281,13 @@
               <option value="{{ rate }}">{{ rate }}%</option>
               {% empty %}
               <option value="0">0%</option>
-              {% endfor %}
+                                {% endfor %}
             </select>
-          </div>
+                            </div>
           <div class="shg-sale-row"><span>CGST (<span id="saleCgstRate">0</span>%)</span><strong id="saleCgst">₹0.00</strong></div>
           <div class="shg-sale-row"><span>SGST (<span id="saleSgstRate">0</span>%)</span><strong id="saleSgst">₹0.00</strong></div>
           <div class="shg-sale-row"><span>Total Taxes (₹)</span><strong id="saleTaxTotal">₹0.00</strong></div>
-        </div>
+                        </div>
         <div class="shg-sale-row"><span>Amount Paid (₹)</span><strong id="salePaid">0</strong></div>
         <div class="shg-sale-row"><span>Remaining Amount</span><strong id="saleRemaining">₹0.00</strong></div>
         {% if form.rem_amount_due_date %}
@@ -295,21 +295,21 @@
           <label class="form-label mb-1" for="{{ form.rem_amount_due_date.id_for_label }}">Remaining Amount Due Date</label>
           {{ form.rem_amount_due_date }}
           {% if form.rem_amount_due_date.errors %}<div class="field-error">{{ form.rem_amount_due_date.errors }}</div>{% endif %}
-        </div>
-        {% endif %}
+                    </div>
+                                {% endif %}
         <div class="shg-sale-grand">
           <span class="label" id="saleGrandLabel">Total Amount</span>
           <span class="value"><span id="saleGrand">₹0</span><span class="tax-inc" id="saleTaxInc" hidden>(Tax Inc.)</span></span>
-        </div>
+                            </div>
       </aside>
     </div>
 
     <div class="shg-sale-actions">
       <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-outline-secondary">Cancel</a>
       <button type="submit" class="btn btn-primary is-waiting" id="saleSubmit" disabled>{{ sale_copy.submit_label }}</button>
-    </div>
-  </form>
-</div>
+                    </div>
+                </form>
+            </div>
 {% endblock %}
 
 {% block extrajs %}
@@ -320,10 +320,10 @@
   if (!form) return;
   var PACKAGE_META = {{ package_meta_json|safe }};
   var MODE_EXTRAS = {{ mode_extras_json|safe }};
-  var packageSelect = document.getElementById('id_renewal_package');
+    var packageSelect = document.getElementById('id_renewal_package');
   var ppPackage = document.getElementById('id_pp_renewal_package');
-  var planSelect = document.getElementById('id_renewal_plan');
-  var ppPlan = document.getElementById('id_pp_renewal_plan');
+    var planSelect = document.getElementById('id_renewal_plan');
+    var ppPlan = document.getElementById('id_pp_renewal_plan');
   var gpStart = document.getElementById('id_renewal_start_date');
   var gpEnd = document.getElementById('id_renewal_end_date');
   var ppStart = document.getElementById('id_pp_renewal_start_date');
@@ -367,23 +367,23 @@
     return result;
   }
   function calcEnd(packageId, startVal) {
-    var meta = PACKAGE_META[String(packageId)];
+        var meta = PACKAGE_META[String(packageId)];
     if (!meta || !startVal) return '';
     var parts = startVal.split('-');
     if (parts.length !== 3) return '';
     var startDate = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
     if (isNaN(startDate.getTime())) return '';
-    var endDate;
-    var value = parseInt(meta.duration_value, 10) || 1;
-    if (meta.duration_unit === 'DAYS') {
-      endDate = new Date(startDate.getTime());
-      endDate.setDate(endDate.getDate() + value);
-    } else if (meta.duration_unit === 'WEEKS') {
-      endDate = new Date(startDate.getTime());
-      endDate.setDate(endDate.getDate() + value * 7);
-    } else {
-      endDate = addMonths(startDate, value);
-    }
+        var endDate;
+        var value = parseInt(meta.duration_value, 10) || 1;
+        if (meta.duration_unit === 'DAYS') {
+            endDate = new Date(startDate.getTime());
+            endDate.setDate(endDate.getDate() + value);
+        } else if (meta.duration_unit === 'WEEKS') {
+            endDate = new Date(startDate.getTime());
+            endDate.setDate(endDate.getDate() + value * 7);
+        } else {
+            endDate = addMonths(startDate, value);
+        }
     return endDate.getFullYear() + '-' + pad(endDate.getMonth() + 1) + '-' + pad(endDate.getDate());
   }
   function hasExistingPp() {
@@ -539,7 +539,7 @@
         fillingDiscount = false;
       }
       base = reverse;
-    } else {
+            } else {
       discount = Math.max(0, money(discountEl));
       if (discount > list && list >= 0) {
         discount = 0;
@@ -628,9 +628,9 @@
       el.style.display = show ? '' : 'none';
       if (!show) {
         el.querySelectorAll('input, select, textarea').forEach(function (inp) { inp.value = ''; });
-      }
-    });
-  }
+                }
+            });
+        }
   function renderModeAmounts() {
     var box = document.getElementById('saleModeAmounts');
     var countEl = document.getElementById('shgSplitCount');

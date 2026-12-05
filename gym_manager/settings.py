@@ -614,6 +614,10 @@ WHATSAPP_AUTO_DAILY = _wa_auto in ('1', 'true', 'yes', 'on')
 # If set (comma-separated mobiles), auto job only messages these numbers (manual UI still full).
 WHATSAPP_TEST_PHONES = os.environ.get('WHATSAPP_TEST_PHONES', '').strip()
 
+# TextBee Android SIM SMS gateway (https://textbee.dev) — test / optional channel
+TEXTBEE_API_KEY = os.environ.get('TEXTBEE_API_KEY', '').strip()
+TEXTBEE_DEVICE_ID = os.environ.get('TEXTBEE_DEVICE_ID', '').strip()
+TEXTBEE_TIMEOUT = int(os.environ.get('TEXTBEE_TIMEOUT', '30') or 30)
 
 # Notification / role emails (recipients — not SMTP credentials)
 ADMIN_EMAIL = os.environ.get('ADMIN_EMAIL', 'skyhigh.gymfitness@gmail.com')

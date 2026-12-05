@@ -633,7 +633,7 @@ class PaymentHistoryForm(forms.ModelForm):
     coupon_code = forms.CharField(
         required=False,
         label='Coupon code',
-        help_text='Optional. Checked on save. Cash collected is not reduced.',
+        help_text='Optional. On save, reduces payable and records the discount (same as renew / new sale).',
         widget=forms.TextInput(attrs={
             'class': 'form-control',
             'placeholder': 'e.g. SUMMER25',
@@ -659,6 +659,7 @@ class PaymentHistoryForm(forms.ModelForm):
         self.is_adding = is_adding
         self._resolved_coupon = None
         self._coupon_discount = None
+        self._coupon_originals = None
         gym = GymProfileSettings.load()
         if not gym.allow_back_date_invoice:
             self.fields['payment_date'].widget.attrs['min'] = str(timezone.localdate())
@@ -725,21 +726,17 @@ class PaymentHistoryForm(forms.ModelForm):
         if not code or not self.is_adding:
             return cleaned
         from django.core.exceptions import ValidationError as DjangoValidationError
-        from members.utils.coupons import compute_discount, get_usable_coupon
+        from members.utils.coupons import apply_coupon_to_cleaned
 
         try:
-            coupon = get_usable_coupon(code)
-            base = (cleaned.get('amount') or 0) + (cleaned.get('rem_amount') or 0)
-            discount = compute_discount(coupon, base)
+            coupon, discount, originals = apply_coupon_to_cleaned(cleaned)
         except DjangoValidationError as exc:
             msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
             self.add_error('coupon_code', msg)
             return cleaned
-        cleaned['coupon_code'] = coupon.code
-        if not cleaned.get('discount_amount'):
-            cleaned['discount_amount'] = discount
         self._resolved_coupon = coupon
-        self._coupon_discount = cleaned.get('discount_amount') or discount
+        self._coupon_discount = discount
+        self._coupon_originals = originals
         return cleaned
 
     class Meta:
@@ -973,6 +970,9 @@ class RenewalForm(forms.Form):
 
         super().__init__(*args, **kwargs)
         self.member = member
+        self._resolved_coupon = None
+        self._coupon_discount = None
+        self._coupon_originals = None
         for name, field in payment_extra_fields().items():
             self.fields[name] = field
         for name, field in sale_profile_fields().items():
@@ -1104,6 +1104,21 @@ class RenewalForm(forms.Form):
                     'rem_amount_due_date',
                     'Required when remaining amount is greater than 0.',
                 )
+            # Coupon reduces payable before package floor check (same helpers as add payment / wizard).
+            code = (cleaned_data.get('coupon_code') or '').strip()
+            if code and cleaned_data.get('amount') not in (None, ''):
+                from django.core.exceptions import ValidationError as DjangoValidationError
+                from members.utils.coupons import apply_coupon_to_cleaned
+
+                try:
+                    coupon, discount, originals = apply_coupon_to_cleaned(cleaned_data)
+                except DjangoValidationError as exc:
+                    msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
+                    self.add_error('coupon_code', msg)
+                else:
+                    self._resolved_coupon = coupon
+                    self._coupon_discount = discount
+                    self._coupon_originals = originals
 
         from members.utils.package_pricing import (
             assert_above_floor,
@@ -1528,11 +1543,23 @@ class UpgradeMembershipForm(forms.Form):
         max_digits=10,
         decimal_places=2,
         initial=0,
+        help_text='Or use a coupon below — not both. Coupon replaces this value when applied.',
         widget=forms.NumberInput(attrs={
             'class': 'form-control',
             'step': '0.01',
             'min': '0',
             'id': 'id_upgrade_discount',
+        }),
+    )
+    coupon_code = forms.CharField(
+        required=False,
+        label='Coupon code',
+        help_text='Optional. Discount is calculated from the upgrade package list price.',
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g. SUMMER25',
+            'autocomplete': 'off',
+            'id': 'id_upgrade_coupon',
         }),
     )
     surcharge_amount = forms.DecimalField(
@@ -1640,6 +1667,8 @@ class UpgradeMembershipForm(forms.Form):
         self.membership = membership
         self.credit = credit
         self.member = member or (membership.member if membership is not None else None)
+        self._resolved_coupon = None
+        self._coupon_discount = None
         for name, field in sale_profile_fields().items():
             self.fields[name] = field
         today = timezone.localdate()
@@ -1699,7 +1728,23 @@ class UpgradeMembershipForm(forms.Form):
         if cleaned.get('surcharge_amount') is None:
             cleaned['surcharge_amount'] = Decimal('0.00')
         package = cleaned.get('package')
-        if package is not None:
+        code = (cleaned.get('coupon_code') or '').strip()
+        if code and package is not None:
+            from django.core.exceptions import ValidationError as DjangoValidationError
+            from members.utils.coupons import apply_coupon_discount_only
+            from members.utils.package_pricing import package_list_price
+
+            try:
+                coupon, discount = apply_coupon_discount_only(
+                    cleaned, package_list_price(package)
+                )
+            except DjangoValidationError as exc:
+                msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
+                self.add_error('coupon_code', msg)
+            else:
+                self._resolved_coupon = coupon
+                self._coupon_discount = discount
+        if package is not None and not self.errors.get('coupon_code'):
             from members.utils.package_pricing import assert_above_floor, package_floor_price, package_list_price
 
             floor_msg = assert_above_floor(
@@ -2714,6 +2759,9 @@ class MemberRegistrationPaymentForm(forms.Form):
     def __init__(self, *args, sale_list_total=None, sale_base_floor=None, apply_gst=None, **kwargs):
         self.sale_list_total = sale_list_total
         self.sale_base_floor = sale_base_floor
+        self._resolved_coupon = None
+        self._coupon_discount = None
+        self._coupon_originals = None
         super().__init__(*args, **kwargs)
         for name, field in payment_extra_fields().items():
             self.fields[name] = field
@@ -2746,22 +2794,18 @@ class MemberRegistrationPaymentForm(forms.Form):
         code = (cleaned.get('coupon_code') or '').strip()
         if code:
             from django.core.exceptions import ValidationError as DjangoValidationError
-            from members.utils.coupons import apply_coupon_to_amounts, get_usable_coupon
+            from members.utils.coupons import apply_coupon_to_cleaned
 
             try:
-                coupon = get_usable_coupon(code)
-                new_amount, new_rem, discount = apply_coupon_to_amounts(
-                    coupon, cleaned.get('amount'), cleaned.get('rem_amount')
-                )
+                coupon, discount, originals = apply_coupon_to_cleaned(cleaned)
             except DjangoValidationError as exc:
                 msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
                 self.add_error('coupon_code', msg)
                 return cleaned
-            cleaned['amount'] = new_amount
-            cleaned['rem_amount'] = new_rem
-            cleaned['coupon_code'] = coupon.code
-            cleaned['discount_amount'] = discount
-            discount = cleaned['discount_amount'] or Decimal('0')
+            self._resolved_coupon = coupon
+            self._coupon_discount = discount
+            self._coupon_originals = originals
+            discount = cleaned.get('discount_amount') or Decimal('0')
 
         floor = getattr(self, 'sale_base_floor', None)
         if floor is not None and list_total is not None:

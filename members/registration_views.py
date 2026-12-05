@@ -235,8 +235,13 @@ def member_registration_wizard(request):
             cleaned.update(plan_form.cleaned_data)
             cleaned.update(payment_form.cleaned_data)
             if not can_apply_discount:
-                cleaned['discount_amount'] = None
-                cleaned['coupon_code'] = ''
+                from members.utils.coupons import revert_coupon_on_cleaned
+                revert_coupon_on_cleaned(
+                    cleaned, getattr(payment_form, '_coupon_originals', None)
+                )
+                payment_form._resolved_coupon = None
+                payment_form._coupon_discount = None
+                payment_form._coupon_originals = None
             try:
                 # Push to readers runs inside create when auto_enroll_new_members is on.
                 _member, redirect_url = create_member_from_cleaned_data(

@@ -1884,11 +1884,38 @@ def _payment_sale_context(request):
     return ctx
 
 
-def _strip_payment_discount(request, cleaned):
+def _strip_payment_discount(request, cleaned, form=None):
+    """Drop coupon/manual discount when the user lacks PaymentHistory.discount."""
     if has_model_permission(request.user, 'PaymentHistory', 'discount'):
         return
-    cleaned['discount_amount'] = None
-    cleaned['coupon_code'] = ''
+    from members.utils.coupons import revert_coupon_on_cleaned
+
+    originals = getattr(form, '_coupon_originals', None) if form is not None else None
+    revert_coupon_on_cleaned(cleaned, originals)
+    if form is not None:
+        form._resolved_coupon = None
+        form._coupon_discount = None
+        form._coupon_originals = None
+
+
+def _apply_cleaned_money_fields(payment, cleaned):
+    """
+    Copy payable fields from cleaned_data onto the payment instance.
+
+    ModelForm._post_clean already wrote values during is_valid(); after a
+    permission strip we must re-sync so save() does not keep the discounted amount.
+    """
+    if 'amount' in cleaned:
+        payment.amount = cleaned.get('amount')
+    if 'rem_amount' in cleaned:
+        rem = cleaned.get('rem_amount')
+        payment.rem_amount = 0 if rem in (None, '') else rem
+    if 'discount_amount' in cleaned:
+        payment.discount_amount = cleaned.get('discount_amount')
+    if 'coupon_code' in cleaned:
+        payment.coupon_code = cleaned.get('coupon_code') or ''
+        if not payment.coupon_code:
+            payment.coupon = None
 
 
 def _payment_seed(payment):
@@ -1967,7 +1994,7 @@ def edit_payment(request, pk, payment_pk):
                         messages.success(request, "Payment record updated and merged with existing payment for the same date.")
                     else:
                         # No other regular payment on this date, save as normal
-                        _strip_payment_discount(request, form.cleaned_data)
+                        _strip_payment_discount(request, form.cleaned_data, form=form)
                         form.save()
                         payment.refresh_from_db()
 
@@ -2245,11 +2272,12 @@ def add_payment(request, pk):
         form = PaymentHistoryForm(request.POST, member=member, is_adding=True)
         if form.is_valid():
             try:
-                _strip_payment_discount(request, form.cleaned_data)
+                _strip_payment_discount(request, form.cleaned_data, form=form)
                 # Create new payment
                 payment = form.save(commit=False)
                 payment.member = member
                 payment.created_by = request.user
+                _apply_cleaned_money_fields(payment, form.cleaned_data)
                 if payment.rem_amount in [None, '']:
                     payment.rem_amount = 0
                 
@@ -2271,7 +2299,7 @@ def add_payment(request, pk):
                 
                 coupon = getattr(form, '_resolved_coupon', None)
                 discount = getattr(form, '_coupon_discount', None)
-                if coupon and discount is not None and has_model_permission(request.user, 'PaymentHistory', 'discount'):
+                if coupon and discount is not None:
                     from members.utils.coupons import stamp_payment_coupon
                     stamp_payment_coupon(payment, coupon, discount)
                 
@@ -2598,8 +2626,7 @@ def renew_member(request, pk):
 
                     # Strip discount/coupon if user lacks permission (server-side guard)
                     if not _can_apply_discount:
-                        form.cleaned_data['discount_amount'] = None
-                        form.cleaned_data['coupon_code'] = ''
+                        _strip_payment_discount(request, form.cleaned_data, form=form)
 
                     selected_program = form.cleaned_data.get('program_selection', 'GP')
                     invoice_payment = None
@@ -2634,20 +2661,9 @@ def renew_member(request, pk):
                         transaction_id = form.cleaned_data.get('transaction_id', '')
                         notes = form.cleaned_data.get('notes', '')
 
-                    renewal_coupon = None
-                    renewal_discount = None
-                    coupon_code_raw = (form.cleaned_data.get('coupon_code') or '').strip()
-                    if coupon_code_raw and selected_program == 'GP' and amount not in [None, '', 0]:
-                        from django.core.exceptions import ValidationError as DjangoValidationError
-                        from members.utils.coupons import apply_coupon_to_amounts, get_usable_coupon
-                        try:
-                            renewal_coupon = get_usable_coupon(coupon_code_raw)
-                            amount, rem_amount, renewal_discount = apply_coupon_to_amounts(
-                                renewal_coupon, amount, rem_amount
-                            )
-                        except DjangoValidationError as exc:
-                            msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
-                            raise _SaleAbort(msg) from exc
+                    # Coupon already applied in RenewalForm.clean (SSOT helpers).
+                    renewal_coupon = getattr(form, '_resolved_coupon', None)
+                    renewal_discount = getattr(form, '_coupon_discount', None)
 
                     from members.utils.member_create import next_invoice_number
 
@@ -4198,6 +4214,9 @@ def upgrade_membership(request, pk, membership_pk):
             from members.sale_profile import apply_member_sale_profile
             apply_member_sale_profile(member, form.cleaned_data, request.FILES)
 
+            if not has_model_permission(request.user, 'PaymentHistory', 'discount'):
+                _strip_payment_discount(request, form.cleaned_data, form=form)
+
             package = form.cleaned_data['package']
             selected_price = package.rack_rate or Decimal('0')
             discount = form.cleaned_data.get('discount_amount') or Decimal('0')
@@ -4255,6 +4274,11 @@ def upgrade_membership(request, pk, membership_pk):
                 notes=notes or note_line,
                 created_by=request.user,
             )
+            upgrade_coupon = getattr(form, '_resolved_coupon', None)
+            upgrade_discount = getattr(form, '_coupon_discount', None)
+            if upgrade_coupon and upgrade_discount is not None:
+                from members.utils.coupons import stamp_payment_coupon
+                stamp_payment_coupon(payment, upgrade_coupon, upgrade_discount)
             payment.save()
             from members.utils.invoice_lines import create_invoice_lines, line_spec_from_period
             create_invoice_lines(
@@ -4347,6 +4371,7 @@ def upgrade_membership(request, pk, membership_pk):
         'form': form,
         'credit': credit,
         'paid_total': None,
+        'can_apply_discount': has_model_permission(request.user, 'PaymentHistory', 'discount'),
         'package_meta_json': json.dumps(package_meta),
         'packages_by_category': packages_by_category(
             form.fields['package'].queryset, selected_id=selected_pkg
@@ -4732,6 +4757,12 @@ def membership_settings(request):
         except (InvalidOperation, TypeError, ValueError):
             settings_obj.default_freeze_fee = Decimal('0')
         settings_obj.save()
+        # Keep GymProfileSettings mirror in sync (Configuration checkbox + brand flags).
+        from members.models import GymProfileSettings
+        profile = GymProfileSettings.load()
+        if profile.allow_freeze_membership != settings_obj.allow_freeze_membership:
+            profile.allow_freeze_membership = settings_obj.allow_freeze_membership
+            profile.save(update_fields=['allow_freeze_membership', 'updated_at'])
         messages.success(request, 'Membership freeze settings saved.')
         return redirect('members:membership_settings')
 
@@ -4920,27 +4951,8 @@ def gym_details_settings(request):
         profile.notify_new_member = bool(request.POST.get('notify_new_member'))
         profile.notify_membership_expiry = bool(request.POST.get('notify_membership_expiry'))
         profile.notify_payment_received = bool(request.POST.get('notify_payment_received'))
-        try:
-            profile.attendance_followup_days = max(1, int(request.POST.get('attendance_followup_days') or 7))
-        except (ValueError, TypeError):
-            profile.attendance_followup_days = 7
-        # Feature flags — checkboxes (absent = False)
-        def _flag(name):
-            return bool(request.POST.get(name))
-        profile.allow_back_date_invoice = _flag('allow_back_date_invoice')
-        profile.allow_edit_member_profile = _flag('allow_edit_member_profile')
-        profile.allow_delete_membership = _flag('allow_delete_membership')
-        profile.allow_transfer_membership = _flag('allow_transfer_membership')
-        profile.allow_upgrade_membership = _flag('allow_upgrade_membership')
-        profile.allow_freeze_membership = _flag('allow_freeze_membership')
-        profile.apply_gst = _flag('apply_gst')
-        profile.allow_change_package_start_date = _flag('allow_change_package_start_date')
-        profile.allow_addon_days = _flag('allow_addon_days')
-        profile.allow_happy_hours = _flag('allow_happy_hours')
-        profile.allow_delete_enquiry = _flag('allow_delete_enquiry')
-        profile.allow_member_search_in_attendance = _flag('allow_member_search_in_attendance')
-        profile.allow_push_fingerprint = _flag('allow_push_fingerprint')
-        profile.allow_referral = _flag('allow_referral')
+        # Feature flags live only on Configuration — never rewrite them from Gym Details
+        # (this form has no flag checkboxes; treating absent POST as False wiped gym settings).
         if request.POST.get('clear_logo') in ('1', 'on', 'true', 'yes'):
             if profile.logo:
                 profile.logo.delete(save=False)
@@ -4962,7 +4974,7 @@ def gym_details_settings(request):
 @require_http_methods(['GET', 'POST'])
 def gym_configuration_settings(request):
     """Feature-flag configuration page (GymOWL Configuration parity). Accessible from header dropdown."""
-    from members.models import GymProfileSettings, GymTaxSettings
+    from members.models import GymProfileSettings, GymTaxSettings, MembershipSettings
 
     from members.utils.owner_export import require_gym_settings_manager
 
@@ -4970,6 +4982,7 @@ def gym_configuration_settings(request):
 
     profile = GymProfileSettings.load()
     tax = GymTaxSettings.load()
+    membership_settings = MembershipSettings.load()
 
     if request.method == 'POST':
         def _flag(name):
@@ -4988,27 +5001,32 @@ def gym_configuration_settings(request):
         profile.allow_delete_membership = _flag('allow_delete_membership')
         profile.allow_transfer_membership = _flag('allow_transfer_membership')
         profile.allow_upgrade_membership = _flag('allow_upgrade_membership')
-        profile.allow_freeze_membership = _flag('allow_freeze_membership')
+        # Freeze gate SSOT = MembershipSettings (used by freeze view + kebab)
+        membership_settings.allow_freeze_membership = _flag('allow_freeze_membership')
+        membership_settings.save(update_fields=['allow_freeze_membership', 'updated_at'])
+        profile.allow_freeze_membership = membership_settings.allow_freeze_membership
         profile.apply_gst = _flag('apply_gst')
         profile.allow_change_package_start_date = _flag('allow_change_package_start_date')
         profile.allow_addon_days = _flag('allow_addon_days')
         profile.allow_happy_hours = _flag('allow_happy_hours')
         profile.allow_delete_enquiry = _flag('allow_delete_enquiry')
         profile.allow_member_search_in_attendance = _flag('allow_member_search_in_attendance')
-        profile.allow_push_fingerprint = _flag('allow_push_fingerprint')
+        push_on = _flag('allow_push_fingerprint')
+        profile.allow_push_fingerprint = push_on
         profile.allow_referral = _flag('allow_referral')
-        # Biometric automation flags
-        profile.auto_enroll_new_members = _flag('auto_enroll_new_members')
-        profile.auto_enroll_on_renewal = _flag('auto_enroll_on_renewal')
-        profile.auto_block_on_expiry = _flag('auto_block_on_expiry')
-        try:
-            profile.device_block_grace_days = max(0, int(request.POST.get('device_block_grace_days') or 0))
-        except (ValueError, TypeError):
-            profile.device_block_grace_days = 0
-        profile.auto_block_on_freeze = _flag('auto_block_on_freeze')
-        profile.auto_unblock_on_unfreeze = _flag('auto_unblock_on_unfreeze')
-        profile.auto_enroll_on_transfer = _flag('auto_enroll_on_transfer')
-        profile.auto_remove_on_member_delete = _flag('auto_remove_on_member_delete')
+        # Automation inputs are omitted when push is off — preserve prior auto_* values.
+        if push_on:
+            profile.auto_enroll_new_members = _flag('auto_enroll_new_members')
+            profile.auto_enroll_on_renewal = _flag('auto_enroll_on_renewal')
+            profile.auto_block_on_expiry = _flag('auto_block_on_expiry')
+            try:
+                profile.device_block_grace_days = max(0, int(request.POST.get('device_block_grace_days') or 0))
+            except (ValueError, TypeError):
+                profile.device_block_grace_days = 0
+            profile.auto_block_on_freeze = _flag('auto_block_on_freeze')
+            profile.auto_unblock_on_unfreeze = _flag('auto_unblock_on_unfreeze')
+            profile.auto_enroll_on_transfer = _flag('auto_enroll_on_transfer')
+            profile.auto_remove_on_member_delete = _flag('auto_remove_on_member_delete')
         profile.save()
         messages.success(request, 'Configuration saved.')
         return redirect('members:gym_configuration_settings')
@@ -5016,6 +5034,7 @@ def gym_configuration_settings(request):
     return render(request, 'members/gym_configuration_settings.html', {
         'profile': profile,
         'tax_terms_all': tax.terms_all,
+        'membership_settings': membership_settings,
     })
 
 

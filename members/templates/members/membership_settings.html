@@ -19,6 +19,7 @@
             <p class="small text-muted mb-3">
                 When freeze is allowed, staff can pause a membership from the member profile.
                 On unfreeze (or auto-unfreeze), the end date extends by calendar days actually frozen.
+                The allow-freeze switch is the same as <a href="{% url 'members:gym_configuration_settings' %}">Configuration</a>.
             </p>
             <form method="post" class="js-busy-on-submit" autocomplete="off">
                 {% csrf_token %}

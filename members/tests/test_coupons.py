@@ -82,6 +82,54 @@ class CouponHubTests(TestCase):
         self.assertEqual(payment.coupon_code, 'FLAT100')
         self.assertEqual(coupon.redemption_count(), 1)
 
+    def test_add_payment_coupon_stripped_without_discount_permission(self):
+        """Staff without PaymentHistory.discount keep full amount; coupon not stamped."""
+        from members.models import Role, UserRole
+
+        coupon = Coupon.objects.create(
+            code='NOPRIV',
+            discount_type=Coupon.DISCOUNT_FLAT,
+            value=Decimal('100'),
+            max_redemptions=5,
+            valid_until=self.today + timedelta(days=10),
+            status=Coupon.STATUS_ACTIVE,
+        )
+        staff = User.objects.create_user('coupon_staff', 's@example.com', 'pass', is_staff=True)
+        role, _ = Role.objects.get_or_create(name='Staff')
+        UserRole.objects.get_or_create(user=staff, role=role)
+        # Ensure Staff cannot apply discount (view payments only).
+        perms = dict(role.permissions or {})
+        perms['PaymentHistory'] = {
+            **(perms.get('PaymentHistory') or {}),
+            'view': True,
+            'add': True,
+            'change': True,
+            'discount': False,
+        }
+        role.permissions = perms
+        role.save(update_fields=['permissions'])
+
+        self.client.force_login(staff)
+        resp = self.client.post(
+            reverse('members:add_payment', args=[self.member.pk]),
+            {
+                'payment_date': self.today.isoformat(),
+                'amount': '1000',
+                'rem_amount': '0',
+                'payment_type': 'GYM',
+                'payment_method': 'CASH',
+                'transaction_id': '',
+                'notes': '',
+                'coupon_code': 'NOPRIV',
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        payment = PaymentHistory.objects.get(member=self.member)
+        self.assertEqual(payment.amount, Decimal('1000.00'))
+        self.assertFalse(payment.discount_amount)
+        self.assertIsNone(payment.coupon_id)
+        self.assertEqual(coupon.redemption_count(), 0)
+
     def test_percentage_helper_and_report(self):
         coupon = Coupon.objects.create(
             code='PCT10',

@@ -338,10 +338,13 @@ def create_member_from_cleaned_data(
         code = (cleaned.get('coupon_code') or '').strip()
         discount_raw = cleaned.get('discount_amount')
         if code and discount_raw not in (None, ''):
-            from members.models import Coupon
-            from members.utils.coupons import stamp_payment_coupon
+            from django.core.exceptions import ValidationError as DjangoValidationError
+            from members.utils.coupons import get_usable_coupon, stamp_payment_coupon
 
-            coupon = Coupon.objects.filter(code__iexact=code).first()
+            try:
+                coupon = get_usable_coupon(code)
+            except DjangoValidationError:
+                coupon = None
             if coupon:
                 stamp_payment_coupon(payment, coupon, Decimal(str(discount_raw)))
         payment.save()
