@@ -35,10 +35,9 @@ def _can_mark_attendance(user):
 
 
 def _can_export_attendance(user):
-    return (
-        has_model_permission(user, 'AttendanceRecord', 'export')
-        or has_model_permission(user, 'Member', 'export')
-    )
+    from members.utils.owner_export import is_gym_owner_exporter
+
+    return is_gym_owner_exporter(user)
 
 
 def _parse_date(raw, default=None):

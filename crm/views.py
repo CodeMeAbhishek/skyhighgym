@@ -1087,8 +1087,16 @@ def _apply_lead_list_filters(queryset, request):
 
 @login_required
 def lead_export(request):
-    """Export leads to Excel"""
-    require_lead_permission(request.user, 'export')
+    """Export leads to Excel — owners/developers only, OTP to owner emails."""
+    from members.utils.owner_export import gate_owner_otp_file_export, is_gym_owner_exporter
+    from django.core.exceptions import PermissionDenied
+
+    if not is_gym_owner_exporter(request.user):
+        raise PermissionDenied('Only gym owners can export enquiry data.')
+    gated = gate_owner_otp_file_export(request)
+    if gated is not None:
+        return gated
+
     from openpyxl import Workbook
     from django.http import HttpResponse
     
@@ -1252,8 +1260,16 @@ def follow_up_queue(request):
 
 @login_required
 def follow_up_export(request):
-    """Generate XLS Report for Follow Up queue (GymOWl parity)."""
-    require_lead_permission(request.user, 'export')
+    """Generate XLS Report for Follow Up queue — owners/developers + owner OTP."""
+    from members.utils.owner_export import gate_owner_otp_file_export, is_gym_owner_exporter
+    from django.core.exceptions import PermissionDenied
+
+    if not is_gym_owner_exporter(request.user):
+        raise PermissionDenied('Only gym owners can export follow-up data.')
+    gated = gate_owner_otp_file_export(request)
+    if gated is not None:
+        return gated
+
     from openpyxl import Workbook
     from crm.services.followup_queue import build_followup_rows
 

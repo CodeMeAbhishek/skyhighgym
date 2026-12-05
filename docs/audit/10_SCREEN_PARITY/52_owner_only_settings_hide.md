@@ -29,8 +29,10 @@ Owner review: Notion page “Sky High Gym — Owner review: what staff should no
 | My Profile → Change password | **Owner-only** (staff cannot reset their own password in-app) |
 | Enquiry analytics | `Lead.view` |
 | Member Biometric tab / Push-Block | Desk ops |
-| Analytics, Members, Attendance, Reports (view) | Unchanged |
-| Report Excel downloads | Already owner + OTP |
+| Analytics, Members, Attendance, Reports (view) | Unchanged — page view OK for desk |
+| All report / analytics Excel+CSV buttons | **Owners + developers only**; download via owner-inbox OTP |
+| Membership Analytics Excel/CSV | Same gate (`is_gym_owner_exporter` + `gate_owner_otp_file_export`) |
+| CRM lead / follow-up XLS export | Same — hidden from staff UI; 403 on URL |
 
 ### Helper
 
@@ -43,3 +45,5 @@ Owner review: Notion page “Sky High Gym — Owner review: what staff should no
 - [x] Owner still opens those URLs (200)
 - [x] Staff still opens member list
 - [ ] Live Sachin hard-refresh after deploy (confirm no Setting teaser / no Configuration in header)
+- [ ] Live Sachin on Membership Analytics: no Excel/CSV buttons; `?format=csv` → 403
+- [ ] Owner: Excel/CSV → OTP to owner emails → download after verify

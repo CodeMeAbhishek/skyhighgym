@@ -1,8 +1,10 @@
 {% extends 'crm/base_crm.html' %}
+{% load members_extras %}
 
 {% block crm_title %}Follow Up{% endblock %}
 
 {% block crm_content %}
+{% can_owner_export request.user as can_export_followups %}
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <h1 class="mb-0">Follow Up</h1>
 </div>
@@ -79,9 +81,11 @@
             <input type="search" name="search" id="fuSearch" class="form-control" placeholder="Search" value="{{ filters.search }}" autocomplete="off">
         </div>
     </form>
+    {% if can_export_followups %}
     <a href="{% url 'crm:follow_up_export' %}?{{ request.GET.urlencode }}" class="btn btn-outline-success btn-sm">
         <i class="fas fa-download me-1" aria-hidden="true"></i> Generate XLS Report
     </a>
+    {% endif %}
 </div>
 
 <h3 class="h5 mb-3">Total Follow Ups ({{ total_count }})</h3>

@@ -82,7 +82,24 @@ class MembershipAnalyticsTests(TestCase):
         self.assertContains(resp, 'Top package this period')
         self.assertContains(resp, 'Last 30 days')
 
-    def test_export_csv(self):
+    def test_export_csv_requires_owner_otp(self):
+        # Superuser sees buttons but must pass OTP before stream
+        page = self.client.get(reverse('members:membership_analytics'))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'CSV')
+        denied = self.client.get(
+            reverse('members:membership_analytics'),
+            {'format': 'csv'},
+        )
+        self.assertEqual(denied.status_code, 302)
+        self.assertIn('/reports/export-otp/', denied.url)
+
+        from django.utils import timezone
+
+        session = self.client.session
+        session['report_export_authorized'] = True
+        session['report_export_auth_time'] = timezone.now().isoformat()
+        session.save()
         resp = self.client.get(
             reverse('members:membership_analytics'),
             {'format': 'csv'},
@@ -91,3 +108,35 @@ class MembershipAnalyticsTests(TestCase):
         body = resp.content.decode('utf-8')
         self.assertIn('Package Name', body)
         self.assertIn('Monthly General', body)
+
+    def test_staff_cannot_see_or_download_analytics_export(self):
+        from members.enhanced_permissions import (
+            assign_role_for_employee,
+            force_sync_job_role_permissions,
+            seed_job_role_roles,
+        )
+        from members.models import Employee
+
+        seed_job_role_roles()
+        force_sync_job_role_permissions()
+        staff = User.objects.create_user(
+            'ma_staff', email='ma_staff@test.com', password='pass', is_staff=True,
+        )
+        emp = Employee.objects.create(
+            name='MA Staff',
+            phone='+919911100001',
+            email='ma_staff@test.com',
+            job_roles=[Employee.JOB_SALES_CONSULTANT],
+            user=staff,
+        )
+        assign_role_for_employee(emp)
+        self.client.force_login(staff)
+        page = self.client.get(reverse('members:membership_analytics'))
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, 'format=csv')
+        self.assertNotContains(page, '>CSV<')
+        denied = self.client.get(
+            reverse('members:membership_analytics'),
+            {'format': 'csv'},
+        )
+        self.assertEqual(denied.status_code, 403)

@@ -1,5 +1,6 @@
 {% extends 'crm/base_crm.html' %}
 {% load static %}
+{% load members_extras %}
 
 {% block title %}Enquiry analytics - {{ gym.short_name }}{% endblock %}
 
@@ -109,11 +110,14 @@
 {% block crm_content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h1><i class="fas fa-chart-bar me-2"></i> Enquiry analytics</h1>
+    {% can_owner_export request.user as can_export_leads %}
+    {% if can_export_leads %}
     <div>
         <a href="{% url 'crm:lead_export' %}" class="btn btn-outline-success">
             <i class="fas fa-download me-2"></i> Export Data
         </a>
     </div>
+    {% endif %}
 </div>
 
 <!-- Date Range Filter -->

@@ -21,17 +21,21 @@ AUTH_TTL_MINUTES = 5
 
 def is_gym_owner_exporter(user) -> bool:
     """
-    True only for gym owners who may see download UI and start OTP.
+    True for users who may see download UI and start OTP-gated file exports.
 
-    - Django superuser excluding MacWin developer accounts
-    - Or explicit RBAC role ``Gym Owner``
+    - Gym owners (Django superuser, or RBAC ``Gym Owner``)
+    - MacWin developer accounts (UI only; OTP still emails owner inboxes)
+
+    Desk staff never qualify even with PaymentHistory.export / Member.export.
     """
     if not user or not getattr(user, 'is_authenticated', False):
         return False
     try:
         from gym_manager.brand import is_developer_account
 
-        if user.is_superuser and not is_developer_account(user):
+        if is_developer_account(user):
+            return True
+        if user.is_superuser:
             return True
     except Exception:
         if getattr(user, 'is_superuser', False):

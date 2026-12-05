@@ -34,13 +34,10 @@ def _can_view(user) -> bool:
 
 
 def _can_export(user) -> bool:
-    return (
-        user.is_superuser
-        or has_model_permission(user, 'PaymentHistory', 'export')
-        or has_model_permission(user, 'Member', 'export')
-        or has_model_permission(user, 'PaymentHistory', 'view')
-        or has_model_permission(user, 'MembershipPackage', 'view')
-    )
+    """Excel/CSV: owners + developers only (OTP still required to stream)."""
+    from members.utils.owner_export import is_gym_owner_exporter
+
+    return is_gym_owner_exporter(user)
 
 
 @login_required
@@ -93,6 +90,11 @@ def membership_analytics(request):
     if fmt in {'xlsx', 'csv'}:
         if not _can_export(request.user):
             raise PermissionDenied('You do not have permission to export membership analytics.')
+        from members.utils.owner_export import gate_owner_otp_file_export
+
+        gated = gate_owner_otp_file_export(request)
+        if gated is not None:
+            return gated
         headers = [
             'Package ID',
             'Package Name',
