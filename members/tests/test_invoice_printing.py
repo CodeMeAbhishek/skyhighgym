@@ -110,8 +110,11 @@ class InvoicePrintingTests(TestCase):
         ctx = _build_invoice_context(payment)
         html = render_to_string('members/_invoice_document.html', ctx)
 
-        self.assertNotIn('GST No', html)
-        self.assertNotIn('GST NO', html)
+        # Gym GSTIN prints when set; CGST/SGST stay off the face and payment log.
+        from gym_manager.brand import gym_gstin
+        if gym_gstin():
+            self.assertIn('GST No', html)
+            self.assertIn(gym_gstin(), html)
         self.assertNotIn('CGST', html)
         self.assertNotIn('SGST', html)
         self.assertNotIn('Tax Invoice', html)

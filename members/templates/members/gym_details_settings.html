@@ -152,12 +152,40 @@
             </div>
         </div>
 
+        <div class="card shadow-sm border-0 mt-3">
+            <div class="card-header">
+                <h2 class="h6 mb-0 text-light">GST No.</h2>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted mb-2">
+                    Printed on invoices under Bill from. Edit under
+                    <a href="{% url 'members:tax_invoice_settings' %}">Invoice</a>.
+                </p>
+                {% if tax_gstin %}
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="font-monospace fw-semibold">{{ tax_gstin }}</span>
+                    <a class="btn btn-sm btn-outline-secondary" href="{% url 'members:tax_invoice_settings' %}">
+                        Edit in Invoice
+                    </a>
+                </div>
+                {% else %}
+                <div class="shg-gym-details-preview">
+                    <div class="shg-empty-hint" role="status">
+                        No GSTIN set. Add one under
+                        <a href="{% url 'members:tax_invoice_settings' %}">Invoice</a>
+                        to print GST No on bills.
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
         <div class="card shadow-sm border-0 mt-3 shg-gym-details-preview">
             <div class="card-header">
                 <h2 class="h6 mb-0 text-light">Bill-from preview</h2>
             </div>
             <div class="card-body">
-                {% if form_name or form_address or form_contact %}
+                {% if form_name or form_address or form_contact or tax_gstin %}
                 <div class="fw-semibold">{{ form_name|default:gym.name }}</div>
                 {% if form_address %}
                 <div class="small" style="white-space: pre-line;">{{ form_address }}</div>
@@ -168,6 +196,9 @@
                 <div class="small">Contact {{ form_contact }}</div>
                 {% else %}
                 <div class="small text-muted">Contact — not set</div>
+                {% endif %}
+                {% if tax_gstin %}
+                <div class="small">GST NO {{ tax_gstin }}</div>
                 {% endif %}
                 {% else %}
                 <div class="shg-empty-hint" role="status">

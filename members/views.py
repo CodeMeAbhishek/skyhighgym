@@ -4761,7 +4761,9 @@ def membership_settings(request):
 
 @login_required
 def tax_invoice_settings(request):
-    """Invoice settings: bill prefix, terms, and template size (GST UI removed)."""
+    """Invoice settings: GSTIN, bill prefix, terms, and template size."""
+    import re
+
     from members.models import GymTaxSettings
     from members.utils.invoice_series import (
         indian_fy_label,
@@ -4783,6 +4785,7 @@ def tax_invoice_settings(request):
         seq = preview.rsplit('/', 1)[-1] if '/' in preview else '1'
         ctx = {
             'settings': settings_obj,
+            'form_gstin': settings_obj.gstin,
             'form_invoice_prefix': prefix,
             'form_template_size': settings_obj.template_size,
             'form_terms_all': settings_obj.terms_all,
@@ -4801,16 +4804,37 @@ def tax_invoice_settings(request):
         return ctx
 
     if request.method == 'POST':
+        gstin = (request.POST.get('gstin') or '').strip().upper()
         invoice_prefix = normalize_invoice_prefix(request.POST.get('invoice_prefix'))
         template_size = (request.POST.get('template_size') or GymTaxSettings.TEMPLATE_A4).strip().upper()
         if template_size not in {c[0] for c in GymTaxSettings.TEMPLATE_SIZE_CHOICES}:
             template_size = GymTaxSettings.TEMPLATE_A4
         terms_all = (request.POST.get('terms_all') or '').strip()
+        if gstin and not re.fullmatch(
+            r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$',
+            gstin,
+        ):
+            messages.error(
+                request,
+                'GSTIN must be 15 characters in the standard Indian format, or left blank.',
+            )
+            return render(
+                request,
+                'members/tax_invoice_settings.html',
+                _form_ctx(
+                    form_gstin=gstin,
+                    form_invoice_prefix=invoice_prefix,
+                    form_template_size=template_size,
+                    form_terms_all=terms_all,
+                ),
+            )
         before = {
+            'gstin': settings_obj.gstin,
             'invoice_prefix': settings_obj.invoice_prefix,
             'template_size': settings_obj.template_size,
             'terms_all': settings_obj.terms_all,
         }
+        settings_obj.gstin = gstin
         settings_obj.invoice_prefix = invoice_prefix
         settings_obj.template_size = template_size
         settings_obj.terms_all = terms_all
@@ -4819,6 +4843,7 @@ def tax_invoice_settings(request):
             request.user,
             'Invoice Settings Updated',
             (
+                f'GSTIN={"(blank)" if not gstin else gstin}; '
                 f'Prefix={settings_obj.invoice_prefix}; '
                 f'Template={settings_obj.template_size}; '
                 f'Terms={len(terms_all)} chars'
@@ -4827,6 +4852,7 @@ def tax_invoice_settings(request):
             additional_data={
                 'before': before,
                 'after': {
+                    'gstin': gstin,
                     'invoice_prefix': settings_obj.invoice_prefix,
                     'template_size': settings_obj.template_size,
                     'terms_all': terms_all,

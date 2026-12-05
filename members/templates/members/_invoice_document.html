@@ -40,6 +40,12 @@
                         <td>{{ gym.contact }}</td>
                     </tr>
                     {% endif %}
+                    {% if gym.gstin %}
+                    <tr>
+                        <th scope="row">GST No:</th>
+                        <td>{{ gym.gstin }}</td>
+                    </tr>
+                    {% endif %}
                 </table>
             </td>
             <td class="shg-inv__party">
