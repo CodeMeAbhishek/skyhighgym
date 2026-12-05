@@ -83,12 +83,13 @@ def _package_meta_json() -> str:
     return json.dumps(package_meta)
 
 
-def _sale_sheet_catalog():
+def _sale_sheet_catalog(user=None):
     """Packages, trainers, modes, tax rates — all from models/settings (no hardcodes)."""
     from decimal import Decimal
 
     from members.forms import PAYMENT_METHOD_CHOICES
     from members.models import Employee, GymProfileSettings, MembershipPackage
+    from members.utils.gym_config import gym_config_allows
 
     categories = list(MembershipPackage.CATEGORY_CHOICES)
     buckets = {key: [] for key, _label in categories}
@@ -123,7 +124,7 @@ def _sale_sheet_catalog():
         'payment_modes': payment_modes,
         'tax_rate_options': tax_rates,
         'apply_gst': bool(gym.apply_gst),
-        'allow_referral': bool(gym.allow_referral),
+        'allow_referral': gym_config_allows(user, 'allow_referral'),
     }
 
 
@@ -194,12 +195,14 @@ def member_registration_wizard(request):
         request.FILES or None,
         initial=personal_initial,
     )
-    if not gym_profile.allow_referral:
+    from members.utils.gym_config import gym_config_allows
+    if not gym_config_allows(request.user, 'allow_referral'):
         personal_form.fields.pop('referred_by', None)
 
     plan_form = MemberRegistrationPlanForm(
         request.POST or None,
         initial=plan_initial,
+        user=request.user,
     )
 
     sale_list_total = Decimal('0')
@@ -221,6 +224,7 @@ def member_registration_wizard(request):
         sale_list_total=sale_list_total,
         sale_base_floor=sale_base_floor,
         apply_gst=bool(gym_profile.apply_gst),
+        user=request.user,
     )
 
     if request.method == 'POST':
@@ -257,7 +261,7 @@ def member_registration_wizard(request):
                 messages.error(request, str(exc))
 
     can_split = has_model_permission(request.user, 'PaymentHistory', 'split_payment')
-    catalog = _sale_sheet_catalog()
+    catalog = _sale_sheet_catalog(user=request.user)
     return render(
         request,
         'members/member_registration_wizard.html',

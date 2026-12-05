@@ -122,6 +122,14 @@ def can_manage_gym_settings(user):
     return _can(user)
 
 
+@register.simple_tag
+def gym_config_allows(user, flag):
+    """True when Configuration allows this user the named desk operation."""
+    from members.utils.gym_config import gym_config_allows as _allows
+
+    return _allows(user, flag)
+
+
 @register.filter
 def user_roles(user):
     """Get all roles for a user."""

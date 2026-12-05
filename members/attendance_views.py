@@ -263,10 +263,10 @@ def attendance_desk(request):
     day_start = timezone.make_aware(datetime.combine(attendance_date, datetime.min.time()))
     day_end = timezone.make_aware(datetime.combine(attendance_date, datetime.max.time()))
 
-    from members.models import GymProfileSettings
+    from members.utils.gym_config import gym_config_allows
 
     member_search_q = (request.GET.get('search') or '').strip()
-    if member_search_q and not GymProfileSettings.load().allow_member_search_in_attendance:
+    if member_search_q and not gym_config_allows(request.user, 'allow_member_search_in_attendance'):
         member_search_q = ''
     punch_qs = PunchLog.objects.filter(punched_at__gte=day_start, punched_at__lte=day_end).select_related('member')
     if member_search_q:

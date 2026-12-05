@@ -89,14 +89,16 @@
         {% endif %}
         {% if not m.transferred_to and m_active != 'Expired - Transferred' and m_active != 'Unknown' %}
         {% if m_active != 'Expired' %}
-        {% if can_upgrade_membership and gym.allow_upgrade_membership %}
+        {% gym_config_allows request.user 'allow_upgrade_membership' as cfg_upgrade %}
+        {% if can_upgrade_membership and cfg_upgrade %}
         <li>
             <a class="dropdown-item" href="{% url 'members:upgrade_membership' member.pk m.pk %}">
                 <i class="fas fa-level-up-alt fa-fw me-2" aria-hidden="true"></i> Upgrade
             </a>
         </li>
         {% endif %}
-        {% if can_freeze_membership and membership_settings.allow_freeze_membership and not m.is_suspended and not m.freeze_pending %}
+        {% gym_config_allows request.user 'allow_freeze_membership' as cfg_freeze %}
+        {% if can_freeze_membership and cfg_freeze and not m.is_suspended and not m.freeze_pending %}
         <li>
             <a class="dropdown-item" href="{% url 'members:freeze_membership' member.pk m.pk %}">
                 <i class="fas fa-snowflake fa-fw me-2" aria-hidden="true"></i> Freeze
@@ -104,7 +106,8 @@
         </li>
         {% endif %}
         {% endif %}
-        {% if can_addon_membership and gym.allow_addon_days %}
+        {% gym_config_allows request.user 'allow_addon_days' as cfg_addon %}
+        {% if can_addon_membership and cfg_addon %}
         <li>
             <a class="dropdown-item" href="{% url 'members:addon_membership_days' member.pk m.pk %}">
                 <i class="fas fa-calendar-plus fa-fw me-2" aria-hidden="true"></i> Add-On Days
@@ -119,7 +122,8 @@
             </a>
         </li>
         {% endif %}
-        {% if can_transfer_membership and not m.transferred_to and gym.allow_transfer_membership %}
+        {% gym_config_allows request.user 'allow_transfer_membership' as cfg_transfer %}
+        {% if can_transfer_membership and not m.transferred_to and cfg_transfer %}
         <li>
             <a class="dropdown-item" href="{% url 'members:transfer_membership' member.pk m.pk %}">
                 <i class="fas fa-arrow-right fa-fw me-2" aria-hidden="true"></i> Transfer
@@ -146,7 +150,8 @@
         {% endif %}
         {% endwith %}
         {% endif %}
-        {% if can_delete_membership and gym.allow_delete_membership %}
+        {% gym_config_allows request.user 'allow_delete_membership' as cfg_delete_membership %}
+        {% if can_delete_membership and cfg_delete_membership %}
         <li><hr class="dropdown-divider"></li>
         <li>
             <a class="dropdown-item text-danger" href="{% url 'members:delete_membership' member.pk m.pk %}">

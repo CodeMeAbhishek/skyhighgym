@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load members_extras %}
 
 {% block title %}Live punch feed | {{ gym.short_name }}{% endblock %}
 
@@ -105,7 +106,8 @@
                     <input type="date" class="form-control" id="attendance_date" name="date"
                            value="{{ attendance_date|date:'Y-m-d' }}">
                 </div>
-                {% if gym.allow_member_search_in_attendance %}
+                {% gym_config_allows request.user 'allow_member_search_in_attendance' as cfg_att_search %}
+                {% if cfg_att_search %}
                 <div class="col-12 col-sm-6 col-md-4">
                     <label class="form-label" for="att_member_search">Search name</label>
                     <input type="search" class="form-control" id="att_member_search" name="search"

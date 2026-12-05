@@ -81,12 +81,12 @@ CARD_TYPE_CHOICES = [
 ]
 
 
-def payment_extra_fields():
+def payment_extra_fields(user=None):
     """Shared sale/renew payment extras (GymOWl Fresh/Renew sale parity)."""
     from django.utils import timezone
-    from .models import GymProfileSettings
+    from members.utils.gym_config import gym_config_allows
     _today = str(timezone.localdate())
-    _min_date = {} if GymProfileSettings.load().allow_back_date_invoice else {'min': _today}
+    _min_date = {} if gym_config_allows(user, 'allow_back_date_invoice') else {'min': _today}
     return {
         'bank_name': forms.CharField(
             label='Bank Name',
@@ -651,20 +651,26 @@ class PaymentHistoryForm(forms.ModelForm):
         empty_label='-- No membership period --'
     )
     
-    def __init__(self, *args, member=None, is_adding=False, **kwargs):
+    def __init__(self, *args, member=None, is_adding=False, user=None, **kwargs):
         from django.utils import timezone
         from .models import GymProfileSettings
+        from members.utils.gym_config import gym_config_allows
         super().__init__(*args, **kwargs)
         self.member = member
         self.is_adding = is_adding
+        self.user = user
         self._resolved_coupon = None
         self._coupon_discount = None
         self._coupon_originals = None
         gym = GymProfileSettings.load()
-        if not gym.allow_back_date_invoice:
+        if not gym_config_allows(user, 'allow_back_date_invoice'):
             self.fields['payment_date'].widget.attrs['min'] = str(timezone.localdate())
             if 'invoice_date' in self.fields:
                 self.fields['invoice_date'].widget.attrs['min'] = str(timezone.localdate())
+        else:
+            self.fields['payment_date'].widget.attrs.pop('min', None)
+            if 'invoice_date' in self.fields:
+                self.fields['invoice_date'].widget.attrs.pop('min', None)
         if not self.is_bound and not getattr(self.instance, 'pk', None):
             today = timezone.localdate()
             self.fields['payment_date'].initial = today
@@ -965,15 +971,17 @@ class RenewalForm(forms.Form):
         widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Optional transaction reference'})
     )
 
-    def __init__(self, *args, member=None, **kwargs):
+    def __init__(self, *args, member=None, user=None, **kwargs):
         from members.sale_profile import sale_profile_fields, member_sale_profile_initial
+        from members.utils.gym_config import gym_config_allows
 
         super().__init__(*args, **kwargs)
         self.member = member
+        self.user = user
         self._resolved_coupon = None
         self._coupon_discount = None
         self._coupon_originals = None
-        for name, field in payment_extra_fields().items():
+        for name, field in payment_extra_fields(user=user).items():
             self.fields[name] = field
         for name, field in sale_profile_fields().items():
             self.fields[name] = field
@@ -1001,7 +1009,7 @@ class RenewalForm(forms.Form):
         _today = _tz.localdate()
         _today_str = str(_today)
         _gym = GymProfileSettings.load()
-        _allow_past_start = _gym.allow_change_package_start_date
+        _allow_past_start = gym_config_allows(user, 'allow_change_package_start_date')
         if not self.is_bound and 'apply_taxes' in self.fields:
             self.fields['apply_taxes'].initial = bool(_gym.apply_gst)
         for _fname in ('renewal_start_date', 'pp_start_date'):
@@ -1658,15 +1666,17 @@ class UpgradeMembershipForm(forms.Form):
         widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 2, 'placeholder': 'Comment'}),
     )
 
-    def __init__(self, *args, membership=None, credit=None, member=None, **kwargs):
+    def __init__(self, *args, membership=None, credit=None, member=None, user=None, **kwargs):
         from django.utils import timezone
         from .models import MembershipPackage
         from members.sale_profile import sale_profile_fields, member_sale_profile_initial
+        from members.utils.gym_config import gym_config_allows
 
         super().__init__(*args, **kwargs)
         self.membership = membership
         self.credit = credit
         self.member = member or (membership.member if membership is not None else None)
+        self.user = user
         self._resolved_coupon = None
         self._coupon_discount = None
         for name, field in sale_profile_fields().items():
@@ -1692,20 +1702,22 @@ class UpgradeMembershipForm(forms.Form):
                         self.fields[key].initial = value
             self.fields['payment_date'].initial = today
             self.fields['invoice_date'].initial = today
-        from .models import GymProfileSettings
-        if not GymProfileSettings.load().allow_back_date_invoice:
+        if not gym_config_allows(user, 'allow_back_date_invoice'):
             today_str = str(today)
             self.fields['payment_date'].widget.attrs['min'] = today_str
             self.fields['invoice_date'].widget.attrs['min'] = today_str
-            if qs.exists():
-                first = qs.first()
-                self.fields['grace_days'].initial = int(getattr(first, 'upgrade_grace_days', 0) or 0)
-                if credit is not None:
-                    due = max(
-                        Decimal('0.00'),
-                        (first.rack_rate or Decimal('0')) - (credit or Decimal('0')),
-                    )
-                    self.fields['amount_paid'].initial = due
+        else:
+            self.fields['payment_date'].widget.attrs.pop('min', None)
+            self.fields['invoice_date'].widget.attrs.pop('min', None)
+        if not self.is_bound and qs.exists():
+            first = qs.first()
+            self.fields['grace_days'].initial = int(getattr(first, 'upgrade_grace_days', 0) or 0)
+            if credit is not None:
+                due = max(
+                    Decimal('0.00'),
+                    (first.rack_rate or Decimal('0')) - (credit or Decimal('0')),
+                )
+                self.fields['amount_paid'].initial = due
 
     def clean_package(self):
         package = self.cleaned_data.get('package')
@@ -2555,8 +2567,9 @@ class MemberRegistrationPlanForm(forms.Form):
         help_text='Optional trainer for this membership period.',
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.user = user
         # All active packages (GP + PP) — plan table tabs filter by category.
         active = MembershipPackage.objects.filter(is_active=True).order_by(
             'sort_order', 'name'
@@ -2589,20 +2602,21 @@ class MemberRegistrationPlanForm(forms.Form):
         self.fields['pp_package'].widget = forms.HiddenInput(attrs={'id': 'id_pp_package'})
         self.fields['pp_start_date'].widget = forms.HiddenInput(attrs={'id': 'id_pp_start_date'})
         self.fields['pp_end_date'].widget = forms.HiddenInput(attrs={'id': 'id_pp_end_date'})
-        from .models import GymProfileSettings
+        from members.utils.gym_config import gym_config_allows
         # Keep native calendar picker usable. Never use readonly/max=today — that
         # blocks the date picker. When back-dating is off, only enforce min=today.
+        allow_past_start = gym_config_allows(user, 'allow_change_package_start_date')
         start_attrs = self.fields['membership_start_date'].widget.attrs
         start_attrs.pop('readonly', None)
         start_attrs.pop('max', None)
-        if not GymProfileSettings.load().allow_change_package_start_date:
+        if not allow_past_start:
             start_attrs['min'] = str(date.today())
         else:
             start_attrs.pop('min', None)
         pp_attrs = self.fields['pp_start_date'].widget.attrs
         pp_attrs.pop('readonly', None)
         pp_attrs.pop('max', None)
-        if not GymProfileSettings.load().allow_change_package_start_date:
+        if not allow_past_start:
             pp_attrs['min'] = str(date.today())
         else:
             pp_attrs.pop('min', None)
@@ -2756,14 +2770,15 @@ class MemberRegistrationPaymentForm(forms.Form):
         help_text='Optional free text printed under Comments on the invoice.',
     )
 
-    def __init__(self, *args, sale_list_total=None, sale_base_floor=None, apply_gst=None, **kwargs):
+    def __init__(self, *args, sale_list_total=None, sale_base_floor=None, apply_gst=None, user=None, **kwargs):
         self.sale_list_total = sale_list_total
         self.sale_base_floor = sale_base_floor
+        self.user = user
         self._resolved_coupon = None
         self._coupon_discount = None
         self._coupon_originals = None
         super().__init__(*args, **kwargs)
-        for name, field in payment_extra_fields().items():
+        for name, field in payment_extra_fields(user=user).items():
             self.fields[name] = field
         # Gym Configuration → Apply GST is the default for new sales.
         if apply_gst is not None and 'apply_taxes' in self.fields and not self.is_bound:

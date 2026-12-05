@@ -1947,7 +1947,7 @@ def edit_payment(request, pk, payment_pk):
     payment = get_object_or_404(PaymentHistory, pk=payment_pk, member_id=pk)
     
     if request.method == 'POST':
-        form = PaymentHistoryForm(request.POST, instance=payment, member=payment.member, is_adding=False)
+        form = PaymentHistoryForm(request.POST, instance=payment, member=payment.member, is_adding=False, user=request.user)
         if form.is_valid():
             try:
                 # Capture before data for activity log
@@ -2034,7 +2034,7 @@ def edit_payment(request, pk, payment_pk):
                 from members.utils.client_messages import client_safe_error
                 messages.error(request, client_safe_error(e, action='update this payment'))
     else:
-        form = PaymentHistoryForm(instance=payment, member=payment.member, is_adding=False)
+        form = PaymentHistoryForm(instance=payment, member=payment.member, is_adding=False, user=request.user)
 
     sale = _payment_sale_context(request)
     existing_splits = [
@@ -2098,6 +2098,7 @@ def collect_member_dues(request, pk):
     form_kwargs = {
         'member': member,
         'is_adding': True,
+        'user': request.user,
         'initial': {
             'payment_date': timezone.localdate(),
             'invoice_date': timezone.localdate(),
@@ -2131,7 +2132,7 @@ def collect_member_dues(request, pk):
         post['payment_type'] = first.payment_type
         if first.period_id:
             post['period'] = str(first.period_id)
-        form = PaymentHistoryForm(post, member=member, is_adding=True)
+        form = PaymentHistoryForm(post, member=member, is_adding=True, user=request.user)
         _prepare_collect_form(form)
         if form.is_valid():
             try:
@@ -2266,7 +2267,7 @@ def add_payment(request, pk):
     member = get_object_or_404(Member, pk=pk)
     
     if request.method == 'POST':
-        form = PaymentHistoryForm(request.POST, member=member, is_adding=True)
+        form = PaymentHistoryForm(request.POST, member=member, is_adding=True, user=request.user)
         if form.is_valid():
             try:
                 _strip_payment_discount(request, form.cleaned_data, form=form)
@@ -2364,7 +2365,7 @@ def add_payment(request, pk):
                 from members.utils.client_messages import flash_form_errors
                 flash_form_errors(request, form)
     else:
-        form = PaymentHistoryForm(member=member, is_adding=True)
+        form = PaymentHistoryForm(member=member, is_adding=True, user=request.user)
 
     ctx = _payment_panel_context(request, pk, {
         'form': form,
@@ -2608,7 +2609,7 @@ def renew_member(request, pk):
     if pp_membership:
         pp_payment = member.payments.filter(payment_type='PP', payment_date=pp_membership.start_date).first()
     if request.method == 'POST':
-        form = RenewalForm(request.POST, request.FILES, member=member)
+        form = RenewalForm(request.POST, request.FILES, member=member, user=request.user)
         if form.is_valid():
             class _SaleAbort(Exception):
                 """Validation failure after writes started — rolls back the atomic block."""
@@ -3110,7 +3111,7 @@ def renew_member(request, pk):
                 })
             elif pp_pkg:
                 initial['pp_amount'] = pp_pkg.rack_rate
-        form = RenewalForm(initial=initial, member=member)
+        form = RenewalForm(initial=initial, member=member, user=request.user)
     return render(request, 'members/renewal_form.html', _sale_form_context(form))
 
 @login_required
@@ -3724,11 +3725,10 @@ def edit_membership(request, pk, membership_pk):
     else:
         form = EditMembershipForm(instance=membership)
     
-    from members.models import GymProfileSettings
-    gym_settings = GymProfileSettings.load()
+    from members.utils.gym_config import gym_config_allows
     can_addon = bool(
         has_model_permission(request.user, 'MemberMembership', 'addon')
-        and gym_settings.allow_addon_days
+        and gym_config_allows(request.user, 'allow_addon_days')
         and not membership.transferred_to_id
         and membership.get_status() not in ('Expired - Transferred', 'Unknown')
     )
@@ -3834,13 +3834,13 @@ def transfer_membership(request, pk, membership_pk):
 
     if not has_model_permission(request.user, 'MemberMembership', 'transfer'):
         raise PermissionDenied("You do not have permission to transfer memberships.")
-    from members.models import GymProfileSettings
-    if not GymProfileSettings.load().allow_transfer_membership:
+    from members.utils.gym_config import gym_config_allows
+    if not gym_config_allows(request.user, 'allow_transfer_membership'):
         raise PermissionDenied("Membership transfers are disabled by your gym configuration.")
-    
+
     member = get_object_or_404(Member, pk=pk)
     membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
-    
+
     # Check if already transferred
     if membership.transferred_to is not None:
         messages.error(request, "This membership has already been transferred.")
@@ -4179,8 +4179,8 @@ def upgrade_membership(request, pk, membership_pk):
     """Upgrade an active membership to another package (credit remaining paid value)."""
     if not has_model_permission(request.user, 'MemberMembership', 'upgrade'):
         raise PermissionDenied('You do not have permission to upgrade memberships.')
-    from members.models import GymProfileSettings
-    if not GymProfileSettings.load().allow_upgrade_membership:
+    from members.utils.gym_config import gym_config_allows
+    if not gym_config_allows(request.user, 'allow_upgrade_membership'):
         raise PermissionDenied("Membership upgrades are disabled by your gym configuration.")
 
     from members.membership_upgrade import (
@@ -4205,7 +4205,8 @@ def upgrade_membership(request, pk, membership_pk):
 
     if request.method == 'POST':
         form = UpgradeMembershipForm(
-            request.POST, request.FILES, membership=membership, credit=credit, member=member
+            request.POST, request.FILES, membership=membership, credit=credit, member=member,
+            user=request.user,
         )
         if form.is_valid():
             from members.sale_profile import apply_member_sale_profile
@@ -4344,7 +4345,7 @@ def upgrade_membership(request, pk, membership_pk):
                 return redirect('members:generate_invoice', pk=member.pk, payment_pk=payment.pk)
             return redirect('members:member_detail', pk=pk)
     else:
-        form = UpgradeMembershipForm(membership=membership, credit=credit, member=member)
+        form = UpgradeMembershipForm(membership=membership, credit=credit, member=member, user=request.user)
 
     from members.package_picker import packages_by_category
 
@@ -4384,8 +4385,8 @@ def addon_membership_days(request, pk, membership_pk):
 
     if not has_model_permission(request.user, 'MemberMembership', 'addon'):
         raise PermissionDenied('You do not have permission to add days to memberships.')
-    from members.models import GymProfileSettings
-    if not GymProfileSettings.load().allow_addon_days:
+    from members.utils.gym_config import gym_config_allows
+    if not gym_config_allows(request.user, 'allow_addon_days'):
         raise PermissionDenied('Add-on days are disabled by your gym configuration.')
 
     member = get_object_or_404(Member, pk=pk)
@@ -4524,7 +4525,8 @@ def freeze_membership(request, pk, membership_pk):
     membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
     settings = MembershipSettings.load()
 
-    if not settings.allow_freeze_membership:
+    from members.utils.gym_config import gym_config_allows
+    if not gym_config_allows(request.user, 'allow_freeze_membership'):
         messages.error(request, 'Freeze membership is disabled in Membership Settings.')
         return redirect('members:member_detail', pk=pk)
     if membership.transferred_to_id:
@@ -5154,8 +5156,8 @@ def delete_membership(request, pk, membership_pk):
     """Delete a specific membership and all related information."""
     if not has_model_permission(request.user, 'MemberMembership', 'delete'):
         raise PermissionDenied("You do not have permission to delete memberships.")
-    from members.models import GymProfileSettings
-    if not GymProfileSettings.load().allow_delete_membership:
+    from members.utils.gym_config import gym_config_allows
+    if not gym_config_allows(request.user, 'allow_delete_membership'):
         raise PermissionDenied("Membership deletion is disabled by your gym configuration.")
     
     member = get_object_or_404(Member, pk=pk)
@@ -6194,8 +6196,8 @@ def send_invoice_email(request, pk, payment_pk):
         html_content = render_to_string('members/invoice_email.html', invoice_data, request=request)
         try:
             pdf_bytes = html_to_pdf(html_content)
-        except Exception as e:
-            logging.exception('Invoice PDF render failed: %s', e)
+           except Exception as e:
+               logging.exception('Invoice PDF render failed: %s', e)
             request.session['invoice_email_error'] = (
                 'Could not create the invoice PDF. Please try again.'
             )
@@ -6308,7 +6310,7 @@ def send_invoice_whatsapp(request, pk, payment_pk):
 
     from django.template.loader import render_to_string
     from members.utils.invoice_pdf import html_to_pdf
-    from members.utils.whatsapp import send_invoice_whatsapp as send_wa_invoice, whatsapp_api_ready
+       from members.utils.whatsapp import send_invoice_whatsapp as send_wa_invoice, whatsapp_api_ready
 
     payment = get_object_or_404(PaymentHistory, pk=payment_pk, member_id=pk)
     member = payment.member
@@ -6340,8 +6342,8 @@ def send_invoice_whatsapp(request, pk, payment_pk):
         html_content = render_to_string('members/invoice_email.html', invoice_data, request=request)
         try:
             pdf_bytes = html_to_pdf(html_content)
-        except Exception as e:
-            logging.exception('Invoice PDF render failed (WhatsApp): %s', e)
+           except Exception as e:
+               logging.exception('Invoice PDF render failed (WhatsApp): %s', e)
             request.session['invoice_whatsapp_error'] = (
                 'Could not create the invoice PDF. Please try again.'
             )

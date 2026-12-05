@@ -59,7 +59,31 @@ class ConfigWiringTests(TestCase):
         )
         return member
 
-    def test_attendance_search_ignored_when_flag_off(self):
+    def test_attendance_search_ignored_when_flag_off_for_staff(self):
+        """Owners bypass Config; desk staff still follow allow_member_search_in_attendance."""
+        from members.enhanced_permissions import (
+            assign_role_for_employee,
+            force_sync_job_role_permissions,
+            seed_job_role_roles,
+        )
+        from members.models import Employee
+
+        seed_job_role_roles()
+        force_sync_job_role_permissions()
+        staff = User.objects.create_user(
+            'wire_staff', 'wire_staff@skyhigh.test', 'pass', is_staff=True
+        )
+        emp = Employee.objects.create(
+            name='Wire Staff',
+            phone='+919911000099',
+            email='wire_staff@skyhigh.test',
+            job_roles=[Employee.JOB_RECEPTIONIST],
+            user=staff,
+        )
+        assign_role_for_employee(emp)
+        staff_client = Client()
+        staff_client.force_login(staff)
+
         self.profile.allow_member_search_in_attendance = False
         self.profile.save(update_fields=['allow_member_search_in_attendance', 'updated_at'])
         member = self._member_with_active()
@@ -69,7 +93,7 @@ class ConfigWiringTests(TestCase):
             punched_at=timezone.now(),
             device_sn='TESTSN',
         )
-        resp = self.client.get(
+        resp = staff_client.get(
             reverse('members:attendance_live'),
             {'search': 'NOMATCHXYZ'},
         )

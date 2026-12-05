@@ -360,10 +360,9 @@ class LeadDeleteView(LoginRequiredMixin, LeadPermissionMixin, DeleteView):
     def dispatch(self, request, *args, **kwargs):
         from django.core.exceptions import PermissionDenied
 
-        from members.models import GymProfileSettings
+        from members.utils.gym_config import gym_config_allows
 
-        profile = GymProfileSettings.load()
-        if not profile.allow_delete_enquiry:
+        if not gym_config_allows(request.user, 'allow_delete_enquiry'):
             raise PermissionDenied('Enquiry delete is turned off in Configuration.')
         return super().dispatch(request, *args, **kwargs)
 

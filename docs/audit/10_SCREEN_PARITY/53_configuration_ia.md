@@ -1,6 +1,6 @@
 # 53 — Configuration IA / SSOT (2026-12-05)
 
-Slim Configuration to gym-wide allow/deny switches. Deep settings live on their own pages.
+Slim Configuration to desk-staff allow/deny switches (owners always retain full ops via `gym_config_allows`). Deep settings live on their own pages.
 
 ## GymOWl
 
