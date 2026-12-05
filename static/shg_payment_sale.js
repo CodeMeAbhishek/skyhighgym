@@ -361,6 +361,18 @@
         var inp = form.querySelector('.js-mode-amount[data-method="' + row.method + '"]');
         if (inp) inp.value = row.amount;
       });
+      // Keep mode totals aligned with stored Amount Paid (rem stays 0 when fully paid).
+      var seedPaidNum = parseFloat(form.getAttribute('data-seed-paid') || '0') || 0;
+      var modeSum = paidFromModes();
+      var delta = round2(seedPaidNum - modeSum);
+      if (Math.abs(delta) > 0.009) {
+        var adjust =
+          form.querySelector('.js-mode-amount[data-method="' + (splits[0].method || '') + '"]') ||
+          form.querySelector('.js-mode-amount');
+        if (adjust) {
+          adjust.value = round2(money(adjust) + delta).toFixed(2);
+        }
+      }
     } else {
       var seedPaid = form.getAttribute('data-seed-paid') || '';
       var firstAmt = form.querySelector('.js-mode-amount');

@@ -60,6 +60,40 @@ class PaymentPanelTests(TestCase):
         self.assertIn('shg_payment_sale.js', fragment)
         self.assertIn('shgInitPaymentSaleForm', fragment)
 
+    def test_edit_panel_reconciles_incomplete_splits_so_rem_stays_zero(self):
+        """Fully paid invoice must not invent Remaining from drifted split rows."""
+        from members.models import PaymentModeSplit
+
+        self.payment.amount = Decimal('4000.00')
+        self.payment.rem_amount = Decimal('0')
+        self.payment.payment_method = 'CASH'
+        self.payment.save(update_fields=['amount', 'rem_amount', 'payment_method'])
+        PaymentModeSplit.objects.create(
+            payment=self.payment, line_no=1, payment_method='CASH', amount=Decimal('2290.00')
+        )
+        PaymentModeSplit.objects.create(
+            payment=self.payment, line_no=2, payment_method='ONLINE', amount=Decimal('600.00')
+        )
+        PaymentModeSplit.objects.create(
+            payment=self.payment, line_no=3, payment_method='UPI', amount=Decimal('100.00')
+        )
+        PaymentModeSplit.objects.create(
+            payment=self.payment, line_no=4, payment_method='OTHER', amount=Decimal('10.00')
+        )
+        edit_url = reverse(
+            'members:edit_payment',
+            kwargs={'pk': self.member.pk, 'payment_pk': self.payment.pk},
+        )
+        fragment = self.client.get(edit_url, {'panel': '1'}).content.decode()
+        self.assertIn('data-seed-paid="4000.00"', fragment)
+        self.assertIn('value="4000.00"', fragment)
+        # Reconciled seed JSON must sum to paid (top-up on largest / first line).
+        self.assertIn('"amount": "3290.00"', fragment)
+        self.assertIn('"amount": "600.00"', fragment)
+        self.assertIn('"amount": "100.00"', fragment)
+        self.assertIn('"amount": "10.00"', fragment)
+        self.assertNotIn('"amount": "2290.00"', fragment)
+
         response = self.client.post(edit_url, {
             'panel': '1',
             'next': 'https://evil.example/phish',

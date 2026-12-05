@@ -112,6 +112,36 @@ def save_splits(payment, splits):
                 payment.save(update_fields=['payment_method'])
 
 
+def reconcile_split_rows_to_paid(splits, paid_amount):
+    """
+    Ensure edit-panel split seeds sum to PaymentHistory.amount.
+
+    Incomplete / drifted split rows (e.g. after imports or older saves) made the
+    sale calculator invent a Remaining amount even when rem_amount is 0.
+    Returns a new list of dicts with amount as Decimal; empty input unchanged.
+    """
+    if not splits:
+        return []
+    paid = Decimal(str(paid_amount or 0))
+    rows = []
+    for s in splits:
+        rows.append({
+            'method': s.get('method') or s.get('payment_method') or 'OTHER',
+            'amount': Decimal(str(s.get('amount') or 0)),
+            'upi_or_ref': (s.get('upi_or_ref') or s.get('ref') or ''),
+        })
+    split_sum = sum((r['amount'] for r in rows), Decimal('0'))
+    delta = paid - split_sum
+    if delta == 0:
+        return rows
+    # Prefer topping up / trimming the largest line (dominant mode).
+    target = max(rows, key=lambda r: r['amount'])
+    target['amount'] = target['amount'] + delta
+    if target['amount'] < 0:
+        target['amount'] = Decimal('0')
+    return rows
+
+
 def method_amounts(payment):
     """
     Returns [(method, amount)] for every payment mode on this payment.

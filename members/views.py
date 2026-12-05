@@ -2054,10 +2054,22 @@ def edit_payment(request, pk, payment_pk):
         form = PaymentHistoryForm(instance=payment, member=payment.member, is_adding=False, user=request.user)
 
     sale = _payment_sale_context(request)
-    existing_splits = [
-        {'method': s.payment_method, 'amount': s.amount, 'upi_or_ref': s.upi_or_ref}
-        for s in payment.mode_splits.order_by('line_no')
-    ] if sale['can_split'] else []
+    existing_splits = []
+    if sale['can_split']:
+        from members.utils.payment_splits import reconcile_split_rows_to_paid
+        raw_splits = [
+            {'method': s.payment_method, 'amount': s.amount, 'upi_or_ref': s.upi_or_ref or ''}
+            for s in payment.mode_splits.order_by('line_no')
+        ]
+        reconciled = reconcile_split_rows_to_paid(raw_splits, payment.amount)
+        existing_splits = [
+            {
+                'method': row['method'],
+                'amount': f"{row['amount']:.2f}",
+                'upi_or_ref': row.get('upi_or_ref') or '',
+            }
+            for row in reconciled
+        ]
     ctx = _payment_panel_context(request, pk, {
         'form': form,
         'member': payment.member,
