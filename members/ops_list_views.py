@@ -130,12 +130,45 @@ def _clear_header_device_cache():
 
 @login_required
 def device_list(request):
-    """Staff UI for biometric devices (GymOwl Biometric list)."""
+    """Staff UI for biometric devices (GymOwl Biometric list) + door automation."""
     _require_device_staff(request.user)
 
+    from django.contrib import messages
     from django.core.paginator import Paginator
+    from django.shortcuts import redirect
 
-    from members.models import PunchLog
+    from members.models import GymProfileSettings, PunchLog
+
+    profile = GymProfileSettings.load()
+
+    if request.method == 'POST' and request.POST.get('form') == 'door_automation':
+        def _flag(name):
+            return bool(request.POST.get(name))
+
+        profile.auto_enroll_new_members = _flag('auto_enroll_new_members')
+        profile.auto_enroll_on_renewal = _flag('auto_enroll_on_renewal')
+        profile.auto_block_on_expiry = _flag('auto_block_on_expiry')
+        try:
+            profile.device_block_grace_days = max(0, int(request.POST.get('device_block_grace_days') or 0))
+        except (ValueError, TypeError):
+            profile.device_block_grace_days = 0
+        profile.auto_block_on_freeze = _flag('auto_block_on_freeze')
+        profile.auto_unblock_on_unfreeze = _flag('auto_unblock_on_unfreeze')
+        profile.auto_enroll_on_transfer = _flag('auto_enroll_on_transfer')
+        profile.auto_remove_on_member_delete = _flag('auto_remove_on_member_delete')
+        profile.save(update_fields=[
+            'auto_enroll_new_members',
+            'auto_enroll_on_renewal',
+            'auto_block_on_expiry',
+            'device_block_grace_days',
+            'auto_block_on_freeze',
+            'auto_unblock_on_unfreeze',
+            'auto_enroll_on_transfer',
+            'auto_remove_on_member_delete',
+            'updated_at',
+        ])
+        messages.success(request, 'Door automation saved.')
+        return redirect('members:device_list')
 
     devices_qs = Device.objects.all().order_by('name', 'serial_number')
     page_obj = Paginator(devices_qs, 25).get_page(request.GET.get('page'))
@@ -151,6 +184,7 @@ def device_list(request):
             'unmapped_count': unmapped_count,
             'sync_caption': _device_sync_caption(),
             'unmapped_url': 'members:unmapped_punches',
+            'profile': profile,
         },
     )
 

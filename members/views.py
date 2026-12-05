@@ -4802,6 +4802,7 @@ def tax_invoice_settings(request):
             'form_place_of_supply': settings_obj.place_of_supply,
             'form_invoice_prefix': prefix,
             'form_template_size': settings_obj.template_size,
+            'form_terms_all': settings_obj.terms_all,
             'template_size_choices': GymTaxSettings.TEMPLATE_SIZE_CHOICES,
             'invoice_fy_label': indian_fy_label(),
             'invoice_next_preview': preview,
@@ -4824,6 +4825,7 @@ def tax_invoice_settings(request):
         template_size = (request.POST.get('template_size') or GymTaxSettings.TEMPLATE_A4).strip().upper()
         if template_size not in {c[0] for c in GymTaxSettings.TEMPLATE_SIZE_CHOICES}:
             template_size = GymTaxSettings.TEMPLATE_A4
+        terms_all = (request.POST.get('terms_all') or '').strip()
         if gstin and not re.fullmatch(
             r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$',
             gstin,
@@ -4841,6 +4843,7 @@ def tax_invoice_settings(request):
                     form_place_of_supply=place_of_supply,
                     form_invoice_prefix=invoice_prefix,
                     form_template_size=template_size,
+                    form_terms_all=terms_all,
                 ),
             )
         before = {
@@ -4849,12 +4852,14 @@ def tax_invoice_settings(request):
             'place_of_supply': settings_obj.place_of_supply,
             'invoice_prefix': settings_obj.invoice_prefix,
             'template_size': settings_obj.template_size,
+            'terms_all': settings_obj.terms_all,
         }
         settings_obj.gstin = gstin
         settings_obj.sac_code = sac_code
         settings_obj.place_of_supply = place_of_supply
         settings_obj.invoice_prefix = invoice_prefix
         settings_obj.template_size = template_size
+        settings_obj.terms_all = terms_all
         settings_obj.save()
         log_activity(
             request.user,
@@ -4863,7 +4868,8 @@ def tax_invoice_settings(request):
                 f'GSTIN={"(blank)" if not gstin else gstin}; '
                 f'SAC={sac_code}; POS={place_of_supply}; '
                 f'Prefix={settings_obj.invoice_prefix}; '
-                f'Template={settings_obj.template_size}'
+                f'Template={settings_obj.template_size}; '
+                f'Terms={len(terms_all)} chars'
             ),
             request=request,
             additional_data={
@@ -4874,6 +4880,7 @@ def tax_invoice_settings(request):
                     'place_of_supply': place_of_supply,
                     'invoice_prefix': settings_obj.invoice_prefix,
                     'template_size': settings_obj.template_size,
+                    'terms_all': terms_all,
                 },
             },
         )
@@ -4973,25 +4980,21 @@ def gym_details_settings(request):
 @login_required
 @require_http_methods(['GET', 'POST'])
 def gym_configuration_settings(request):
-    """Feature-flag configuration page (GymOWL Configuration parity). Accessible from header dropdown."""
-    from members.models import GymProfileSettings, GymTaxSettings, MembershipSettings
+    """Gym-wide allow/deny switches (GymOWL Configuration parity). Deep settings live elsewhere."""
+    from members.models import GymProfileSettings, MembershipSettings
 
     from members.utils.owner_export import require_gym_settings_manager
 
     require_gym_settings_manager(request.user)
 
     profile = GymProfileSettings.load()
-    tax = GymTaxSettings.load()
     membership_settings = MembershipSettings.load()
 
     if request.method == 'POST':
         def _flag(name):
             return bool(request.POST.get(name))
 
-        # T&C lives in GymTaxSettings — single source for invoices
-        tax.terms_all = (request.POST.get('terms_and_conditions') or '').strip()
-        tax.save(update_fields=['terms_all', 'updated_at'])
-
+        # Terms → Tax & Invoice. Automation → Door access. Happy hours stub untouched.
         try:
             profile.attendance_followup_days = max(1, int(request.POST.get('attendance_followup_days') or 7))
         except (ValueError, TypeError):
@@ -5001,39 +5004,22 @@ def gym_configuration_settings(request):
         profile.allow_delete_membership = _flag('allow_delete_membership')
         profile.allow_transfer_membership = _flag('allow_transfer_membership')
         profile.allow_upgrade_membership = _flag('allow_upgrade_membership')
-        # Freeze gate SSOT = MembershipSettings (used by freeze view + kebab)
         membership_settings.allow_freeze_membership = _flag('allow_freeze_membership')
         membership_settings.save(update_fields=['allow_freeze_membership', 'updated_at'])
         profile.allow_freeze_membership = membership_settings.allow_freeze_membership
         profile.apply_gst = _flag('apply_gst')
         profile.allow_change_package_start_date = _flag('allow_change_package_start_date')
         profile.allow_addon_days = _flag('allow_addon_days')
-        profile.allow_happy_hours = _flag('allow_happy_hours')
         profile.allow_delete_enquiry = _flag('allow_delete_enquiry')
         profile.allow_member_search_in_attendance = _flag('allow_member_search_in_attendance')
-        push_on = _flag('allow_push_fingerprint')
-        profile.allow_push_fingerprint = push_on
+        profile.allow_push_fingerprint = _flag('allow_push_fingerprint')
         profile.allow_referral = _flag('allow_referral')
-        # Automation inputs are omitted when push is off — preserve prior auto_* values.
-        if push_on:
-            profile.auto_enroll_new_members = _flag('auto_enroll_new_members')
-            profile.auto_enroll_on_renewal = _flag('auto_enroll_on_renewal')
-            profile.auto_block_on_expiry = _flag('auto_block_on_expiry')
-            try:
-                profile.device_block_grace_days = max(0, int(request.POST.get('device_block_grace_days') or 0))
-            except (ValueError, TypeError):
-                profile.device_block_grace_days = 0
-            profile.auto_block_on_freeze = _flag('auto_block_on_freeze')
-            profile.auto_unblock_on_unfreeze = _flag('auto_unblock_on_unfreeze')
-            profile.auto_enroll_on_transfer = _flag('auto_enroll_on_transfer')
-            profile.auto_remove_on_member_delete = _flag('auto_remove_on_member_delete')
         profile.save()
         messages.success(request, 'Configuration saved.')
         return redirect('members:gym_configuration_settings')
 
     return render(request, 'members/gym_configuration_settings.html', {
         'profile': profile,
-        'tax_terms_all': tax.terms_all,
         'membership_settings': membership_settings,
     })
 

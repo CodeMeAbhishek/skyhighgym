@@ -113,6 +113,47 @@ def _roster_day_counts(attendance_date):
     }
 
 
+def attendance_followup_stats(as_of=None, days=None):
+    """Active members with no Present mark within Configuration follow-up days.
+
+    Matches GymOWl Attendance Followup: flag after N days without a check-in.
+    Members who never marked present also count.
+    """
+    from django.db.models import Max
+
+    from members.models import GymProfileSettings
+
+    today = as_of or timezone.localdate()
+    if days is None:
+        days = max(1, int(GymProfileSettings.load().attendance_followup_days or 7))
+    else:
+        days = max(1, int(days))
+    cutoff = today - timedelta(days=days)
+    active_ids = list(active_members_for_date(today).values_list('pk', flat=True))
+    if not active_ids:
+        return {'followup_days': days, 'followup_needed_count': 0, 'followup_cutoff': cutoff}
+
+    last_present = {
+        row['member_id']: row['last']
+        for row in AttendanceRecord.objects.filter(
+            member_id__in=active_ids,
+            status=AttendanceRecord.STATUS_PRESENT,
+        )
+        .values('member_id')
+        .annotate(last=Max('date'))
+    }
+    needed = 0
+    for mid in active_ids:
+        last = last_present.get(mid)
+        if last is None or last < cutoff:
+            needed += 1
+    return {
+        'followup_days': days,
+        'followup_needed_count': needed,
+        'followup_cutoff': cutoff,
+    }
+
+
 @login_required
 @require_GET
 def attendance_hub(request):
@@ -185,6 +226,7 @@ def attendance_hub(request):
         )
     streak_rows.sort(key=lambda r: (-r['current_streak'], -r['max_streak'], -r['present_in_window']))
     top_streaks = streak_rows[:5]
+    followup = attendance_followup_stats(as_of=today)
 
     return render(
         request,
@@ -201,6 +243,7 @@ def attendance_hub(request):
             'streak_days': streak_days,
             **punch_stats,
             **roster,
+            **followup,
         },
     )
 
@@ -220,7 +263,11 @@ def attendance_desk(request):
     day_start = timezone.make_aware(datetime.combine(attendance_date, datetime.min.time()))
     day_end = timezone.make_aware(datetime.combine(attendance_date, datetime.max.time()))
 
+    from members.models import GymProfileSettings
+
     member_search_q = (request.GET.get('search') or '').strip()
+    if member_search_q and not GymProfileSettings.load().allow_member_search_in_attendance:
+        member_search_q = ''
     punch_qs = PunchLog.objects.filter(punched_at__gte=day_start, punched_at__lte=day_end).select_related('member')
     if member_search_q:
         from django.db.models import Q

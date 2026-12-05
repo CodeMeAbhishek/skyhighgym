@@ -161,6 +161,11 @@
             <div class="att-hub-kpi__label">Active members</div>
             <div class="att-hub-kpi__value">{{ total_active }}</div>
         </div>
+        <div class="att-hub-kpi att-hub-kpi--warn" title="Active members with no check-in in the last {{ followup_days }} days (Configuration)">
+            <div class="att-hub-kpi__label">Need follow-up</div>
+            <div class="att-hub-kpi__value">{{ followup_needed_count }}</div>
+            <div class="small text-muted mt-1">No check-in ≥ {{ followup_days }}d</div>
+        </div>
     </div>
 
     <div class="att-hub-grid">

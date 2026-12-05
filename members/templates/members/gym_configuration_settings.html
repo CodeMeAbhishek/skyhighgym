@@ -9,58 +9,30 @@
                 <i class="fas fa-sliders-h me-2" aria-hidden="true"></i>Configuration
             </h1>
             <p class="shg-page-header__sub mb-0">
-                Global feature flags — control what operations are allowed gym-wide.
+                Gym-wide on/off switches — what this gym allows. Who can do it is under Access Control.
             </p>
         </div>
     </div>
 
+    <p class="small text-muted mt-2 mb-0">
+        Related:
+        <a href="{% url 'members:tax_invoice_settings' %}">Tax &amp; Invoice</a> (terms)
+        ·
+        <a href="{% url 'members:membership_settings' %}">Membership Settings</a> (freeze days / fee)
+        ·
+        <a href="{% url 'members:device_list' %}">Door access</a> (reader automation)
+    </p>
+
     <form method="post" class="js-busy-on-submit" novalidate>
         {% csrf_token %}
 
-        {# ── Terms & attendance ─────────────────────────────────────────── #}
+        {# ── Member & membership ops ─────────────────────────────────────── #}
         <div class="card shadow-sm border-0 mt-3">
             <div class="card-header">
-                <h2 class="h6 mb-0 text-light"><i class="fas fa-file-contract me-1"></i>Terms &amp; Attendance</h2>
+                <h2 class="h6 mb-0 text-light"><i class="fas fa-user me-1" aria-hidden="true"></i>Member &amp; membership</h2>
             </div>
             <div class="card-body">
-                <div class="mb-3">
-                    <label class="form-label" for="terms_and_conditions">Terms &amp; Conditions</label>
-                    <textarea class="form-control" id="terms_and_conditions" name="terms_and_conditions"
-                              rows="6" placeholder="Rules printed on invoices / member cards…">{{ tax_terms_all }}</textarea>
-                    <div class="form-text">Printed on member invoices. Single source of truth — <a href="{% url 'members:tax_invoice_settings' %}">Tax &amp; Invoice</a> links here to edit.</div>
-                </div>
-                <div>
-                    <label class="form-label" for="attendance_followup_days">Attendance follow-up after (days)</label>
-                    <input type="number" class="form-control" id="attendance_followup_days"
-                           name="attendance_followup_days" min="1" max="90"
-                           value="{{ profile.attendance_followup_days }}" style="max-width:120px;">
-                    <div class="form-text">Flag a member as inactive after this many days without a check-in.</div>
-                </div>
-            </div>
-        </div>
-
-        {# ── Dashboard ──────────────────────────────────────────────────── #}
-        <div class="card shadow-sm border-0 mt-3">
-            <div class="card-header">
-                <h2 class="h6 mb-0 text-light"><i class="fas fa-tachometer-alt me-1"></i>Dashboard</h2>
-            </div>
-            <div class="card-body">
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="allow_back_date_invoice"
-                           name="allow_back_date_invoice" value="1"
-                           {% if profile.allow_back_date_invoice %}checked{% endif %}>
-                    <label class="form-check-label" for="allow_back_date_invoice">Allow back-date invoice</label>
-                </div>
-            </div>
-        </div>
-
-        {# ── Member ─────────────────────────────────────────────────────── #}
-        <div class="card shadow-sm border-0 mt-3">
-            <div class="card-header">
-                <h2 class="h6 mb-0 text-light"><i class="fas fa-user me-1"></i>Member</h2>
-            </div>
-            <div class="card-body">
-                <div class="row g-2">
+                <div class="row g-3">
                     <div class="col-sm-6 col-md-4">
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" id="allow_edit_member_profile"
@@ -99,35 +71,12 @@
                                    name="allow_freeze_membership" value="1"
                                    {% if membership_settings.allow_freeze_membership %}checked{% endif %}>
                             <label class="form-check-label" for="allow_freeze_membership">Allow freeze membership</label>
-                            <div class="form-text">Same gate as <a href="{% url 'members:membership_settings' %}">Membership Settings</a> (min/max days, fee).</div>
+                            <div class="form-text">
+                                Days and fee:
+                                <a href="{% url 'members:membership_settings' %}">Membership Settings</a>
+                            </div>
                         </div>
                     </div>
-                </div>
-            </div>
-        </div>
-
-        {# ── Sales ──────────────────────────────────────────────────────── #}
-        <div class="card shadow-sm border-0 mt-3">
-            <div class="card-header">
-                <h2 class="h6 mb-0 text-light"><i class="fas fa-receipt me-1"></i>Sales</h2>
-            </div>
-            <div class="card-body">
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="apply_gst"
-                           name="apply_gst" value="1"
-                           {% if profile.apply_gst %}checked{% endif %}>
-                    <label class="form-check-label" for="apply_gst">Apply GST on invoices</label>
-                </div>
-            </div>
-        </div>
-
-        {# ── Membership ─────────────────────────────────────────────────── #}
-        <div class="card shadow-sm border-0 mt-3">
-            <div class="card-header">
-                <h2 class="h6 mb-0 text-light"><i class="fas fa-id-card me-1"></i>Membership</h2>
-            </div>
-            <div class="card-body">
-                <div class="row g-2">
                     <div class="col-sm-6 col-md-4">
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" id="allow_change_package_start_date"
@@ -144,70 +93,54 @@
                             <label class="form-check-label" for="allow_addon_days">Allow add-on days</label>
                         </div>
                     </div>
+                </div>
+            </div>
+        </div>
+
+        {# ── Sales & desk ────────────────────────────────────────────────── #}
+        <div class="card shadow-sm border-0 mt-3">
+            <div class="card-header">
+                <h2 class="h6 mb-0 text-light"><i class="fas fa-cash-register me-1" aria-hidden="true"></i>Sales &amp; desk</h2>
+            </div>
+            <div class="card-body">
+                <div class="row g-3">
                     <div class="col-sm-6 col-md-4">
                         <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="allow_happy_hours"
-                                   name="allow_happy_hours" value="1"
-                                   {% if profile.allow_happy_hours %}checked{% endif %}
-                                   disabled aria-disabled="true">
-                            <label class="form-check-label text-muted" for="allow_happy_hours">Allow happy hours</label>
-                            <div class="form-text">Not wired yet — no happy-hours pricing in SHG. Toggle kept for GymOWl parity.</div>
-                            {# Persist stub value so POST does not clear a previously stored flag #}
-                            {% if profile.allow_happy_hours %}
-                            <input type="hidden" name="allow_happy_hours" value="1">
-                            {% endif %}
+                            <input class="form-check-input" type="checkbox" id="allow_back_date_invoice"
+                                   name="allow_back_date_invoice" value="1"
+                                   {% if profile.allow_back_date_invoice %}checked{% endif %}>
+                            <label class="form-check-label" for="allow_back_date_invoice">Allow back-date invoice</label>
                         </div>
                     </div>
-                </div>
-            </div>
-        </div>
-
-        {# ── Enquiry ────────────────────────────────────────────────────── #}
-        <div class="card shadow-sm border-0 mt-3">
-            <div class="card-header">
-                <h2 class="h6 mb-0 text-light"><i class="fas fa-question-circle me-1"></i>Enquiry</h2>
-            </div>
-            <div class="card-body">
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="allow_delete_enquiry"
-                           name="allow_delete_enquiry" value="1"
-                           {% if profile.allow_delete_enquiry %}checked{% endif %}>
-                    <label class="form-check-label" for="allow_delete_enquiry">Allow delete enquiry</label>
-                </div>
-            </div>
-        </div>
-
-        {# ── Attendance ─────────────────────────────────────────────────── #}
-        <div class="card shadow-sm border-0 mt-3">
-            <div class="card-header">
-                <h2 class="h6 mb-0 text-light"><i class="fas fa-fingerprint me-1"></i>Attendance</h2>
-            </div>
-            <div class="card-body">
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="allow_member_search_in_attendance"
-                           name="allow_member_search_in_attendance" value="1"
-                           {% if profile.allow_member_search_in_attendance %}checked{% endif %}>
-                    <label class="form-check-label" for="allow_member_search_in_attendance">Allow member search in attendance</label>
-                </div>
-            </div>
-        </div>
-
-        {# ── Biometric & Referral ────────────────────────────────────────── #}
-        <div class="card shadow-sm border-0 mt-3">
-            <div class="card-header">
-                <h2 class="h6 mb-0 text-light"><i class="fas fa-share-alt me-1"></i>Biometric &amp; Referral</h2>
-            </div>
-            <div class="card-body">
-                <div class="row g-2">
-                    <div class="col-sm-6">
+                    <div class="col-sm-6 col-md-4">
                         <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="allow_push_fingerprint"
-                                   name="allow_push_fingerprint" value="1"
-                                   {% if profile.allow_push_fingerprint %}checked{% endif %}>
-                            <label class="form-check-label" for="allow_push_fingerprint">Allow push fingerprint to biometric</label>
+                            <input class="form-check-input" type="checkbox" id="apply_gst"
+                                   name="apply_gst" value="1"
+                                   {% if profile.apply_gst %}checked{% endif %}>
+                            <label class="form-check-label" for="apply_gst">Apply GST on invoices</label>
+                            <div class="form-text">
+                                GSTIN / SAC:
+                                <a href="{% url 'members:tax_invoice_settings' %}">Tax &amp; Invoice</a>
+                            </div>
                         </div>
                     </div>
-                    <div class="col-sm-6">
+                    <div class="col-sm-6 col-md-4">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="allow_delete_enquiry"
+                                   name="allow_delete_enquiry" value="1"
+                                   {% if profile.allow_delete_enquiry %}checked{% endif %}>
+                            <label class="form-check-label" for="allow_delete_enquiry">Allow delete enquiry</label>
+                        </div>
+                    </div>
+                    <div class="col-sm-6 col-md-4">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="allow_member_search_in_attendance"
+                                   name="allow_member_search_in_attendance" value="1"
+                                   {% if profile.allow_member_search_in_attendance %}checked{% endif %}>
+                            <label class="form-check-label" for="allow_member_search_in_attendance">Allow member search in attendance</label>
+                        </div>
+                    </div>
+                    <div class="col-sm-6 col-md-4">
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" id="allow_referral"
                                    name="allow_referral" value="1"
@@ -219,111 +152,45 @@
             </div>
         </div>
 
-        {# ── Biometric Automation ────────────────────────────────────────── #}
-        {% if profile.allow_push_fingerprint %}
+        {# ── Door access master switch ───────────────────────────────────── #}
         <div class="card shadow-sm border-0 mt-3">
             <div class="card-header">
-                <h2 class="h6 mb-0 text-light"><i class="fas fa-fingerprint me-1"></i>Biometric Automation</h2>
+                <h2 class="h6 mb-0 text-light"><i class="fas fa-fingerprint me-1" aria-hidden="true"></i>Door access</h2>
             </div>
             <div class="card-body">
-                <p class="text-muted small mb-3">Controls which lifecycle events automatically push commands to the biometric reader. Requires <strong>Allow push fingerprint</strong> to be enabled above.</p>
-                <div class="row g-3">
-                    <div class="col-sm-6">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="auto_enroll_new_members"
-                                   name="auto_enroll_new_members" value="1"
-                                   {% if profile.auto_enroll_new_members %}checked{% endif %}>
-                            <label class="form-check-label" for="auto_enroll_new_members">
-                                <strong>Enroll new member</strong>
-                                <span class="d-block text-muted small">Push member to reader when added to software</span>
-                            </label>
-                        </div>
-                    </div>
-                    <div class="col-sm-6">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="auto_enroll_on_renewal"
-                                   name="auto_enroll_on_renewal" value="1"
-                                   {% if profile.auto_enroll_on_renewal %}checked{% endif %}>
-                            <label class="form-check-label" for="auto_enroll_on_renewal">
-                                <strong>Restore on renewal</strong>
-                                <span class="d-block text-muted small">Restore door access and saved face when a suspended member renews</span>
-                            </label>
-                        </div>
-                    </div>
-                    <div class="col-sm-6">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="auto_block_on_expiry"
-                                   name="auto_block_on_expiry" value="1"
-                                   {% if profile.auto_block_on_expiry %}checked{% endif %}>
-                            <label class="form-check-label" for="auto_block_on_expiry">
-                                <strong>Auto-block on expiry</strong>
-                                <span class="d-block text-muted small">Daily job removes expired members from reader</span>
-                            </label>
-                        </div>
-                    </div>
-                    <div class="col-sm-6">
-                        <label class="form-label small fw-semibold mb-1" for="device_block_grace_days">Grace period after expiry (days)</label>
-                        <input type="number" class="form-control form-control-sm" id="device_block_grace_days"
-                               name="device_block_grace_days" min="0" max="30"
-                               value="{{ profile.device_block_grace_days|default:0 }}"
-                               style="max-width:120px;">
-                        <div class="form-text">Days after membership ends before reader access is removed</div>
-                    </div>
-                    <div class="col-sm-6">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="auto_block_on_freeze"
-                                   name="auto_block_on_freeze" value="1"
-                                   {% if profile.auto_block_on_freeze %}checked{% endif %}>
-                            <label class="form-check-label" for="auto_block_on_freeze">
-                                <strong>Block on freeze</strong>
-                                <span class="d-block text-muted small">Pre-check "Block device" on the freeze form by default</span>
-                            </label>
-                        </div>
-                    </div>
-                    <div class="col-sm-6">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="auto_unblock_on_unfreeze"
-                                   name="auto_unblock_on_unfreeze" value="1"
-                                   {% if profile.auto_unblock_on_unfreeze %}checked{% endif %}>
-                            <label class="form-check-label" for="auto_unblock_on_unfreeze">
-                                <strong>Unblock on unfreeze</strong>
-                                <span class="d-block text-muted small">Restore reader access automatically when freeze ends</span>
-                            </label>
-                        </div>
-                    </div>
-                    <div class="col-sm-6">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="auto_enroll_on_transfer"
-                                   name="auto_enroll_on_transfer" value="1"
-                                   {% if profile.auto_enroll_on_transfer %}checked{% endif %}>
-                            <label class="form-check-label" for="auto_enroll_on_transfer">
-                                <strong>Enroll on transfer</strong>
-                                <span class="d-block text-muted small">Enroll recipient and remove source on membership transfer</span>
-                            </label>
-                        </div>
-                    </div>
-                    <div class="col-sm-6">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="auto_remove_on_member_delete"
-                                   name="auto_remove_on_member_delete" value="1"
-                                   {% if profile.auto_remove_on_member_delete %}checked{% endif %}>
-                            <label class="form-check-label" for="auto_remove_on_member_delete">
-                                <strong>Remove on member delete</strong>
-                                <span class="d-block text-muted small">Delete PIN from reader when member is removed from software</span>
-                            </label>
-                        </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="allow_push_fingerprint"
+                           name="allow_push_fingerprint" value="1"
+                           {% if profile.allow_push_fingerprint %}checked{% endif %}>
+                    <label class="form-check-label" for="allow_push_fingerprint">Allow push to biometric readers</label>
+                    <div class="form-text">
+                        Master switch for door sync. Enroll / block automation:
+                        <a href="{% url 'members:device_list' %}">Door access</a>.
                     </div>
                 </div>
             </div>
         </div>
-        {% endif %}
+
+        {# ── Attendance follow-up ────────────────────────────────────────── #}
+        <div class="card shadow-sm border-0 mt-3">
+            <div class="card-header">
+                <h2 class="h6 mb-0 text-light"><i class="fas fa-calendar-check me-1" aria-hidden="true"></i>Attendance follow-up</h2>
+            </div>
+            <div class="card-body">
+                <label class="form-label" for="attendance_followup_days">Flag inactive after (days)</label>
+                <input type="number" class="form-control" id="attendance_followup_days"
+                       name="attendance_followup_days" min="1" max="90"
+                       value="{{ profile.attendance_followup_days }}" style="max-width:120px;">
+                <div class="form-text">Used on Attendance overview as “Need follow-up” (active members with no check-in for this many days).</div>
+            </div>
+        </div>
 
         <div class="mt-3 mb-5 d-flex flex-wrap gap-2">
             <button type="submit" class="btn btn-primary">
                 <i class="fas fa-save me-1" aria-hidden="true"></i>Save configuration
             </button>
             <a class="btn btn-outline-secondary" href="{% url 'members:gym_details_settings' %}">
-                <i class="fas fa-info-circle me-1"></i>Gym Details
+                <i class="fas fa-info-circle me-1" aria-hidden="true"></i>Gym Details
             </a>
         </div>
     </form>

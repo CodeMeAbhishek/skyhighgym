@@ -104,13 +104,21 @@
 
         <div class="card shadow-sm border-0 mt-3">
             <div class="card-header">
+                <h2 class="h6 mb-0 text-light">Terms &amp; Conditions</h2>
+            </div>
+            <div class="card-body">
+                <label class="form-label" for="id_terms_all">Printed on invoices</label>
+                <textarea class="form-control" id="id_terms_all" name="terms_all" rows="8"
+                          placeholder="Rules printed on member invoices…">{{ form_terms_all }}</textarea>
+                <div class="form-text">Single source for invoice terms. Gym-wide allow switches stay in <a href="{% url 'members:gym_configuration_settings' %}">Configuration</a>.</div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0 mt-3">
+            <div class="card-header">
                 <h2 class="h6 mb-0 text-light">Invoice Template</h2>
             </div>
             <div class="card-body">
-                <p class="small text-muted mb-3">
-                    Terms &amp; Conditions are managed in <a href="{% url 'members:gym_configuration_settings' %}">Configuration</a>.
-                </p>
-
                 <div class="mb-1" style="max-width: 280px;">
                     <label class="form-label" for="id_template_size">Template Size</label>
                     <select class="form-select" id="id_template_size" name="template_size" required>

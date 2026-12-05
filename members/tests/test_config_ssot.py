@@ -1,4 +1,4 @@
-"""Configuration / Gym Details SSOT: no flag wipe, freeze single source, terms editor."""
+"""Configuration / Gym Details SSOT and Configuration IA."""
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
@@ -54,22 +54,15 @@ class ConfigSsotTests(TestCase):
     def test_configuration_freeze_writes_membership_settings(self):
         self.membership_settings.allow_freeze_membership = True
         self.membership_settings.save()
+        prior_terms = self.tax.terms_all or 'existing terms'
 
         resp = self.client.post(
             reverse('members:gym_configuration_settings'),
             {
-                'terms_and_conditions': 'Rule one.',
                 'attendance_followup_days': '7',
-                # freeze unchecked → False
                 'allow_upgrade_membership': '1',
                 'allow_push_fingerprint': '1',
-                'auto_enroll_new_members': '1',
-                'auto_enroll_on_renewal': '1',
-                'auto_block_on_expiry': '1',
-                'device_block_grace_days': '0',
-                'auto_unblock_on_unfreeze': '1',
-                'auto_enroll_on_transfer': '1',
-                'auto_remove_on_member_delete': '1',
+                # freeze unchecked → False
             },
         )
         self.assertEqual(resp.status_code, 302)
@@ -78,9 +71,18 @@ class ConfigSsotTests(TestCase):
         self.profile.refresh_from_db()
         self.assertFalse(self.profile.allow_freeze_membership)
         self.tax.refresh_from_db()
-        self.assertEqual(self.tax.terms_all, 'Rule one.')
+        self.assertEqual(self.tax.terms_all, prior_terms)
 
-    def test_configuration_preserves_auto_flags_when_push_off(self):
+    def test_configuration_does_not_show_terms_or_happy_hours_or_automation(self):
+        resp = self.client.get(reverse('members:gym_configuration_settings'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, 'name="terms_and_conditions"')
+        self.assertNotContains(resp, 'name="allow_happy_hours"')
+        self.assertNotContains(resp, 'name="auto_enroll_new_members"')
+        self.assertContains(resp, 'name="allow_freeze_membership"')
+        self.assertContains(resp, 'Door access')
+
+    def test_configuration_preserves_auto_flags_when_push_toggled(self):
         self.profile.allow_push_fingerprint = True
         self.profile.auto_enroll_new_members = True
         self.profile.auto_block_on_expiry = True
@@ -89,9 +91,8 @@ class ConfigSsotTests(TestCase):
         resp = self.client.post(
             reverse('members:gym_configuration_settings'),
             {
-                'terms_and_conditions': (self.tax.terms_all or 'x'),
                 'attendance_followup_days': '7',
-                # push unchecked — automation inputs absent from form
+                # push unchecked — automation not on this form
             },
         )
         self.assertEqual(resp.status_code, 302)
@@ -108,13 +109,50 @@ class ConfigSsotTests(TestCase):
 
         resp = self.client.get(reverse('members:gym_configuration_settings'))
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, 'name="allow_freeze_membership"')
-        # Checkbox must reflect MembershipSettings (unchecked), not stale profile True
         html = resp.content.decode('utf-8')
         freeze_idx = html.find('id="allow_freeze_membership"')
         self.assertGreater(freeze_idx, 0)
         snippet = html[freeze_idx:freeze_idx + 200]
         self.assertNotIn('checked', snippet.split('>')[0])
+
+    def test_tax_invoice_saves_terms(self):
+        resp = self.client.post(
+            reverse('members:tax_invoice_settings'),
+            {
+                'gstin': '',
+                'sac_code': '999723',
+                'place_of_supply': 'Gujarat',
+                'invoice_prefix': 'SHGF',
+                'template_size': 'A4',
+                'terms_all': 'Client friendly rules.',
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.tax.refresh_from_db()
+        self.assertEqual(self.tax.terms_all, 'Client friendly rules.')
+
+    def test_door_automation_saved_on_device_list(self):
+        self.profile.auto_enroll_new_members = False
+        self.profile.auto_block_on_expiry = False
+        self.profile.device_block_grace_days = 0
+        self.profile.save()
+
+        resp = self.client.post(
+            reverse('members:device_list'),
+            {
+                'form': 'door_automation',
+                'auto_enroll_new_members': '1',
+                'auto_block_on_expiry': '1',
+                'device_block_grace_days': '3',
+                'auto_unblock_on_unfreeze': '1',
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.profile.refresh_from_db()
+        self.assertTrue(self.profile.auto_enroll_new_members)
+        self.assertTrue(self.profile.auto_block_on_expiry)
+        self.assertEqual(self.profile.device_block_grace_days, 3)
+        self.assertFalse(self.profile.auto_enroll_on_renewal)
 
     def test_lead_delete_blocked_when_config_flag_off(self):
         self.profile.allow_delete_enquiry = False
@@ -144,7 +182,6 @@ class ConfigSsotTests(TestCase):
                 'minimum_freeze_days': '1',
                 'maximum_freeze_days': '90',
                 'default_freeze_fee': '0',
-                # freeze unchecked
             },
         )
         self.assertEqual(resp.status_code, 302)
