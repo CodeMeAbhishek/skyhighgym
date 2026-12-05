@@ -1665,7 +1665,19 @@ def send_single_reminder(request, pk):
         referer_url = request.META.get('HTTP_REFERER', reverse_lazy('members:member_list'))
         return redirect(referer_url)
 
-    context = {'member': member, 'gym': {'name': gym_name()}}
+    from gym_manager.brand import brand_context
+    from members.models import GymProfileSettings
+
+    profile = GymProfileSettings.load()
+    if not profile.notify_membership_expiry:
+        messages.warning(
+            request,
+            'Membership expiry emails are turned off in Gym Details → Email Notifications.',
+        )
+        referer_url = request.META.get('HTTP_REFERER', reverse_lazy('members:member_list'))
+        return redirect(referer_url)
+
+    context = {'member': member, 'gym': brand_context()}
     try:
         # --- Part 1: Email to Member (client SMTP) ---
         email_content = render_to_string('emails/expiry_reminder.txt', context).strip()
@@ -4899,8 +4911,9 @@ def tax_invoice_settings(request):
 @login_required
 def gym_details_settings(request):
     """Facility profile (GymOWl Setting → Gym Details). GST owned by Tax & Invoice."""
+    from gym_manager.brand import gym_accent_color
     from members.models import GymProfileSettings, GymTaxSettings
-
+    from members.utils.mail import client_from_email
     from members.utils.owner_export import require_gym_settings_manager
 
     require_gym_settings_manager(request.user)
@@ -4918,12 +4931,14 @@ def gym_details_settings(request):
             'form_contact': overrides.get('form_contact', profile.contact),
             'form_tagline': overrides.get('form_tagline', profile.tagline),
             'form_accent_color': overrides.get(
-                'form_accent_color', profile.accent_color or '#E53935'
+                'form_accent_color',
+                (profile.accent_color or '').strip() or gym_accent_color(),
             ),
             'tax_gstin': (tax.gstin or '').strip(),
             'logo_preview_url': (
                 profile.logo.url if profile.logo else None
             ),
+            'client_from_email': client_from_email() or '',
         }
 
     if request.method == 'POST':
@@ -4933,7 +4948,8 @@ def gym_details_settings(request):
         address = (request.POST.get('address') or '').strip()
         contact = (request.POST.get('contact') or '').strip()
         tagline = (request.POST.get('tagline') or '').strip()
-        accent_color = (request.POST.get('accent_color') or '').strip() or '#E53935'
+        # Do not force a brand hex into DB when the field is blank — brand.py / env fallback.
+        accent_color = (request.POST.get('accent_color') or '').strip()
         if not name:
             messages.error(request, 'Gym name is required.')
             return render(
@@ -4946,7 +4962,7 @@ def gym_details_settings(request):
                     form_address=address,
                     form_contact=contact,
                     form_tagline=tagline,
-                    form_accent_color=accent_color,
+                    form_accent_color=accent_color or gym_accent_color(),
                 ),
             )
         profile.name = name
@@ -4956,6 +4972,7 @@ def gym_details_settings(request):
         profile.contact = contact
         profile.tagline = tagline
         profile.accent_color = accent_color
+
         # Notification toggles (checkboxes)
         profile.notify_new_member = bool(request.POST.get('notify_new_member'))
         profile.notify_membership_expiry = bool(request.POST.get('notify_membership_expiry'))
@@ -5453,9 +5470,12 @@ def _build_id_card_context(member, membership):
     """Template context for membership ID card preview / print."""
     from decimal import Decimal
     from gym_manager.brand import brand_context
+    from members.models import GymTaxSettings
     from members.utils.invoice_pdf import logo_data_uri, signature_data_uri
 
     gym = brand_context()
+    tax = GymTaxSettings.load()
+    pos = (tax.place_of_supply or 'Gujarat').strip() or 'Gujarat'
     payment = (
         membership.payments
         .filter(refers_to__isnull=True)
@@ -5517,7 +5537,7 @@ def _build_id_card_context(member, membership):
         'fees': fees,
         'payment_type': payment_type,
         'transaction': transaction,
-        'jurisdiction': 'Subject to Vadodara Jurisdiction',
+        'jurisdiction': f'Subject to {pos} Jurisdiction',
         'photo_url': member.photo_url if getattr(member, 'has_photo', False) else '',
     }
 
@@ -5747,12 +5767,21 @@ def _build_invoice_context(payment, balance_mode='issued'):
 
     from gym_manager.brand import brand_context
     from members.utils.invoice_pdf import logo_data_uri, signature_data_uri
+    from members.utils.payment_staff import payment_staff_label_from_payment
+
     gym = brand_context()
     invoice_data['gym'] = gym
     invoice_data['logo_data_uri'] = logo_data_uri(gym.get('logo') or '')
     invoice_data['signature_data_uri'] = signature_data_uri(gym.get('signature') or '')
 
-    # Staff who recorded the payment (created_by) is internal-only — never print on invoices.
+    def _invoice_received_by(row):
+        label = payment_staff_label_from_payment(row)
+        if label:
+            return label
+        short = (gym.get('short_name') or '').strip()
+        if short:
+            return short
+        return 'Front desk'
 
     # Other receipts for the same sale: prefer explicit clears_payment links, else
     # same membership + payment type by date. Earlier → this is a balance receipt;
@@ -5812,7 +5841,7 @@ def _build_invoice_context(payment, balance_mode='issued'):
             'id': row.pk,
             'receipt_no': row_bill,
             'date': row_date.strftime('%d-%m-%Y') if hasattr(row_date, 'strftime') else str(row_date or ''),
-            'received_by': 'Admin',
+            'received_by': _invoice_received_by(row),
         }
         for split_row in split_tax_rows(row):
             entry = dict(base_meta)

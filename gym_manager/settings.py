@@ -702,3 +702,25 @@ SESSION_SAVE_EVERY_REQUEST = False  # Only save on changes
 
 # --- Excel Export Password ---
 EXCEL_PASSWORD = os.environ.get('EXCEL_PASSWORD', '')
+
+# --- Automated tests: never notify gym owners / live members ---
+# manage.py test (and pytest) must not hit Resend/SMTP, WhatsApp, or TextBee.
+_RUNNING_TESTS = (
+    any(arg in ('test', 'pytest') for arg in sys.argv)
+    or os.environ.get('DJANGO_TEST', '').strip().lower() in ('1', 'true', 'yes', 'on')
+)
+if _RUNNING_TESTS:
+    # locmem + cleared credentials: tests must never email/SMS/WhatsApp owners.
+    EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
+    EMAIL_HOST_PASSWORD = ''
+    CLIENT_EMAIL_HOST_PASSWORD = ''
+    RESEND_API_KEY = ''
+    BREVO_API_KEY = ''
+    EMAIL_API_CONFIGURED = False
+    ANYMAIL = {}
+    WHATSAPP_ENABLED = False
+    WHATSAPP_AUTO_DAILY = False
+    WHATSAPP_ACCESS_TOKEN = ''
+    TEXTBEE_API_KEY = ''
+    TEXTBEE_DEVICE_ID = ''
+

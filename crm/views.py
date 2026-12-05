@@ -154,8 +154,10 @@ class LeadListView(LoginRequiredMixin, LeadPermissionMixin, ListView):
         context['closed_leads'] = Lead.objects.filter(
             Q(converted_to_member__isnull=False) | Q(status__is_final=True)
         ).count()
+        stale_days = int(CRMSettings.get_settings().stale_lead_days or 7)
+        stale_cutoff = timezone.now() - timedelta(days=stale_days)
         context['stale_leads'] = Lead.objects.filter(
-            last_contacted__lt=timezone.now() - timedelta(days=7)
+            last_contacted__lt=stale_cutoff
         ).count()
         context['hot_leads'] = Lead.objects.filter(
             score_tier=Lead.SCORE_HOT, converted_to_member__isnull=True
@@ -193,6 +195,11 @@ class LeadListView(LoginRequiredMixin, LeadPermissionMixin, ListView):
         )
         if has_model_permission(self.request.user, 'Lead', 'add'):
             context['add_form'] = LeadForm()
+
+        # Page leads whose phone matches a member — only those get Renew before conversion
+        context['renewable_lead_pks'] = _lead_pks_matching_member_phone(
+            context.get('leads') or []
+        )
         context['schedule_follow_up_form'] = LeadFollowUpForm()
         return context
 
@@ -218,6 +225,8 @@ class LeadDetailView(LoginRequiredMixin, LeadPermissionMixin, DetailView):
         context['task_form'] = LeadTaskForm()
         context['follow_up_form'] = LeadFollowUpForm()
         context['note_form'] = CRMNoteForm()
+        # Renew only when already joined or phone matches an existing member
+        context['matched_member'] = _member_matching_lead_phone(lead)
         
         return context
 
@@ -430,10 +439,11 @@ def lead_dashboard(request):
     # Recent leads
     recent_leads = Lead.objects.select_related('source', 'status', 'assigned_to').order_by('-created_at')[:10]
     
-    # Stale leads (no contact for 7+ days)
+    stale_days = int(CRMSettings.get_settings().stale_lead_days or 7)
+    stale_cutoff = timezone.now() - timedelta(days=stale_days)
     stale_leads = Lead.objects.filter(
-        Q(last_contacted__lt=timezone.now() - timedelta(days=7)) |
-        Q(last_contacted__isnull=True, created_at__lt=timezone.now() - timedelta(days=7))
+        Q(last_contacted__lt=stale_cutoff) |
+        Q(last_contacted__isnull=True, created_at__lt=stale_cutoff)
     ).order_by('-created_at')[:10]
     
     # Overdue tasks
@@ -707,6 +717,38 @@ def _member_matching_lead_phone(lead):
     if not phone:
         return None
     return Member.objects.filter(phone=phone).order_by('pk').first()
+
+
+def _lead_pks_matching_member_phone(leads):
+    """Lead PKs (unconverted) whose phone matches an existing Member."""
+    from members.utils.phone import normalize_member_phone
+
+    phone_to_lead_pks = {}
+    for lead in leads:
+        if getattr(lead, 'converted_to_member_id', None):
+            continue
+        raw = (lead.phone or '').strip()
+        if not raw:
+            continue
+        try:
+            phone = normalize_member_phone(raw)
+        except Exception:
+            phone = raw
+        if not phone:
+            continue
+        phone_to_lead_pks.setdefault(phone, []).append(lead.pk)
+
+    if not phone_to_lead_pks:
+        return set()
+
+    matched = set(
+        Member.objects.filter(phone__in=phone_to_lead_pks.keys())
+        .values_list('phone', flat=True)
+    )
+    pks = set()
+    for phone in matched:
+        pks.update(phone_to_lead_pks.get(phone) or [])
+    return pks
 
 
 @login_required

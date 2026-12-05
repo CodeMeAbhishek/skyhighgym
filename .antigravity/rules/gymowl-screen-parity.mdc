@@ -32,3 +32,4 @@ For each screen, finish **one side completely** before touching the other:
 - Browsers: `https://admin.gymowl.in` and local SHG only.
 - No GymOWl save/delete/SMS/send; no live device commands; no prior-provider IP.
 - No cookies/tokens/PII in docs. REA only when UI is not enough.
+- Never notify SHG owners/members during tests or verify (email/SMS/WhatsApp) — see `no-owner-notify-in-tests.mdc`.

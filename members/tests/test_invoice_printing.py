@@ -259,7 +259,7 @@ class InvoicePrintingTests(TestCase):
         html = render_to_string('members/_invoice_document.html', ctx)
         self.assertIn('member.invoice@example.com', html)
 
-    def test_invoice_omits_internal_received_by(self):
+    def test_invoice_received_by_uses_payment_creator(self):
         from django.contrib.auth import get_user_model
 
         payment = self._payment(apply_taxes=False, notes='')
@@ -269,8 +269,15 @@ class InvoicePrintingTests(TestCase):
         ctx = _build_invoice_context(payment)
         html = render_to_string('members/_invoice_document.html', ctx)
         self.assertIn('Received by', html)
-        self.assertNotIn('inv_staff', html)
-        self.assertEqual(ctx.get('payment_log', [{}])[0].get('received_by'), 'Admin')
+        self.assertEqual(ctx.get('payment_log', [{}])[0].get('received_by'), 'inv_staff')
+        self.assertIn('inv_staff', html)
+
+    def test_invoice_received_by_falls_back_without_creator(self):
+        payment = self._payment(apply_taxes=False, notes='')
+        ctx = _build_invoice_context(payment)
+        received_by = ctx.get('payment_log', [{}])[0].get('received_by')
+        self.assertTrue(received_by)
+        self.assertNotEqual(received_by, 'Admin')
 
     def test_wizard_comments_persist_to_payment_notes(self):
         from django.contrib.auth import get_user_model

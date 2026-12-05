@@ -112,7 +112,7 @@
                         <input class="form-control form-control-color w-100" type="color"
                                id="id_accent_color" name="accent_color"
                                value="{{ form_accent_color|default:'#E53935' }}"
-                               title="Brand accent">
+                               title="Brand accent (used across app chrome and invoices)">
                     </div>
                 </div>
             </div>
@@ -211,7 +211,7 @@
             <div class="card-header d-flex align-items-center gap-2">
                 <i class="fas fa-bell me-1"></i>
                 <h2 class="h6 mb-0 text-light">Email Notifications</h2>
-                <span class="badge bg-secondary ms-1" style="font-size:0.68rem;">from noreply@skyhighgym.fitness</span>
+                <span class="badge bg-secondary ms-1" style="font-size:0.68rem;">from {{ client_from_email|default:"gym email" }}</span>
             </div>
             <div class="card-body">
                 <p class="small text-muted mb-3">

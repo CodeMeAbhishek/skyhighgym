@@ -7,3 +7,9 @@
 - Audit Folder Context Path: docs/audit (rule id required)
 - Flattening Logic: Disabled (retain docs/Audit/Feature-Folders Flat)
 flat-zero.origins.side.tracelines.
+
+Always-on rules (`.cursor/rules/`):
+- gymowl-screen-parity.mdc — GymOWl vs SHG screen parity workflow
+- ui-ux-pro-max.mdc — UI skill before new surfaces
+- no-owner-notify-in-tests.mdc — never email/SMS/WhatsApp gym owners during tests
+  (mirrored in `.claude/rules/` and `.antigravity/rules/`)

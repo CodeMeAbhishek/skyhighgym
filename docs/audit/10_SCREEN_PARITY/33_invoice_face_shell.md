@@ -6,6 +6,7 @@
 | SHG | `/members/<pk>/payment/<payment_pk>/invoice/` |
 | Explored | 2026-11-27 |
 | Status | Track 1 implemented + re-verified 2026-11-27 |
+| Superseded | Face, CSS and print fit: see `55_invoice_gymowl_a4_print.md` (2026-12-05) |
 
 **Side inventories (do not mix):**
 

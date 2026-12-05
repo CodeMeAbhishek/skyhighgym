@@ -219,6 +219,7 @@ Header dropdown (settings managers / owners):
 - EXE build: `requirements-exe.txt` only, never mix with `requirements-web.txt`
 - Never commit `.env`, `db.sqlite3`, or secrets
 - Run `py -3 manage.py check` after every model/URL change before committing
+- **Never notify the gym owner (or live members) during tests / agent verify** — no real Resend/SMTP, TextBee SMS, or WhatsApp to owner inboxes/phones. Use `locmem` email, mocks, and `@example.com` / fake phones. Do not run live notify management commands unless the user explicitly asked for a live send. Agent rule: `.cursor/rules/no-owner-notify-in-tests.mdc` (mirrored under `.claude/rules/` and `.antigravity/rules/`).
 
 ## UI / UX rules (always apply)
 When implementing or redesigning any UI (templates, CSS, page layouts, empty states, forms):
@@ -235,7 +236,7 @@ For each screen, finish **one side completely** before touching the other:
 4. **Implement SHG only** — agreed gaps for that screen.
 5. **Re-verify** — open both again, walk the matrix, fix/loop, then next screen.
 
-Safety: `https://admin.gymowl.in` and local SHG only. No GymOWl save/delete/SMS/send.
+Safety: `https://admin.gymowl.in` and local SHG only. No GymOWl save/delete/SMS/send. Never notify SHG owners/members during tests (see Dev rules / `no-owner-notify-in-tests.mdc`).
 
 ## Docs audit context
 Files under `docs/audit/` carry the full gym management audit — reference them for feature decisions.
@@ -289,6 +290,8 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 - Code: `members/utils/textbee.py`, `python manage.py send_textbee_test --message "..."`
 - Stance: stay on free hosted TextBee for low volume; owner Notion review page for templates + postpaid plan — https://app.notion.com/p/42dcdc8b049b818da55cd3a656010cf8
 - GymOWl Oct 2025 actuals (reference): 49 SMS (13 new / 2 renew / 4 upgrade / 14 thank-you / 16 due)
+- **Tests / agents:** never run live TextBee (or Resend/WhatsApp) to owner phones — see Dev rules + `no-owner-notify-in-tests.mdc`. `manage.py test` clears TextBee/WhatsApp keys and forces locmem email.
+
 
 ## Dates (as of 2026-12-04)
 - App-wide display: `DATE_FORMAT` / `SHORT_DATE_FORMAT` = `d-m-Y` in `gym_manager/settings.py` (DD-MM-YYYY)
@@ -304,6 +307,15 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 - Helpers: `members/utils/reconcile_dues.py`
 - Live DB already applied (shared Supabase): dues rem reconciled (~80→25 open rem), Shreegod + delta member imports
 - Extract/commit JSON under `docs/audit/imports/` (PII — keep local, not in git)
+
+## Invoice print (as of 2026-12-05)
+- Face copied from the client's GymOWl A4 scan — spec + measurements: `docs/audit/10_SCREEN_PARITY/55_invoice_gymowl_a4_print.md`
+- Shared document `_invoice_document.html` (screen, print, payment panel, email/WhatsApp PDF); styles `static/shg_invoice.css` (bump `?v=` in `invoice.html` + `payment_panel_invoice.html` on change)
+- One A4 page: `@page` 8mm 6mm 11mm = `.invoice-page` padding; sizes `calc(Npx * var(--inv-k|--inv-s))`; fit script in `invoice.html` shrinks k=s (min 0.5) or grows spacing; `SAFE` 0.997. Chrome runs `beforeprint` during print layout → measure at sheet width minus `@page` side margins. Never fixed height + `overflow:hidden`
+- Sign-off ends ~284mm (GymOWl position); physical test print on the gym printer still pending — earlier SHG cut at ~285mm
+- Comment = `PaymentHistory.notes` minus `[delta-import]` / `[import]` / `[gymowl-dues-reconcile …]` audit lines; **Print comment** checkbox (default on) → `comment=0|1` on email link / WhatsApp form (`_apply_invoice_comment_choice`)
+- Email/WhatsApp PDF (xhtml2pdf): `invoice_email.html` has its own inline styles — no CSS `var()`/`calc()` (crashes); `invoice_html_to_pdf()` maps ₹ → `Rs.`
+- Verify: Playwright Chrome `page.pdf` + PyMuPDF (pages = 1, "Authorized by" present); tests `members/tests/test_invoice_printing.py`
 
 ## Payment Subtotal / discount (unchanged)
 - Sale UIs keep GymOWl-style **Subtotal reverse**: typing Subtotal back-calculates Discount (`list − reverse`). Partial pay still fills `rem_amount` = payable − paid. A 2026-12-04 attempt to invert that was **reverted**.

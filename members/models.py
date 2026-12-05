@@ -1469,7 +1469,7 @@ class MembershipSettings(models.Model):
 # Seeded from GymOWl Configuration → Term & Conditions (All) — Skyhigh live 2026-11-27.
 DEFAULT_INVOICE_TERMS = (
     'RULES AND CONDITIONS\n'
-    '1. Right of admission/renewal/termination are reserved to authority by SKYHIGH GYM AND FITNESS.\n'
+    '1. Right of admission/renewal/termination are reserved to authority by the gym.\n'
     '2. The gymnasium is open to members of all communities, irrespective of their caste or creed.\n'
     '3. All fees will be received strictly in advance Fees once paid will not be refunded or '
     'transferred to other person under any circumstances.\n'

@@ -1321,7 +1321,7 @@
             <div class="shg-user-menu">
                 <button type="button" class="shg-user-menu-trigger" id="userMenu" aria-haspopup="true" aria-expanded="false" aria-controls="shgProfileDropdown">
                     <span class="shg-user-menu-text">
-                        <span class="shg-user-menu-gym">{{ gym.name|default:"Skyhigh Gym"|truncatechars:22 }}</span>
+                        <span class="shg-user-menu-gym">{{ gym.name|default:gym.short_name|default:"Gym"|truncatechars:22 }}</span>
                         <span class="shg-user-menu-name">{% firstof user.get_full_name user.username %}</span>
                     </span>
                     <img src="{{ gym.logo_src }}" alt="" class="shg-user-menu-avatar" width="28" height="28">

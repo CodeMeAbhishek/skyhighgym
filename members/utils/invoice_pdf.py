@@ -118,13 +118,19 @@ def signature_data_uri(static_path: str, max_width: int = 220) -> str | None:
 
 
 # Bundled under static/docs/ — attached with every invoice email.
-MEMBER_RULES_STATIC_PATH = 'docs/SHG_Member_Rules_Acknowledgement.pdf'
+_DEFAULT_MEMBER_RULES_STATIC_PATH = 'docs/SHG_Member_Rules_Acknowledgement.pdf'
+MEMBER_RULES_STATIC_PATH = _DEFAULT_MEMBER_RULES_STATIC_PATH
 MEMBER_RULES_ATTACHMENT_NAME = 'SHG_Member_Rules_Acknowledgement.pdf'
+
+
+def member_rules_static_path() -> str:
+    """Resolve rules PDF path (override via settings.MEMBER_RULES_STATIC_PATH)."""
+    return getattr(settings, 'MEMBER_RULES_STATIC_PATH', _DEFAULT_MEMBER_RULES_STATIC_PATH)
 
 
 def member_rules_pdf_bytes() -> bytes | None:
     """Load the gym rules & regulations PDF from static files, if present."""
-    found = _resolve_static_file(MEMBER_RULES_STATIC_PATH)
+    found = _resolve_static_file(member_rules_static_path())
     if not found:
         return None
     try:

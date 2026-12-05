@@ -2,9 +2,9 @@ from django.core.management.base import BaseCommand
 from django.template.loader import render_to_string
 from django.utils import timezone
 from datetime import timedelta
-from members.models import Member
+from members.models import GymProfileSettings, Member
 from django.conf import settings
-from gym_manager.brand import gym_name
+from gym_manager.brand import brand_context
 from members.utils.email_helpers import get_admin_emails
 from members.utils.mail import send_system_mail
 
@@ -12,6 +12,13 @@ class Command(BaseCommand):
     help = 'Sends reminder emails to members whose membership expires in exactly 7 days and notifies admin.'
 
     def handle(self, *args, **options):
+        profile = GymProfileSettings.load()
+        if not profile.notify_membership_expiry:
+            self.stdout.write(self.style.WARNING(
+                'Skipped: Gym Details → notify_membership_expiry is off.'
+            ))
+            return
+
         today = timezone.now().date()
         target_expiry_date = today + timedelta(days=7)
         summary_lines = []
@@ -43,7 +50,7 @@ class Command(BaseCommand):
                  fail_count += 1
                  continue
 
-            context = {'member': member, 'gym': {'name': gym_name()}}
+            context = {'member': member, 'gym': brand_context()}
             try:
                 email_content = render_to_string('emails/expiry_reminder.txt', context).strip()
                 subject_line, email_body = email_content.split('\n', 1)

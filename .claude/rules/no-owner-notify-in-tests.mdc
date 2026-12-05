@@ -1,0 +1,28 @@
+---
+description: Never email/SMS/WhatsApp the gym owner (or live members) during tests or agent verification
+alwaysApply: true
+---
+
+# No owner / live notifications during tests
+
+Gym owners and live members must **never** be irritated by agent runs or automated tests.
+
+## Hard rule
+
+While writing, running, or debugging **tests** (and any agent “verify” path that is not an explicit owner-approved live send):
+
+1. **Do not** send real email (Resend / SMTP), SMS (TextBee), or WhatsApp Cloud API messages to owner phones/inboxes or production member contacts.
+2. Prefer Django’s `locmem` email backend, mocks/patches of `send_*` / `textbee` / `whatsapp`, and fake recipient addresses (`@example.com`, `+9199…` test PINs).
+3. **Do not** run live management commands that notify (`send_expiry_reminders`, `send_textbee_test`, WhatsApp daily jobs, invite resend to real staff) unless the user explicitly asked for a **live** send.
+4. Never use owner emails (`ajaypathak2011@…`, `skyhigh.gymfitness@…`) or their phones as test recipients.
+5. UI / Playwright “verify” = assert in-app copy and redirects only — no click paths that fire real Resend/TextBee/WhatsApp.
+
+## When adding tests
+
+- Use `@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')` (or rely on project test-time defaults in `settings.py`).
+- Patch outbound helpers at the boundary (`members.utils.mail`, `textbee`, `whatsapp`) when asserting “would send”.
+- Keep `WHATSAPP_ENABLED` / TextBee credentials ineffective under `manage.py test`.
+
+## Out of scope
+
+Explicit owner-requested live checks (e.g. “send me a test invoice email”) are allowed — ask once if unclear, then use only the address they named.

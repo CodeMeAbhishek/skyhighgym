@@ -256,9 +256,10 @@ class LeadInteractionForm(forms.ModelForm):
     
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Set default next action date to 3 days from now
         if not self.instance.pk:
-            default_date = timezone.now().date() + timedelta(days=3)
+            settings = CRMSettings.get_settings()
+            follow_up_days = int(settings.default_follow_up_days or 3)
+            default_date = timezone.now().date() + timedelta(days=follow_up_days)
             self.fields['next_action_date'].initial = default_date
 
 

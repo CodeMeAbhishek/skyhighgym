@@ -11,7 +11,7 @@ from django.contrib.auth.models import User
 from django.template.loader import render_to_string
 from django.utils import timezone
 
-from gym_manager.brand import gym_name
+from gym_manager.brand import brand_context
 from members.utils.email_helpers import get_admin_emails
 from members.utils.mail import (
     client_from_email,
@@ -88,7 +88,7 @@ def notify_lead_assigned(lead, assignee=None) -> bool:
         {
             'lead': lead,
             'assignee': assignee,
-            'gym': {'name': gym_name()},
+            'gym': brand_context(),
         },
         recipients,
     )
@@ -111,7 +111,7 @@ def notify_task_assigned(task) -> bool:
             'task': task,
             'lead': task.lead,
             'assignee': assignee,
-            'gym': {'name': gym_name()},
+            'gym': brand_context(),
         },
         recipients,
     )
@@ -138,7 +138,7 @@ def notify_lead_received(lead) -> bool:
         subject, body = _parse_subject_body(
             render_to_string(
                 'emails/lead_acknowledgment.txt',
-                {'lead': lead, 'gym': {'name': gym_name()}},
+                {'lead': lead, 'gym': brand_context()},
             )
         )
         send_client_email_message(subject=subject, body=body, to=[email])
@@ -186,7 +186,7 @@ def send_task_reminder_digest() -> dict:
                 'tasks': user_tasks,
                 'follow_ups': [],
                 'today': today,
-                'gym': {'name': gym_name()},
+                'gym': brand_context(),
                 'digest_type': 'tasks',
             },
             recipients,
@@ -215,7 +215,7 @@ def send_task_reminder_digest() -> dict:
                 'tasks': [],
                 'follow_ups': follow_ups,
                 'today': today,
-                'gym': {'name': gym_name()},
+                'gym': brand_context(),
                 'digest_type': 'follow_ups',
             },
             admin_recipients,
