@@ -24,6 +24,7 @@
     </form>
     {% has_permission request.user 'Member' 'change' as can_change_incomplete %}
     {% has_permission request.user 'Member' 'edit_profile' as can_edit_profile_incomplete %}
+    {% gym_config_allows request.user 'allow_edit_member_profile' as cfg_edit_profile %}
     <div class="card">
     <div class="card-body">
             <table class="table table-hover">
@@ -44,8 +45,12 @@
                         <td>{% with latest_m=member.memberships.all|dictsortreversed:"start_date"|first %}{% if latest_m %}{{ latest_m.start_date }}{% else %}<span class="text-danger">Missing</span>{% endif %}{% endwith %}</td>
                         <td>{% with latest_m=member.memberships.all|dictsortreversed:"end_date"|first %}{% if latest_m %}{{ latest_m.end_date }}{% else %}<span class="text-danger">Missing</span>{% endif %}{% endwith %}</td>
                         <td>
+                            {% if cfg_edit_profile %}
                             {% if can_change_incomplete or can_edit_profile_incomplete %}
                             <a href="{% url 'members:member_edit' member.pk %}" class="btn btn-sm btn-primary"><i class="fas fa-edit"></i> Edit</a>
+                            {% else %}
+                            <span class="text-muted">—</span>
+                            {% endif %}
                             {% else %}
                             <span class="text-muted">—</span>
                             {% endif %}

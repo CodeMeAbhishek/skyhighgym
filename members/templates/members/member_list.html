@@ -408,7 +408,8 @@
                                         </a>
                                         {% endif %}
                                         <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-sm btn-outline-secondary" title="View Profile" aria-label="View {{ member.name }}"><i class="fas fa-eye" aria-hidden="true"></i></a>
-                                        {% if can_edit_member %}
+                                        {% gym_config_allows request.user 'allow_edit_member_profile' as cfg_edit_profile %}
+                                        {% if can_edit_member and cfg_edit_profile %}
                                         <a href="{% url 'members:member_edit' member.pk %}" class="btn btn-sm btn-outline-primary" title="Edit Member" aria-label="Edit {{ member.name }}"><i class="fas fa-edit" aria-hidden="true"></i></a>
                                         {% endif %}
                                         {% if member.phone %}

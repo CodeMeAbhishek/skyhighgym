@@ -65,14 +65,17 @@
     <nav class="member-rail-nav flex-column nav" aria-label="Profile sections">
         {% has_permission request.user 'Member' 'change' as rail_can_edit %}
         {% has_permission request.user 'Member' 'edit_profile' as rail_can_edit_profile %}
+        {% gym_config_allows request.user 'allow_edit_member_profile' as cfg_edit_profile %}
         {% has_permission request.user 'MemberReportCard' 'view' as rail_report_card %}
         {% has_permission request.user 'MemberPlan' 'view' as rail_view_plan %}
         {% has_permission request.user 'MemberPlan' 'generate' as rail_gen_plan %}
         {% has_permission request.user 'PaymentHistory' 'view' as rail_view_payment %}
+        {% if cfg_edit_profile %}
         {% if rail_can_edit_profile or rail_can_edit %}
         <a class="nav-link" href="{% url 'members:member_edit' member.pk %}">
             <i class="fas fa-user-edit fa-fw me-2" aria-hidden="true"></i><span>{{ profile_section_titles|get_item:'edit_profile'|default:'Edit Profile' }}</span>
         </a>
+        {% endif %}
         {% endif %}
         {% include 'members/profile/_rail_link.html' with slug='memberships' icon='fa-id-card' %}
         {% include 'members/profile/_rail_link.html' with slug='follow-ups' icon='fa-phone-alt' %}

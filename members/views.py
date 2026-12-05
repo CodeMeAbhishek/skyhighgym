@@ -701,8 +701,11 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
             or has_model_permission(request.user, 'Member', 'edit_profile')
         ):
             raise PermissionDenied("You do not have permission to edit members.")
-        # Edit profile is Access Control only (Member.change / edit_profile) —
-        # not a Configuration gym-wide switch (owners + roles already cover it).
+        from members.utils.gym_config import gym_config_allows
+        if not gym_config_allows(request.user, 'allow_edit_member_profile'):
+            raise PermissionDenied(
+                "Editing member profiles is disabled by your gym configuration."
+            )
         return super().dispatch(request, *args, **kwargs)
 
     def get_form_kwargs(self):
@@ -4999,7 +5002,7 @@ def gym_configuration_settings(request):
         except (ValueError, TypeError):
             profile.attendance_followup_days = 7
         profile.allow_back_date_invoice = _flag('allow_back_date_invoice')
-        # allow_edit_member_profile is not edited here — Access Control owns edit rights.
+        profile.allow_edit_member_profile = _flag('allow_edit_member_profile')
         profile.allow_delete_membership = _flag('allow_delete_membership')
         profile.allow_transfer_membership = _flag('allow_transfer_membership')
         profile.allow_upgrade_membership = _flag('allow_upgrade_membership')
@@ -6169,7 +6172,7 @@ def send_invoice_email(request, pk, payment_pk):
         friendly_client_smtp_error,
     )
     from members.utils.invoice_pdf import (
-        html_to_pdf,
+        invoice_html_to_pdf,
         member_rules_pdf_bytes,
         MEMBER_RULES_ATTACHMENT_NAME,
     )
@@ -6195,9 +6198,9 @@ def send_invoice_email(request, pk, payment_pk):
         invoice_data['email_send_error'] = None
         html_content = render_to_string('members/invoice_email.html', invoice_data, request=request)
         try:
-            pdf_bytes = html_to_pdf(html_content)
-           except Exception as e:
-               logging.exception('Invoice PDF render failed: %s', e)
+            pdf_bytes = invoice_html_to_pdf(html_content)
+        except Exception as e:
+            logging.exception('Invoice PDF render failed: %s', e)
             request.session['invoice_email_error'] = (
                 'Could not create the invoice PDF. Please try again.'
             )
@@ -6309,8 +6312,8 @@ def send_invoice_whatsapp(request, pk, payment_pk):
         raise PermissionDenied('You do not have permission to send invoices.')
 
     from django.template.loader import render_to_string
-    from members.utils.invoice_pdf import html_to_pdf
-       from members.utils.whatsapp import send_invoice_whatsapp as send_wa_invoice, whatsapp_api_ready
+    from members.utils.invoice_pdf import invoice_html_to_pdf
+    from members.utils.whatsapp import send_invoice_whatsapp as send_wa_invoice, whatsapp_api_ready
 
     payment = get_object_or_404(PaymentHistory, pk=payment_pk, member_id=pk)
     member = payment.member
@@ -6341,9 +6344,9 @@ def send_invoice_whatsapp(request, pk, payment_pk):
         invoice_data['email_send_error'] = None
         html_content = render_to_string('members/invoice_email.html', invoice_data, request=request)
         try:
-            pdf_bytes = html_to_pdf(html_content)
-           except Exception as e:
-               logging.exception('Invoice PDF render failed (WhatsApp): %s', e)
+            pdf_bytes = invoice_html_to_pdf(html_content)
+        except Exception as e:
+            logging.exception('Invoice PDF render failed (WhatsApp): %s', e)
             request.session['invoice_whatsapp_error'] = (
                 'Could not create the invoice PDF. Please try again.'
             )

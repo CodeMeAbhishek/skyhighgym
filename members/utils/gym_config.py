@@ -9,6 +9,7 @@ from __future__ import annotations
 
 # Desk operations gated by Configuration for staff only.
 STAFF_GATED_FLAGS = frozenset({
+    'allow_edit_member_profile',
     'allow_delete_membership',
     'allow_transfer_membership',
     'allow_upgrade_membership',
