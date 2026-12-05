@@ -97,7 +97,7 @@
                     <td class="text-end text-nowrap">
                         {% if can_change %}
                         <a class="btn btn-sm btn-outline-secondary" href="{% url 'members:coupon_edit' coupon.pk %}"><i class="fas fa-edit" aria-hidden="true"></i> Edit</a>
-                        <form method="post" action="{% url 'members:coupon_toggle_status' coupon.pk %}" class="d-inline js-coupon-toggle" data-fetch-submit>
+                        <form method="post" action="{% url 'members:coupon_toggle_status' coupon.pk %}" class="d-inline js-coupon-toggle js-busy-skip" data-fetch-submit>
                             {% csrf_token %}
                             {% if coupon.status == 'active' %}
                             <button type="submit" class="btn btn-sm btn-outline-warning" data-status="active"><i class="fas fa-ban" aria-hidden="true"></i> Deactivate</button>

@@ -153,7 +153,7 @@
                                 {% endif %}
                                 {% if not emp.is_protected %}
                                 <li>
-                                    <form method="post" action="{% url 'members:employee_toggle' emp.pk %}" class="js-emp-toggle">
+                                    <form method="post" action="{% url 'members:employee_toggle' emp.pk %}" class="js-emp-toggle js-busy-skip">
                                         {% csrf_token %}
                                         {% if emp.is_active %}
                                         <button type="submit" class="dropdown-item-btn" data-active="1">Deactivate</button>

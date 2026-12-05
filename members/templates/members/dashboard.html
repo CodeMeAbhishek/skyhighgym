@@ -1006,6 +1006,8 @@ document.addEventListener('DOMContentLoaded', function() {
         downloadExcelBtn.addEventListener('click', function(e) {
             e.preventDefault();
             if (downloadExcelBtn.dataset.loading === '1') return;
+            // preventDefault skips the deferred nav progress — start it explicitly.
+            if (typeof window.shgStartProgress === 'function') window.shgStartProgress();
             if (window.shgSetBusy) {
                 window.shgSetBusy(downloadExcelBtn, 'Sending OTP…');
             } else {

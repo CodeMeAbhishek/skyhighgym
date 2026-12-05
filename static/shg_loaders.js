@@ -217,6 +217,15 @@
     if (a.classList.contains('js-busy-skip')) return false;
     // In-page payment modal (Edit / Add / Collect) — not a full navigation.
     if (a.classList.contains('js-payment-panel')) return false;
+    // HTMX / fetch-in-place anchors (present or future).
+    if (
+      a.hasAttribute('hx-get') ||
+      a.hasAttribute('hx-post') ||
+      a.hasAttribute('hx-boost') ||
+      a.hasAttribute('data-fetch-nav')
+    ) {
+      return false;
+    }
     var href = a.getAttribute('href');
     if (
       !href ||
@@ -240,6 +249,14 @@
     return true;
   }
 
+  function formIsInPageAjax(form) {
+    if (!form) return false;
+    if (form.classList.contains('js-busy-skip')) return true;
+    if (form.hasAttribute('data-fetch-submit')) return true;
+    if (form.classList.contains('js-payment-panel-form')) return true;
+    return false;
+  }
+
   window.shgSetBusy = setBusy;
   window.shgClearBusy = clearBusy;
 
@@ -249,7 +266,12 @@
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       var a = e.target.closest && e.target.closest('a');
       if (!sameOriginNavLink(a)) return;
-      startProgress('Loading page...');
+      // Defer: bubble handlers (modals / fetch panels / lightbox) may preventDefault.
+      // Starting progress in capture left the blue bar hanging on those in-page actions.
+      setTimeout(function () {
+        if (e.defaultPrevented) return;
+        startProgress('Loading page...');
+      }, 0);
     },
     true
   );
@@ -264,7 +286,7 @@
       var btn = e.target.closest && e.target.closest('button[type="submit"], input[type="submit"]');
       if (!btn) return;
       var form = btn.form || btn.closest('form');
-      if (!form || form.classList.contains('js-busy-skip')) return;
+      if (!form || formIsInPageAjax(form)) return;
 
       if (!formWouldPassNativeValidation(form)) {
         clearFormBusy(form);
@@ -299,7 +321,8 @@
   document.addEventListener('submit', function (e) {
     var form = e.target;
     if (!form || form.tagName !== 'FORM') return;
-    if (form.classList.contains('js-busy-skip')) return;
+    // In-page AJAX forms manage their own busy UI (or stay silent).
+    if (formIsInPageAjax(form)) return;
 
     // JS handlers that preventDefault before us must not leave a busy button.
     if (e.defaultPrevented) {

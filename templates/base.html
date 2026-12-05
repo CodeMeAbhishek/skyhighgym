@@ -1755,7 +1755,7 @@
     <script src="https://unpkg.com/htmx.org@1.9.12"></script>
     <!-- Professional Notifications JS -->
     <script src="{% static 'notifications.js' %}"></script>
-    <script src="{% static 'shg_loaders.js' %}?v=2"></script>
+    <script src="{% static 'shg_loaders.js' %}?v=3"></script>
     <script src="{% static 'shg_surfaces.js' %}"></script>
     <script src="{% static 'shg_theme.js' %}"></script>
     {% if user.is_authenticated %}
@@ -2430,6 +2430,7 @@
                 if (typeof notifyError === 'function') notifyError(errMsg);
             }).finally(function () {
                 btns.forEach(function (b) { b.disabled = b._origDisabled || false; });
+                if (typeof window.shgFinishProgress === 'function') window.shgFinishProgress();
             });
         }, true);
     }());

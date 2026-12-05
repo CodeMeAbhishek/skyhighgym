@@ -16,7 +16,7 @@
     </ul>
     {% endif %}
 </div>
-<form method="post" action="{{ request.path }}" class="js-payment-panel-form">
+<form method="post" action="{{ request.path }}" class="js-payment-panel-form js-busy-skip">
     {% csrf_token %}
     {% if panel %}<input type="hidden" name="panel" value="1">{% endif %}
     <input type="hidden" name="next" value="{{ payments_next }}">

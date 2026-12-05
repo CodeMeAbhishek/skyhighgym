@@ -126,7 +126,7 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <form method="post" action="{% url 'members:package_toggle' pkg.pk %}" class="js-pkg-toggle" data-fetch-submit>
+                                    <form method="post" action="{% url 'members:package_toggle' pkg.pk %}" class="js-pkg-toggle js-busy-skip" data-fetch-submit>
                                         {% csrf_token %}
                                         {% if pkg.is_active %}
                                         <button type="submit" class="dropdown-item-btn" data-active="1">
