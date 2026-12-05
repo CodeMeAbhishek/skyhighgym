@@ -306,10 +306,7 @@ class Command(BaseCommand):
                 start_date=start,
                 end_date=end,
                 status=MemberMembership.STATUS_ACTIVE,
-                notes=(
-                    f'GymOWl delta import membership {um.get("id") or pay_row.get("membership_id")}\n'
-                    f'GymOWl user_id={pack.get("user_id")} payment_id={pay_row.get("id")}'
-                ),
+                notes='',  # no GymOWl provenance in customer Remark / Comment
             )
             schedule_block_for_membership(period)
 
@@ -329,10 +326,7 @@ class Command(BaseCommand):
                 sgst_amount=sgst,
                 generate_invoice=False,
                 invoice_number=invoice,
-                notes=(
-                    f'GymOWl delta import since 2026-11-28\n'
-                    f'GymOWl payment_id={pay_row.get("id")} plan={um.get("plan_name") or pkg.name}'
-                ),
+                notes='',  # no GymOWl provenance in customer Comment
             )
             pay.save()
             create_invoice_lines(

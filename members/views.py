@@ -5922,13 +5922,10 @@ def _build_invoice_context(payment, balance_mode='issued'):
         'Payment added during member edit',
         'PP payment on creation',
     }
-    # Import / reconcile commands append audit lines ("[delta-import] Freed … for
-    # GymOWl +91…") to notes. They are internal and can name another member.
-    _audit_line = re.compile(r'^\[(?:delta-import|import|gymowl-dues-reconcile)\b[^\]]*\]')
-    raw_notes = '\n'.join(
-        line for line in (payment.notes or '').splitlines()
-        if not _audit_line.match(line.strip())
-    ).strip()
+    # Strip GymOWl / import audit lines (user_id=, delta import, [delta-import], …).
+    from members.utils.gymowl_notes import strip_gymowl_audit_notes
+
+    raw_notes = strip_gymowl_audit_notes(payment.notes)
     comments = '' if raw_notes in _auto_notes else raw_notes
 
     def _bill_of(row):

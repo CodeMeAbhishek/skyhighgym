@@ -61,11 +61,8 @@ class AddonDaysRemoveBaselineTests(TestCase):
         # Full notes still logged (import + add-on line).
         self.assertIn('Add-on days (imported): 48', self.membership.notes)
         self.assertIn('Add-on +50 day', self.membership.notes)
-        # UI shows only last non–add-on line.
-        self.assertEqual(
-            membership_remark_for_display(self.membership.notes),
-            'GymOWl membership 1',
-        )
+        # UI hides GymOWl audit + add-on logs (nothing left to show).
+        self.assertEqual(membership_remark_for_display(self.membership.notes), '')
 
     def test_remark_ui_empty_when_only_addon_logs(self):
         self.assertEqual(

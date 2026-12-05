@@ -33,17 +33,21 @@ def is_addon_note_line(line: str) -> bool:
 
 def membership_remark_for_display(notes: str | None) -> str:
     """
-    UI Remark: last non–add-on change only.
+    UI Remark: last non–add-on, non–GymOWl-audit change only.
 
-    Full ``membership.notes`` (including every add-on line) stays in the DB;
-    this only chooses what the memberships table shows.
+    Full ``membership.notes`` (including every add-on / import line) stays in
+    the DB; this only chooses what the memberships table shows.
     """
     if not notes:
         return ''
+    from members.utils.gymowl_notes import is_gymowl_audit_note_line
+
     kept = [
         ln.strip()
         for ln in str(notes).splitlines()
-        if ln.strip() and not is_addon_note_line(ln)
+        if ln.strip()
+        and not is_addon_note_line(ln)
+        and not is_gymowl_audit_note_line(ln)
     ]
     return kept[-1] if kept else ''
 

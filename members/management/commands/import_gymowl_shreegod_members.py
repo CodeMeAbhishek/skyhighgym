@@ -240,10 +240,7 @@ class Command(BaseCommand):
             start_date=start,
             end_date=end,
             status=MemberMembership.STATUS_ACTIVE,
-            notes=(
-                f'GymOWl import membership {um.get("id") or pending.get("membership_id")}\n'
-                f'GymOWl user_id={pending.get("user_id")}'
-            ),
+            notes='',  # no GymOWl provenance in customer Remark
         )
         schedule_block_for_membership(period)
 
@@ -264,8 +261,6 @@ class Command(BaseCommand):
             generate_invoice=False,
             invoice_number=invoice,
             notes=(
-                f'GymOWl import pending member\n'
-                f'GymOWl payment_id={pending.get("payment_id")} membership_id={um.get("id")}\n'
                 f'Sale type: Fresh Payment | plan={um.get("plan_name") or pkg.name}'
             ),
         )
