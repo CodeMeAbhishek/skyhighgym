@@ -153,7 +153,8 @@ Singleton (pk=1). Fields:
 - Brand: `name`, `short_name`, `branch`, `address`, `contact`, `tagline`, `accent_color`, `logo`
 - Notifications: `notify_new_member`, `notify_membership_expiry`, `notify_payment_received`
 - Attendance: `attendance_followup_days` (feeds Attendance hub “Need follow-up” KPI)
-- Feature flags (gym-wide allow/deny): `allow_back_date_invoice`, `allow_edit_member_profile`, `allow_delete_membership`, `allow_transfer_membership`, `allow_upgrade_membership`, `allow_freeze_membership` (mirror of MembershipSettings), `apply_gst`, `allow_change_package_start_date`, `allow_addon_days`, `allow_delete_enquiry`, `allow_member_search_in_attendance`, `allow_push_fingerprint`, `allow_referral`
+- Feature flags (gym-wide allow/deny): `allow_back_date_invoice`, `allow_delete_membership`, `allow_transfer_membership`, `allow_upgrade_membership`, `allow_freeze_membership` (mirror of MembershipSettings), `apply_gst`, `allow_change_package_start_date`, `allow_addon_days`, `allow_delete_enquiry`, `allow_member_search_in_attendance`, `allow_push_fingerprint`, `allow_referral`
+- Not a Config switch: edit profile → Access Control only (`Member.change` / `edit_profile`); legacy DB field `allow_edit_member_profile` unused by UI/gates
 - Biometric automation (edited on Door access, not Configuration): `auto_enroll_new_members`, `auto_enroll_on_renewal`, `auto_block_on_expiry`, `device_block_grace_days`, `auto_block_on_freeze`, `auto_unblock_on_unfreeze`, `auto_enroll_on_transfer`, `auto_remove_on_member_delete`
 - Orphan / stub: `terms_and_conditions` on profile unused (invoice terms = `GymTaxSettings.terms_all`); `allow_happy_hours` hidden until pricing exists
 - Page ownership:
@@ -266,7 +267,8 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 
 ## Configuration IA (as of 2026-12-05)
 - Config page sections: Member & membership · Sales & desk · Door access (push master only) · Attendance follow-up
-- Not on Config: terms editor, happy hours, biometric automation, GymOWl Employee SMS/Email/Data Hide
+- Not on Config: edit profile (RBAC only), terms editor, happy hours, biometric automation, GymOWl Employee SMS/Email/Data Hide
+- Rule of thumb: Config = “does this gym allow the operation at all?” Access Control = “which staff may do it?” Skip Config when the only real question is who (e.g. edit profile)
 - Gym Details POST must never rewrite absent feature-flag checkboxes (wiped gym settings before fix)
 - Tests: `members/tests/test_config_ssot.py`, `members/tests/test_config_wiring.py`
 - Parity note: `docs/audit/10_SCREEN_PARITY/53_configuration_ia.md`

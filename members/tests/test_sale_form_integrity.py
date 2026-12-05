@@ -80,6 +80,8 @@ class RenewAtomicityTests(TestCase):
 
 
 class EditProfileFlagTests(TestCase):
+    """Edit profile is Access Control only — Configuration flag is not enforced."""
+
     def setUp(self):
         self.member = Member.objects.create(reg_no='EP1', name='Edit Person', phone='+919811100088')
         self.url = reverse('members:member_edit', args=[self.member.pk])
@@ -87,18 +89,25 @@ class EditProfileFlagTests(TestCase):
         gym.allow_edit_member_profile = False
         gym.save()
 
-    def test_staff_blocked_when_flag_off(self):
+    def test_staff_with_permission_allowed_even_if_legacy_flag_off(self):
         staff = User.objects.create_user('ep_staff', password='pw', is_staff=True)
         self.client.force_login(staff)
         with mock.patch('members.views.has_model_permission', return_value=True):
             resp = self.client.get(self.url)
-        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(resp.status_code, 200)
 
-    def test_owner_allowed_when_flag_off(self):
+    def test_owner_allowed_even_if_legacy_flag_off(self):
         owner = User.objects.create_superuser('ep_owner', 'o@example.com', 'pw')
         self.client.force_login(owner)
         resp = self.client.get(self.url)
         self.assertEqual(resp.status_code, 200)
+
+    def test_configuration_page_omits_edit_profile_flag(self):
+        owner = User.objects.create_superuser('ep_cfg', 'c@example.com', 'pw')
+        self.client.force_login(owner)
+        resp = self.client.get(reverse('members:gym_configuration_settings'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, 'name="allow_edit_member_profile"')
 
 
 class LegacyAddRouteRemovedTests(TestCase):

@@ -701,11 +701,8 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
             or has_model_permission(request.user, 'Member', 'edit_profile')
         ):
             raise PermissionDenied("You do not have permission to edit members.")
-        from members.models import GymProfileSettings
-        if not GymProfileSettings.load().allow_edit_member_profile and not request.user.is_superuser:
-            raise PermissionDenied(
-                "Editing member profiles is disabled by your gym configuration."
-            )
+        # Edit profile is Access Control only (Member.change / edit_profile) —
+        # not a Configuration gym-wide switch (owners + roles already cover it).
         return super().dispatch(request, *args, **kwargs)
 
     def get_form_kwargs(self):
@@ -5000,7 +4997,7 @@ def gym_configuration_settings(request):
         except (ValueError, TypeError):
             profile.attendance_followup_days = 7
         profile.allow_back_date_invoice = _flag('allow_back_date_invoice')
-        profile.allow_edit_member_profile = _flag('allow_edit_member_profile')
+        # allow_edit_member_profile is not edited here — Access Control owns edit rights.
         profile.allow_delete_membership = _flag('allow_delete_membership')
         profile.allow_transfer_membership = _flag('allow_transfer_membership')
         profile.allow_upgrade_membership = _flag('allow_upgrade_membership')

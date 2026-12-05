@@ -69,7 +69,7 @@
         {% has_permission request.user 'MemberPlan' 'view' as rail_view_plan %}
         {% has_permission request.user 'MemberPlan' 'generate' as rail_gen_plan %}
         {% has_permission request.user 'PaymentHistory' 'view' as rail_view_payment %}
-        {% if rail_can_edit_profile or gym.allow_edit_member_profile and rail_can_edit %}
+        {% if rail_can_edit_profile or rail_can_edit %}
         <a class="nav-link" href="{% url 'members:member_edit' member.pk %}">
             <i class="fas fa-user-edit fa-fw me-2" aria-hidden="true"></i><span>{{ profile_section_titles|get_item:'edit_profile'|default:'Edit Profile' }}</span>
         </a>

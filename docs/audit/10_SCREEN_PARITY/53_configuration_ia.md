@@ -31,6 +31,7 @@ Slim Configuration to gym-wide allow/deny switches. Deep settings live on their 
 | `auto_*` wiped when push unchecked | closed — Config no longer posts automation |
 | Attendance search UI-only | closed — server ignores `?search=` when off |
 | `attendance_followup_days` unused | closed — Attendance hub “Need follow-up” |
+| Allow edit profile on Config (redundant with RBAC) | closed — removed from Config UI; Access Control only |
 
 ## Post-implement verification
 
