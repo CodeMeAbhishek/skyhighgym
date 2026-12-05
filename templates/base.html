@@ -583,6 +583,75 @@
             color: var(--accent-blue);
         }
 
+        /* Live / Leaders interactive nav stickers */
+        .shg-nav-sticker {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.2rem;
+            margin-left: 0.35rem;
+            padding: 0.12rem 0.4rem;
+            border-radius: 999px;
+            font-size: 0.58rem;
+            font-weight: 800;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            line-height: 1.1;
+            vertical-align: middle;
+            flex-shrink: 0;
+        }
+        .shg-nav-sticker--live {
+            color: #0d5c2e;
+            background: rgba(39, 174, 96, 0.18);
+            box-shadow: 0 0 0 0 rgba(39, 174, 96, 0.4);
+            animation: shg-nav-live-ping 1.8s ease-out infinite;
+        }
+        .shg-nav-sticker--hot {
+            color: #8a5a00;
+            background: rgba(243, 156, 18, 0.22);
+        }
+        .shg-nav-sticker--hot i {
+            width: auto !important;
+            font-size: 0.55rem;
+            color: inherit !important;
+        }
+        .app-sidebar .nav-link.nav-link--live-pulse,
+        .app-sidebar .nav-link.nav-link--hot-pulse {
+            position: relative;
+        }
+        body.sidebar-collapsed:not(.sidebar-drawer-mode) .app-sidebar .nav-link.nav-link--live-pulse::after {
+            content: '';
+            position: absolute;
+            top: 0.4rem;
+            right: 0.4rem;
+            width: 0.4rem;
+            height: 0.4rem;
+            border-radius: 50%;
+            background: var(--accent-green);
+            box-shadow: 0 0 0 0 rgba(39, 174, 96, 0.5);
+            animation: shg-nav-live-ping 1.8s ease-out infinite;
+        }
+        body.sidebar-collapsed:not(.sidebar-drawer-mode) .app-sidebar .nav-link.nav-link--hot-pulse::after {
+            content: '';
+            position: absolute;
+            top: 0.4rem;
+            right: 0.4rem;
+            width: 0.4rem;
+            height: 0.4rem;
+            border-radius: 50%;
+            background: var(--accent-orange);
+        }
+        @keyframes shg-nav-live-ping {
+            0% { box-shadow: 0 0 0 0 rgba(39, 174, 96, 0.45); }
+            70% { box-shadow: 0 0 0 6px rgba(39, 174, 96, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(39, 174, 96, 0); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .shg-nav-sticker--live,
+            body.sidebar-collapsed:not(.sidebar-drawer-mode) .app-sidebar .nav-link.nav-link--live-pulse::after {
+                animation: none;
+            }
+        }
+
         .app-sidebar .nav-link.nav-dashboard {
             position: relative;
         }
@@ -1419,11 +1488,13 @@
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:attendance' %}active{% endif %}" href="{% url 'members:attendance' %}">
                             <i class="fas fa-th-large"></i> <span>Overview</span>
                         </a>
-                        <a class="nav-link {% if request.resolver_match.view_name == 'members:attendance_live' %}active{% endif %}" href="{% url 'members:attendance_live' %}">
-                            <i class="fas fa-broadcast-tower"></i> <span>Live check-ins</span>
+                        <a class="nav-link nav-link--live-pulse {% if request.resolver_match.view_name == 'members:attendance_live' %}active{% endif %}" href="{% url 'members:attendance_live' %}">
+                            <i class="fas fa-broadcast-tower"></i>
+                            <span>Live check-ins <span class="shg-nav-sticker shg-nav-sticker--live" aria-hidden="true">Live</span></span>
                         </a>
-                        <a class="nav-link {% if request.resolver_match.view_name == 'members:attendance_leaders' or request.resolver_match.view_name == 'members:attendance_streaks' %}active{% endif %}" href="{% url 'members:attendance_leaders' %}">
-                            <i class="fas fa-trophy"></i> <span>Leaders</span>
+                        <a class="nav-link nav-link--hot-pulse {% if request.resolver_match.view_name == 'members:attendance_leaders' or request.resolver_match.view_name == 'members:attendance_streaks' %}active{% endif %}" href="{% url 'members:attendance_leaders' %}">
+                            <i class="fas fa-trophy"></i>
+                            <span>Leaders <span class="shg-nav-sticker shg-nav-sticker--hot" aria-hidden="true"><i class="fas fa-fire" aria-hidden="true"></i> Hot</span></span>
                         </a>
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:unmapped_punches' %}active{% endif %}" href="{% url 'members:unmapped_punches' %}">
                             <i class="fas fa-fingerprint"></i> <span>Unlinked check-ins</span>

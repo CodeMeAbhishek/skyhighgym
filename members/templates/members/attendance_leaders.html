@@ -3,6 +3,7 @@
 {% block title %}Attendance leaders | {{ gym.short_name }}{% endblock %}
 
 {% block extra_css %}
+{% include 'members/_attendance_stickers.css.html' %}
 <style>
 .att-sort-toggle .btn { min-width: 9.5rem; }
 .att-podium {
@@ -98,8 +99,12 @@
 <div class="container-fluid px-2 px-sm-3" style="max-width: 1100px;">
     <div class="shg-page-header">
         <div class="min-w-0">
-            <h1 class="shg-page-header__title">
-                <i class="fas fa-trophy me-2" aria-hidden="true"></i>Leaders
+            <h1 class="shg-page-header__title d-flex flex-wrap align-items-center gap-2">
+                <span><i class="fas fa-trophy me-2" aria-hidden="true"></i>Leaders</span>
+                <span class="att-sticker att-sticker--hot att-sticker--float" aria-label="Hot streak board">
+                    <span class="att-sticker__icon" aria-hidden="true"><i class="fas fa-fire"></i></span>
+                    Hot
+                </span>
             </h1>
             <p class="shg-page-header__sub">
                 {{ metric_label }} · {{ total_ranked }} active member{{ total_ranked|pluralize }}
@@ -135,6 +140,9 @@
     <div class="att-podium" aria-label="Top three">
         {% for row in podium %}
         <div class="att-podium-card att-podium-card--{{ forloop.counter }}">
+            {% if forloop.first %}
+            <span class="att-sticker-podium" title="Top streak" aria-hidden="true"><i class="fas fa-fire"></i></span>
+            {% endif %}
             <div class="att-podium-card__rank">#{{ row.rank }}</div>
             <a class="att-podium-card__name" href="{% url 'members:member_detail' row.member.pk %}">{{ row.member.name }}</a>
             <div class="att-podium-card__metric">

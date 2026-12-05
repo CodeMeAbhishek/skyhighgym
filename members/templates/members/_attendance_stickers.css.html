@@ -1,0 +1,126 @@
+{# Shared Live / Leaders interactive stickers — SHG accent vars + reduced-motion #}
+<style>
+/* —— Page stickers (Live feed + Leaders) —— */
+.att-sticker {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    position: relative;
+    padding: 0.28rem 0.7rem 0.28rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    line-height: 1;
+    vertical-align: middle;
+    border: 1px solid transparent;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    white-space: nowrap;
+}
+.att-sticker__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.15rem;
+    height: 1.15rem;
+    border-radius: 50%;
+    font-size: 0.62rem;
+}
+.att-sticker--live {
+    color: #0d5c2e;
+    background: linear-gradient(135deg, rgba(39, 174, 96, 0.18), rgba(39, 174, 96, 0.08));
+    border-color: rgba(39, 174, 96, 0.45);
+}
+.att-sticker--live .att-sticker__icon {
+    background: var(--accent-green);
+    color: #fff;
+    box-shadow: 0 0 0 0 rgba(39, 174, 96, 0.55);
+    animation: att-sticker-ping 1.7s ease-out infinite;
+}
+.att-sticker--hot {
+    color: #8a5a00;
+    background: linear-gradient(135deg, rgba(243, 156, 18, 0.22), rgba(243, 156, 18, 0.08));
+    border-color: rgba(243, 156, 18, 0.5);
+}
+.att-sticker--hot .att-sticker__icon {
+    background: var(--accent-orange);
+    color: #fff;
+    animation: att-sticker-flicker 1.4s ease-in-out infinite;
+}
+.att-sticker--float {
+    animation: att-sticker-float 2.8s ease-in-out infinite;
+}
+
+/* Corner sticker on feed / podium cards */
+.att-sticker-anchor {
+    position: relative;
+}
+.att-sticker-corner {
+    position: absolute;
+    top: -0.55rem;
+    right: 0.75rem;
+    z-index: 2;
+    transform-origin: center;
+    animation: att-sticker-wiggle 3.2s ease-in-out infinite;
+}
+
+.att-podium-card {
+    position: relative;
+}
+.att-podium-card--1 .att-sticker-podium {
+    position: absolute;
+    top: 0.55rem;
+    right: 0.55rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    background: var(--accent-orange);
+    color: #fff;
+    font-size: 0.75rem;
+    box-shadow: 0 4px 12px rgba(243, 156, 18, 0.35);
+    animation: att-sticker-bounce 2s ease-in-out infinite;
+}
+
+.att-status-dot--present {
+    box-shadow: 0 0 0 0 rgba(39, 174, 96, 0.45);
+    animation: att-sticker-ping 2s ease-out infinite;
+}
+
+@keyframes att-sticker-ping {
+    0% { box-shadow: 0 0 0 0 rgba(39, 174, 96, 0.55); }
+    70% { box-shadow: 0 0 0 7px rgba(39, 174, 96, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(39, 174, 96, 0); }
+}
+@keyframes att-sticker-flicker {
+    0%, 100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    40% { transform: scale(1.08) rotate(-6deg); opacity: 0.92; }
+    70% { transform: scale(0.96) rotate(4deg); opacity: 1; }
+}
+@keyframes att-sticker-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-3px); }
+}
+@keyframes att-sticker-wiggle {
+    0%, 100% { transform: rotate(-4deg); }
+    50% { transform: rotate(5deg); }
+}
+@keyframes att-sticker-bounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .att-sticker--live .att-sticker__icon,
+    .att-sticker--hot .att-sticker__icon,
+    .att-sticker--float,
+    .att-sticker-corner,
+    .att-podium-card--1 .att-sticker-podium,
+    .att-status-dot--present {
+        animation: none;
+    }
+}
+</style>
