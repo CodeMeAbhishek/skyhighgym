@@ -159,25 +159,9 @@ def context_rows_from_payment(payment, *, member_reg_no: str = '', sac_code: str
     return rows
 
 
-def sum_tax_for_specs(specs: list[dict[str, Any]], *, apply_taxes: bool) -> tuple[Optional[Decimal], Optional[Decimal]]:
-    """Sum CGST/SGST across line packages when apply_taxes."""
-    if not apply_taxes:
-        return None, None
-    cgst_total = Decimal('0.00')
-    sgst_total = Decimal('0.00')
-    any_tax = False
-    for spec in specs:
-        pkg = spec.get('package')
-        amt = spec.get('amount')
-        if pkg is None or amt in (None, ''):
-            continue
-        cgst, sgst = pkg.tax_split(amt)
-        cgst_total += cgst
-        sgst_total += sgst
-        any_tax = True
-    if not any_tax:
-        return None, None
-    return cgst_total, sgst_total
+def sum_tax_for_specs(specs: list[dict[str, Any]], *, apply_taxes: bool = False) -> tuple[Optional[Decimal], Optional[Decimal]]:
+    """GST removed from product — always return no tax (DB columns unused)."""
+    return None, None
 
 
 def rack_list_total(specs: list[dict[str, Any]], charged_total: Decimal) -> Decimal:

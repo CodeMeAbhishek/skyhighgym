@@ -166,7 +166,6 @@ def create_member_from_cleaned_data(
     from members.utils.invoice_lines import (
         create_invoice_lines,
         line_spec_from_period,
-        sum_tax_for_specs,
     )
 
     sale_line_specs: list[dict] = []
@@ -291,15 +290,11 @@ def create_member_from_cleaned_data(
 
     # One PaymentHistory + N invoice lines (shared Bill No).
     if sale_line_specs:
-        apply_taxes = cleaned.get('apply_taxes', True)
-        if apply_taxes is None:
-            apply_taxes = True
         generate_invoice = cleaned.get('generate_invoice', True)
         if generate_invoice is None:
             generate_invoice = True
         charged = sum((Decimal(str(s['amount'])) for s in sale_line_specs), Decimal('0'))
         rem_total = Decimal(str(gp_rem or 0)) + Decimal(str(pp_rem or 0))
-        cgst, sgst = sum_tax_for_specs(sale_line_specs, apply_taxes=bool(apply_taxes))
         pay_date = cleaned.get('payment_date') or timezone.now().date()
         invoice_date = cleaned.get('invoice_date') or pay_date
         notes = staff_comments
@@ -319,11 +314,11 @@ def create_member_from_cleaned_data(
             approve_code=(cleaned.get('approve_code') or '').strip(),
             card_type=(cleaned.get('card_type') or '').strip(),
             upi_or_ref=(cleaned.get('upi_or_ref') or '').strip(),
-            apply_taxes=bool(apply_taxes),
+            apply_taxes=False,
             generate_invoice=bool(generate_invoice),
             invoice_number=next_invoice_number() if generate_invoice else '',
-            cgst_amount=cgst,
-            sgst_amount=sgst,
+            cgst_amount=None,
+            sgst_amount=None,
             notes=notes,
             created_by=(
                 request.user

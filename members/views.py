@@ -1931,7 +1931,7 @@ def _apply_cleaned_money_fields(payment, cleaned):
 
 
 def _payment_seed(payment):
-    """Bill/paid/tax seeds for the shared sale calculator (same maths as renew/add sale)."""
+    """Bill/paid seeds for the shared sale calculator (same maths as renew/add sale)."""
     from decimal import Decimal
     if payment is None or not getattr(payment, 'pk', None):
         return {
@@ -1940,7 +1940,6 @@ def _payment_seed(payment):
             'seed_method': 'OTHER',
             'seed_surcharge': '0',
             'seed_discount': '0',
-            'seed_tax_rate': '',
         }
     paid = Decimal(str(payment.amount or 0))
     rem = Decimal(str(payment.rem_amount or 0))
@@ -1949,19 +1948,12 @@ def _payment_seed(payment):
     bill = paid + rem + disc - sur
     if bill < 0:
         bill = Decimal('0')
-    # Tax-inclusive rate (same as renew sale sheet): r = 100 * tax / (payable − tax).
-    seed_tax = ''
-    if payment.apply_taxes:
-        tax = Decimal(str(payment.cgst_amount or 0)) + Decimal(str(payment.sgst_amount or 0))
-        if tax > 0 and paid > tax:
-            seed_tax = f'{(tax * Decimal("100") / (paid - tax)):.2f}'
     return {
         'seed_bill': f'{bill:.2f}',
         'seed_paid': f'{paid:.2f}',
         'seed_method': payment.payment_method or 'OTHER',
         'seed_surcharge': f'{sur:.2f}',
         'seed_discount': f'{disc:.2f}',
-        'seed_tax_rate': seed_tax,
     }
 
 
@@ -2690,11 +2682,6 @@ def renew_member(request, pk):
 
                     from members.utils.member_create import next_invoice_number
 
-                    def _tax_for(pkg, amt):
-                        if not pkg:
-                            return None, None
-                        return pkg.tax_split(amt)
-
                     # Programme card is the source of truth (hidden renew_gp/pp flags are JS helpers).
                     renew_gp_value = selected_program == 'GP'
                     if selected_program == 'PP':
@@ -2734,15 +2721,11 @@ def renew_member(request, pk):
                             status=MemberMembership.STATUS_ACTIVE,
                         )
 
-                        apply_taxes = form.cleaned_data.get('apply_taxes', True)
-                        if apply_taxes is None:
-                            apply_taxes = True
                         generate_invoice = form.cleaned_data.get('generate_invoice', True)
                         if generate_invoice is None:
                             generate_invoice = True
+                        apply_taxes = False
                         cgst = sgst = None
-                        if apply_taxes:
-                            cgst, sgst = _tax_for(package, amount)
                         pay_date = form.cleaned_data.get('payment_date') or renewal_start_date
                         inv_date = form.cleaned_data.get('invoice_date') or pay_date
                         gp_notes = (notes or '').strip()
@@ -2764,7 +2747,7 @@ def renew_member(request, pk):
                             approve_code=(form.cleaned_data.get('approve_code') or '').strip(),
                             card_type=(form.cleaned_data.get('card_type') or '').strip(),
                             upi_or_ref=(form.cleaned_data.get('upi_or_ref') or '').strip(),
-                            apply_taxes=bool(apply_taxes),
+                            apply_taxes=False,
                             generate_invoice=bool(generate_invoice),
                             invoice_number=next_invoice_number() if generate_invoice else '',
                             cgst_amount=cgst,
@@ -2845,7 +2828,6 @@ def renew_member(request, pk):
                         from members.utils.invoice_lines import (
                             create_invoice_lines,
                             line_spec_from_period,
-                            sum_tax_for_specs,
                         )
                         existing_specs = [
                             line_spec_from_period(
@@ -2866,18 +2848,15 @@ def renew_member(request, pk):
                                 line_no=2,
                             )
                         )
-                        apply_taxes = form.cleaned_data.get('apply_taxes', True)
-                        if apply_taxes is None:
-                            apply_taxes = True
-                        cgst, sgst = sum_tax_for_specs(existing_specs, apply_taxes=bool(apply_taxes))
                         invoice_payment.amount = gp_charged + _D(str(pp_amount))
                         invoice_payment.rem_amount = (
                             _D(str(rem_amount or 0)) + _D(str(pp_rem_amount or 0))
                         )
-                        invoice_payment.cgst_amount = cgst
-                        invoice_payment.sgst_amount = sgst
+                        invoice_payment.apply_taxes = False
+                        invoice_payment.cgst_amount = None
+                        invoice_payment.sgst_amount = None
                         invoice_payment.save(update_fields=[
-                            'amount', 'rem_amount', 'cgst_amount', 'sgst_amount',
+                            'amount', 'rem_amount', 'apply_taxes', 'cgst_amount', 'sgst_amount',
                         ])
                         create_invoice_lines(invoice_payment, existing_specs)
 
@@ -2924,14 +2903,14 @@ def renew_member(request, pk):
                                 payment_type=pp_pay_type, payment_date=pp_start_date
                             ).first()
                         if pp_amount not in [None, ''] and pp_plan and pp_start_date and pp_end_date:
-                            cgst, sgst = _tax_for(pp_package, pp_amount)
+                            cgst, sgst = None, None
                             stamped_pp_notes = (pp_notes or '').strip()
                             if pp_payment:
                                 pp_payment.amount = pp_amount
                                 pp_payment.rem_amount = pp_rem_amount
                                 pp_payment.rem_amount_due_date = form.cleaned_data.get('rem_amount_due_date')
                                 pp_payment.discount_amount = form.cleaned_data.get('discount_amount') or None
-                                pp_payment.apply_taxes = bool(form.cleaned_data.get('apply_taxes', True))
+                                pp_payment.apply_taxes = False
                                 pp_payment.payment_date = pp_start_date
                                 pp_payment.payment_method = pp_payment_method
                                 pp_payment.transaction_id = pp_transaction_id
@@ -2952,7 +2931,7 @@ def renew_member(request, pk):
                                     rem_amount=pp_rem_amount,
                                     rem_amount_due_date=form.cleaned_data.get('rem_amount_due_date'),
                                     discount_amount=form.cleaned_data.get('discount_amount') or None,
-                                    apply_taxes=bool(form.cleaned_data.get('apply_taxes', True)),
+                                    apply_taxes=False,
                                     payment_type=pp_pay_type,
                                     payment_method=pp_payment_method,
                                     transaction_id=pp_transaction_id,
@@ -3022,7 +3001,7 @@ def renew_member(request, pk):
                                 status=MemberMembership.STATUS_ACTIVE,
                             )
                             if pp_amount not in [None, '']:
-                                cgst, sgst = _tax_for(pp_package, pp_amount)
+                                cgst, sgst = None, None
                                 stamped_pp_notes = (pp_notes or '').strip()
                                 invoice_payment = PaymentHistory.objects.create(
                                     member=member,
@@ -3032,7 +3011,7 @@ def renew_member(request, pk):
                                     rem_amount=pp_rem_amount,
                                     rem_amount_due_date=form.cleaned_data.get('rem_amount_due_date'),
                                     discount_amount=form.cleaned_data.get('discount_amount') or None,
-                                    apply_taxes=bool(form.cleaned_data.get('apply_taxes', True)),
+                                    apply_taxes=False,
                                     payment_type='PP',
                                     payment_method=pp_payment_method,
                                     transaction_id=pp_transaction_id,
@@ -3878,7 +3857,7 @@ def transfer_membership(request, pk, membership_pk):
             start_date = form.cleaned_data['start_date']
             end_date = form.cleaned_data['end_date']
             fee_amount = form.cleaned_data.get('fee_amount') or Decimal('0')
-            apply_taxes = bool(form.cleaned_data.get('apply_taxes'))
+            apply_taxes = False
             generate_invoice = bool(form.cleaned_data.get('generate_invoice')) and fee_amount > 0
             fee_notes = (form.cleaned_data.get('notes') or '').strip()
             
@@ -3934,19 +3913,6 @@ def transfer_membership(request, pk, membership_pk):
             fee_payment = None
             if fee_amount > 0:
                 cgst = sgst = None
-                if apply_taxes:
-                    if membership.package_id:
-                        cgst, sgst = membership.package.tax_split(fee_amount)
-                    else:
-                        from decimal import ROUND_HALF_UP
-                        rate = Decimal('6')
-                        tax_total = (
-                            fee_amount - (fee_amount / (Decimal('1') + (rate / Decimal('100'))))
-                        ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-                        half = (tax_total / Decimal('2')).quantize(
-                            Decimal('0.01'), rounding=ROUND_HALF_UP
-                        )
-                        cgst, sgst = half, (tax_total - half)
                 note_line = (
                     f'Transfer fee from {member.name} (Reg {member.reg_no}) '
                     f'to {target_member.name} (Reg {target_member.reg_no})'
@@ -3960,7 +3926,7 @@ def transfer_membership(request, pk, membership_pk):
                     rem_amount=Decimal('0'),
                     payment_type='TRANSFER',
                     payment_method=form.cleaned_data.get('payment_method') or 'CASH',
-                    apply_taxes=apply_taxes,
+                    apply_taxes=False,
                     generate_invoice=generate_invoice,
                     invoice_number=next_invoice_number() if generate_invoice else '',
                     cgst_amount=cgst,
@@ -4250,7 +4216,7 @@ def upgrade_membership(request, pk, membership_pk):
             )
             amount_paid = form.cleaned_data['amount_paid'] or Decimal('0')
             rem_amount = form.cleaned_data.get('rem_amount') or Decimal('0')
-            apply_taxes = bool(form.cleaned_data.get('apply_taxes'))
+            apply_taxes = False
             generate_invoice = bool(form.cleaned_data.get('generate_invoice'))
             pay_date = form.cleaned_data.get('payment_date') or timezone.localdate()
             inv_date = form.cleaned_data.get('invoice_date') or pay_date
@@ -4274,8 +4240,6 @@ def upgrade_membership(request, pk, membership_pk):
             membership.save()
 
             cgst = sgst = None
-            if apply_taxes:
-                cgst, sgst = package.tax_split(amount_paid)
 
             payment = PaymentHistory(
                 member=member,
@@ -4287,7 +4251,7 @@ def upgrade_membership(request, pk, membership_pk):
                 rem_amount_due_date=form.cleaned_data.get('rem_amount_due_date'),
                 payment_type='UPGRADE',
                 payment_method=form.cleaned_data.get('payment_method') or 'CASH',
-                apply_taxes=apply_taxes,
+                apply_taxes=False,
                 generate_invoice=generate_invoice,
                 invoice_number=next_invoice_number() if generate_invoice else '',
                 cgst_amount=cgst,
@@ -4797,9 +4761,7 @@ def membership_settings(request):
 
 @login_required
 def tax_invoice_settings(request):
-    """GST / SAC / POS + invoice prefix + Term & Conditions / template size."""
-    import re
-
+    """Invoice settings: bill prefix, terms, and template size (GST UI removed)."""
     from members.models import GymTaxSettings
     from members.utils.invoice_series import (
         indian_fy_label,
@@ -4821,9 +4783,6 @@ def tax_invoice_settings(request):
         seq = preview.rsplit('/', 1)[-1] if '/' in preview else '1'
         ctx = {
             'settings': settings_obj,
-            'form_gstin': settings_obj.gstin,
-            'form_sac_code': settings_obj.sac_code,
-            'form_place_of_supply': settings_obj.place_of_supply,
             'form_invoice_prefix': prefix,
             'form_template_size': settings_obj.template_size,
             'form_terms_all': settings_obj.terms_all,
@@ -4842,55 +4801,24 @@ def tax_invoice_settings(request):
         return ctx
 
     if request.method == 'POST':
-        gstin = (request.POST.get('gstin') or '').strip().upper()
-        sac_code = (request.POST.get('sac_code') or '').strip() or '999723'
-        place_of_supply = (request.POST.get('place_of_supply') or '').strip() or 'Gujarat'
         invoice_prefix = normalize_invoice_prefix(request.POST.get('invoice_prefix'))
         template_size = (request.POST.get('template_size') or GymTaxSettings.TEMPLATE_A4).strip().upper()
         if template_size not in {c[0] for c in GymTaxSettings.TEMPLATE_SIZE_CHOICES}:
             template_size = GymTaxSettings.TEMPLATE_A4
         terms_all = (request.POST.get('terms_all') or '').strip()
-        if gstin and not re.fullmatch(
-            r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$',
-            gstin,
-        ):
-            messages.error(
-                request,
-                'GSTIN must be 15 characters in the standard Indian format, or left blank.',
-            )
-            return render(
-                request,
-                'members/tax_invoice_settings.html',
-                _form_ctx(
-                    form_gstin=gstin,
-                    form_sac_code=sac_code,
-                    form_place_of_supply=place_of_supply,
-                    form_invoice_prefix=invoice_prefix,
-                    form_template_size=template_size,
-                    form_terms_all=terms_all,
-                ),
-            )
         before = {
-            'gstin': settings_obj.gstin,
-            'sac_code': settings_obj.sac_code,
-            'place_of_supply': settings_obj.place_of_supply,
             'invoice_prefix': settings_obj.invoice_prefix,
             'template_size': settings_obj.template_size,
             'terms_all': settings_obj.terms_all,
         }
-        settings_obj.gstin = gstin
-        settings_obj.sac_code = sac_code
-        settings_obj.place_of_supply = place_of_supply
         settings_obj.invoice_prefix = invoice_prefix
         settings_obj.template_size = template_size
         settings_obj.terms_all = terms_all
         settings_obj.save()
         log_activity(
             request.user,
-            'Tax & Invoice Settings Updated',
+            'Invoice Settings Updated',
             (
-                f'GSTIN={"(blank)" if not gstin else gstin}; '
-                f'SAC={sac_code}; POS={place_of_supply}; '
                 f'Prefix={settings_obj.invoice_prefix}; '
                 f'Template={settings_obj.template_size}; '
                 f'Terms={len(terms_all)} chars'
@@ -4899,9 +4827,6 @@ def tax_invoice_settings(request):
             additional_data={
                 'before': before,
                 'after': {
-                    'gstin': gstin,
-                    'sac_code': sac_code,
-                    'place_of_supply': place_of_supply,
                     'invoice_prefix': settings_obj.invoice_prefix,
                     'template_size': settings_obj.template_size,
                     'terms_all': terms_all,
@@ -4910,7 +4835,7 @@ def tax_invoice_settings(request):
         )
         messages.success(
             request,
-            'Tax & invoice settings saved. New invoices use the updated prefix; '
+            'Invoice settings saved. New invoices use the updated prefix; '
             'existing bill numbers are unchanged.',
         )
         return redirect('members:tax_invoice_settings')
@@ -5036,7 +4961,7 @@ def gym_configuration_settings(request):
         membership_settings.allow_freeze_membership = _flag('allow_freeze_membership')
         membership_settings.save(update_fields=['allow_freeze_membership', 'updated_at'])
         profile.allow_freeze_membership = membership_settings.allow_freeze_membership
-        profile.apply_gst = _flag('apply_gst')
+        profile.apply_gst = False
         profile.allow_change_package_start_date = _flag('allow_change_package_start_date')
         profile.allow_addon_days = _flag('allow_addon_days')
         profile.allow_delete_enquiry = _flag('allow_delete_enquiry')
@@ -5666,16 +5591,12 @@ def _build_invoice_context(payment, balance_mode='issued'):
         or payment.payment_date
         or timezone.localdate()
     )
-    cgst = payment.cgst_amount
-    sgst = payment.sgst_amount
-    show_taxes = bool(getattr(payment, 'apply_taxes', False))
+    # GST removed from product — never show tax on any invoice (including reprints).
+    show_taxes = False
     taxable = None
-    if show_taxes and display_amount is not None:
-        tax_total = (cgst or Decimal('0')) + (sgst or Decimal('0'))
-        taxable = display_amount - tax_total
+    tax_rate = Decimal('0')
 
-    # GymOWl-style footer Discount: (list − charged) + (tax_rate% × list).
-    # Does not reduce Paid Amount (Paid stays = charged total).
+    # Footer Discount: list − charged (no tax component).
     from decimal import ROUND_HALF_UP
 
     list_price = Decimal(str(display_amount or 0))
@@ -5708,29 +5629,8 @@ def _build_invoice_context(payment, balance_mode='issued'):
     if coupon_disc > 0:
         list_price = max(list_price, Decimal(str(display_amount or 0)) + coupon_disc)
 
-    tax_rate = Decimal('0')
-    if show_taxes:
-        if pkg is not None and getattr(pkg, 'tax_rate_percent', None) is not None:
-            try:
-                tax_rate = Decimal(str(pkg.tax_rate_percent or 0))
-            except Exception:
-                tax_rate = Decimal('0')
-        if tax_rate <= 0 and taxable and taxable > 0:
-            tax_rate = (
-                ((cgst or Decimal('0')) + (sgst or Decimal('0')))
-                / taxable
-                * Decimal('100')
-            ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-
     commercial = max(Decimal('0'), list_price - Decimal(str(display_amount or 0)))
-    tax_slice = Decimal('0.00')
-    if tax_rate > 0 and list_price > 0:
-        tax_slice = (list_price * tax_rate / Decimal('100')).quantize(
-            Decimal('0.01'), rounding=ROUND_HALF_UP
-        )
-    gymowl_discount = (commercial + tax_slice).quantize(
-        Decimal('0.01'), rounding=ROUND_HALF_UP
-    )
+    gymowl_discount = commercial.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
     payment_mode_label = (
         payment.get_payment_method_display()
@@ -5758,11 +5658,11 @@ def _build_invoice_context(payment, balance_mode='issued'):
         'member': member,
         'payment': payment,
         'member_email': member.email,
-        'show_taxes': show_taxes,
-        'taxable_amount': f"{taxable:,.2f}" if taxable is not None else '',
-        'cgst_amount': f"{(cgst or Decimal('0')):,.2f}" if show_taxes else '',
-        'sgst_amount': f"{(sgst or Decimal('0')):,.2f}" if show_taxes else '',
-        'document_title': 'Tax Invoice' if show_taxes else 'Invoice',
+        'show_taxes': False,
+        'taxable_amount': '',
+        'cgst_amount': '',
+        'sgst_amount': '',
+        'document_title': 'Invoice',
         'payment_type_label': payment.get_payment_type_display() if payment.payment_type else '',
         'plans_total': f"{list_price:,.2f}",
         'grand_total': f"{Decimal(str(display_amount or 0)):,.2f}",
@@ -5856,11 +5756,6 @@ def _build_invoice_context(payment, balance_mode='issued'):
         for split_row in split_tax_rows(row):
             entry = dict(base_meta)
             entry.update(split_row)
-            # Normalise tax display: '—' when no taxes, formatted value when taxes on
-            row_taxes = bool(getattr(row, 'apply_taxes', False))
-            if not row_taxes:
-                entry['cgst'] = '—'
-                entry['sgst'] = '—'
             payment_log.append(entry)
     invoice_data['show_payment_log'] = True
     invoice_data['payment_log'] = payment_log
@@ -6087,42 +5982,7 @@ def _build_invoice_context(payment, balance_mode='issued'):
     invoice_data['payable_amount'] = _inr(payable)
     invoice_data['amount_paid'] = _inr(paid)
     invoice_data['balance_amount'] = _inr(balance)
-    half = (tax_rate / Decimal('2')) if tax_rate and tax_rate > 0 else Decimal('0')
-    half_q = half.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-    if half_q == half_q.to_integral_value():
-        invoice_data['gst_half_label'] = str(int(half_q))
-    else:
-        invoice_data['gst_half_label'] = format(half_q.normalize(), 'f')
-
-    # Payable already includes GST. Pull CGST/SGST out of it and add that
-    # tax onto the discount line so the payable figure does not grow.
-    if show_taxes and not is_refund and tax_rate > 0:
-        def _included(base):
-            base = Decimal(str(base or 0))
-            if base <= 0:
-                zero = Decimal('0.00')
-                return zero, zero
-            tax_total = (
-                base - (base / (Decimal('1') + tax_rate / Decimal('100')))
-            ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-            half = (tax_total / Decimal('2')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-            return half, (tax_total - half)
-
-        paid_cgst, paid_sgst = _included(paid)
-        bal_cgst, bal_sgst = _included(balance)
-        face_cgst, face_sgst = paid_cgst + bal_cgst, paid_sgst + bal_sgst
-        tax_in = face_cgst + face_sgst
-        invoice_data['cgst_amount'] = _inr(face_cgst)
-        invoice_data['sgst_amount'] = _inr(face_sgst)
-        invoice_data['taxable_amount'] = _inr(max(Decimal('0'), payable - tax_in))
-        invoice_data['discount_display'] = _inr(face_discount + tax_in)
-        receipt = Decimal(str(payment.amount or 0))
-        rec_cgst, rec_sgst = _included(receipt)
-        if payment_log and not payment.mode_splits.exists():
-            payment_log[0]['amount'] = _log_money(receipt - rec_cgst - rec_sgst)
-            payment_log[0]['cgst'] = _log_money(rec_cgst)
-            payment_log[0]['sgst'] = _log_money(rec_sgst)
-            payment_log[0]['amount_paid'] = _log_money(receipt)
+    invoice_data['gst_half_label'] = '0'
 
     lines = invoice_data.get('invoice_lines') or []
     if len(lines) == 1:

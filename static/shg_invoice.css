@@ -48,7 +48,7 @@
 
 .shg-inv strong { font-weight: 700; }
 
-/* ---- Header: logo · Tax Invoice · Bill No / Date ---------------------- */
+/* ---- Header: logo · Invoice · Bill No / Date ---------------------- */
 .shg-inv__head { table-layout: fixed; }
 .shg-inv__head td {
     vertical-align: top;

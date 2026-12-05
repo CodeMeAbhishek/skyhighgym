@@ -238,16 +238,15 @@ class Phase4ReportsTests(TestCase):
             'from': (date.today() - timedelta(days=7)).isoformat(),
             'to': date.today().isoformat(),
         }
-        resp = self.client.get(url, {**base, 'tax': 'with'})
+        resp = self.client.get(url, base)
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'INV-R1')
-        self.assertContains(resp, 'name="tax"')
+        self.assertNotContains(resp, 'name="tax"')
+        self.assertNotContains(resp, 'CGST')
+        self.assertNotContains(resp, 'SGST')
         self.assertContains(resp, 'name="category"')
         self.assertContains(resp, 'name="created_by"')
         self.assertContains(resp, 'Closed by')
-
-        resp_tax_out = self.client.get(url, {**base, 'tax': 'without'})
-        self.assertNotContains(resp_tax_out, 'INV-R1')
 
         resp_cat = self.client.get(url, {**base, 'category': MembershipPackage.CATEGORY_PT})
         self.assertContains(resp_cat, 'INV-R1')

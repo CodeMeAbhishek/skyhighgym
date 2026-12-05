@@ -78,7 +78,8 @@ class InvoicePrintingTests(TestCase):
             notes=notes,
         )
 
-    def test_show_taxes_follows_apply_taxes_not_only_stamped_amounts(self):
+    def test_show_taxes_always_off_even_when_stamped(self):
+        """GST removed — historical apply_taxes/CGST rows never surface on invoices."""
         with_taxes = self._payment(
             apply_taxes=True,
             cgst=Decimal('90.00'),
@@ -89,29 +90,17 @@ class InvoicePrintingTests(TestCase):
         ctx_on = _build_invoice_context(with_taxes)
         ctx_off = _build_invoice_context(without_taxes)
 
-        self.assertTrue(ctx_on['show_taxes'])
-        self.assertEqual(ctx_on['document_title'], 'Tax Invoice')
-        self.assertNotEqual(ctx_on.get('cgst_amount'), '')
+        self.assertFalse(ctx_on['show_taxes'])
+        self.assertEqual(ctx_on['document_title'], 'Invoice')
+        self.assertEqual(ctx_on.get('cgst_amount'), '')
+        self.assertEqual(ctx_on.get('sgst_amount'), '')
 
         self.assertFalse(ctx_off['show_taxes'])
         self.assertEqual(ctx_off['document_title'], 'Invoice')
         self.assertEqual(ctx_off.get('cgst_amount'), '')
         self.assertEqual(ctx_off.get('sgst_amount'), '')
 
-    def test_invoice_html_hides_gst_blocks_when_taxes_off(self):
-        payment = self._payment(
-            apply_taxes=False,
-            notes='Cash without GST',
-        )
-        ctx = _build_invoice_context(payment)
-        html = render_to_string('members/_invoice_document.html', ctx)
-
-        self.assertNotIn('GST NO', html)
-        self.assertNotIn(payment.member.gstin, html)
-        self.assertIn('Cash without GST', html)
-        self.assertIn('class="shg-inv__comment"', html)
-
-    def test_invoice_html_shows_tax_breakdown_when_taxes_on(self):
+    def test_invoice_html_never_shows_gst_or_cgst_sgst(self):
         payment = self._payment(
             apply_taxes=True,
             cgst=Decimal('90.00'),
@@ -121,14 +110,23 @@ class InvoicePrintingTests(TestCase):
         ctx = _build_invoice_context(payment)
         html = render_to_string('members/_invoice_document.html', ctx)
 
-        self.assertIn('GST No', html)
-        self.assertIn('₹90.00', html)
+        self.assertNotIn('GST No', html)
+        self.assertNotIn('GST NO', html)
+        self.assertNotIn('CGST', html)
+        self.assertNotIn('SGST', html)
+        self.assertNotIn('Tax Invoice', html)
         self.assertIn('Amount Paid', html)
         self.assertIn('Payable Amount', html)
         self.assertIn('BILL FROM', html)
         self.assertIn('BILL TO', html)
         self.assertIn('Plan Amount', html)
         self.assertIn('AXIS QR', html)
+        self.assertIn('class="shg-inv__comment"', html)
+        # Payment log has no tax columns.
+        self.assertIn('Payment log', html)
+        log_header = html[html.index('Payment log'):html.index('</thead>', html.index('Payment log'))]
+        self.assertNotIn('CGST', log_header)
+        self.assertNotIn('SGST', log_header)
 
     def test_invoice_shows_selected_plans_total(self):
         """GymOWl face: 'Selected Plans Total' = sum of the Plan Amount column."""
@@ -442,8 +440,8 @@ class InvoiceOwnPaymentTotalsTests(TestCase):
         self.assertIn('TOT/1', ctx['comments'])
         self._assert_adds_up(ctx)
 
-    def test_tax_is_inside_the_payable_and_moved_into_discount(self):
-        """₹8,500 payable already includes 6% GST. The bill adds that GST to Discount."""
+    def test_discount_is_list_minus_charged_without_tax(self):
+        """GST removed — discount is commercial only; payment log has no tax cells."""
         package = MembershipPackage.objects.create(
             name='Invoice Tax GP',
             category=MembershipPackage.CATEGORY_GENERAL,
@@ -458,7 +456,6 @@ class InvoiceOwnPaymentTotalsTests(TestCase):
         )
         member = _minimal_member()
         period = _period(member, package)
-        on_list_c, on_list_s = package.tax_split(Decimal('11000.00'))
         payment = PaymentHistory.objects.create(
             member=member,
             period=period,
@@ -470,27 +467,21 @@ class InvoiceOwnPaymentTotalsTests(TestCase):
             payment_method='CARD',
             invoice_number='TAX/1',
             apply_taxes=True,
-            cgst_amount=on_list_c,
-            sgst_amount=on_list_s,
+            cgst_amount=Decimal('240.57'),
+            sgst_amount=Decimal('240.56'),
         )
         ctx = _build_invoice_context(payment)
         dec = lambda k: Decimal(ctx[k].replace(',', ''))
         self._assert_adds_up(ctx)
-        # 8500 includes 6%: tax 481.13, so discount becomes 2500 + 481.13.
-        self.assertEqual(self._totals(ctx), ('11,000.00', '2,981.13', '8,500.00', '8,500.00', '0.00'))
+        self.assertEqual(self._totals(ctx), ('11,000.00', '2,500.00', '8,500.00', '8,500.00', '0.00'))
+        self.assertFalse(ctx['show_taxes'])
+        self.assertEqual(ctx['cgst_amount'], '')
+        self.assertEqual(ctx['sgst_amount'], '')
         row = ctx['payment_log'][0]
-        taxable = Decimal(row['amount'].replace(',', ''))
-        cgst = Decimal(row['cgst'].replace(',', ''))
-        sgst = Decimal(row['sgst'].replace(',', ''))
+        self.assertNotIn('cgst', row)
+        self.assertNotIn('sgst', row)
         paid = Decimal(row['amount_paid'].replace(',', ''))
-        self.assertEqual(taxable, Decimal('8018.87'))
-        self.assertEqual(cgst, Decimal('240.57'))
-        self.assertEqual(sgst, Decimal('240.56'))
-        self.assertEqual(taxable + cgst + sgst, paid)
         self.assertEqual(paid, dec('payable_amount'))
-        self.assertEqual(cgst, Decimal(ctx['cgst_amount'].replace(',', '')))
-        self.assertEqual(sgst, Decimal(ctx['sgst_amount'].replace(',', '')))
-        self.assertLess(cgst + sgst, on_list_c + on_list_s)
 
     def test_negotiated_price_shows_as_discount(self):
         member = _minimal_member()

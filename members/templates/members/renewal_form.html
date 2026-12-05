@@ -163,7 +163,7 @@
             </thead>
             <tbody>
               {% for pkg in tab.packages %}
-              <tr class="js-plan-row" data-package-id="{{ pkg.pk }}" data-rate="{{ pkg.rack_rate }}" data-base-rate="{{ pkg.base_rate }}" data-tax-rate="{{ pkg.tax_rate_percent }}" data-program="{{ pkg.program_type }}" data-category="{{ pkg.category }}">
+              <tr class="js-plan-row" data-package-id="{{ pkg.pk }}" data-rate="{{ pkg.rack_rate }}" data-base-rate="{{ pkg.base_rate }}" data-program="{{ pkg.program_type }}" data-category="{{ pkg.category }}">
                 <td>
                   <input type="radio" name="sale_plan_radio" class="form-check-input js-plan-radio" value="{{ pkg.pk }}" aria-label="Select {{ pkg.name }}">
                 </td>
@@ -270,24 +270,6 @@
           {% if form.coupon_code.errors %}<div class="field-error">{{ form.coupon_code.errors }}</div>{% endif %}
                                         </div>
                                     {% endif %}
-        <div class="shg-sale-tax-box" id="saleTaxBox">
-          <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-            <div class="form-check mb-0">
-              {{ form.apply_taxes }}
-              <label class="form-check-label" for="{{ form.apply_taxes.id_for_label }}">Apply Taxes</label>
-            </div>
-            <select class="form-select form-select-sm" id="saleTaxRate" style="max-width: 9rem;" {% if not apply_gst %}disabled{% endif %}>
-              {% for rate in tax_rate_options %}
-              <option value="{{ rate }}">{{ rate }}%</option>
-              {% empty %}
-              <option value="0">0%</option>
-                                {% endfor %}
-            </select>
-                            </div>
-          <div class="shg-sale-row"><span>CGST (<span id="saleCgstRate">0</span>%)</span><strong id="saleCgst">₹0.00</strong></div>
-          <div class="shg-sale-row"><span>SGST (<span id="saleSgstRate">0</span>%)</span><strong id="saleSgst">₹0.00</strong></div>
-          <div class="shg-sale-row"><span>Total Taxes (₹)</span><strong id="saleTaxTotal">₹0.00</strong></div>
-                        </div>
         <div class="shg-sale-row"><span>Amount Paid (₹)</span><strong id="salePaid">0</strong></div>
         <div class="shg-sale-row"><span>Remaining Amount</span><strong id="saleRemaining">₹0.00</strong></div>
         {% if form.rem_amount_due_date %}
@@ -299,7 +281,7 @@
                                 {% endif %}
         <div class="shg-sale-grand">
           <span class="label" id="saleGrandLabel">Total Amount</span>
-          <span class="value"><span id="saleGrand">₹0</span><span class="tax-inc" id="saleTaxInc" hidden>(Tax Inc.)</span></span>
+          <span class="value"><span id="saleGrand">₹0</span></span>
                             </div>
       </aside>
     </div>
@@ -337,8 +319,6 @@
   var remEl = document.getElementById('id_rem_amount');
   var ppAmount = document.getElementById('id_pp_amount');
   var ppRem = document.getElementById('id_pp_rem_amount');
-  var applyTaxEl = document.getElementById('id_apply_taxes');
-  var taxRateEl = document.getElementById('saleTaxRate');
   var surchargeEl = document.getElementById('saleSurchargePct');
     var notesEl = document.getElementById('id_notes');
     var ppNotes = document.getElementById('id_pp_notes');
@@ -468,13 +448,6 @@
     var radio = row.querySelector('.js-plan-radio');
     if (radio) radio.checked = true;
     var pkgId = row.getAttribute('data-package-id');
-    var taxRate = row.getAttribute('data-tax-rate');
-    if (taxRateEl && taxRate !== null && taxRate !== '') {
-      var match = Array.prototype.find.call(taxRateEl.options, function (opt) {
-        return Math.abs(parseFloat(opt.value) - parseFloat(taxRate)) < 0.001;
-      });
-      if (match) taxRateEl.value = match.value;
-    }
     var trainer = row.querySelector('.js-plan-trainer');
     var start = row.querySelector('.js-plan-start');
     applyProgram(programOf(row), pkgId, start ? start.value : '', trainer ? trainer.value : '');
@@ -518,12 +491,9 @@
   }
   function refreshSale() {
     var list = listTotal();
-    var applyTax = !!(applyTaxEl && applyTaxEl.checked);
-    var taxRate = applyTax ? (parseFloat(taxRateEl && taxRateEl.value ? taxRateEl.value : '0') || 0) : 0;
     var reverse = Math.max(0, money(reverseEl));
     var surchargePct = Math.max(0, money(surchargeEl));
     var discount = 0;
-    var taxRaw = 0;
     var payable = 0;
     var base = 0;
     var floor = floorTotal();
@@ -557,13 +527,6 @@
       }
     }
     payable = round2(base * (1 + surchargePct / 100));
-    if (applyTax && taxRate > 0 && payable > 0) {
-      taxRaw = payable - payable / (1 + taxRate / 100);
-    }
-    var cgst = applyTax ? Number((taxRaw / 2).toFixed(2)) : 0;
-    var sgst = applyTax ? Number((taxRaw / 2).toFixed(2)) : 0;
-    var taxTotal = round2(cgst + sgst);
-    var halfLabel = applyTax ? (taxRate / 2) : 0;
     var paid = paidFromModes();
     lastPayable = payable;
     var remaining = Math.max(0, round2(payable - paid));
@@ -585,16 +548,6 @@
     if (listEl) listEl.textContent = rupee(list);
     var payEl = document.getElementById('salePayable');
     if (payEl) payEl.textContent = rupee(payable);
-    var cgstEl = document.getElementById('saleCgst');
-    if (cgstEl) cgstEl.textContent = rupee(cgst);
-    var sgstEl = document.getElementById('saleSgst');
-    if (sgstEl) sgstEl.textContent = rupee(sgst);
-    var taxEl = document.getElementById('saleTaxTotal');
-    if (taxEl) taxEl.textContent = rupee(taxTotal);
-    var cgstRateEl = document.getElementById('saleCgstRate');
-    if (cgstRateEl) cgstRateEl.textContent = String(halfLabel);
-    var sgstRateEl = document.getElementById('saleSgstRate');
-    if (sgstRateEl) sgstRateEl.textContent = String(halfLabel);
     var paidLabel = document.getElementById('salePaid');
     if (paidLabel) paidLabel.textContent = String(paid % 1 === 0 ? paid.toFixed(0) : paid.toFixed(2));
     var remLabel = document.getElementById('saleRemaining');
@@ -605,9 +558,6 @@
     if (couponRow) couponRow.hidden = reverse > 0;
     var grand = document.getElementById('saleGrand');
     if (grand) grand.textContent = '₹' + (paid % 1 === 0 ? paid.toFixed(0) : paid.toFixed(2));
-    var taxInc = document.getElementById('saleTaxInc');
-    if (taxInc) taxInc.hidden = !applyTax;
-    if (taxRateEl) taxRateEl.disabled = !applyTax;
     syncSubmit(remaining);
     if (typeof window.shgSyncRemDueDate === 'function') window.shgSyncRemDueDate(remEl, form);
   }
@@ -733,8 +683,6 @@
   });
   if (reverseEl) reverseEl.addEventListener('input', refreshSale);
   if (surchargeEl) surchargeEl.addEventListener('input', refreshSale);
-  if (taxRateEl) taxRateEl.addEventListener('change', refreshSale);
-  if (applyTaxEl) applyTaxEl.addEventListener('change', refreshSale);
   var dueDateEl = document.getElementById('id_rem_amount_due_date');
   if (dueDateEl) {
     dueDateEl.addEventListener('input', refreshSale);

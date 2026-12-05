@@ -115,9 +115,9 @@ class PackageCreateMemberTests(TestCase):
         payment = PaymentHistory.objects.filter(member=member, payment_type='GYM').first()
         self.assertIsNotNone(payment)
         self.assertRegex(payment.invoice_number, r'^SHGF/\d{4}-\d{2}/\d+$')
-        self.assertIsNotNone(payment.cgst_amount)
-        self.assertIsNotNone(payment.sgst_amount)
-        self.assertEqual(payment.cgst_amount + payment.sgst_amount, Decimal('228.81'))
+        self.assertFalse(payment.apply_taxes)
+        self.assertIsNone(payment.cgst_amount)
+        self.assertIsNone(payment.sgst_amount)
 
 
 class PackageUITests(TestCase):

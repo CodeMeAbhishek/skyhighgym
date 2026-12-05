@@ -6,7 +6,7 @@ When rows exist they are the source of truth for per-mode amounts.
 PaymentHistory.payment_method stays as the mode of the largest part for
 backward compatibility with old screens and exports.
 """
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 
 from django.db import transaction
 
@@ -142,50 +142,16 @@ def splits_label(payment):
 
 def split_tax_rows(payment):
     """
-    Returns one dict per payment mode for the invoice log.
+    Returns one dict per payment mode for the invoice payment log.
 
-    Each dict: {mode, amount, cgst, sgst, amount_paid}
-    Tax is split proportionally across modes, rounding remainder onto the
-    last row so that sum(amount_paid) == payment.amount exactly.
-
-    For non-tax payments all tax fields are '0.00'.
+    Each dict: {mode, amount, amount_paid}. GST columns removed from product.
     """
     pairs = method_amounts(payment)
-    total_cash = sum(a for _, a in pairs)
-
-    apply_tax = bool(payment.apply_taxes and payment.cgst_amount and payment.sgst_amount)
-    total_cgst = Decimal(str(payment.cgst_amount or 0))
-    total_sgst = Decimal(str(payment.sgst_amount or 0))
-    total_tax = total_cgst + total_sgst
-
     rows = []
-    running_cgst = Decimal('0')
-    running_sgst = Decimal('0')
-
-    for idx, (method, cash) in enumerate(pairs):
-        is_last = (idx == len(pairs) - 1)
-        if apply_tax and total_cash > 0:
-            if is_last:
-                cgst = total_cgst - running_cgst
-                sgst = total_sgst - running_sgst
-            else:
-                share = cash / total_cash
-                cgst = (total_cgst * share).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-                sgst = (total_sgst * share).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-                running_cgst += cgst
-                running_sgst += sgst
-            taxable = cash - cgst - sgst
-        else:
-            cgst = Decimal('0')
-            sgst = Decimal('0')
-            taxable = cash
-
+    for method, cash in pairs:
         rows.append({
             'mode': METHOD_DISPLAY.get(method, method),
-            'amount': f'{taxable:,.2f}',
-            'cgst': f'{cgst:,.2f}',
-            'sgst': f'{sgst:,.2f}',
+            'amount': f'{cash:,.2f}',
             'amount_paid': f'{cash:,.2f}',
         })
-
     return rows

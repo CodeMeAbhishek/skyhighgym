@@ -40,24 +40,6 @@
                         <td>{{ gym.contact }}</td>
                     </tr>
                     {% endif %}
-                    {% if show_taxes and gym.gstin %}
-                    <tr>
-                        <th scope="row">GST No:</th>
-                        <td>{{ gym.gstin }}</td>
-                    </tr>
-                    {% endif %}
-                    {% if show_taxes and gym.sac_code %}
-                    <tr>
-                        <th scope="row">SAC Code:</th>
-                        <td>{{ gym.sac_code }}</td>
-                    </tr>
-                    {% endif %}
-                    {% if show_taxes and gym.place_of_supply %}
-                    <tr>
-                        <th scope="row">Place of Supply:</th>
-                        <td>{{ gym.place_of_supply }}</td>
-                    </tr>
-                    {% endif %}
                 </table>
             </td>
             <td class="shg-inv__party">
@@ -138,10 +120,6 @@
         <tr>
             <td class="shg-inv__summary-tax">
                 <div>Selected Plans Total: <strong>₹{{ selected_plans_total|default:grand_total }}</strong></div>
-                {% if show_taxes %}
-                <div>SGST({{ gst_half_label|default:"0" }}%): <strong>₹{{ sgst_amount }}</strong></div>
-                <div>CGST({{ gst_half_label|default:"0" }}%): <strong>₹{{ cgst_amount }}</strong></div>
-                {% endif %}
                 {% if is_refund and refund_info %}
                 <div class="shg-inv__refund-note">
                     Refunded ₹{{ refund_info.total_refunded|floatformat:2 }}.
@@ -174,15 +152,13 @@
         <table class="shg-inv__paylog-table">
             <thead>
                 <tr>
-                    <th scope="col" style="width:8.6%">#</th>
-                    <th scope="col" style="width:18.3%">Invoice/ Receipt No</th>
-                    <th scope="col" class="shg-inv__amt" style="width:10.3%">Amount</th>
-                    <th scope="col" class="shg-inv__amt" style="width:7.7%">CGST</th>
-                    <th scope="col" class="shg-inv__amt" style="width:7.3%">SGST</th>
-                    <th scope="col" class="shg-inv__amt" style="width:12.4%">Amount Paid</th>
-                    <th scope="col" style="width:10.7%">Payment Mode</th>
-                    <th scope="col" style="width:12.2%">Payment Date</th>
-                    <th scope="col" style="width:12.4%">Received by</th>
+                    <th scope="col" style="width:10%">#</th>
+                    <th scope="col" style="width:22%">Invoice/ Receipt No</th>
+                    <th scope="col" class="shg-inv__amt" style="width:14%">Amount</th>
+                    <th scope="col" class="shg-inv__amt" style="width:14%">Amount Paid</th>
+                    <th scope="col" style="width:13%">Payment Mode</th>
+                    <th scope="col" style="width:13%">Payment Date</th>
+                    <th scope="col" style="width:14%">Received by</th>
                 </tr>
             </thead>
             <tbody>
@@ -191,8 +167,6 @@
                     <td>{{ row.id }}</td>
                     <td>{{ row.receipt_no }}</td>
                     <td class="shg-inv__amt">{% if row.amount != '—' %}₹{% endif %}{{ row.amount }}</td>
-                    <td class="shg-inv__amt">{% if row.cgst != '—' %}₹{% endif %}{{ row.cgst }}</td>
-                    <td class="shg-inv__amt">{% if row.sgst != '—' %}₹{% endif %}{{ row.sgst }}</td>
                     <td class="shg-inv__amt">₹{{ row.amount_paid }}</td>
                     <td>{{ row.mode }}</td>
                     <td>{{ row.date }}</td>

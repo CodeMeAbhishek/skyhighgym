@@ -85,7 +85,6 @@
                     <th>Duration</th>
                     <th class="text-end">Sessions</th>
                     <th class="text-end">Price</th>
-                    <th class="text-end">GST %</th>
                     <th>Status</th>
                     <th></th>
                 </tr>
@@ -101,7 +100,6 @@
                         {% if pkg.session_limit is not None %}{{ pkg.session_limit }}{% else %}—{% endif %}
                     </td>
                     <td class="text-end">₹{{ pkg.rack_rate }}</td>
-                    <td class="text-end">{{ pkg.tax_rate_percent }}%</td>
                     <td>
                         {% if pkg.is_active %}
                         <span class="badge bg-success pkg-status-badge">Active</span>

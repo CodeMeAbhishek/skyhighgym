@@ -62,8 +62,6 @@
     var surchargeAmountEl = form.querySelector('#id_surcharge_amount');
     var paidEl = form.querySelector('#id_amount');
     var remEl = form.querySelector('#id_rem_amount');
-    var applyTaxEl = form.querySelector('#id_apply_taxes');
-    var taxRateEl = form.querySelector('#saleTaxRate');
     var fillingDiscount = false;
     var lastPayable = 0;
 
@@ -78,8 +76,6 @@
     function refreshSale() {
       var list = Math.max(0, money(billEl));
       if (COLLECT_DUES && DUES_MAX > 0) list = Math.min(list, DUES_MAX);
-      var applyTax = !COLLECT_DUES && !!(applyTaxEl && applyTaxEl.checked);
-      var taxRate = applyTax ? parseFloat(taxRateEl && taxRateEl.value ? taxRateEl.value : '0') || 0 : 0;
       var reverse = COLLECT_DUES ? 0 : Math.max(0, money(reverseEl));
       var surchargePct = COLLECT_DUES ? 0 : Math.max(0, money(surchargeEl));
       var discount = 0;
@@ -102,14 +98,6 @@
         base = round2(list - discount);
       }
       var payable = round2(base * (1 + surchargePct / 100));
-      var taxRaw = 0;
-      if (applyTax && taxRate > 0 && payable > 0) {
-        taxRaw = payable - payable / (1 + taxRate / 100);
-      }
-      var cgst = applyTax ? Number((taxRaw / 2).toFixed(2)) : 0;
-      var sgst = applyTax ? Number((taxRaw / 2).toFixed(2)) : 0;
-      var taxTotal = round2(cgst + sgst);
-      var halfLabel = applyTax ? taxRate / 2 : 0;
       var paid = paidFromModes();
       if (paid <= 0 && collectPaidEl) paid = Math.max(0, money(collectPaidEl));
       if (COLLECT_DUES && DUES_MAX > 0 && paid > DUES_MAX) paid = DUES_MAX;
@@ -126,16 +114,6 @@
 
       var payableLabel = form.querySelector('#salePayable');
       if (payableLabel) payableLabel.textContent = rupee(payable);
-      var cgstEl = form.querySelector('#saleCgst');
-      if (cgstEl) cgstEl.textContent = rupee(cgst);
-      var sgstEl = form.querySelector('#saleSgst');
-      if (sgstEl) sgstEl.textContent = rupee(sgst);
-      var taxTotalEl = form.querySelector('#saleTaxTotal');
-      if (taxTotalEl) taxTotalEl.textContent = rupee(taxTotal);
-      var cgstRateEl = form.querySelector('#saleCgstRate');
-      if (cgstRateEl) cgstRateEl.textContent = String(halfLabel);
-      var sgstRateEl = form.querySelector('#saleSgstRate');
-      if (sgstRateEl) sgstRateEl.textContent = String(halfLabel);
       var paidLbl = form.querySelector('#salePaid');
       if (paidLbl) paidLbl.textContent = paidLabel(paid);
       var remLabel = form.querySelector('#saleRemaining');
@@ -146,9 +124,6 @@
       if (couponRow) couponRow.hidden = reverse > 0;
       var grand = form.querySelector('#saleGrand');
       if (grand) grand.textContent = '₹' + paidLabel(paid);
-      var taxInc = form.querySelector('#saleTaxInc');
-      if (taxInc) taxInc.hidden = !applyTax;
-      if (taxRateEl) taxRateEl.disabled = !applyTax;
       syncSubmit(COLLECT_DUES ? paid : list, COLLECT_DUES ? 0 : remaining);
       if (typeof global.shgSyncRemDueDate === 'function') {
         global.shgSyncRemDueDate(remEl, form);
@@ -337,8 +312,6 @@
     }
     if (reverseEl) reverseEl.addEventListener('input', refreshSale);
     if (surchargeEl) surchargeEl.addEventListener('input', refreshSale);
-    if (taxRateEl) taxRateEl.addEventListener('change', refreshSale);
-    if (applyTaxEl) applyTaxEl.addEventListener('change', refreshSale);
     var dueDateEl = form.querySelector('#id_rem_amount_due_date');
     if (dueDateEl) {
       dueDateEl.addEventListener('input', refreshSale);
@@ -361,21 +334,6 @@
     if (surchargeEl && (surchargeEl.value === '' || surchargeEl.value === null)) {
       surchargeEl.value = '0';
     }
-    var seedTax = form.getAttribute('data-seed-tax-rate');
-    if (taxRateEl && seedTax) {
-      var match = Array.prototype.find.call(taxRateEl.options, function (opt) {
-        return Math.abs(parseFloat(opt.value) - parseFloat(seedTax)) < 0.05;
-      });
-      if (match) taxRateEl.value = match.value;
-      else {
-        var opt = document.createElement('option');
-        opt.value = String(seedTax);
-        opt.textContent = seedTax + '%';
-        taxRateEl.appendChild(opt);
-        taxRateEl.value = String(seedTax);
-      }
-    }
-
     var seedNode = form.querySelector('#payment-split-seed');
     var splits = [];
     try {

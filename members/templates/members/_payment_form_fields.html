@@ -52,7 +52,6 @@
       data-seed-paid="{{ seed_paid|default:'' }}"
       data-seed-surcharge="{{ seed_surcharge|default:'0' }}"
       data-seed-discount="{{ seed_discount|default:'0' }}"
-      data-seed-tax-rate="{{ seed_tax_rate|default:'' }}"
       data-can-split="{% if can_split %}1{% else %}0{% endif %}"
       {% if collect_dues %}data-collect-dues="1" data-dues-max="{{ dues_summary.total|floatformat:2 }}"{% endif %}>
     {% csrf_token %}
@@ -159,26 +158,6 @@
                 </div>
             </div>
             {% endif %}
-            {% if not collect_dues and form.apply_taxes %}
-            <div class="shg-sale-tax-box" id="saleTaxBox">
-                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                    <div class="form-check mb-0">
-                        {{ form.apply_taxes }}
-                        <label class="form-check-label" for="{{ form.apply_taxes.id_for_label }}">Apply Taxes</label>
-                    </div>
-                    <select class="form-select form-select-sm" id="saleTaxRate" style="max-width: 9rem;" {% if not apply_gst %}disabled{% endif %}>
-                        {% for rate in tax_rate_options %}
-                        <option value="{{ rate }}">{{ rate }}%</option>
-                        {% empty %}
-                        <option value="0">0%</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="shg-sale-row"><span>CGST (<span id="saleCgstRate">0</span>%)</span><strong id="saleCgst">₹0.00</strong></div>
-                <div class="shg-sale-row"><span>SGST (<span id="saleSgstRate">0</span>%)</span><strong id="saleSgst">₹0.00</strong></div>
-                <div class="shg-sale-row"><span>Total Taxes (₹)</span><strong id="saleTaxTotal">₹0.00</strong></div>
-            </div>
-            {% endif %}
             {% if collect_dues %}
             <div class="mb-2 mt-2" id="saleCollectPaidWrap">
                 <label class="form-label mb-1" for="saleCollectPaid">Amount collecting</label>
@@ -201,7 +180,7 @@
             {% endif %}
             <div class="shg-sale-grand">
                 <span class="label" id="saleGrandLabel">{% if collect_dues %}Collecting{% else %}Total Amount{% endif %}</span>
-                <span class="value"><span id="saleGrand">₹0</span><span class="tax-inc" id="saleTaxInc" hidden>(Tax Inc.)</span></span>
+                <span class="value"><span id="saleGrand">₹0</span></span>
             </div>
         </aside>
     </div>
@@ -213,7 +192,7 @@
 </form>
 </div>
 <script src="{% static 'shg_payment_extras.js' %}?v=2"></script>
-<script src="{% static 'shg_payment_sale.js' %}?v=2"></script>
+<script src="{% static 'shg_payment_sale.js' %}?v=3"></script>
 <script>
 (function () {
   if (typeof window.shgInitPaymentSaleForm === 'function') {

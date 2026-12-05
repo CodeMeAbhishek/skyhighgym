@@ -137,8 +137,8 @@ def payment_extra_fields(user=None):
         'apply_taxes': forms.BooleanField(
             label='Apply Taxes',
             required=False,
-            initial=True,
-            widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            initial=False,
+            widget=forms.HiddenInput(),
         ),
         'generate_invoice': forms.BooleanField(
             label='I want to make payment and generate invoice',
@@ -678,7 +678,7 @@ class PaymentHistoryForm(forms.ModelForm):
                 self.fields['invoice_date'].initial = today
             self.fields['payment_method'].initial = 'OTHER'
             if 'apply_taxes' in self.fields:
-                self.fields['apply_taxes'].initial = bool(gym.apply_gst)
+                self.fields['apply_taxes'].initial = False
         if 'card_type' in self.fields:
             self.fields['card_type'].widget = forms.Select(
                 choices=CARD_TYPE_CHOICES,
@@ -728,6 +728,8 @@ class PaymentHistoryForm(forms.ModelForm):
         paid = cleaned.get('amount') or 0
         if paid <= 0 and rem <= 0:
             self.add_error('amount', 'Enter the amount collected, or a remaining balance with a due date.')
+        # GST removed — never stamp tax on add/edit payment.
+        cleaned['apply_taxes'] = False
         code = (cleaned.get('coupon_code') or '').strip()
         if not code or not self.is_adding:
             return cleaned
@@ -744,6 +746,16 @@ class PaymentHistoryForm(forms.ModelForm):
         self._coupon_discount = discount
         self._coupon_originals = originals
         return cleaned
+
+    def save(self, commit=True):
+        payment = super().save(commit=False)
+        payment.apply_taxes = False
+        payment.cgst_amount = None
+        payment.sgst_amount = None
+        if commit:
+            payment.save()
+            self.save_m2m()
+        return payment
 
     class Meta:
         model = PaymentHistory
@@ -1011,7 +1023,7 @@ class RenewalForm(forms.Form):
         _gym = GymProfileSettings.load()
         _allow_past_start = gym_config_allows(user, 'allow_change_package_start_date')
         if not self.is_bound and 'apply_taxes' in self.fields:
-            self.fields['apply_taxes'].initial = bool(_gym.apply_gst)
+            self.fields['apply_taxes'].initial = False
         for _fname in ('renewal_start_date', 'pp_start_date'):
             if _fname not in self.fields:
                 continue
@@ -1651,8 +1663,8 @@ class UpgradeMembershipForm(forms.Form):
     apply_taxes = forms.BooleanField(
         label='Apply taxes',
         required=False,
-        initial=True,
-        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        initial=False,
+        widget=forms.HiddenInput(),
     )
     generate_invoice = forms.BooleanField(
         label='I want to make payment and generate invoice',
@@ -1964,10 +1976,10 @@ class TransferMembershipForm(forms.Form):
         widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_transfer_payment_method'}),
     )
     apply_taxes = forms.BooleanField(
-        label='Apply taxes (CGST / SGST)',
+        label='Apply taxes',
         required=False,
         initial=False,
-        widget=forms.CheckboxInput(attrs={'class': 'form-check-input', 'id': 'id_transfer_apply_taxes'}),
+        widget=forms.HiddenInput(attrs={'id': 'id_transfer_apply_taxes'}),
     )
     generate_invoice = forms.BooleanField(
         label='I want to make payment and generate invoice',
@@ -2366,13 +2378,11 @@ class MembershipPackageForm(forms.ModelForm):
             'session_limit',
             'rack_rate',
             'base_rate',
-            'tax_rate_percent',
             'upgrade_grace_days',
             'is_active',
             'sort_order',
         ]
         labels = {
-            'tax_rate_percent': 'GST rate (%)',
             'sort_order': 'Display order',
             'rack_rate': 'List / rack price (₹)',
             'base_rate': 'Minimum sell price (₹)',
@@ -2380,10 +2390,6 @@ class MembershipPackageForm(forms.ModelForm):
             'upgrade_grace_days': 'Extra days after upgrade',
         }
         help_texts = {
-            'tax_rate_percent': (
-                'Usually 18. When Apply taxes is checked on a sale, this rate is used '
-                'and shown on the invoice as CGST + SGST (half each).'
-            ),
             'sort_order': 'Position in lists and dropdowns. 1 = first, 2 = second, and so on.',
             'rack_rate': 'Printed / MRP / catalogue price — default amount when selling.',
             'base_rate': (
@@ -2405,11 +2411,6 @@ class MembershipPackageForm(forms.ModelForm):
             'session_limit': forms.NumberInput(attrs={'class': 'form-control', 'min': 1}),
             'rack_rate': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
             'base_rate': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
-            'tax_rate_percent': forms.NumberInput(attrs={
-                'class': 'form-control',
-                'step': '0.01',
-                'min': '0',
-            }),
             'upgrade_grace_days': forms.NumberInput(attrs={
                 'class': 'form-control',
                 'min': '0',
@@ -2780,9 +2781,8 @@ class MemberRegistrationPaymentForm(forms.Form):
         super().__init__(*args, **kwargs)
         for name, field in payment_extra_fields(user=user).items():
             self.fields[name] = field
-        # Gym Configuration → Apply GST is the default for new sales.
-        if apply_gst is not None and 'apply_taxes' in self.fields and not self.is_bound:
-            self.fields['apply_taxes'].initial = bool(apply_gst)
+        if 'apply_taxes' in self.fields and not self.is_bound:
+            self.fields['apply_taxes'].initial = False
 
     def clean(self):
         cleaned = super().clean()
@@ -2793,9 +2793,7 @@ class MemberRegistrationPaymentForm(forms.Form):
                 self.add_error('transaction_id', 'Transaction ID is required for this payment method.')
         if method == 'CHEQUE' and not (cleaned.get('cheque_number') or '').strip():
             self.add_error('cheque_number', 'Cheque number is required for cheque payments.')
-        if cleaned.get('apply_taxes') is None:
-            from members.models import GymProfileSettings
-            cleaned['apply_taxes'] = bool(GymProfileSettings.load().apply_gst)
+        cleaned['apply_taxes'] = False
         rem = cleaned.get('rem_amount') or Decimal('0')
         if rem > 0 and not cleaned.get('rem_amount_due_date'):
             self.add_error(

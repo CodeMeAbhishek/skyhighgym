@@ -176,13 +176,8 @@ def gym_place_of_supply():
 
 def brand_context():
     """Template-ready brand dict including all GymProfileSettings feature flags."""
-    gstin = gym_gstin()
     contact = gym_contact()
-    contact_line_parts = []
-    if gstin:
-        contact_line_parts.append(f'GSTIN: {gstin}')
-    if contact:
-        contact_line_parts.append(f'Contact: {contact}')
+    # GST removed from product surfaces; keep keys empty for legacy templates.
     ctx = {
         'name': gym_name(),
         'short_name': gym_short_name(),
@@ -193,11 +188,11 @@ def brand_context():
         'logo_is_uploaded': gym_logo_is_uploaded(),
         'signature': gym_signature_static(),
         'address': gym_address(),
-        'gstin': gstin,
-        'sac_code': gym_sac_code(),
-        'place_of_supply': gym_place_of_supply(),
+        'gstin': '',
+        'sac_code': '',
+        'place_of_supply': '',
         'contact': contact,
-        'contact_line': ' | '.join(contact_line_parts),
+        'contact_line': f'Contact: {contact}' if contact else '',
         'tagline': gym_tagline(),
         'accent_color': gym_accent_color(),
         'accent_text_color': gym_accent_text_color(),

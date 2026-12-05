@@ -77,7 +77,7 @@ def sales_payments_qs(
     - created_by: staff user id who recorded the payment (GymOWl Closed By)
     - category: package category (GymOWl Membership Type)
     - trainer_id: period trainer / assigned_trainer
-    - tax: with | without (CGST+SGST)
+    - tax: unused (GST removed from product; kept for call-site compat)
     """
     date_from, date_to = normalize_date_bounds(date_from, date_to)
     invoice_from, invoice_to = normalize_date_bounds(invoice_from, invoice_to)
@@ -138,14 +138,6 @@ def sales_payments_qs(
     if trainer_raw.isdigit():
         tid = int(trainer_raw)
         qs = qs.filter(Q(period__assigned_trainer_id=tid) | Q(period__trainer_id=tid))
-    tax_mode = (tax or '').strip().lower()
-    if tax_mode == 'with':
-        qs = qs.filter(Q(cgst_amount__gt=0) | Q(sgst_amount__gt=0))
-    elif tax_mode == 'without':
-        qs = qs.filter(
-            Q(cgst_amount__isnull=True) | Q(cgst_amount=0),
-            Q(sgst_amount__isnull=True) | Q(sgst_amount=0),
-        )
     term = (search or '').strip()
     if term:
         qs = qs.filter(
@@ -164,10 +156,10 @@ def sales_summary(qs) -> dict[str, Any]:
 
     aggregates = qs.aggregate(
         total_amount=Coalesce(Sum('amount'), Decimal('0')),
-        total_cgst=Coalesce(Sum('cgst_amount'), Decimal('0')),
-        total_sgst=Coalesce(Sum('sgst_amount'), Decimal('0')),
         payment_count=Count('id'),
     )
+    aggregates['total_cgst'] = Decimal('0')
+    aggregates['total_sgst'] = Decimal('0')
 
     # Split-aware by_method: use split rows for payments that have splits,
     # payment_method+amount for single-mode payments.

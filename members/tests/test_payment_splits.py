@@ -410,13 +410,10 @@ class InvoiceSplitLogTests(TestCase):
         total = sum(Decimal(row['amount_paid'].replace(',', '')) for row in log)
         self.assertEqual(total, Decimal('1180'))
 
-    def test_two_splits_with_tax_proportional(self):
+    def test_two_splits_payment_log_has_no_tax_columns(self):
         from members.models import PaymentModeSplit
         from members.views import _build_invoice_context
         m = _member()
-        # 500 Cash + 680 UPI = 1180. With 18% tax: taxable=1000, cgst=sgst=90
-        # Cash 500: taxable 423.73, cgst 38.14, sgst 38.14 (sum=500)
-        # UPI  680: taxable 576.27, cgst 51.86, sgst 51.86 (sum=680)
         p = PaymentHistory.objects.create(
             member=m,
             period=_period(m, self.package),
@@ -436,14 +433,12 @@ class InvoiceSplitLogTests(TestCase):
         ctx = _build_invoice_context(p)
         log = ctx['payment_log']
         self.assertEqual(len(log), 2)
-        # Each row's amount + cgst + sgst == amount_paid for that mode
         for row in log:
+            self.assertNotIn('cgst', row)
+            self.assertNotIn('sgst', row)
             paid = Decimal(row['amount_paid'].replace(',', ''))
-            amt  = Decimal(row['amount'].replace(',', ''))
-            cgst = Decimal(row['cgst'].replace(',', '')) if row.get('cgst') else Decimal('0')
-            sgst = Decimal(row['sgst'].replace(',', '')) if row.get('sgst') else Decimal('0')
-            self.assertEqual(amt + cgst + sgst, paid)
-        # Totals still add up at the invoice level
+            amt = Decimal(row['amount'].replace(',', ''))
+            self.assertEqual(amt, paid)
         total_paid = sum(Decimal(r['amount_paid'].replace(',', '')) for r in log)
         self.assertEqual(total_paid, Decimal('1180'))
 

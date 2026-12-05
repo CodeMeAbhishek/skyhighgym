@@ -56,8 +56,8 @@
             </div>
             <div class="card-body">
                 <p class="small text-muted mb-3">
-                    Changes apply immediately — no server restart. GSTIN is managed under
-                    <a href="{% url 'members:tax_invoice_settings' %}">Tax &amp; Invoice</a>.
+                    Changes apply immediately — no server restart. Bill series and invoice terms are under
+                    <a href="{% url 'members:tax_invoice_settings' %}">Invoice</a>.
                 </p>
 
                 <div class="row g-3 mb-3">
@@ -97,7 +97,7 @@
                     <textarea class="form-control" id="id_address" name="address" rows="3"
                               maxlength="1000" aria-describedby="addressHelp"
                               placeholder="Street, landmark, city, PIN">{{ form_address }}</textarea>
-                    <div class="form-text" id="addressHelp">Bill-from address on tax invoices.</div>
+                    <div class="form-text" id="addressHelp">Bill-from address on invoices.</div>
                 </div>
 
                 <div class="row g-3 mb-1">
@@ -152,47 +152,17 @@
             </div>
         </div>
 
-        <div class="card shadow-sm border-0 mt-3">
-            <div class="card-header">
-                <h2 class="h6 mb-0 text-light">GST No.</h2>
-            </div>
-            <div class="card-body">
-                <p class="small text-muted mb-2">
-                    GST details are managed under Tax &amp; Invoice so SAC, place of supply,
-                    and bill series stay together.
-                </p>
-                {% if tax_gstin %}
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <span class="font-monospace fw-semibold">{{ tax_gstin }}</span>
-                    <a class="btn btn-sm btn-outline-secondary" href="{% url 'members:tax_invoice_settings' %}">
-                        Edit in Tax &amp; Invoice
-                    </a>
-                </div>
-                {% else %}
-                <div class="shg-gym-details-preview">
-                    <div class="shg-empty-hint" role="status">
-                        No GSTIN set. Invoices hide the GST NO line until you add one under
-                        <a href="{% url 'members:tax_invoice_settings' %}">Tax &amp; Invoice</a>.
-                    </div>
-                </div>
-                {% endif %}
-            </div>
-        </div>
-
         <div class="card shadow-sm border-0 mt-3 shg-gym-details-preview">
             <div class="card-header">
                 <h2 class="h6 mb-0 text-light">Bill-from preview</h2>
             </div>
             <div class="card-body">
-                {% if form_name or form_address or form_contact or tax_gstin %}
+                {% if form_name or form_address or form_contact %}
                 <div class="fw-semibold">{{ form_name|default:gym.name }}</div>
                 {% if form_address %}
                 <div class="small" style="white-space: pre-line;">{{ form_address }}</div>
                 {% else %}
                 <div class="small text-muted">Address — not set</div>
-                {% endif %}
-                {% if tax_gstin %}
-                <div class="small">GST NO {{ tax_gstin }}</div>
                 {% endif %}
                 {% if form_contact %}
                 <div class="small">Contact {{ form_contact }}</div>
@@ -250,7 +220,7 @@
         {# ── CONFIGURATION LINK ──────────────────────────────────────────── #}
         <div class="alert alert-secondary mt-3 d-flex align-items-center gap-2 py-2" role="note">
             <i class="fas fa-sliders-h fa-fw" aria-hidden="true"></i>
-            <span class="small">Feature flags (back-date invoice, freeze, GST, T&amp;C…) are managed in
+            <span class="small">Feature flags (back-date invoice, freeze, referrals…) are managed in
                 <a href="{% url 'members:gym_configuration_settings' %}">Configuration</a>.</span>
         </div>
 
@@ -259,7 +229,7 @@
                 <i class="fas fa-save me-1" aria-hidden="true"></i>Save gym details
             </button>
             <a class="btn btn-outline-secondary" href="{% url 'members:tax_invoice_settings' %}">
-                Tax &amp; Invoice
+                Invoice
             </a>
         </div>
     </form>

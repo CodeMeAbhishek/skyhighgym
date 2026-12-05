@@ -7,12 +7,12 @@
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <div>
             <h2 class="mb-1"><i class="fas fa-chart-line me-2"></i>Sales report</h2>
-            <p class="text-muted mb-0">Payments in range with tax and payment-mode totals.</p>
+            <p class="text-muted mb-0">Payments in range with payment-mode totals.</p>
         </div>
         {% if can_export %}
         <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-outline-success btn-sm" href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}&method={{ payment_method }}&type={{ payment_type }}&tax={{ tax }}&category={{ category }}&trainer={{ trainer_id }}&created_by={{ created_by }}&search={{ search|urlencode }}&format=xlsx"><i class="fas fa-file-excel" aria-hidden="true"></i> Excel</a>
-            <a class="btn btn-outline-secondary btn-sm" href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}&method={{ payment_method }}&type={{ payment_type }}&tax={{ tax }}&category={{ category }}&trainer={{ trainer_id }}&created_by={{ created_by }}&search={{ search|urlencode }}&format=csv"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
+            <a class="btn btn-outline-success btn-sm" href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}&method={{ payment_method }}&type={{ payment_type }}&category={{ category }}&trainer={{ trainer_id }}&created_by={{ created_by }}&search={{ search|urlencode }}&format=xlsx"><i class="fas fa-file-excel" aria-hidden="true"></i> Excel</a>
+            <a class="btn btn-outline-secondary btn-sm" href="?from={{ date_from|date:'Y-m-d' }}&to={{ date_to|date:'Y-m-d' }}&method={{ payment_method }}&type={{ payment_type }}&category={{ category }}&trainer={{ trainer_id }}&created_by={{ created_by }}&search={{ search|urlencode }}&format=csv"><i class="fas fa-file-csv" aria-hidden="true"></i> CSV</a>
         </div>
         {% endif %}
     </div>
@@ -27,14 +27,6 @@
                 <div class="col-6 col-md-2">
                     <label class="form-label" for="to">To</label>
                     <input type="date" class="form-control" id="to" name="to" value="{{ date_to|date:'Y-m-d' }}">
-                </div>
-                <div class="col-6 col-md-2">
-                    <label class="form-label" for="tax">Tax</label>
-                    <select class="form-select" id="tax" name="tax">
-                        <option value="">All</option>
-                        <option value="with" {% if tax == 'with' %}selected{% endif %}>With GST</option>
-                        <option value="without" {% if tax == 'without' %}selected{% endif %}>Without GST</option>
-                    </select>
                 </div>
                 <div class="col-6 col-md-2">
                     <label class="form-label" for="category">Membership type</label>
@@ -96,28 +88,16 @@
     </div>
 
     <div class="row g-3 mb-3">
-        <div class="col-6 col-md-3">
+        <div class="col-6 col-md-6">
             <div class="border rounded p-3 h-100">
                 <div class="text-muted small">Payments</div>
                 <div class="fs-4 fw-semibold">{{ summary.payment_count }}</div>
             </div>
         </div>
-        <div class="col-6 col-md-3">
+        <div class="col-6 col-md-6">
             <div class="border rounded p-3 h-100">
                 <div class="text-muted small">Total collected</div>
                 <div class="fs-4 fw-semibold">₹{{ summary.total_amount }}</div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="border rounded p-3 h-100">
-                <div class="text-muted small">CGST</div>
-                <div class="fs-4 fw-semibold">₹{{ summary.total_cgst }}</div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="border rounded p-3 h-100">
-                <div class="text-muted small">SGST</div>
-                <div class="fs-4 fw-semibold">₹{{ summary.total_sgst }}</div>
             </div>
         </div>
     </div>
@@ -141,7 +121,6 @@
                     <th>Type</th>
                     <th>Method</th>
                     <th class="text-end">Amount</th>
-                    <th class="text-end">Tax</th>
                     <th class="text-end">Due</th>
                 </tr>
             </thead>
@@ -157,15 +136,10 @@
                     <td>{{ p.payment_type }}</td>
                     <td>{{ p.payment_method|default:"—" }}</td>
                     <td class="text-end">₹{{ p.amount }}</td>
-                    <td class="text-end text-muted small">
-                        {% if p.cgst_amount or p.sgst_amount %}
-                        C ₹{{ p.cgst_amount|default:0 }} / S ₹{{ p.sgst_amount|default:0 }}
-                        {% else %}—{% endif %}
-                    </td>
                     <td class="text-end">{% if p.rem_amount %}₹{{ p.rem_amount }}{% else %}—{% endif %}</td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="8" class="text-muted text-center py-4">
+                <tr><td colspan="7" class="text-muted text-center py-4">
                     <p class="mb-1">No payments in this date range.</p>
                     <p class="small mb-0">Widen the dates or clear filters to see sales activity.</p>
                 </td></tr>
