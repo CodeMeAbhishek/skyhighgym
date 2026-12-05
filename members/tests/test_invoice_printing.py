@@ -170,6 +170,27 @@ class InvoicePrintingTests(TestCase):
         self.assertIn('Comment: <strong>AXIS QR</strong>', html)
         self.assertLess(html.index('Comment:'), html.index('Plan Name'))
 
+    def test_internal_import_audit_lines_never_print_as_comment(self):
+        """Import / reconcile audit trails live in notes but are not customer comments
+        (they can name another member's phone number)."""
+        payment = self._payment(apply_taxes=False, notes=(
+            'AXIS QR\n'
+            '[delta-import] Freed SHGF/2026-27/308 for GymOWl +919800000001; reassigned to SHGF/2026-27/317\n'
+            '[import] Freed SHGF/2026-27/100 for GymOWl Test Member; reassigned to SHGF/2026-27/200\n'
+            '[gymowl-dues-reconcile sync] SHGF/2026-27/9: rem 500→0'
+        ))
+        ctx = _build_invoice_context(payment)
+        self.assertEqual(ctx['comments'], 'AXIS QR')
+
+        only_audit = self._payment(apply_taxes=False, notes=(
+            '[delta-import] Freed SHGF/2026-27/308 for GymOWl +919800000001; reassigned to SHGF/2026-27/317'
+        ))
+        ctx = _build_invoice_context(only_audit)
+        self.assertEqual(ctx['comments'], '')
+        html = render_to_string('members/_invoice_document.html', ctx)
+        self.assertNotIn('Comment:', html)
+        self.assertNotIn('+919800000001', html)
+
     def test_email_whatsapp_pdf_renders_one_page(self):
         """xhtml2pdf cannot parse CSS var(): the emailed / WhatsApp PDF must still build."""
         import io

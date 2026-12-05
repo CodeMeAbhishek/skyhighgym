@@ -71,7 +71,7 @@
 .shg-inv__title-cell {
     width: 40%;
     text-align: center;
-    font-size: calc(17px * var(--inv-k, 1));
+    font-size: calc(17.9px * var(--inv-k, 1));
     line-height: calc(20px * var(--inv-k, 1));
     font-weight: 700;
     padding-top: calc(6px * var(--inv-s, 1)) !important; /* → 10.2 mm */
@@ -112,7 +112,7 @@
     padding: 0 7.5mm 0 3.5mm;                     /* Bill From → x 9.5 mm; address wraps at ~102 mm */
 }
 .shg-inv__party-label {
-    font-size: calc(14.5px * var(--inv-k, 1));
+    font-size: calc(14.8px * var(--inv-k, 1));
     line-height: calc(17px * var(--inv-k, 1));
     font-weight: 700;
     text-transform: uppercase;
@@ -133,6 +133,9 @@
 .shg-inv__kv tr:first-child > td {
     padding-bottom: calc(4.5px * var(--inv-s, 1)); /* Name row sits apart */
 }
+.shg-inv__kv td {
+    font-size: calc(13px * var(--inv-k, 1));      /* values print ~2% larger than labels */
+}
 .shg-inv__kv th {
     width: 27.5mm;                                /* values → x 36.9 mm */
     text-align: left;
@@ -142,7 +145,7 @@
 
 .shg-inv__comment {
     padding: calc(8.7px * var(--inv-s, 1)) 0 calc(1.4px * var(--inv-s, 1)) 3.3mm; /* → 89.6 mm */
-    font-size: calc(12.75px * var(--inv-k, 1));
+    font-size: calc(13.25px * var(--inv-k, 1));
     line-height: calc(17px * var(--inv-k, 1));
 }
 
@@ -176,7 +179,7 @@
     padding: calc(8.2px * var(--inv-s, 1)) 2px;   /* header 94.0 → 102.6 mm */
 }
 .shg-inv__items td {
-    font-size: calc(12.6px * var(--inv-k, 1));     /* row → 111.6 mm */
+    font-size: calc(13px * var(--inv-k, 1));       /* row → 111.6 mm */
 }
 .shg-inv__paylog-table th {
     font-size: calc(11.5px * var(--inv-k, 1));
@@ -194,7 +197,7 @@
     vertical-align: top;
     border: 0;
     padding: calc(10px * var(--inv-s, 1)) 0 0;     /* first row → 116.3 mm */
-    font-size: calc(12.5px * var(--inv-k, 1));
+    font-size: calc(13.3px * var(--inv-k, 1));
     line-height: calc(23.2px * var(--inv-k, 1));
     white-space: nowrap;
 }
@@ -204,16 +207,23 @@
 .shg-inv__summary strong {
     font-size: calc(14px * var(--inv-k, 1));
 }
-.shg-inv__summary-tax strong { margin-left: 3.5mm; }
+.shg-inv__summary-tax strong { margin-left: 2.6mm; }
 .shg-inv table.shg-inv__sumtab { width: auto; }
 .shg-inv__sumtab td {
     padding: 0;
     border: 0;
-    font-size: calc(12.5px * var(--inv-k, 1));
+    font-size: calc(13.3px * var(--inv-k, 1));
     line-height: calc(23.2px * var(--inv-k, 1));
     white-space: nowrap;
 }
-.shg-inv__sumtab td:first-child { padding-right: 2.6mm; }
+/* Middle column: each row sets its own label width (GymOWl does not align
+   Surcharge with Grand Total / Discount) */
+.shg-inv__summary-mid .shg-inv__sumtab tr { display: block; }
+.shg-inv__summary-mid .shg-inv__sumtab td { display: inline-block; }
+.shg-inv__summary-mid .shg-inv__sumtab td:first-child {
+    min-width: 21.5mm;                             /* values → x ~105 mm */
+    padding-right: 2.2mm;
+}
 .shg-inv table.shg-inv__sumtab--due { margin-left: auto !important; }
 .shg-inv__sumtab--due td:first-child { text-align: right; padding-right: 4mm; }
 .shg-inv__sumtab--due td:last-child { min-width: 15.7mm; text-align: left; } /* values → x 188 mm */
@@ -255,7 +265,7 @@
 }
 .shg-inv h2.shg-inv__terms-title {
     margin: 0 0 calc(6px * var(--inv-s, 1)) !important; /* RULES … → 175.2 mm */
-    font-size: calc(14px * var(--inv-k, 1));
+    font-size: calc(14.4px * var(--inv-k, 1));
     line-height: calc(17px * var(--inv-k, 1));
     font-weight: 700;
     text-align: left;
@@ -263,8 +273,8 @@
 }
 .shg-inv table.shg-inv__terms-body {
     table-layout: auto;
-    font-size: calc(10.5px * var(--inv-k, 1));
-    line-height: calc(14.5px * var(--inv-k, 1));
+    font-size: calc(10.8px * var(--inv-k, 1));
+    line-height: calc(14.6px * var(--inv-k, 1));
     color: #111;
 }
 .shg-inv__terms-body td {
@@ -279,7 +289,7 @@
     white-space: nowrap;
 }
 .shg-inv__terms-body td.shg-inv__term-head {
-    font-size: calc(11.5px * var(--inv-k, 1));
+    font-size: calc(12px * var(--inv-k, 1));
     line-height: calc(15px * var(--inv-k, 1));
     padding-bottom: calc(3.9px * var(--inv-s, 1)); /* RULES … → 175.2 mm */
 }
@@ -299,10 +309,10 @@
 .shg-inv__auth-by {
     width: 50%;
     text-align: left;
-    font-size: calc(15px * var(--inv-k, 1));
+    font-size: calc(16px * var(--inv-k, 1));       /* "Authorized by:" 6.3 → 33.0 mm */
 }
 .shg-inv__auth-by strong {
-    margin-left: 4.7mm;                            /* name → x 36.7 mm */
+    margin-left: 2.5mm;                            /* + the space = 3.7 mm gap; name → x 36.7 mm */
     font-size: calc(14.5px * var(--inv-k, 1));
 }
 .shg-inv__member-sign {
@@ -312,7 +322,7 @@
 }
 .shg-inv__member-sign-line {
     display: inline-block;
-    width: 24.3mm;                                 /* line → x 203.7 mm */
+    width: 40mm;                                   /* signing room (client asked for more than GymOWl's 24 mm) */
     height: 0;
     margin-left: 1.7mm;
     border-bottom: 1px solid #111;
