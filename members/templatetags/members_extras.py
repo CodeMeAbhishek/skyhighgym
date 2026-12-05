@@ -114,6 +114,14 @@ def can_owner_export(user):
     return is_gym_owner_exporter(user)
 
 
+@register.simple_tag
+def can_manage_gym_settings(user):
+    """True for gym owners / Role.manage — owner-only settings UI."""
+    from members.utils.owner_export import can_manage_gym_settings as _can
+
+    return _can(user)
+
+
 @register.filter
 def user_roles(user):
     """Get all roles for a user."""

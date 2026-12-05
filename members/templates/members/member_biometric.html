@@ -1,8 +1,10 @@
 {% extends 'base.html' %}
+{% load members_extras %}
 
 {% block title %}Biometric — {{ member.name }} | {{ gym.short_name }}{% endblock %}
 
 {% block content %}
+{% can_manage_gym_settings request.user as can_gym_settings %}
 <div class="container-fluid px-2 px-sm-3" style="max-width: 960px;">
 
   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
@@ -142,7 +144,12 @@
   </div>
   {% else %}
   <div class="alert alert-info">
-    <i class="fas fa-info-circle me-2"></i>Biometric push is disabled. Enable <strong>Allow push fingerprint</strong> in <a href="{% url 'members:gym_configuration_settings' %}">Configuration</a> to manage device access.
+    <i class="fas fa-info-circle me-2"></i>Biometric push is disabled.
+    {% if can_gym_settings %}
+    Enable <strong>Allow push fingerprint</strong> in <a href="{% url 'members:gym_configuration_settings' %}">Configuration</a> to manage device access.
+    {% else %}
+    Ask a gym owner to enable <strong>Allow push fingerprint</strong> in Configuration.
+    {% endif %}
   </div>
   {% endif %}
   {% endif %}
@@ -186,7 +193,12 @@
   {% elif device_pin %}
   <div class="card shadow-sm mb-3">
     <div class="card-body text-muted small">
-      <i class="fas fa-broadcast-tower me-2"></i>PIN {{ device_pin }} is not in any reader's last user list. To check, open a reader's Roster from the <a href="{% url 'members:device_list' %}">Devices</a> page and click <strong>Refresh from reader</strong>.
+      <i class="fas fa-broadcast-tower me-2"></i>PIN {{ device_pin }} is not in any reader's last user list.
+      {% if can_gym_settings %}
+      To check, open a reader's Roster from the <a href="{% url 'members:device_list' %}">Devices</a> page and click <strong>Refresh from reader</strong>.
+      {% else %}
+      Ask a gym owner to refresh the reader roster from Door access if needed.
+      {% endif %}
     </div>
   </div>
   {% endif %}

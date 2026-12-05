@@ -44,6 +44,31 @@ def is_gym_owner_exporter(user) -> bool:
         return False
 
 
+def can_manage_gym_settings(user) -> bool:
+    """
+    True for users who may see / open owner gym settings UI.
+
+    - Django superuser excluding MacWin developer accounts, or
+    - RBAC role ``Gym Owner``, or
+    - ``Role.manage`` (Access Control editors)
+    """
+    if not user or not getattr(user, 'is_authenticated', False):
+        return False
+    if is_gym_owner_exporter(user):
+        return True
+    try:
+        from members.enhanced_permissions import has_model_permission
+
+        return bool(has_model_permission(user, 'Role', 'manage'))
+    except Exception:
+        return False
+
+
+def require_gym_settings_manager(user) -> None:
+    if not can_manage_gym_settings(user):
+        raise PermissionDenied('You do not have permission to manage gym settings.')
+
+
 def require_owner_exporter(user) -> None:
     if not is_gym_owner_exporter(user):
         raise PermissionDenied('Only gym owners can download reports.')

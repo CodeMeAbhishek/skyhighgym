@@ -40,7 +40,9 @@ def _can_edit_members(user):
 
 
 def _can_manage_security(user):
-    return bool(user.is_superuser or has_model_permission(user, 'Role', 'manage'))
+    from members.utils.owner_export import can_manage_gym_settings
+
+    return can_manage_gym_settings(user)
 
 
 def member_email_otp_enabled():

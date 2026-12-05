@@ -30,7 +30,9 @@ from members.utils.mail import send_system_mail
 
 
 def _can_manage_security(user):
-    return bool(user.is_superuser or has_model_permission(user, 'Role', 'manage'))
+    from members.utils.owner_export import can_manage_gym_settings
+
+    return can_manage_gym_settings(user)
 
 
 def _profile_context(user, **extra):

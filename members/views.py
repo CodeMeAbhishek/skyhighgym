@@ -4689,12 +4689,9 @@ def membership_settings(request):
 
     from members.models import MembershipSettings
 
-    if not (
-        request.user.is_superuser
-        or has_model_permission(request.user, 'MemberMembership', 'change')
-        or has_model_permission(request.user, 'Role', 'manage')
-    ):
-        raise PermissionDenied('You do not have permission to manage membership settings.')
+    from members.utils.owner_export import require_gym_settings_manager
+
+    require_gym_settings_manager(request.user)
 
     settings_obj = MembershipSettings.load()
     if request.method == 'POST':
@@ -4755,12 +4752,9 @@ def tax_invoice_settings(request):
         peek_next_invoice_number,
     )
 
-    if not (
-        request.user.is_superuser
-        or has_model_permission(request.user, 'MemberMembership', 'change')
-        or has_model_permission(request.user, 'Role', 'manage')
-    ):
-        raise PermissionDenied('You do not have permission to manage tax & invoice settings.')
+    from members.utils.owner_export import require_gym_settings_manager
+
+    require_gym_settings_manager(request.user)
 
     settings_obj = GymTaxSettings.load()
 
@@ -4867,12 +4861,9 @@ def gym_details_settings(request):
     """Facility profile (GymOWl Setting → Gym Details). GST owned by Tax & Invoice."""
     from members.models import GymProfileSettings, GymTaxSettings
 
-    if not (
-        request.user.is_superuser
-        or has_model_permission(request.user, 'MemberMembership', 'change')
-        or has_model_permission(request.user, 'Role', 'manage')
-    ):
-        raise PermissionDenied('You do not have permission to manage gym details.')
+    from members.utils.owner_export import require_gym_settings_manager
+
+    require_gym_settings_manager(request.user)
 
     profile = GymProfileSettings.load()
     tax = GymTaxSettings.load()
@@ -4973,11 +4964,9 @@ def gym_configuration_settings(request):
     """Feature-flag configuration page (GymOWL Configuration parity). Accessible from header dropdown."""
     from members.models import GymProfileSettings, GymTaxSettings
 
-    if not (
-        request.user.is_superuser
-        or has_model_permission(request.user, 'Role', 'manage')
-    ):
-        raise PermissionDenied('You do not have permission to manage gym configuration.')
+    from members.utils.owner_export import require_gym_settings_manager
+
+    require_gym_settings_manager(request.user)
 
     profile = GymProfileSettings.load()
     tax = GymTaxSettings.load()

@@ -1278,17 +1278,21 @@
                             </label>
                         </div>
                     </div>
+                    {% can_manage_gym_settings user as can_gym_settings_hdr %}
+                    {% has_permission user 'Lead' 'manage' as can_manage_crm_hdr %}
                     <div class="shg-profile-section">
-                        {% if user.is_staff or user.is_superuser %}
+                        {% if can_gym_settings_hdr %}
                         <a class="shg-profile-link" role="menuitem" href="{% url 'members:gym_configuration_settings' %}">
                             <i class="fas fa-sliders-h fa-fw me-1 opacity-75" aria-hidden="true"></i>Configuration
                         </a>
                         {% endif %}
                         <a class="shg-profile-link" role="menuitem" href="{% url 'members:membership_analytics' %}">Analytics</a>
+                        {% if can_manage_crm_hdr %}
                         <a class="shg-profile-link" role="menuitem" href="{% url 'crm:settings' %}">Enquiry settings</a>
+                        {% endif %}
                         <a class="shg-profile-link" role="menuitem" href="{% url 'user_profile' %}">My Profile</a>
                     </div>
-                    {% if header_devices %}
+                    {% if can_gym_settings_hdr and header_devices %}
                     <div class="shg-profile-section" aria-label="Device status">
                         {% for device in header_devices %}
                         <div class="shg-device-status-item">
@@ -1336,6 +1340,7 @@
             {% has_permission user 'AuditLog' 'view' as can_view_audit %}
             {% has_permission user 'Role' 'manage' as can_manage_roles %}
             {% has_permission user 'Lead' 'manage' as can_manage_crm %}
+            {% can_manage_gym_settings user as can_gym_settings %}
 
             <nav class="nav flex-column gap-1">
                 {# —— Top: Dashboard → Enquiry → Follow Up (GymOWl) —— #}
@@ -1564,8 +1569,8 @@
                 </div>
                 {% endif %}
 
-                {# —— Setting —— #}
-                {% if user.is_staff or user.is_superuser or can_view_crm or user|has_audit_permission or can_manage_roles %}
+                {# —— Setting —— only if at least one child would show #}
+                {% if can_gym_settings or can_view_crm or can_view_audit %}
                 <button type="button"
                         class="nav-link nav-group-toggle {% if request.resolver_match.view_name == 'members:device_list' or request.resolver_match.view_name == 'members:gym_details_settings' or request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' or request.resolver_match.view_name == 'crm:settings' or request.resolver_match.view_name == 'members:audit_dashboard' or request.resolver_match.view_name == 'members:audit_log' or request.resolver_match.view_name == 'members:activity_log' or request.resolver_match.view_name == 'members:security_settings' or request.resolver_match.view_name == 'members:membership_settings' or request.resolver_match.view_name == 'members:tax_invoice_settings' %}active{% endif %}"
                         data-bs-toggle="collapse"
@@ -1577,12 +1582,10 @@
                 </button>
                 <div class="collapse {% if request.resolver_match.view_name == 'members:device_list' or request.resolver_match.view_name == 'members:gym_details_settings' or request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' or request.resolver_match.view_name == 'crm:settings' or request.resolver_match.view_name == 'members:audit_dashboard' or request.resolver_match.view_name == 'members:audit_log' or request.resolver_match.view_name == 'members:activity_log' or request.resolver_match.view_name == 'members:security_settings' or request.resolver_match.view_name == 'members:membership_settings' or request.resolver_match.view_name == 'members:tax_invoice_settings' %}show{% endif %}" id="navSettingGroup" data-nav-group="setting">
                     <nav class="nav flex-column gap-1">
-                        {% if user.is_staff or user.is_superuser %}
+                        {% if can_gym_settings %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:device_list' %}active{% endif %}" href="{% url 'members:device_list' %}">
                             <i class="fas fa-fingerprint"></i> <span>Door access</span>
                         </a>
-                        {% endif %}
-                        {% if user.is_superuser or can_manage_roles %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:gym_details_settings' %}active{% endif %}" href="{% url 'members:gym_details_settings' %}">
                             <i class="fas fa-info-circle"></i> <span>Gym Details</span>
                         </a>
@@ -1608,7 +1611,7 @@
                             <i class="fas fa-user-clock"></i> <span>Activity Logs</span>
                         </a>
                         {% endif %}
-                        {% if user.is_superuser or can_manage_roles %}
+                        {% if can_gym_settings %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:security_settings' %}active{% endif %}" href="{% url 'members:security_settings' %}">
                             <i class="fas fa-lock"></i> <span>Security Settings</span>
                         </a>

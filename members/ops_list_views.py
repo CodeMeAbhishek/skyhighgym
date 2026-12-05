@@ -91,9 +91,9 @@ def membership_list(request):
 
 
 def _require_device_staff(user):
-    if not (user.is_staff or user.is_superuser):
-        from django.core.exceptions import PermissionDenied
-        raise PermissionDenied
+    from members.utils.owner_export import require_gym_settings_manager
+
+    require_gym_settings_manager(user)
 
 
 def _device_sync_caption():
