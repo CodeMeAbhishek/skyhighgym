@@ -1,6 +1,9 @@
 /**
- * SHG tax invoice / bill document
- * Inside existing brand shell (accent from gym). Print-first, light document surface.
+ * SHG tax invoice — GymOWl face, measured off the client's A4 reference scan.
+ * Sizes are px at --inv-k = 1 (type) / --inv-s = 1 (spacing); the fit script in
+ * invoice.html only shrinks both when content outgrows one sheet.
+ * Horizontal insets are mm from the 6 mm page margin (the table edge).
+ * Comments "→ N mm" give the reference position from the top of the sheet.
  */
 .visually-hidden {
     position: absolute !important;
@@ -15,24 +18,17 @@
 }
 
 .shg-inv {
-    --inv-ink: #1a2332;
-    --inv-muted: #5a6570;
-    --inv-line: #d8dee6;
-    --inv-soft: #f4f6f8;
-    --inv-brand: var(--inv-brand-override, #1a1a1a);
-    --inv-brand-text: var(--inv-brand-text-override, #fff);
-    /* Always light — invoice is a print document; dark mode must not bleed in */
-    color-scheme: light;
+    --inv-k: 1;
+    --inv-s: 1;
+    color-scheme: light; /* print document: dark mode must not bleed in */
     background: #fff;
-    color: var(--inv-ink);
-    font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-    --inv-k: 1; /* type scale (capped at 1 by the fit script) */
-    --inv-s: 1; /* spacing scale: grows to fill the sheet */
-    font-size: calc(12px * var(--inv-k, 1));
-    line-height: 1.35;
+    color: #111;
+    font-family: Arial, "Helvetica Neue", Helvetica, "Liberation Sans", sans-serif;
+    font-size: calc(12.75px * var(--inv-k, 1));
+    line-height: calc(19px * var(--inv-k, 1));
 }
 
-/* Kill Bootstrap reboot gaps (table { margin-bottom: 1rem }, h2 margins, etc.) */
+/* Kill Bootstrap reboot gaps (table { margin-bottom: 1rem }, h2 margins, …) */
 .shg-inv table,
 .shg-inv section,
 .shg-inv h1,
@@ -44,533 +40,295 @@
     margin-block: 0 !important;
 }
 
-.shg-inv__head,
-.shg-inv__parties,
-.shg-inv__summary,
-.shg-inv__signoff,
-.shg-inv__kv {
+.shg-inv table {
     width: 100%;
     border-collapse: collapse;
     border-spacing: 0;
 }
 
-.shg-inv table.shg-inv__head {
-    margin: 0 !important;
-    border-bottom: 0;
-}
+.shg-inv strong { font-weight: 700; }
 
+/* ---- Header: logo · Tax Invoice · Bill No / Date ---------------------- */
+.shg-inv__head { table-layout: fixed; }
 .shg-inv__head td {
-    vertical-align: middle;
+    vertical-align: top;
     padding: 0;
     border: 0;
+}
+.shg-inv__logo-cell {
+    width: 30%;
+    padding: 2.45mm 0 0 5.1mm !important;       /* logo art → 12.1–24.1 mm, x 11.1 mm */
+    height: calc(18.35mm * var(--inv-k, 1));     /* fixed header height, logo or not */
+}
+.shg-inv__logo {
+    display: block;
+    width: auto;
+    height: calc(15.9mm * var(--inv-k, 1));
+    max-width: 52mm;
+    object-fit: contain;
+    object-position: left center;
+}
+.shg-inv__title-cell {
+    width: 40%;
+    text-align: center;
+    font-size: calc(17px * var(--inv-k, 1));
+    line-height: calc(20px * var(--inv-k, 1));
+    font-weight: 700;
+    padding-top: calc(6px * var(--inv-s, 1)) !important; /* → 10.2 mm */
+}
+.shg-inv__bill-cell {
+    width: 30%;
+    text-align: right;
+    white-space: nowrap;
+    font-size: calc(13.5px * var(--inv-k, 1));
+    line-height: calc(22px * var(--inv-k, 1));
+    padding: calc(19px * var(--inv-s, 1)) 5.1mm 0 0 !important; /* Bill No → 14.4 mm */
 }
 
 .shg-inv hr.shg-inv__rule {
     display: block;
     width: 100%;
     height: 0;
-    margin: calc(4px * var(--inv-s, 1)) 0 calc(6px * var(--inv-s, 1)) !important;
     padding: 0;
     border: 0 !important;
-    border-top: 1.5px solid #111 !important;
-    color: #111;
+    border-top: 1.5px solid #1a1a1a !important;
     background: transparent;
     opacity: 1;
+    margin: calc(10.4px * var(--inv-s, 1)) 0 calc(14.5px * var(--inv-s, 1)) !important; /* → 29.1 mm */
 }
 
-.shg-inv__logo-cell { width: 28%; }
-
-.shg-inv__title-cell {
-    width: 44%;
-    text-align: center;
-    font-size: calc(18px * var(--inv-k, 1));
-    font-weight: 700;
-    color: #111;
-}
-
-.shg-inv__bill-cell {
-    width: 28%;
-    text-align: right;
-    font-size: calc(12px * var(--inv-k, 1));
-    line-height: calc(1.35 + 0.15 * var(--inv-s, 1));
-    white-space: normal;
-}
-
-.shg-inv__head,
-.shg-inv__items,
-.shg-inv__paylog-table,
-.shg-inv__summary,
-.shg-inv__parties,
-.shg-inv__signoff {
-    table-layout: fixed;
-}
-
-.shg-inv__masthead {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 1.25rem;
-    padding-bottom: 1rem;
-    margin-bottom: 1.25rem;
-    border-bottom: 3px solid var(--inv-brand);
-}
-
-.shg-inv__brand {
-    display: flex;
-    gap: 0.85rem;
-    align-items: flex-start;
-    min-width: 0;
-    flex: 1 1 240px;
-}
-
-.shg-inv__logo {
-    width: auto;
-    height: calc(48px * var(--inv-k, 1));
-    max-width: calc(160px * var(--inv-k, 1));
-    object-fit: contain;
-    display: block;
-}
-
-.shg-inv__gym-name {
-    font-size: 1.15rem;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    color: var(--inv-ink);
-}
-
-.shg-inv__muted {
-    color: var(--inv-muted);
-    font-size: 0.92em;
-}
-
-.shg-inv__doc-meta {
-    text-align: right;
-    flex: 0 1 200px;
-}
-
-.shg-inv__doc-title {
-    font-size: 1.05rem;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--inv-brand);
-}
-
-.shg-inv__chip {
-    display: inline-block;
-    margin-top: 0.25rem;
-    padding: 0.15rem 0.55rem;
-    border-radius: 999px;
-    background: var(--inv-soft);
-    border: 1px solid var(--inv-line);
-    font-size: 0.8rem;
-    font-weight: 600;
-}
-
-.shg-inv__bill-no {
-    margin-top: 0.45rem;
-    font-size: 0.95rem;
-}
-
-.shg-inv__meta-grid {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 0.15rem 0.75rem;
-    margin: 0.55rem 0 0;
-    padding: 0;
-}
-
-.shg-inv__meta-grid > div {
-    display: contents;
-}
-
-.shg-inv__meta-grid dt {
-    margin: 0;
-    font-weight: 600;
-    color: var(--inv-muted);
-    font-size: 0.88em;
-}
-
-.shg-inv__meta-grid dd {
-    margin: 0;
-    font-weight: 600;
-    color: var(--inv-ink);
-    font-size: 0.92em;
-}
-
-.shg-inv__parties {
-    margin: 0 !important;
-}
-
-.shg-inv__parties > tbody > tr > td,
-.shg-inv__party {
-    width: 50%;
+/* ---- Bill From / Bill To ----------------------------------------------- */
+.shg-inv__parties { table-layout: fixed; }
+.shg-inv .shg-inv__parties > tbody > tr > td,
+.shg-inv .shg-inv__party {
+    width: 47.7%;
     vertical-align: top;
-    padding: calc(4px * var(--inv-s, 1)) calc(8px * var(--inv-s, 1)) calc(10px * var(--inv-s, 1)) 0;
+    padding: 0;
     border: 0;
     background: transparent;
 }
-
-.shg-inv__kv {
-    table-layout: fixed;
+.shg-inv .shg-inv__parties > tbody > tr > td.shg-inv__party--from {
+    width: 52.3%;                                 /* Bill To → x 109.5 mm */
+    padding: 0 7.5mm 0 3.5mm;                     /* Bill From → x 9.5 mm; address wraps at ~102 mm */
+}
+.shg-inv__party-label {
+    font-size: calc(14.5px * var(--inv-k, 1));
+    line-height: calc(17px * var(--inv-k, 1));
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0;
+    margin: 0 0 calc(10px * var(--inv-s, 1)) !important; /* BILL FROM → 33.9 mm */
+}
+.shg-inv__kv { table-layout: fixed; }
+.shg-inv__kv th,
+.shg-inv__kv td {
+    padding: 0 0 calc(1px * var(--inv-s, 1));
+    vertical-align: top;
+    border: 0;
+    background: transparent;
+    font-size: calc(12.75px * var(--inv-k, 1));
+    line-height: calc(18.5px * var(--inv-k, 1)); /* rows → 41.3, 47.1 … 81.9 mm */
+}
+.shg-inv__kv tr:first-child > th,
+.shg-inv__kv tr:first-child > td {
+    padding-bottom: calc(4.5px * var(--inv-s, 1)); /* Name row sits apart */
 }
 .shg-inv__kv th {
-    width: 38%;
-    padding: 0 6px 0 0;
+    width: 27.5mm;                                /* values → x 36.9 mm */
     text-align: left;
-    font-weight: 700;
-    vertical-align: top;
-    white-space: normal;
-    color: #111;
-    border: 0;
-    background: transparent;
-    line-height: calc(1.3 + 0.15 * var(--inv-s, 1));
+    font-weight: 400;
+    white-space: nowrap;
 }
 
-.shg-inv__kv td {
-    padding: 0;
-    vertical-align: top;
-    border: 0;
-    line-height: calc(1.3 + 0.15 * var(--inv-s, 1));
+.shg-inv__comment {
+    padding: calc(8.7px * var(--inv-s, 1)) 0 calc(1.4px * var(--inv-s, 1)) 3.3mm; /* → 89.6 mm */
+    font-size: calc(12.75px * var(--inv-k, 1));
+    line-height: calc(17px * var(--inv-k, 1));
 }
 
-.shg-inv__parties-legacy {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1.5rem;
-    margin-bottom: 1.25rem;
-}
-
-@media (max-width: 640px) {
-    .shg-inv__parties {
-        grid-template-columns: 1fr;
-    }
-    .shg-inv__doc-meta {
-        text-align: left;
-    }
-}
-
-.shg-inv__party {
-    background: transparent;
-    border: none;
-    border-radius: 0;
-    padding: 0;
-}
-
-.shg-inv__party-label {
-    margin: 0 0 calc(4px * var(--inv-s, 1)) !important;
-    font-size: calc(13px * var(--inv-k, 1));
-    font-weight: 800;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    color: #111;
-}
-
-.shg-inv__party-name {
-    font-size: 1.05rem;
-    font-weight: 700;
-    margin-bottom: 0.2rem;
-    color: var(--inv-ink);
-}
-
-.shg-inv__party-line {
-    color: var(--inv-ink);
-    font-size: 0.95em;
-    margin: 0.1rem 0;
-}
-
-.shg-inv__k {
-    display: inline-block;
-    min-width: 5.5rem;
-    font-weight: 600;
-    color: var(--inv-muted);
-}
-
-.shg-inv__paylog {
-    margin: 0 !important;
-    padding: calc(8px * var(--inv-s, 1)) 0 0;
-    border: 0;
-    border-radius: 0;
-    overflow: visible;
-}
-
-.shg-inv__paylog-title {
-    margin: 0 0 calc(4px * var(--inv-s, 1)) !important;
-    padding: 0;
-    font-size: calc(13px * var(--inv-k, 1));
-    font-weight: 700;
-    text-align: center;
-    background: transparent;
-    border: 0;
-    color: #111;
-}
-
-.shg-inv__paylog-scroll {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-}
-
+/* ---- Plan + payment-log tables ------------------------------------------- */
+.shg-inv__items,
 .shg-inv__paylog-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: calc(11px * var(--inv-k, 1));
-    min-width: 0;
+    table-layout: fixed;
+    border: 1px solid #8c8c8c;
 }
-
+.shg-inv__items th,
+.shg-inv__items td,
 .shg-inv__paylog-table th,
 .shg-inv__paylog-table td {
-    border: 0;
-    border-bottom: 1px solid #e4e4e4;
-    padding: calc(6px * var(--inv-s, 1)) calc(5px * var(--inv-s, 1));
+    border: 1px solid #8c8c8c;
+    padding: calc(9px * var(--inv-s, 1)) 2px;
+    text-align: center !important;
     vertical-align: middle;
-    text-align: left;
-}
-
-.shg-inv__paylog-table th {
-    background: #333;
-    color: #fff;
-    font-weight: 700;
     white-space: normal;
-    border-bottom: 0;
+    line-height: calc(16px * var(--inv-k, 1));
 }
-
-.shg-inv__paylog-table .shg-inv__amt {
-    text-align: right !important;
-    white-space: normal;
-}
-
-.shg-inv__items {
-    width: 100%;
-    border-collapse: collapse;
-    margin: 0 !important;
-    font-size: calc(11.5px * var(--inv-k, 1));
-}
-
 .shg-inv__items th,
-.shg-inv__items td {
-    border: 0;
-    border-bottom: 1px solid #e4e4e4;
-    padding: calc(6px * var(--inv-s, 1)) calc(5px * var(--inv-s, 1));
-    vertical-align: middle;
-}
-
-.shg-inv__items th {
-    background: #333;
+.shg-inv__paylog-table th {
+    background: #3e3e3e;
     color: #fff;
     font-weight: 700;
-    text-align: left;
-    border-bottom: 0;
+    border-color: #3e3e3e #b5b5b5;
+}
+.shg-inv__items th {
+    font-size: calc(12px * var(--inv-k, 1));
+    line-height: calc(15px * var(--inv-k, 1));
+    padding: calc(8.2px * var(--inv-s, 1)) 2px;   /* header 94.0 → 102.6 mm */
+}
+.shg-inv__items td {
+    font-size: calc(12.6px * var(--inv-k, 1));     /* row → 111.6 mm */
+}
+.shg-inv__paylog-table th {
+    font-size: calc(11.5px * var(--inv-k, 1));
+    line-height: calc(11.5px * var(--inv-k, 1));
+    padding: calc(5px * var(--inv-s, 1)) 2px;     /* header 143.9 → 152.7 mm */
+    height: calc(33px * var(--inv-k, 1));
+}
+.shg-inv__paylog-table td {
+    font-size: calc(11.5px * var(--inv-k, 1));     /* row → 161.7 mm */
 }
 
-.shg-inv__summary { margin: 0 !important; font-size: calc(12px * var(--inv-k, 1)); }
-.shg-inv__summary td {
-    width: 33.33%;
+/* ---- Totals -------------------------------------------------------------- */
+.shg-inv__summary { table-layout: fixed; }
+.shg-inv__summary > tbody > tr > td {
     vertical-align: top;
     border: 0;
-    padding: calc(6px * var(--inv-s, 1)) calc(6px * var(--inv-s, 1)) calc(2px * var(--inv-s, 1)) 0;
-    line-height: calc(1.35 + 0.15 * var(--inv-s, 1));
-}
-.shg-inv__summary-due { text-align: right; padding-right: 0; }
-.shg-inv__sum-strong { font-weight: 800; }
-
-.shg-inv__num {
-    width: 2.5rem;
-    text-align: center !important;
-}
-
-.shg-inv__plan-id {
-    width: 4.5rem;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-}
-
-.shg-inv__plan-name {
-    min-width: 7rem;
-    max-width: 12rem;
-    word-break: break-word;
-}
-
-.shg-inv__amt {
-    text-align: right !important;
-    white-space: normal;
-}
-
-.shg-inv__totals-wrap {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: 1rem;
-}
-
-.shg-inv__totals {
-    width: min(100%, 280px);
-    border-collapse: collapse;
-}
-
-.shg-inv__totals th,
-.shg-inv__totals td {
-    border: 1px solid var(--inv-line);
-    padding: 0.5rem 0.65rem;
-}
-
-.shg-inv__totals th {
-    text-align: left;
-    font-weight: 500;
-    background: #fff;
-}
-
-.shg-inv__totals td {
-    text-align: right;
-    font-weight: 600;
+    padding: calc(10px * var(--inv-s, 1)) 0 0;     /* first row → 116.3 mm */
+    font-size: calc(12.5px * var(--inv-k, 1));
+    line-height: calc(23.2px * var(--inv-k, 1));
     white-space: nowrap;
 }
-
-.shg-inv__grand th,
-.shg-inv__grand td {
-    background: var(--inv-brand) !important;
-    font-weight: 800 !important;
-    /* color comes from inline style on the <tr> (see _invoice_document.html) */
+.shg-inv .shg-inv__summary-tax { width: 39%; }    /* middle → x 83.3 mm */
+.shg-inv .shg-inv__summary-mid { width: 33%; }
+.shg-inv .shg-inv__summary-due { width: 28%; }
+.shg-inv__summary strong {
+    font-size: calc(14px * var(--inv-k, 1));
 }
-
-.shg-inv__remarks,
-.shg-inv__comments {
-    border-left: 3px solid var(--inv-brand);
-    background: var(--inv-soft);
-    padding: 0.35rem 0.55rem;
-    margin: 2px 0;
+.shg-inv__summary-tax strong { margin-left: 3.5mm; }
+.shg-inv table.shg-inv__sumtab { width: auto; }
+.shg-inv__sumtab td {
+    padding: 0;
+    border: 0;
+    font-size: calc(12.5px * var(--inv-k, 1));
+    line-height: calc(23.2px * var(--inv-k, 1));
+    white-space: nowrap;
 }
-
-.shg-inv__comments-title {
-    margin: 0 0 0.35rem;
-    font-size: 0.95rem;
-    font-weight: 700;
-    color: var(--inv-ink, #1a2332);
-}
-
-.shg-inv__comments-body {
-    font-size: 0.95rem;
-    line-height: 1.45;
-    white-space: pre-wrap;
-}
+.shg-inv__sumtab td:first-child { padding-right: 2.6mm; }
+.shg-inv table.shg-inv__sumtab--due { margin-left: auto !important; }
+.shg-inv__sumtab--due td:first-child { text-align: right; padding-right: 4mm; }
+.shg-inv__sumtab--due td:last-child { min-width: 15.7mm; text-align: left; } /* values → x 188 mm */
 
 .shg-inv__refund-note {
     border: 1px solid #f0c36d;
     background: #fff7e0;
     color: #7a5a00;
-    padding: 0.65rem 0.85rem;
-    margin-bottom: 0.85rem;
-    font-size: 0.92em;
+    padding: 2px 6px;
+    line-height: 1.3;
+    white-space: normal;
 }
 
-.shg-inv__footer {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 1.5rem;
-    align-items: flex-end;
-    margin-top: 1.75rem;
-    padding-top: 0.5rem;
+/* ---- Payment log ---------------------------------------------------------- */
+.shg-inv__paylog {
+    padding: calc(14.8px * var(--inv-s, 1)) 0 0;   /* title → 138.3 mm */
+    border: 0;
 }
-
-.shg-inv__thanks {
-    font-style: italic;
-    font-weight: 700;
-    font-size: 1.05rem;
-    color: var(--inv-ink);
-}
-
-.shg-inv__terms {
-    margin: 0 !important;
-    padding: calc(10px * var(--inv-s, 1)) 0 0;
-    border-top: 0;
-}
-
-.shg-inv__terms-title {
-    margin: 0 0 calc(4px * var(--inv-s, 1)) !important;
-    font-size: calc(13px * var(--inv-k, 1));
+/* The reference prints this one title in a serif face.
+   h2.* beats the `.shg-inv h2 { margin: 0 !important }` reset. */
+.shg-inv h2.shg-inv__paylog-title {
+    margin: 0 0 calc(6.4px * var(--inv-s, 1)) !important; /* table → 143.9 mm */
+    padding: 0;
+    font-family: "Times New Roman", Times, "Liberation Serif", serif;
+    font-size: calc(14.5px * var(--inv-k, 1));
+    line-height: calc(17px * var(--inv-k, 1));
     font-weight: 700;
     text-align: center;
     color: #111;
 }
 
-.shg-inv__terms-body {
-    font-size: calc(9.5px * var(--inv-k, 1));
-    line-height: calc(1.25 + 0.15 * var(--inv-s, 1));
+/* ---- Terms ---------------------------------------------------------------- */
+.shg-inv hr.shg-inv__rule--terms {
+    margin: calc(13.2px * var(--inv-s, 1)) 0 calc(8.5px * var(--inv-s, 1)) !important; /* → 165.8 mm */
+}
+.shg-inv__terms {
+    padding: 0 3mm 0 6.1mm;                        /* x 12.1 → ~199 mm, as the reference wraps */
+    border: 0;
+}
+.shg-inv h2.shg-inv__terms-title {
+    margin: 0 0 calc(6px * var(--inv-s, 1)) !important; /* RULES … → 175.2 mm */
+    font-size: calc(14px * var(--inv-k, 1));
+    line-height: calc(17px * var(--inv-k, 1));
+    font-weight: 700;
+    text-align: left;
     color: #111;
-    white-space: normal;
 }
-
-/* Signoff follows Terms with a fixed signing gap; it is never pinned to the
-   sheet bottom, where some printers cannot print (or Letter paper ends). */
-/* table.* beats the `.shg-inv table { margin: 0 !important }` reset */
-.shg-inv table.shg-inv__signoff { margin: 8mm 0 0 !important; }
-.shg-inv__signoff td {
+.shg-inv table.shg-inv__terms-body {
+    table-layout: auto;
+    font-size: calc(10.5px * var(--inv-k, 1));
+    line-height: calc(14.5px * var(--inv-k, 1));
+    color: #111;
+}
+.shg-inv__terms-body td {
+    padding: 0 0 calc(1.3px * var(--inv-s, 1));    /* points every 4.2 mm */
     border: 0;
-    vertical-align: bottom;
-    font-size: calc(13px * var(--inv-k, 1));
-    padding: 0;
-}
-/* 50/50: a longer signing line pushes "Member signature:" left for room to sign */
-.shg-inv__auth-by { text-align: left; width: 50%; }
-.shg-inv__member-sign { text-align: right; white-space: nowrap; }
-.shg-inv__member-sign-line {
-    display: inline;
-    margin: 0 0 0 4px;
-    border: 0;
-    letter-spacing: 0;
-}
-
-.shg-inv__footer--auth {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1rem;
-    align-items: end;
-    margin-top: 1.25rem;
-    padding-top: 0.75rem;
-}
-
-.shg-inv__auth-by,
-.shg-inv__member-sign {
-    font-size: calc(13px * var(--inv-k, 1));
-}
-
-.shg-inv__auth-by {
+    vertical-align: top;
     text-align: left;
 }
+/* Hanging indent: wrapped lines align under the text, not the number */
+.shg-inv__terms-body td.shg-inv__term-no {
+    width: 4.4mm;
+    white-space: nowrap;
+}
+.shg-inv__terms-body td.shg-inv__term-head {
+    font-size: calc(11.5px * var(--inv-k, 1));
+    line-height: calc(15px * var(--inv-k, 1));
+    padding-bottom: calc(3.9px * var(--inv-s, 1)); /* RULES … → 175.2 mm */
+}
 
+/* ---- Sign-off -------------------------------------------------------------- */
+/* Follows Terms; never pinned to the sheet bottom. table.* beats the reset. */
+.shg-inv table.shg-inv__signoff {
+    table-layout: auto;
+    margin: calc(24px * var(--inv-s, 1)) 0 0 !important; /* → 280.5 mm */
+}
+.shg-inv__signoff td {
+    border: 0;
+    padding: 0;
+    vertical-align: bottom;
+    line-height: calc(18px * var(--inv-k, 1));
+}
+.shg-inv__auth-by {
+    width: 50%;
+    text-align: left;
+    font-size: calc(15px * var(--inv-k, 1));
+}
+.shg-inv__auth-by strong {
+    margin-left: 4.7mm;                            /* name → x 36.7 mm */
+    font-size: calc(14.5px * var(--inv-k, 1));
+}
 .shg-inv__member-sign {
     text-align: right;
+    white-space: nowrap;
+    font-size: calc(13.5px * var(--inv-k, 1));
 }
-
 .shg-inv__member-sign-line {
-    display: inline;
-    margin-left: 4px;
-    border: 0;
+    display: inline-block;
+    width: 24.3mm;                                 /* line → x 203.7 mm */
+    height: 0;
+    margin-left: 1.7mm;
+    border-bottom: 1px solid #111;
+    font-size: 0;                                  /* underscores are for the PDF only */
+    overflow: hidden;                              /* baseline = bottom edge … */
+    vertical-align: -2px;                          /* … dropped to underscore depth */
 }
-
-.shg-inv__sign {
-    text-align: right;
-    width: min(100%, 220px);
-}
-
 .shg-inv__sign-img {
     max-width: 180px;
     max-height: 70px;
     display: block;
-    margin-left: auto;
-    margin-bottom: 0.15rem;
 }
-
 .shg-inv__sign-img--inline {
     margin: 0.35rem 0 0;
-    margin-left: 0;
     max-height: 48px;
     max-width: 140px;
-}
-
-.shg-inv__sign-line {
-    border-bottom: 1px solid var(--inv-ink);
-    height: 0.35rem;
-    margin-bottom: 0.25rem;
 }
 
 .invoice-wrap {
@@ -591,7 +349,7 @@
     max-width: 210mm;
     min-height: 297mm;
     margin: 0 auto;
-    padding: 8mm 10mm 15mm; /* = @page margin in invoice.html (deeper bottom: printers' unprintable edge) */
+    padding: 8mm 6mm 11mm; /* = @page margin in invoice.html (reference: footer ends 284 mm) */
     background: #fff;
     box-shadow: 0 2px 14px rgba(15, 23, 42, 0.08);
     box-sizing: border-box;
@@ -757,8 +515,8 @@
         max-width: 100% !important;
         height: auto !important;
         max-height: none !important;
-        /* A4 297mm - 8mm top - 15mm bottom @page margin - 1mm so rounding never adds a sheet */
-        min-height: 273mm !important;
+        /* A4 297mm - 8mm top - 11mm bottom @page margin - 1mm so rounding never adds a sheet */
+        min-height: 277mm !important;
         padding: 0 !important;
         box-sizing: border-box !important;
         display: flex !important;
@@ -777,10 +535,12 @@
         max-width: 100% !important;
         break-inside: avoid !important;
     }
-    /* Upper blocks stay at content height */
+    /* Upper blocks stay at content height (rules keep their own margins) */
     .shg-inv > *:not(.shg-inv__terms):not(.shg-inv__signoff) {
         flex: 0 0 auto !important;
         width: 100%;
+    }
+    .shg-inv > *:not(.shg-inv__terms):not(.shg-inv__signoff):not(hr) {
         margin: 0 !important;
     }
     .shg-inv__head {
@@ -788,8 +548,6 @@
         border-bottom: 0 !important;
     }
     .shg-inv__rule {
-        margin: calc(4px * var(--inv-s, 1)) 0 calc(6px * var(--inv-s, 1)) !important;
-        border-top: 1.5px solid #111 !important;
         flex: 0 0 auto !important;
     }
     .shg-inv table,
@@ -806,10 +564,10 @@
     }
     .shg-inv table.shg-inv__signoff {
         flex: 0 0 auto !important;
-        margin: 8mm 0 0 !important;
+        margin: calc(24px * var(--inv-s, 1)) 0 0 !important;
         break-inside: avoid !important;
     }
-    .shg-inv table {
+    .shg-inv table:not(.shg-inv__sumtab):not(.shg-inv__signoff) {
         width: 100% !important;
         max-width: 100% !important;
         margin: 0 !important;

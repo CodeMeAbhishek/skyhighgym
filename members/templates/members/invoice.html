@@ -5,7 +5,7 @@
 {% block body_class %} shg-print-doc{% endblock %}
 
 {% block extra_css %}
-<link href="{% static 'shg_invoice.css' %}?v=20261203q" rel="stylesheet">
+<link href="{% static 'shg_invoice.css' %}?v=20261205b" rel="stylesheet">
 <style>
     {# Named @page rules are unreliable in Chromium; emit the active size inline. #}
     {# Real paper margins (match .invoice-page screen padding) keep content off the printer's unprintable edge. #}
@@ -14,7 +14,7 @@
     {% elif template_size == 'DOUBLE_A5' %}
     @page { size: A4 landscape; margin: 6mm; }
     {% else %}
-    @page { size: A4; margin: 8mm 10mm 15mm; }
+    @page { size: A4; margin: 8mm 6mm 11mm; }
     {% endif %}
     .shg-inv {
         --inv-brand-override: {{ gym.accent_color|default:'#1a1a1a' }};
@@ -254,19 +254,30 @@
         if (!page || !wrap) return;
 
         var MM = 96 / 25.4;
-        var SAFE = 0.92;
-        var K_MIN = 0.6;
+        var SAFE = 0.997; /* sheet = reference geometry; screen and print measure the same width */
+        var K_MIN = 0.5;
         var S_MAX = 3;
         var docs = page.querySelectorAll('.shg-inv');
         var inv = docs[0];
         if (!inv) return;
         var terms = inv.querySelector('.shg-inv__terms');
 
+        function sheetSize() {
+            return (wrap.getAttribute('data-template-size') || 'A4').toUpperCase();
+        }
+
         function sheetWidthMm() {
-            var size = (wrap.getAttribute('data-template-size') || 'A4').toUpperCase();
+            var size = sheetSize();
             if (size === 'A5') return 148;
             if (size === 'DOUBLE_A5') return 297;
             return 210;
+        }
+
+        /* Left + right @page margin (= screen sheet padding). In print the sheet
+           has no padding, so the measured width must drop the margins too:
+           otherwise the wrap is measured wider than it prints (2nd sheet). */
+        function pageMarginXMm() {
+            return sheetSize() === 'A5' ? 14 : 12;
         }
 
         function setVars(k, sp) {
@@ -294,7 +305,10 @@
             page.style.removeProperty('zoom');
             /* Measure at paper width (sheet padding = @page margins) so the
                wrap matches print even when the window is narrower. */
-            page.style.setProperty('width', (sheetWidthMm() * MM) + 'px', 'important');
+            var pcs = window.getComputedStyle(page);
+            var padX = (parseFloat(pcs.paddingLeft) || 0) + (parseFloat(pcs.paddingRight) || 0);
+            var widthMm = sheetWidthMm() - (padX < 1 ? pageMarginXMm() : 0);
+            page.style.setProperty('width', (widthMm * MM) + 'px', 'important');
             page.style.setProperty('max-width', 'none', 'important');
             inv.style.setProperty('flex', '0 0 auto', 'important');
             if (terms) terms.style.setProperty('flex', '0 0 auto', 'important');

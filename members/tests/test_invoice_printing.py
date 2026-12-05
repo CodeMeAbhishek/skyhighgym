@@ -109,7 +109,7 @@ class InvoicePrintingTests(TestCase):
         self.assertNotIn('GST NO', html)
         self.assertNotIn(payment.member.gstin, html)
         self.assertIn('Cash without GST', html)
-        self.assertIn('shg-inv__comments', html)
+        self.assertIn('class="shg-inv__comment"', html)
 
     def test_invoice_html_shows_tax_breakdown_when_taxes_on(self):
         payment = self._payment(
@@ -142,6 +142,57 @@ class InvoicePrintingTests(TestCase):
         html = render_to_string('members/_invoice_document.html', ctx)
         self.assertIn('Selected Plans Total:', html)
         self.assertIn(f"₹{ctx['selected_plans_total']}", html)
+
+    def test_terms_numbered_points_get_hanging_rows(self):
+        """GymOWl face: '1. text' lines print as number + hanging-indent text."""
+        from members.templatetags.payment_tags import invoice_terms_rows
+
+        rows = invoice_terms_rows(
+            'RULES AND CONDITIONS\n1. Right of admission.\n'
+            '  10. Long rule here\n\nNote : Consult your Physician.'
+        )
+        self.assertEqual(rows, [
+            {'no': '', 'text': 'RULES AND CONDITIONS'},
+            {'no': '1.', 'text': 'Right of admission.'},
+            {'no': '10.', 'text': 'Long rule here'},
+            {'no': '', 'text': 'Note : Consult your Physician.'},
+        ])
+        payment = self._payment(apply_taxes=False)
+        ctx = _build_invoice_context(payment)
+        ctx['terms_text'] = '1. Right of admission.'
+        html = render_to_string('members/_invoice_document.html', ctx)
+        self.assertIn('<td class="shg-inv__term-no">1.</td>', html)
+
+    def test_comment_prints_above_plan_table(self):
+        """GymOWl face: 'Comment: <b>AXIS QR</b>' sits between parties and plans."""
+        payment = self._payment(apply_taxes=False, notes='AXIS QR')
+        html = render_to_string('members/_invoice_document.html', _build_invoice_context(payment))
+        self.assertIn('Comment: <strong>AXIS QR</strong>', html)
+        self.assertLess(html.index('Comment:'), html.index('Plan Name'))
+
+    def test_email_whatsapp_pdf_renders_one_page(self):
+        """xhtml2pdf cannot parse CSS var(): the emailed / WhatsApp PDF must still build."""
+        import io
+
+        from pypdf import PdfReader
+
+        from members.utils.invoice_pdf import invoice_html_to_pdf
+
+        payment = self._payment(apply_taxes=True, cgst=Decimal('90.00'), sgst=Decimal('90.00'),
+                                notes='AXIS QR')
+        ctx = _build_invoice_context(payment)
+        ctx['terms_text'] = '\n'.join(f'{i}. Rule number {i} for members.' for i in range(1, 17))
+        ctx['for_email'] = True
+        html = render_to_string('members/invoice_email.html', ctx)
+        self.assertNotIn('var(--', html)
+        pdf = invoice_html_to_pdf(html)
+        self.assertTrue(pdf.startswith(b'%PDF'))
+        pages = PdfReader(io.BytesIO(pdf)).pages
+        self.assertEqual(len(pages), 1)
+        # Helvetica has no rupee glyph: the PDF spells it out instead of a black box.
+        text = pages[0].extract_text()
+        self.assertIn('Rs.1,180.00', text)
+        self.assertNotIn('₹', text)
 
     def test_invoice_html_shows_member_email(self):
         payment = self._payment(apply_taxes=False, notes='')

@@ -1,5 +1,5 @@
 {# GymOWl tax-invoice face (screen, print, email). One A4 sheet. #}
-{% load static %}
+{% load static payment_tags %}
 <div class="shg-inv">
     <table class="shg-inv__head">
         <tr>
@@ -12,7 +12,7 @@
             </td>
             <td class="shg-inv__title-cell">{{ document_title|default:"Invoice" }}</td>
             <td class="shg-inv__bill-cell">
-                <div>Bill No: <strong>{{ bill_no }}</strong></div>
+                <div>Bill No: {{ bill_no }}</div>
                 <div>Invoice Date: {{ invoice_date }}</div>
             </td>
         </tr>
@@ -21,12 +21,12 @@
 
     <table class="shg-inv__parties">
         <tr>
-            <td class="shg-inv__party">
+            <td class="shg-inv__party shg-inv__party--from">
                 <div class="shg-inv__party-label">BILL FROM</div>
                 <table class="shg-inv__kv">
                     <tr>
                         <th scope="row">Name:</th>
-                        <td>{{ gym.name }}</td>
+                        <td><strong>{{ gym.name }}</strong></td>
                     </tr>
                     {% if gym.address %}
                     <tr>
@@ -65,7 +65,7 @@
                 <table class="shg-inv__kv">
                     <tr>
                         <th scope="row">Client Name:</th>
-                        <td>{{ client_name }}</td>
+                        <td><strong>{{ client_name }}</strong></td>
                     </tr>
                     <tr>
                         <th scope="row">Client ID:</th>
@@ -73,14 +73,12 @@
                     </tr>
                     <tr>
                         <th scope="row">Mobile:</th>
-                        <td>{{ client_phone }}</td>
+                        <td><strong>{{ client_phone }}</strong></td>
                     </tr>
-                    {% if client_email %}
                     <tr>
                         <th scope="row">Email:</th>
                         <td>{{ client_email }}</td>
                     </tr>
-                    {% endif %}
                     {% if client_firm %}
                     <tr>
                         <th scope="row">Firm:</th>
@@ -92,17 +90,21 @@
         </tr>
     </table>
 
+    {% if comments %}
+    <div class="shg-inv__comment">Comment: <strong>{{ comments|linebreaksbr }}</strong></div>
+    {% endif %}
+
     <table class="shg-inv__items">
         <caption class="visually-hidden">Invoice line items</caption>
         <thead>
             <tr>
-                <th scope="col" style="width:8%">#</th>
-                <th scope="col" style="width:22%">Plan Name</th>
+                <th scope="col" style="width:11%">#</th>
+                <th scope="col" style="width:22.5%">Plan Name</th>
                 <th scope="col" style="width:12%">Duration</th>
-                <th scope="col" style="width:10%">Sessions</th>
-                <th scope="col" style="width:14%">Start Date</th>
-                <th scope="col" style="width:14%">End Date</th>
-                <th scope="col" class="shg-inv__amt" style="width:20%">Plan Amount</th>
+                <th scope="col" style="width:11.9%">Sessions</th>
+                <th scope="col" style="width:13.5%">Start Date</th>
+                <th scope="col" style="width:14.2%">End Date</th>
+                <th scope="col" class="shg-inv__amt" style="width:14.9%">Plan Amount</th>
             </tr>
         </thead>
         <tbody>
@@ -148,16 +150,20 @@
                 {% endif %}
             </td>
             <td class="shg-inv__summary-mid">
-                <div><strong>Grand Total</strong> <strong class="shg-inv__sum-strong">₹{{ grand_total }}</strong></div>
-                {% if show_discount_block %}
-                <div>Discount: ₹{{ discount_display }}</div>
-                <div>Surcharge(%): ₹{{ surcharge_display }}</div>
-                {% endif %}
+                <table class="shg-inv__sumtab">
+                    <tr><td>Grand Total</td><td><strong>₹{{ grand_total }}</strong></td></tr>
+                    {% if show_discount_block %}
+                    <tr><td>Discount:</td><td><strong>₹{{ discount_display }}</strong></td></tr>
+                    <tr><td>Surcharge(%):</td><td><strong>₹{{ surcharge_display }}</strong></td></tr>
+                    {% endif %}
+                </table>
             </td>
             <td class="shg-inv__summary-due">
-                <div><strong>Payable Amount:</strong> <strong class="shg-inv__sum-strong">₹{{ payable_amount|default:grand_total }}</strong></div>
-                <div><strong>Amount Paid:</strong> <strong class="shg-inv__sum-strong">₹{{ amount_paid|default:invoice_amount }}</strong></div>
-                <div><strong>Balance Amount:</strong> <strong class="shg-inv__sum-strong">₹{{ balance_amount|default:"0.00" }}</strong></div>
+                <table class="shg-inv__sumtab shg-inv__sumtab--due">
+                    <tr><td>Payable Amount:</td><td><strong>₹{{ payable_amount|default:grand_total }}</strong></td></tr>
+                    <tr><td>Amount Paid:</td><td><strong>₹{{ amount_paid|default:invoice_amount }}</strong></td></tr>
+                    <tr><td>Balance Amount:</td><td><strong>₹{{ balance_amount|default:"0.00" }}</strong></td></tr>
+                </table>
             </td>
         </tr>
     </table>
@@ -168,15 +174,15 @@
         <table class="shg-inv__paylog-table">
             <thead>
                 <tr>
-                    <th scope="col" style="width:8%">#</th>
-                    <th scope="col" style="width:16%">Invoice/ Receipt No</th>
-                    <th scope="col" class="shg-inv__amt" style="width:11%">Amount</th>
-                    <th scope="col" class="shg-inv__amt" style="width:9%">CGST</th>
-                    <th scope="col" class="shg-inv__amt" style="width:9%">SGST</th>
-                    <th scope="col" class="shg-inv__amt" style="width:12%">Amount Paid</th>
-                    <th scope="col" style="width:12%">Payment Mode</th>
-                    <th scope="col" style="width:13%">Payment Date</th>
-                    <th scope="col" style="width:10%">Received by</th>
+                    <th scope="col" style="width:8.6%">#</th>
+                    <th scope="col" style="width:18.3%">Invoice/ Receipt No</th>
+                    <th scope="col" class="shg-inv__amt" style="width:10.3%">Amount</th>
+                    <th scope="col" class="shg-inv__amt" style="width:7.7%">CGST</th>
+                    <th scope="col" class="shg-inv__amt" style="width:7.3%">SGST</th>
+                    <th scope="col" class="shg-inv__amt" style="width:12.4%">Amount Paid</th>
+                    <th scope="col" style="width:10.7%">Payment Mode</th>
+                    <th scope="col" style="width:12.2%">Payment Date</th>
+                    <th scope="col" style="width:12.4%">Received by</th>
                 </tr>
             </thead>
             <tbody>
@@ -198,17 +204,19 @@
     </section>
     {% endif %}
 
-    {% if comments %}
-    <section class="shg-inv__comments" aria-label="Comments">
-        <h2 class="shg-inv__comments-title">Comments</h2>
-        <div class="shg-inv__comments-body">{{ comments|linebreaksbr }}</div>
-    </section>
-    {% endif %}
-
     {% if terms_text %}
+    <hr class="shg-inv__rule shg-inv__rule--terms" aria-hidden="true">
     <section class="shg-inv__terms" aria-label="Terms and conditions">
         <h2 class="shg-inv__terms-title">Terms &amp; conditions</h2>
-        <div class="shg-inv__terms-body">{{ terms_text|linebreaksbr }}</div>
+        <table class="shg-inv__terms-body">
+            {% for row in terms_text|invoice_terms_rows %}
+            {% if row.no %}
+            <tr><td class="shg-inv__term-no">{{ row.no }}</td><td>{{ row.text }}</td></tr>
+            {% else %}
+            <tr><td colspan="2"{% if forloop.first %} class="shg-inv__term-head"{% endif %}>{{ row.text }}</td></tr>
+            {% endif %}
+            {% endfor %}
+        </table>
     </section>
     {% endif %}
 
@@ -225,7 +233,7 @@
             </td>
             <td class="shg-inv__member-sign">
                 <span>Member signature:</span>
-                <span class="shg-inv__member-sign-line" aria-hidden="true">--------------------------------</span>
+                <span class="shg-inv__member-sign-line" aria-hidden="true">______________________</span>
             </td>
         </tr>
     </table>

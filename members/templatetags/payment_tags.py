@@ -1,5 +1,6 @@
 from django import template
 import json
+import re
 
 register = template.Library()
 
@@ -79,3 +80,25 @@ def format_payment_notes(notes):
         parts.append(str(raw))
 
     return "; ".join(parts) if parts else notes
+
+_TERM_POINT = re.compile(r'^(\d{1,3}[.)])\s+(.*)$')
+
+
+@register.filter
+def invoice_terms_rows(text):
+    """Split invoice terms into rows: '12. text' -> {'no': '12.', 'text': 'text'}.
+
+    Lines without a leading number (headings, 'Note : ...') keep no=''.
+    Blank lines are dropped. Lets the invoice print a hanging indent.
+    """
+    rows = []
+    for raw in str(text or '').splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        match = _TERM_POINT.match(line)
+        if match:
+            rows.append({'no': match.group(1), 'text': match.group(2).strip()})
+        else:
+            rows.append({'no': '', 'text': line})
+    return rows

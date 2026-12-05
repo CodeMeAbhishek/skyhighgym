@@ -186,6 +186,7 @@ def sanitize_text_for_pdf(text: str) -> str:
         '\u2248': '~',   # approximately equal
         '\u2192': '->',  # arrow
         '\u21d2': '=>',
+        '\u20b9': 'Rs.',  # rupee sign (not in Helvetica)
     }
     out = str(text)
     for src, dst in replacements.items():
@@ -206,3 +207,8 @@ def sanitize_html_for_pdf(html: str) -> str:
         else:
             out.append(sanitize_text_for_pdf(part))
     return ''.join(out)
+
+
+def invoice_html_to_pdf(html: str) -> bytes:
+    """Invoice PDF for email / WhatsApp: Helvetica-safe text (rupee -> 'Rs.')."""
+    return html_to_pdf(sanitize_html_for_pdf(html))
