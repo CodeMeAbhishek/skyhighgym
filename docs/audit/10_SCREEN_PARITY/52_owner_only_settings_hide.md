@@ -18,7 +18,7 @@ Owner review: Notion page “Sky High Gym — Owner review: what staff should no
 | Setting → Door access / devices admin | Owner only |
 | Setting → Gym Details | No `MemberMembership.change` bypass |
 | Setting → Security / Membership / Tax & Invoice | Same helper |
-| Header device status chips | Owner only |
+| Header device status chips | **All signed-in staff** (2026-12-05 owner ask — live status only; Door access admin stays owner-only) |
 | Deep links to Configuration / Devices from member biometric | Text-only for staff |
 
 ### Keep for desk

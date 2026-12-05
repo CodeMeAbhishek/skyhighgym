@@ -1289,7 +1289,7 @@
                         <a class="shg-profile-link" role="menuitem" href="{% url 'members:membership_analytics' %}">Analytics</a>
                         <a class="shg-profile-link" role="menuitem" href="{% url 'user_profile' %}">My Profile</a>
                     </div>
-                    {% if can_gym_settings_hdr and header_devices %}
+                    {% if header_devices %}
                     <div class="shg-profile-section" aria-label="Device status">
                         {% for device in header_devices %}
                         <div class="shg-device-status-item">

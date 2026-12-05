@@ -139,6 +139,25 @@ class OwnerOnlySettingsHideTests(TestCase):
         self.assertEqual(self.staff_client.get(reverse('members:member_list')).status_code, 200)
         self.assertEqual(self.staff_client.get(reverse('crm:lead_list')).status_code, 200)
 
+    def test_staff_header_shows_live_device_status(self):
+        from django.core.cache import cache
+        from django.utils import timezone
+
+        from gym_manager.context_processors import HEADER_DEVICE_CACHE_KEY
+        from members.models import Device
+
+        cache.delete(HEADER_DEVICE_CACHE_KEY)
+        Device.objects.create(
+            name='Primary',
+            serial_number='TESTSNHEADER001',
+            is_active=True,
+            last_seen_at=timezone.now(),
+        )
+        resp = self.staff_client.get(reverse('dashboard'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'aria-label="Device status"')
+        self.assertContains(resp, 'Device Online')
+
     def test_role_manage_grants_settings_without_superuser(self):
         manager = User.objects.create_user(
             username='role_mgr',

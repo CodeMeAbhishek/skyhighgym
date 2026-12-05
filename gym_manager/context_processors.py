@@ -50,15 +50,7 @@ def header_profile(request):
     if not user or not user.is_authenticated:
         return {}
 
-    try:
-        from members.utils.owner_export import can_manage_gym_settings
-
-        # Device status is owner-only (matches Setting → Door access).
-        if not can_manage_gym_settings(user):
-            return {'header_devices': []}
-    except Exception:
-        return {'header_devices': []}
-
+    # Live punch status is visible to all signed-in desk staff (not Door access admin).
     try:
         from datetime import timedelta
 
