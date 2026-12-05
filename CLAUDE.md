@@ -270,6 +270,20 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 - Gym Details POST must never rewrite absent feature-flag checkboxes (wiped gym settings before fix)
 - Tests: `members/tests/test_config_ssot.py`, `members/tests/test_config_wiring.py`
 - Parity note: `docs/audit/10_SCREEN_PARITY/53_configuration_ia.md`
+- Full day log: `docs/audit/10_SCREEN_PARITY/54_session_2026-12-05.md`
+
+## Coupon SSOT (as of 2026-12-05)
+- Helpers in `members/utils/coupons.py`: `get_usable_coupon`, `compute_discount`, `apply_coupon_to_cleaned` (and discount-only / revert)
+- Sale paths (add payment, renew, upgrade, registration) stamp `discount_amount` + coupon fields via helpers — not ad-hoc form math
+- Without `PaymentHistory.discount` permission, coupon/discount inputs are stripped; money fields reapplied after ModelForm `_post_clean` (otherwise `_post_clean` rewrote stamped amounts)
+- Catalog CRUD + OTP export still owner-gated; Coupon Export column in Access Control matrix is cosmetic vs OTP export SSOT
+- Tests: `members/tests/test_coupons.py`
+
+## TextBee / SMS (as of 2026-12-05)
+- Optional Android SIM gateway: env `TEXTBEE_API_KEY`, `TEXTBEE_DEVICE_ID`, `TEXTBEE_TIMEOUT`
+- Code: `members/utils/textbee.py`, `python manage.py send_textbee_test --message "..."`
+- Stance: stay on free hosted TextBee for low volume; owner Notion review page for templates + postpaid plan — https://app.notion.com/p/42dcdc8b049b818da55cd3a656010cf8
+- GymOWl Oct 2025 actuals (reference): 49 SMS (13 new / 2 renew / 4 upgrade / 14 thank-you / 16 due)
 
 ## Dates (as of 2026-12-04)
 - App-wide display: `DATE_FORMAT` / `SHORT_DATE_FORMAT` = `d-m-Y` in `gym_manager/settings.py` (DD-MM-YYYY)

@@ -39,6 +39,7 @@ Slim Configuration to gym-wide allow/deny switches. Deep settings live on their 
 - [x] Door access saves automation without clearing push master
 - [x] `py -3 manage.py test members.tests.test_config_ssot members.tests.test_config_wiring` → OK
 - [x] Pushed `5de5d0e` (IA + wiring) after earlier `fb27e0f` (SSOT)
+- [x] CLAUDE.md + session note `54_session_2026-12-05.md` record full day
 
 ## Deferred
 

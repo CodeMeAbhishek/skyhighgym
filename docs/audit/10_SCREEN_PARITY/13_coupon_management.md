@@ -48,6 +48,13 @@
 | C10–C11 | closed | Report + CSV |
 | C06 | closed | OTP catalog export CSV (`/members/coupons/export/`) |
 
+### SSOT fix (2026-12-05) — **closed**
+
+- Shared apply path: `members/utils/coupons.py` (`apply_coupon_to_cleaned` / revert)
+- Wired consistently on add payment, renew, upgrade, new-member registration
+- Discount permission strip runs after ModelForm `_post_clean` so stamped money is not overwritten
+- Session: `54_session_2026-12-05.md` · commit `fb27e0f`
+
 ### Remaining / deferred
 
 - PP renew coupon (GP path wired; PP can use Add Payment)
