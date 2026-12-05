@@ -215,6 +215,8 @@
     if (a.getAttribute('data-toggle') || a.getAttribute('data-target')) return false;
     if (a.classList.contains('dropdown-toggle')) return false;
     if (a.classList.contains('js-busy-skip')) return false;
+    // In-page payment modal (Edit / Add / Collect) — not a full navigation.
+    if (a.classList.contains('js-payment-panel')) return false;
     var href = a.getAttribute('href');
     if (
       !href ||

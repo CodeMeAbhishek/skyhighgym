@@ -1,6 +1,6 @@
 <p class="mb-2">Member: <strong>{{ member.name }}</strong>{% if member.reg_no %} ({{ member.reg_no }}){% endif %}</p>
 <p class="mb-3">Original payment: ₹{{ payment.amount }} on {{ payment.payment_date }} ({{ payment.get_payment_type_display }})</p>
-<form method="post" action="{{ request.path }}" class="js-payment-panel-form js-busy-on-submit">
+<form method="post" action="{{ request.path }}" class="js-payment-panel-form js-busy-skip">
     {% csrf_token %}
     {% if panel %}<input type="hidden" name="panel" value="1">{% endif %}
     <input type="hidden" name="next" value="{{ payments_next }}">

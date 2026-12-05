@@ -47,7 +47,7 @@
 </div>
 {% endif %}
 
-<form method="post" action="{{ request.path }}" class="js-payment-panel-form js-busy-on-submit" id="payment-sale-form"
+<form method="post" action="{{ request.path }}" class="js-payment-panel-form js-busy-skip" id="payment-sale-form"
       data-seed-method="{{ seed_method|default:'OTHER' }}"
       data-seed-paid="{{ seed_paid|default:'' }}"
       data-seed-surcharge="{{ seed_surcharge|default:'0' }}"

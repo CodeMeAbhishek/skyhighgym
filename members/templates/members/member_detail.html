@@ -762,6 +762,14 @@
         window.shgInitPaymentSaleForm(body);
     }
 
+    function shgPanelFinishProgress() {
+        if (typeof window.shgFinishProgress === 'function') window.shgFinishProgress();
+    }
+
+    function shgPanelStartProgress() {
+        if (typeof window.shgStartProgress === 'function') window.shgStartProgress();
+    }
+
     /* Payment History actions stay on this member page (dialog, not a new screen). */
     document.addEventListener('click', function (event) {
         var link = event.target.closest && event.target.closest('.js-payment-panel');
@@ -769,6 +777,8 @@
         var modalEl = document.getElementById('paymentActionModal');
         if (!modalEl || !window.bootstrap) return;
         event.preventDefault();
+        // Cancel any top progress started by a generic link handler.
+        shgPanelFinishProgress();
         var modal = bootstrap.Modal.getOrCreateInstance(modalEl);
         var body = document.getElementById('paymentActionModalBody');
         var title = document.getElementById('paymentActionTitle');
@@ -781,8 +791,12 @@
                 body.innerHTML = html;
                 // innerHTML does not run <script> — bind the sale calculator explicitly.
                 shgBindPaymentPanel(body);
+                shgPanelFinishProgress();
             })
-            .catch(function () { body.innerHTML = '<p class="text-danger mb-0">Could not open this action. Try again.</p>'; });
+            .catch(function () {
+                body.innerHTML = '<p class="text-danger mb-0">Could not open this action. Try again.</p>';
+                shgPanelFinishProgress();
+            });
     });
     document.addEventListener('submit', function (event) {
         var form = event.target;
@@ -790,6 +804,13 @@
         if (!form.closest('#paymentActionModal')) return;
         event.preventDefault();
         var body = document.getElementById('paymentActionModalBody');
+        var btn = event.submitter || form.querySelector('#saleSubmit, button[type="submit"]');
+        if (typeof window.shgSetBusy === 'function' && btn) {
+            window.shgSetBusy(btn, btn.getAttribute('data-loading-text') || 'Saving…');
+        } else if (btn) {
+            btn.disabled = true;
+        }
+        shgPanelStartProgress();
         fetch(form.action, {
             method: 'POST',
             body: new FormData(form),
@@ -799,14 +820,24 @@
             var ct = res.headers.get('content-type') || '';
             if (ct.indexOf('application/json') !== -1) {
                 return res.json().then(function (data) {
-                    if (data && data.redirect) window.location.assign(data.redirect);
+                    // Keep progress through the payments-page reload after save.
+                    if (data && data.redirect) {
+                        window.location.assign(data.redirect);
+                        return;
+                    }
+                    shgPanelFinishProgress();
+                    if (typeof window.shgClearBusy === 'function' && btn) window.shgClearBusy(btn);
                 });
             }
             return res.text().then(function (html) {
+                shgPanelFinishProgress();
                 body.innerHTML = html;
                 shgBindPaymentPanel(body);
             });
         }).catch(function () {
+            shgPanelFinishProgress();
+            if (typeof window.shgClearBusy === 'function' && btn) window.shgClearBusy(btn);
+            else if (btn) btn.disabled = false;
             body.innerHTML = '<p class="text-danger mb-0">Could not save. Try again.</p>';
         });
     });
@@ -815,6 +846,7 @@
         paymentModal.addEventListener('hidden.bs.modal', function () {
             var body = document.getElementById('paymentActionModalBody');
             if (body) body.innerHTML = '';
+            shgPanelFinishProgress();
         });
     }
 </script>
