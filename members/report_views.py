@@ -803,7 +803,7 @@ def attendance_report(request):
 @login_required
 @require_GET
 def message_send_log_report(request):
-    """WhatsApp send log (expiry + birthday). Not a carrier SMS delivery report."""
+    """Messages sent: TextBee member SMS + WhatsApp expiry/birthday logs."""
     if not _can_view_payment_reports(request.user):
         raise PermissionDenied('You do not have permission to view message reports.')
 
@@ -828,27 +828,31 @@ def message_send_log_report(request):
         if gated is not None:
             return gated
         headers = [
-            'Sent at',
+            'Sr No',
+            'Mobile Number',
+            'Message',
             'Channel',
-            'Kind',
-            'Detail',
+            'Type',
+            'Status',
+            'Send',
+            'Delivered',
             'Reg No',
             'Member',
-            'Phone',
-            'Message ID',
-            'Status',
+            'Reference',
         ]
         export_rows = [
             [
-                r['sent_at'],
-                r['channel'],
-                r['kind'],
-                r['detail'],
+                r.get('sr_no') or '',
+                r.get('phone') or '',
+                r.get('message') or '',
+                r.get('channel') or '',
+                r.get('kind') or '',
+                r.get('status') or '',
+                r.get('sent_at') or '',
+                r.get('delivered_at') or '',
                 r['member'].reg_no if r.get('member') else '',
                 r['member'].name if r.get('member') else '',
-                r.get('phone') or '',
-                r.get('message_id') or '',
-                r.get('status') or '',
+                r.get('message_id') or r.get('detail') or '',
             ]
             for r in rows
         ]

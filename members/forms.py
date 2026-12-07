@@ -26,13 +26,14 @@ class ReferrerChoiceField(forms.ModelChoiceField):
         return f"{obj.name} ({obj.reg_no}) - {phone} / {email}"
 
 
+# Desk sale / renew / upgrade pickers. ONLINE is omitted — redundant with UPI.
+# Historical PaymentHistory rows may still store ONLINE (model choices + splits).
 PAYMENT_METHOD_CHOICES = [
     ('', 'Select Payment Method'),
     ('CASH', 'Cash'),
     ('CARD', 'Card'),
     ('UPI', 'UPI'),
     ('BANK_TRANSFER', 'Bank Transfer'),
-    ('ONLINE', 'Online'),
     ('WALLET', 'Wallet'),
     ('CHEQUE', 'Cheque'),
     ('OTHER', 'Other'),
@@ -1639,7 +1640,6 @@ class UpgradeMembershipForm(forms.Form):
             ('CASH', 'Cash'),
             ('UPI', 'UPI'),
             ('CARD', 'Card'),
-            ('ONLINE', 'Online'),
             ('WALLET', 'Wallet'),
             ('CHEQUE', 'Cheque'),
             ('BANK_TRANSFER', 'Bank Transfer'),
@@ -1967,7 +1967,6 @@ class TransferMembershipForm(forms.Form):
             ('UPI', 'UPI'),
             ('CARD', 'Card'),
             ('BANK_TRANSFER', 'Bank Transfer'),
-            ('ONLINE', 'Online'),
             ('WALLET', 'Wallet'),
             ('CHEQUE', 'Cheque'),
             ('OTHER', 'Other'),
@@ -2792,7 +2791,7 @@ class MemberRegistrationPaymentForm(forms.Form):
         cleaned = super().clean()
         method = cleaned.get('payment_method')
         strip_payment_extras_for_method(cleaned, method)
-        if method in {'ONLINE', 'BANK_TRANSFER', 'CARD'} and not (cleaned.get('transaction_id') or '').strip():
+        if method in {'BANK_TRANSFER', 'CARD'} and not (cleaned.get('transaction_id') or '').strip():
             if cleaned.get('bank_name') and not cleaned.get('transaction_id'):
                 self.add_error('transaction_id', 'Transaction ID is required for this payment method.')
         if method == 'CHEQUE' and not (cleaned.get('cheque_number') or '').strip():

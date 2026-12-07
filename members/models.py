@@ -2286,6 +2286,11 @@ class MemberSmsLog(models.Model):
         help_text='Dedupe key: payment id, membership:due, or birthday year.',
     )
     phone = models.CharField(max_length=20, blank=True, default='')
+    message = models.TextField(
+        blank=True,
+        default='',
+        help_text='Rendered SMS body as sent (GymOWl SMS Report parity).',
+    )
     batch_id = models.CharField(max_length=128, blank=True, default='')
     sent_at = models.DateTimeField(auto_now_add=True)
 

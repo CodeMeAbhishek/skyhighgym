@@ -605,24 +605,67 @@ def message_send_log_rows(
     kind: str = '',
 ) -> list[dict[str, Any]]:
     """
-    Desk-side message send log from WhatsApp reminder + birthday logs.
+    Desk message log: successful TextBee member SMS (MemberSmsLog) plus
+    WhatsApp expiry/birthday sends.
 
-    Not a carrier SMS delivery report — no gateway delivery status.
+    Status is app-side accepted/sent (TextBee batch id / WA message id), not
+    carrier handset delivery receipts.
     """
     from datetime import datetime, time
 
     from django.utils import timezone as dj_tz
 
-    from members.models import WhatsAppBirthdayLog, WhatsAppReminderLog
+    from members.models import MemberSmsLog, WhatsAppBirthdayLog, WhatsAppReminderLog
 
     start_dt = dj_tz.make_aware(datetime.combine(date_from, time.min))
     end_dt = dj_tz.make_aware(datetime.combine(date_to, time.max))
     search = (search or '').strip()
     kind = (kind or '').strip().lower()
 
+    sms_kind_values = {value for value, _label in MemberSmsLog.KIND_CHOICES}
     rows: list[dict[str, Any]] = []
 
-    if kind in {'', 'reminder', 'expiry'}:
+    include_sms = kind in {'', 'sms'} or kind in sms_kind_values
+    include_wa_reminder = kind in {'', 'whatsapp', 'reminder', 'expiry'}
+    include_wa_birthday = kind in {'', 'whatsapp', 'birthday'}
+
+    if include_sms:
+        sms_qs = (
+            MemberSmsLog.objects.filter(sent_at__gte=start_dt, sent_at__lte=end_dt)
+            .select_related('member')
+            .order_by('-sent_at')
+        )
+        if kind in sms_kind_values:
+            sms_qs = sms_qs.filter(kind=kind)
+        if search:
+            sms_qs = sms_qs.filter(
+                Q(member__name__icontains=search)
+                | Q(member__reg_no__icontains=search)
+                | Q(member__phone__icontains=search)
+                | Q(phone__icontains=search)
+                | Q(batch_id__icontains=search)
+                | Q(ref_key__icontains=search)
+                | Q(message__icontains=search)
+            )
+        sms_labels = dict(MemberSmsLog.KIND_CHOICES)
+        for log in sms_qs:
+            rows.append(
+                {
+                    'sent_at': log.sent_at,
+                    'delivered_at': log.sent_at,
+                    'channel': 'SMS',
+                    'kind': sms_labels.get(log.kind, log.kind),
+                    'detail': (log.ref_key or '').strip(),
+                    'member': log.member,
+                    'phone': (log.phone or (log.member.phone if log.member_id else '') or ''),
+                    'message': (log.message or '').strip(),
+                    'message_id': log.batch_id or '',
+                    'status': 'Delivered' if (log.batch_id or log.message) else 'Sent',
+                    'sr_no': log.pk,
+                }
+            )
+
+    if include_wa_reminder:
         rem_qs = (
             WhatsAppReminderLog.objects.filter(sent_at__gte=start_dt, sent_at__lte=end_dt)
             .select_related('member', 'membership')
@@ -640,17 +683,20 @@ def message_send_log_rows(
             rows.append(
                 {
                     'sent_at': log.sent_at,
+                    'delivered_at': log.sent_at,
                     'channel': 'WhatsApp',
                     'kind': 'Expiry reminder',
                     'detail': stage_labels.get(log.stage, log.stage),
                     'member': log.member,
                     'phone': (log.member.phone if log.member_id else '') or '',
+                    'message': '',
                     'message_id': log.message_id or '',
                     'status': 'Sent',
+                    'sr_no': log.pk,
                 }
             )
 
-    if kind in {'', 'birthday'}:
+    if include_wa_birthday:
         bday_qs = (
             WhatsAppBirthdayLog.objects.filter(sent_at__gte=start_dt, sent_at__lte=end_dt)
             .select_related('member')
@@ -667,13 +713,16 @@ def message_send_log_rows(
             rows.append(
                 {
                     'sent_at': log.sent_at,
+                    'delivered_at': log.sent_at,
                     'channel': 'WhatsApp',
                     'kind': 'Birthday',
                     'detail': f'Year {log.year}',
                     'member': log.member,
                     'phone': (log.member.phone if log.member_id else '') or '',
+                    'message': '',
                     'message_id': log.message_id or '',
                     'status': 'Sent',
+                    'sr_no': log.pk,
                 }
             )
 

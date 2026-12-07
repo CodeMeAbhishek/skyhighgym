@@ -270,6 +270,7 @@ def send_member_sms(
                 kind=kind,
                 ref_key=key,
                 phone=normalize_e164(phone) or phone,
+                message=body,
                 batch_id=result.batch_id or '',
             )
         except IntegrityError:

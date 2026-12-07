@@ -7,11 +7,19 @@ from django.test import SimpleTestCase
 
 from members.forms import (
     MemberRegistrationPaymentForm,
+    PAYMENT_METHOD_CHOICES,
     RenewalForm,
     payment_extra_fields,
     visible_payment_extra_fields,
     PAYMENT_METHOD_EXTRA_FIELD_NAMES,
 )
+
+
+class SalePaymentModeChoicesTests(SimpleTestCase):
+    def test_online_omitted_as_redundant_with_upi(self):
+        values = [value for value, _label in PAYMENT_METHOD_CHOICES]
+        self.assertIn('UPI', values)
+        self.assertNotIn('ONLINE', values)
 
 
 class VisiblePaymentExtraFieldsTests(SimpleTestCase):

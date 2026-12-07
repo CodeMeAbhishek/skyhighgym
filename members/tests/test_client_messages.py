@@ -23,7 +23,7 @@ class FriendlyFormErrorsTests(SimpleTestCase):
         form = _SampleForm(data={})
         self.assertFalse(form.is_valid())
         msg = friendly_form_errors(form)
-        self.assertIn('Please select which program to renew', msg)
+        self.assertIn('Please select General Programme or Personal Programme', msg)
         self.assertNotIn('{', msg)
         self.assertNotIn('program_selection', msg)
 
@@ -64,7 +64,41 @@ class FormatDisplayDateTests(SimpleTestCase):
         self.assertEqual(format_display_date(None, fallback='—'), '—')
 
 
+class ClientMessagesExportContractTests(SimpleTestCase):
+    """Guard against shipping imports of helpers that were never defined.
+
+    Prod 2026-12-07: validate_* imported format_display_date before the helper
+    existed → ImportError 500 on addon / renew / upgrade / transfer / edit when
+    overlap or bad date-range messages ran.
+    """
+
+    REQUIRED_EXPORTS = (
+        'format_display_date',
+        'friendly_form_errors',
+        'flash_form_errors',
+        'client_safe_error',
+        'looks_technical',
+    )
+
+    def test_required_helpers_are_importable(self):
+        import members.utils.client_messages as cm
+
+        for name in self.REQUIRED_EXPORTS:
+            self.assertTrue(hasattr(cm, name), f'missing export: {name}')
+            self.assertTrue(callable(getattr(cm, name)), f'{name} is not callable')
+
+
 class MembershipOverlapMessageTests(TestCase):
+    def test_date_range_message_imports_format_display_date(self):
+        from members.models import MemberMembership
+
+        ok, msg = MemberMembership.validate_date_range(
+            date(2026, 1, 1), date(2026, 1, 1)
+        )
+        self.assertFalse(ok)
+        self.assertIn('01-01-2026', msg)
+        self.assertNotIn('ImportError', msg or '')
+
     def test_overlap_message_uses_dd_mm_yyyy_and_is_client_friendly(self):
         from members.models import Member, MemberMembership
 
