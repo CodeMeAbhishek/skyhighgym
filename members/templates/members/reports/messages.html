@@ -93,8 +93,8 @@
                         <span class="badge text-bg-secondary">{{ r.status|default:"Sent" }}</span>
                         {% endif %}
                     </td>
-                    <td class="text-nowrap">{{ r.sent_at|date:"d-m-Y" }}</td>
-                    <td class="text-nowrap">{% if r.delivered_at %}{{ r.delivered_at|date:"d-m-Y" }}{% else %}—{% endif %}</td>
+                    <td class="text-nowrap">{{ r.sent_at|date:"d-m-Y H:i" }}</td>
+                    <td class="text-nowrap">{% if r.delivered_at %}{{ r.delivered_at|date:"d-m-Y H:i" }}{% else %}—{% endif %}</td>
                     <td>
                         {% if r.member %}
                         <a href="{% url 'members:member_detail' r.member.pk %}">{{ r.member.name }}</a>
