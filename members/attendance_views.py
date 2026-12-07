@@ -113,14 +113,8 @@ def _roster_day_counts(attendance_date):
     }
 
 
-def attendance_followup_stats(as_of=None, days=None):
-    """Active members with no Present mark within Configuration follow-up days.
-
-    Matches GymOWl Attendance Followup: flag after N days without a check-in.
-    Members who never marked present also count.
-    """
-    from django.db.models import Max
-
+def _attendance_followup_params(as_of=None, days=None):
+    """Resolve today / threshold days / cutoff for attendance follow-up."""
     from members.models import GymProfileSettings
 
     today = as_of or timezone.localdate()
@@ -129,28 +123,89 @@ def attendance_followup_stats(as_of=None, days=None):
     else:
         days = max(1, int(days))
     cutoff = today - timedelta(days=days)
-    active_ids = list(active_members_for_date(today).values_list('pk', flat=True))
-    if not active_ids:
-        return {'followup_days': days, 'followup_needed_count': 0, 'followup_cutoff': cutoff}
+    return today, days, cutoff
 
-    last_present = {
+
+def _last_present_by_member(member_ids):
+    from django.db.models import Max
+
+    if not member_ids:
+        return {}
+    return {
         row['member_id']: row['last']
         for row in AttendanceRecord.objects.filter(
-            member_id__in=active_ids,
+            member_id__in=member_ids,
             status=AttendanceRecord.STATUS_PRESENT,
         )
         .values('member_id')
         .annotate(last=Max('date'))
     }
-    needed = 0
-    for mid in active_ids:
-        last = last_present.get(mid)
-        if last is None or last < cutoff:
-            needed += 1
+
+
+def attendance_followup_rows(as_of=None, days=None, search=''):
+    """Active members needing follow-up (no Present within Config days).
+
+    Returns dict with days, cutoff, count, and rows sorted longest-inactive first.
+    Each row: member, last_present (date|None), days_inactive (int|None for never).
+    """
+    today, days, cutoff = _attendance_followup_params(as_of=as_of, days=days)
+    active_qs = active_members_for_date(today)
+    q = (search or '').strip()
+    if q:
+        active_qs = active_qs.filter(
+            Q(name__icontains=q) | Q(phone__icontains=q) | Q(reg_no__icontains=q)
+        )
+    members = list(active_qs.only('pk', 'name', 'phone', 'reg_no', 'client_id'))
+    if not members:
+        return {
+            'followup_days': days,
+            'followup_needed_count': 0,
+            'followup_cutoff': cutoff,
+            'followup_rows': [],
+        }
+
+    last_present = _last_present_by_member([m.pk for m in members])
+    rows = []
+    for member in members:
+        last = last_present.get(member.pk)
+        if last is not None and last >= cutoff:
+            continue
+        if last is None:
+            days_inactive = None
+            sort_key = 10**9  # never present sorts first (longest gap)
+        else:
+            days_inactive = (today - last).days
+            sort_key = days_inactive
+        rows.append(
+            {
+                'member': member,
+                'last_present': last,
+                'days_inactive': days_inactive,
+                '_sort': sort_key,
+            }
+        )
+    rows.sort(key=lambda r: (-r['_sort'], (r['member'].name or '').lower(), r['member'].pk))
+    for row in rows:
+        row.pop('_sort', None)
     return {
         'followup_days': days,
-        'followup_needed_count': needed,
+        'followup_needed_count': len(rows),
         'followup_cutoff': cutoff,
+        'followup_rows': rows,
+    }
+
+
+def attendance_followup_stats(as_of=None, days=None):
+    """Active members with no Present mark within Configuration follow-up days.
+
+    Matches GymOWl Attendance Followup: flag after N days without a check-in.
+    Members who never marked present also count.
+    """
+    data = attendance_followup_rows(as_of=as_of, days=days)
+    return {
+        'followup_days': data['followup_days'],
+        'followup_needed_count': data['followup_needed_count'],
+        'followup_cutoff': data['followup_cutoff'],
     }
 
 
@@ -246,6 +301,136 @@ def attendance_hub(request):
             **followup,
         },
     )
+
+
+@login_required
+@require_GET
+def attendance_followup(request):
+    """Gamified irregular board: Config inactive days SSOT, Leaders-style podium."""
+    if not _can_view_attendance(request.user):
+        raise PermissionDenied('You do not have permission to view attendance.')
+
+    from members.utils.plan_export import whatsapp_chat_url
+
+    search = (request.GET.get('search') or '').strip()
+    sort = (request.GET.get('sort') or 'inactive').strip().lower()
+    if sort not in ('inactive', 'present'):
+        sort = 'inactive'
+
+    today = timezone.localdate()
+    streak_days = 30
+    streak_start = today - timedelta(days=streak_days - 1)
+
+    data = attendance_followup_rows(search=search)
+    rows = data['followup_rows']
+    member_ids = [row['member'].pk for row in rows]
+
+    day_status = {
+        r.member_id: r.status
+        for r in AttendanceRecord.objects.filter(date=today, member_id__in=member_ids)
+    }
+    present_by_member: dict[int, set] = defaultdict(set)
+    if member_ids:
+        for mid, d in AttendanceRecord.objects.filter(
+            member_id__in=member_ids,
+            date__gte=streak_start,
+            date__lte=today,
+            status=AttendanceRecord.STATUS_PRESENT,
+        ).values_list('member_id', 'date'):
+            present_by_member[mid].add(d)
+
+    for row in rows:
+        member = row['member']
+        present_dates = present_by_member.get(member.pk, set())
+        present_in_window = len(present_dates)
+        phone = (member.phone or '').strip()
+        row['status'] = day_status.get(member.pk, '')
+        row['present_in_window'] = present_in_window
+        row['streak_pct'] = (
+            int(round(100 * present_in_window / streak_days)) if streak_days else 0
+        )
+        row['wa_url'] = whatsapp_chat_url(phone) if phone else ''
+        # Never-present ranks above longest inactive when sorting by gap
+        row['_inactive_sort'] = (
+            10**9 if row['days_inactive'] is None else int(row['days_inactive'])
+        )
+
+    if sort == 'present':
+        rows.sort(
+            key=lambda r: (
+                r['present_in_window'],
+                -r['_inactive_sort'],
+                (r['member'].name or '').lower(),
+                r['member'].pk,
+            )
+        )
+        metric_label = f'Least present ({streak_days} days)'
+    else:
+        rows.sort(
+            key=lambda r: (
+                -r['_inactive_sort'],
+                r['present_in_window'],
+                (r['member'].name or '').lower(),
+                r['member'].pk,
+            )
+        )
+        metric_label = f'Longest inactive (≥ {data["followup_days"]}d)'
+
+    for i, row in enumerate(rows, start=1):
+        row['rank'] = i
+        row.pop('_inactive_sort', None)
+
+    podium = rows[:3]
+    paginator = Paginator(rows, 40)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    total_needed = (
+        attendance_followup_stats()['followup_needed_count']
+        if search
+        else data['followup_needed_count']
+    )
+
+    return render(
+        request,
+        'members/attendance_followup.html',
+        {
+            'attendance_tab': 'followup',
+            'attendance_date': today,
+            'is_today': True,
+            'page_obj': page_obj,
+            'podium': podium,
+            'search': search,
+            'sort': sort,
+            'metric_label': metric_label,
+            'streak_days': streak_days,
+            'total_ranked': len(rows),
+            'followup_days': data['followup_days'],
+            'followup_needed_count': total_needed,
+            'followup_match_count': data['followup_needed_count'],
+            'followup_cutoff': data['followup_cutoff'],
+            'unmapped_punch_count': _unmapped_punch_count(),
+        },
+    )
+
+
+@login_required
+@require_POST
+def attendance_sync_from_punches(request):
+    """Rebuild Present days from linked door punches (last 30d, active members)."""
+    if not _can_mark_attendance(request.user):
+        raise PermissionDenied('You do not have permission to update attendance.')
+
+    from members.utils.attendance_from_punches import sync_present_from_punches
+
+    result = sync_present_from_punches(days=30, active_only=True)
+    messages.success(
+        request,
+        (
+            f"Synced Present from door punches (last {result['days']}d): "
+            f"{result['created']} new day(s), {result['updated']} refreshed "
+            f"across {result['member_day_count']} member-day(s)."
+        ),
+    )
+    return redirect('members:attendance')
 
 
 @login_required

@@ -134,6 +134,14 @@
                 Unmapped PINs ({{ unmapped_punch_count }})
             </a>
             {% endif %}
+            <form method="post" action="{% url 'members:attendance_sync_from_punches' %}" class="d-inline"
+                  onsubmit="return confirm('Rebuild Present days from linked door punches for active members (last 30 days)?');">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-outline-primary"
+                        title="Store door check-ins as Present so Need follow-up uses one attendance source">
+                    <i class="fas fa-sync-alt me-1" aria-hidden="true"></i>Sync from punches
+                </button>
+            </form>
             <a href="{% url 'members:report_attendance' %}" class="btn btn-sm btn-outline-secondary">
                 <i class="fas fa-chart-bar me-1" aria-hidden="true"></i>Report
             </a>
@@ -161,11 +169,13 @@
             <div class="att-hub-kpi__label">Active members</div>
             <div class="att-hub-kpi__value">{{ total_active }}</div>
         </div>
-        <div class="att-hub-kpi att-hub-kpi--warn" title="Active members with no check-in in the last {{ followup_days }} days (Configuration)">
+        <a href="{% url 'members:attendance_followup' %}"
+           class="att-hub-kpi att-hub-kpi--warn text-decoration-none"
+           title="Active members with no check-in in the last {{ followup_days }} days (Configuration) — open list">
             <div class="att-hub-kpi__label">Need follow-up</div>
             <div class="att-hub-kpi__value">{{ followup_needed_count }}</div>
-            <div class="small text-muted mt-1">No check-in ≥ {{ followup_days }}d</div>
-        </div>
+            <div class="small text-muted mt-1">No check-in ≥ {{ followup_days }}d · Open list</div>
+        </a>
     </div>
 
     <div class="att-hub-grid">

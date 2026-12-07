@@ -48,6 +48,17 @@
     color: #fff;
     animation: att-sticker-flicker 1.4s ease-in-out infinite;
 }
+.att-sticker--nudge {
+    color: #922b21;
+    background: linear-gradient(135deg, rgba(192, 57, 43, 0.18), rgba(243, 156, 18, 0.1));
+    border-color: rgba(192, 57, 43, 0.4);
+}
+.att-sticker--nudge .att-sticker__icon {
+    background: #c0392b;
+    color: #fff;
+    box-shadow: 0 0 0 0 rgba(192, 57, 43, 0.5);
+    animation: att-sticker-nudge-ping 1.9s ease-out infinite;
+}
 .att-sticker--float {
     animation: att-sticker-float 2.8s ease-in-out infinite;
 }
@@ -84,6 +95,10 @@
     box-shadow: 0 4px 12px rgba(243, 156, 18, 0.35);
     animation: att-sticker-bounce 2s ease-in-out infinite;
 }
+.att-podium-card--1 .att-sticker-podium--nudge {
+    background: #c0392b;
+    box-shadow: 0 4px 12px rgba(192, 57, 43, 0.35);
+}
 
 .att-status-dot--present {
     box-shadow: 0 0 0 0 rgba(39, 174, 96, 0.45);
@@ -112,10 +127,16 @@
     0%, 100% { transform: translateY(0); }
     50% { transform: translateY(-4px); }
 }
+@keyframes att-sticker-nudge-ping {
+    0% { box-shadow: 0 0 0 0 rgba(192, 57, 43, 0.5); }
+    70% { box-shadow: 0 0 0 7px rgba(192, 57, 43, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(192, 57, 43, 0); }
+}
 
 @media (prefers-reduced-motion: reduce) {
     .att-sticker--live .att-sticker__icon,
     .att-sticker--hot .att-sticker__icon,
+    .att-sticker--nudge .att-sticker__icon,
     .att-sticker--float,
     .att-sticker-corner,
     .att-podium-card--1 .att-sticker-podium,
