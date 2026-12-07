@@ -1,4 +1,4 @@
-"""Membership upgrade helpers — credit remaining paid value toward a new package."""
+"""Membership upgrade helpers — credit current package list price toward a new package."""
 from __future__ import annotations
 
 from datetime import date
@@ -49,10 +49,19 @@ def remaining_day_fraction(membership: MemberMembership, as_of: date | None = No
 
 
 def upgrade_credit(membership: MemberMembership, as_of: date | None = None) -> Decimal:
-    """Prorated remaining value of amount already paid on the current period."""
-    paid = period_paid_total(membership)
-    frac = remaining_day_fraction(membership, as_of=as_of)
-    return _q(paid * frac)
+    """Credit toward the new package = current package list price (rack rate).
+
+    Desk expectation (owner): upgrade from a ₹7k plan to ₹11k asks for ₹4k
+    (new rack − current rack), not a prorated leftover of amounts already paid.
+    Falls back to net paid on the period when no package / rack is on file.
+    """
+    del as_of  # kept for call-site compatibility; rack credit is not day-prorated
+    package = getattr(membership, 'package', None)
+    if package is not None:
+        rack = _q(getattr(package, 'rack_rate', None))
+        if rack > ZERO:
+            return rack
+    return period_paid_total(membership)
 
 
 def upgrade_due(
