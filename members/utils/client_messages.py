@@ -3,7 +3,41 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Iterable, Optional
+from datetime import date, datetime
+from typing import Any, Optional
+
+
+# App-wide display format (matches settings.DATE_FORMAT = d-m-Y).
+DISPLAY_DATE_FORMAT = '%d-%m-%Y'
+DISPLAY_DATETIME_FORMAT = '%d-%m-%Y %H:%M'
+
+
+def format_display_date(value: Any, *, fallback: str = '') -> str:
+    """Format a date/datetime for client-facing UI as DD-MM-YYYY.
+
+    Accepts date, datetime, or ISO-ish strings. Returns ``fallback`` when empty/unparseable.
+    """
+    if value is None or value == '':
+        return fallback
+    if isinstance(value, datetime):
+        return value.strftime(DISPLAY_DATE_FORMAT)
+    if isinstance(value, date):
+        return value.strftime(DISPLAY_DATE_FORMAT)
+    text = str(value).strip()
+    if not text:
+        return fallback
+    # Already DD-MM-YYYY (or with time)
+    if re.match(r'^\d{2}-\d{2}-\d{4}', text):
+        return text[:10]
+    # ISO YYYY-MM-DD / YYYY-MM-DDTHH:MM
+    m = re.match(r'^(\d{4})-(\d{2})-(\d{2})', text)
+    if m:
+        return f'{m.group(3)}-{m.group(2)}-{m.group(1)}'
+    try:
+        parsed = datetime.fromisoformat(text.replace('Z', '+00:00'))
+        return parsed.strftime(DISPLAY_DATE_FORMAT)
+    except (TypeError, ValueError):
+        return text
 
 
 # Prefer these over Django's default “This field is required.” when the field is clear.
