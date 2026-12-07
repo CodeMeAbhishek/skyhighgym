@@ -14,6 +14,8 @@ Slim Configuration to desk-staff allow/deny switches (owners always retain full 
 
 - Screen: `/members/gym-configuration/` (settings managers only)
 - Keeps: member/membership allows, sales & desk allows, push-to-reader master, attendance follow-up days
+- **Notifications card (2026-12-06):** Allow SMS / Allow Email / Allow Owner Email / Allow Login Alerts → masters for TextBee + email. Owner alerts = email only.
+- **Notify SSOT (2026-12-06):** `members/utils/notify_gates.py` is the only decision layer for auto SMS/email/login (Config masters × Gym Details `notify_*`). Callers must not read flags ad hoc.
 - Moved: terms → Tax & Invoice (`GymTaxSettings.terms_all`); freeze days/fee → Membership Settings; door automation → Door access (`/members/devices/`)
 - Gym Details saves brand/notifications only (no flag wipe)
 - Freeze allow SSOT = `MembershipSettings.allow_freeze_membership` (Config mirrors profile)
@@ -35,7 +37,8 @@ Slim Configuration to desk-staff allow/deny switches (owners always retain full 
 
 ## Post-implement verification
 
-- [x] Local Config shows 4 sections; no terms / happy hours / auto_* fields
+- [x] Local Config shows Member / Sales / Door / Notifications / Attendance; no terms / happy hours / auto_* fields
+- [x] Notifications masters (Allow SMS/Email/Owner Email) saved on Config POST; owner alerts email-only
 - [x] Tax & Invoice edits `terms_all`; invoices use `terms_for_program`
 - [x] Door access saves automation without clearing push master
 - [x] `py -3 manage.py test members.tests.test_config_ssot members.tests.test_config_wiring` → OK
@@ -47,5 +50,6 @@ Slim Configuration to desk-staff allow/deny switches (owners always retain full 
 | Item | Reason |
 |------|--------|
 | Happy hours | No SHG happy-hours pricing yet |
-| GymOWl Employee Data Hide / SMS / Email flags | SHG uses Access Control + Gym Details notify_* |
+| GymOWl Employee Data Hide | Deferred — not an auto email/SMS setting |
+| GymOWl Employee SMS / Email / Owner SMS / Email | **closed** — Config Notifications masters + Gym Details `notify_*` fine gates + TextBee member pack |
 | GymOWl All/GT/PT term templates on Config | SHG uses `terms_all` (+ optional `terms_gp`/`terms_pp` on model, not Config UI) |

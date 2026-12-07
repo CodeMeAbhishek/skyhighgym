@@ -2041,10 +2041,14 @@ class TransferMembershipForm(forms.Form):
                     exclude_period_id=None
                 )
                 if conflict:
+                    from members.utils.client_messages import format_display_date
                     self.add_error(
                         'end_date',
-                        f"Target member already has an overlapping {self.source_membership.get_program_type_display()} membership "
-                        f"({conflict.start_date} to {conflict.end_date}). Please choose a non-overlapping date range.",
+                        f"Target member already has an overlapping "
+                        f"{self.source_membership.get_program_type_display()} membership "
+                        f"({format_display_date(conflict.start_date)} to "
+                        f"{format_display_date(conflict.end_date)}). "
+                        f"Please choose a different date range.",
                     )
 
         if fee and fee > 0 and not cleaned_data.get('payment_method'):

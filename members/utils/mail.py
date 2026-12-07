@@ -97,10 +97,18 @@ def client_from_email():
     )
 
 
+def _using_locmem_email() -> bool:
+    """True under manage.py test (settings force locmem + cleared credentials)."""
+    backend = (getattr(settings, 'EMAIL_BACKEND', '') or '').lower()
+    return 'locmem' in backend
+
+
 def client_email_ready():
-    """True when client/invoice mail can be sent (API or SMTP credentials)."""
+    """True when client/invoice mail can be sent (API, SMTP, or locmem tests)."""
     if not client_from_email():
         return False
+    if _using_locmem_email():
+        return True
     if email_api_configured():
         return True
     return bool(getattr(settings, 'CLIENT_EMAIL_HOST_PASSWORD', ''))
@@ -147,8 +155,11 @@ def get_client_connection(**kwargs):
 
     Uses the same Anymail HTTPS backend as system mail when an API key is set
     (Render Free blocks SMTP). Otherwise uses CLIENT_EMAIL_* Gmail SMTP (EXE).
+    Under tests, EMAIL_BACKEND is locmem — use that so outbox assertions work.
     """
     timeout = kwargs.pop('timeout', getattr(settings, 'EMAIL_TIMEOUT', 20))
+    if _using_locmem_email():
+        return get_connection(backend=settings.EMAIL_BACKEND, timeout=timeout, **kwargs)
     if email_api_configured():
         backend = getattr(settings, 'EMAIL_BACKEND', '')
         return get_connection(backend=backend, timeout=timeout, **kwargs)

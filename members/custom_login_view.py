@@ -47,6 +47,12 @@ def _finish_login(request, user, login_type, reason):
         maybe_run_whatsapp_daily()
     except Exception:
         pass
+    # TextBee due + birthday (MemberSmsLog dedupes; gated by Allow SMS + SMS_LIVE)
+    try:
+        from members.utils.member_notify import maybe_run_member_sms_daily
+        maybe_run_member_sms_daily()
+    except Exception:
+        pass
     return redirect('landing_page')
 
 

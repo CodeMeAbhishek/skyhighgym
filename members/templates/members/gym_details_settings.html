@@ -211,20 +211,20 @@
         <div class="card shadow-sm border-0 mt-3">
             <div class="card-header d-flex align-items-center gap-2">
                 <i class="fas fa-bell me-1"></i>
-                <h2 class="h6 mb-0 text-light">Email Notifications</h2>
-                <span class="badge bg-secondary ms-1" style="font-size:0.68rem;">from {{ client_from_email|default:"gym email" }}</span>
+                <h2 class="h6 mb-0 text-light">Member message types</h2>
             </div>
             <div class="card-body">
                 <p class="small text-muted mb-3">
-                    Toggle which automated emails are sent. These use your domain email address via Resend.
+                    Choose which automatic member messages are allowed.
+                    Configuration → Notifications must also be switched on for SMS or email to send.
                 </p>
                 <div class="form-check mb-2">
                     <input class="form-check-input" type="checkbox" id="notify_new_member"
                            name="notify_new_member" value="1"
                            {% if profile.notify_new_member %}checked{% endif %}>
                     <label class="form-check-label" for="notify_new_member">
-                        <strong>New member registered</strong>
-                        <div class="text-muted small">Send a welcome email to the member when they're added to the system.</div>
+                        <strong>New member welcome</strong>
+                        <div class="text-muted small">Welcome the member when they join (and thank-you after first visit).</div>
                     </label>
                 </div>
                 <div class="form-check mb-2">
@@ -232,8 +232,8 @@
                            name="notify_membership_expiry" value="1"
                            {% if profile.notify_membership_expiry %}checked{% endif %}>
                     <label class="form-check-label" for="notify_membership_expiry">
-                        <strong>Membership expiry reminder</strong>
-                        <div class="text-muted small">Send a reminder email to members a few days before their membership expires.</div>
+                        <strong>Membership due reminder</strong>
+                        <div class="text-muted small">Remind members a few days before their membership ends.</div>
                     </label>
                 </div>
                 <div class="form-check mb-2">
@@ -241,8 +241,8 @@
                            name="notify_payment_received" value="1"
                            {% if profile.notify_payment_received %}checked{% endif %}>
                     <label class="form-check-label" for="notify_payment_received">
-                        <strong>Payment received confirmation</strong>
-                        <div class="text-muted small">Send a payment confirmation email to the member when a payment is recorded.</div>
+                        <strong>Payment confirmation</strong>
+                        <div class="text-muted small">Confirm renewals, upgrades, and balance payments (email can include the invoice).</div>
                     </label>
                 </div>
             </div>

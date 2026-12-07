@@ -242,3 +242,128 @@ class CollectDuesViewTests(TestCase):
         self.assertIn(f'href="{self.url}?panel=1', html)
         self.assertIn('Collect dues ₹750', html)
         self.assertNotIn('onsubmit="return confirm(', html)
+
+    @patch('members.utils.scheduled_blocks.sync_payment_due_device_access')
+    @patch('members.utils.member_notify.schedule_notify_after_sale')
+    def test_post_schedules_balance_notify_via_ssot(self, mock_notify, mock_sync):
+        resp = self.client.post(self.url, {
+            'payment_date': self.today.isoformat(),
+            'amount': '750.00',
+            'rem_amount': '0',
+            'payment_method': 'CASH',
+            'notes': '',
+            'next': reverse(
+                'members:member_profile_section',
+                kwargs={'pk': self.member.pk, 'section': 'payments'},
+            ),
+        })
+        self.assertEqual(resp.status_code, 302)
+        mock_notify.assert_called_once()
+        kwargs = mock_notify.call_args.kwargs
+        self.assertEqual(kwargs.get('kind'), 'balance')
+        self.assertIsNotNone(kwargs.get('payment'))
+        self.assertEqual(kwargs['payment'].amount, Decimal('750.00'))
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class CollectDuesPermissionUiTests(TestCase):
+    """Access Control collect_dues: hide CTAs + server 403 when role denied."""
+
+    def setUp(self):
+        from members.enhanced_permissions import seed_job_role_roles
+        from members.models import Role, UserRole
+
+        seed_job_role_roles()
+        self.today = timezone.localdate()
+        self.staff = User.objects.create_user(
+            'dues_staff', 'dues_staff@test.com', 'pass', is_staff=True
+        )
+        role, _ = Role.objects.get_or_create(
+            name='Dues Denied Desk',
+            defaults={
+                'permissions': {
+                    'Member': {'view': True, 'change': True},
+                    'PaymentHistory': {
+                        'view': True,
+                        'add': True,
+                        'change': True,
+                        'collect_dues': False,
+                    },
+                },
+            },
+        )
+        role.permissions = {
+            'Member': {'view': True, 'change': True},
+            'PaymentHistory': {
+                'view': True,
+                'add': True,
+                'change': True,
+                'collect_dues': False,
+            },
+        }
+        role.save(update_fields=['permissions'])
+        UserRole.objects.get_or_create(user=self.staff, role=role, defaults={'is_active': True})
+        UserRole.objects.filter(user=self.staff, role=role).update(is_active=True)
+
+        self.member = Member.objects.create(
+            reg_no='CDUE3',
+            name='No Dues CTA',
+            phone='+919800004444',
+            email='nodues@example.com',
+        )
+        self.membership = MemberMembership.objects.create(
+            member=self.member,
+            membership_type='Gym',
+            program_type='GP',
+            plan='Monthly',
+            start_date=self.today,
+            end_date=self.today + timedelta(days=30),
+            status=MemberMembership.STATUS_ACTIVE,
+        )
+        self.original = PaymentHistory.objects.create(
+            member=self.member,
+            period=self.membership,
+            payment_date=self.today,
+            amount=Decimal('1000.00'),
+            rem_amount=Decimal('400.00'),
+            rem_amount_due_date=self.today + timedelta(days=2),
+            payment_type='GYM',
+            payment_method='CASH',
+            invoice_number='SHGF/TEST/3',
+        )
+        self.client = Client()
+        self.client.force_login(self.staff)
+        self.url = reverse('members:collect_member_dues', kwargs={'pk': self.member.pk})
+
+    def test_collect_dues_hidden_on_payments_when_denied(self):
+        from members.enhanced_permissions import has_model_permission
+
+        self.assertFalse(has_model_permission(self.staff, 'PaymentHistory', 'collect_dues'))
+        payments = reverse(
+            'members:member_profile_section',
+            kwargs={'pk': self.member.pk, 'section': 'payments'},
+        )
+        html = self.client.get(payments).content.decode()
+        self.assertNotIn('Collect dues ₹', html)
+        self.assertNotIn(self.url, html)
+
+    def test_collect_dues_post_forbidden_when_denied(self):
+        resp = self.client.post(self.url, {
+            'payment_date': self.today.isoformat(),
+            'amount': '400.00',
+            'rem_amount': '0',
+            'payment_method': 'CASH',
+            'notes': '',
+        })
+        self.assertEqual(resp.status_code, 403)
+        self.original.refresh_from_db()
+        self.assertEqual(self.original.rem_amount, Decimal('400.00'))
+
+    def test_access_control_matrix_lists_collect_dues(self):
+        owner = User.objects.create_superuser('dues_ac', 'dues_ac@test.com', 'pass')
+        self.client.force_login(owner)
+        resp = self.client.get(reverse('members:access_control'))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode()
+        self.assertIn('Collect Dues', html)
+        self.assertIn('collect_dues', html)

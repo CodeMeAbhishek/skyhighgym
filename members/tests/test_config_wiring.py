@@ -120,6 +120,7 @@ class ConfigWiringTests(TestCase):
         self.assertEqual(resp.context['followup_days'], 5)
         self.assertEqual(resp.context['followup_needed_count'], 1)
         self.assertContains(resp, 'Need follow-up')
+        self.assertContains(resp, reverse('members:attendance_followup'))
 
     def test_tax_terms_print_on_invoice_context(self):
         tax = GymTaxSettings.load()

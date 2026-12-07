@@ -63,6 +63,8 @@ from .email_verification_views import (
 from .attendance_views import (
     attendance_hub,
     attendance_desk,
+    attendance_followup,
+    attendance_sync_from_punches,
     attendance_leaders,
     attendance_streaks_redirect,
     attendance_mark,
@@ -138,6 +140,8 @@ urlpatterns = [
     path('bulk-email/', bulk_bcc_email, name='bulk_bcc_email'),
     path('attendance/', attendance_hub, name='attendance'),
     path('attendance/live/', attendance_desk, name='attendance_live'),
+    path('attendance/follow-up/', attendance_followup, name='attendance_followup'),
+    path('attendance/sync-from-punches/', attendance_sync_from_punches, name='attendance_sync_from_punches'),
     path('attendance/leaders/', attendance_leaders, name='attendance_leaders'),
     path('attendance/streaks/', attendance_streaks_redirect, name='attendance_streaks'),
     path('attendance/mark/', attendance_mark, name='attendance_mark'),

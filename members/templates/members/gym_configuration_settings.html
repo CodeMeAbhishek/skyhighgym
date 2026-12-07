@@ -159,6 +159,69 @@
             </div>
         </div>
 
+        {# ── Notifications (SMS / Email masters) ─────────────────────────── #}
+        <div class="card shadow-sm border-0 mt-3">
+            <div class="card-header">
+                <h2 class="h6 mb-0 text-light"><i class="fas fa-bell me-1" aria-hidden="true"></i>Notifications</h2>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted mb-3">
+                    Turn automatic member and owner messages on or off here.
+                    Which emails go out (new join, payment, expiry) is chosen under
+                    <a href="{% url 'members:gym_details_settings' %}">Gym Details</a>.
+                    All of these start off — switch on only what you want.
+                </p>
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="allow_sms"
+                                   name="allow_sms" value="1"
+                                   {% if profile.allow_sms %}checked{% endif %}>
+                            <label class="form-check-label" for="allow_sms">Allow SMS</label>
+                            <div class="form-text">
+                                Text members for payments, thank-you, due reminders, and birthdays
+                                (uses the phone connected for gym SMS).
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="allow_email"
+                                   name="allow_email" value="1"
+                                   {% if profile.allow_email %}checked{% endif %}>
+                            <label class="form-check-label" for="allow_email">Allow Email</label>
+                            <div class="form-text">
+                                Email members when a message type is turned on in Gym Details
+                                (welcome, payment, due, birthday). Sale emails can include the invoice.
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="allow_owner_email"
+                                   name="allow_owner_email" value="1"
+                                   {% if profile.allow_owner_email %}checked{% endif %}>
+                            <label class="form-check-label" for="allow_owner_email">Allow Owner Email</label>
+                            <div class="form-text">
+                                Email gym owners about new members, payments, and membership due summaries.
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="allow_owner_login_email"
+                                   name="allow_owner_login_email" value="1"
+                                   {% if profile.allow_owner_login_email %}checked{% endif %}>
+                            <label class="form-check-label" for="allow_owner_login_email">Allow Login Alerts</label>
+                            <div class="form-text">
+                                Email owners when staff or admin sign in or sign out.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         {# ── Attendance follow-up ────────────────────────────────────────── #}
         <div class="card shadow-sm border-0 mt-3">
             <div class="card-header">
@@ -169,7 +232,7 @@
                 <input type="number" class="form-control" id="attendance_followup_days"
                        name="attendance_followup_days" min="1" max="90"
                        value="{{ profile.attendance_followup_days }}" style="max-width:120px;">
-                <div class="form-text">Used on Attendance overview as “Need follow-up” (active members with no check-in for this many days).</div>
+                <div class="form-text">Used on Attendance → Need follow-up (active members with no check-in for this many days).</div>
             </div>
         </div>
 

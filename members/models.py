@@ -390,7 +390,7 @@ class Member(models.Model):
         max_length=40,
         blank=True,
         default='',
-        help_text='Door PIN / GymOWl Client Id (usually 10-digit mobile). Not the Reg No.',
+        help_text='Unique door User ID on the reader (GymOWl Client Id). ATTLOG PIN matches this — not Reg No.',
     )
     address = models.TextField(blank=True, default='', verbose_name='Residential address')
     emergency_contact_name = models.CharField(max_length=100, blank=True, default='')
@@ -490,7 +490,10 @@ class Member(models.Model):
 
     @property
     def terminal_pin(self):
-        """10-digit eSSL User ID derived from phone, or None."""
+        """Reader User ID / ATTLOG PIN: Member.client_id (SSOT), else 10-digit phone."""
+        cid = (self.client_id or '').strip()
+        if cid:
+            return cid
         from members.utils.phone import terminal_pin as to_terminal_pin
         try:
             return to_terminal_pin(self.phone)
@@ -995,7 +998,11 @@ class MemberMembership(models.Model):
         if not start_date or not end_date:
             return False, "Both start date and end date are required."
         if end_date <= start_date:
-            return False, f"End date ({end_date}) must be after start date ({start_date})."
+            from members.utils.client_messages import format_display_date
+            return False, (
+                f"End date ({format_display_date(end_date)}) must be after "
+                f"start date ({format_display_date(start_date)})."
+            )
         return True, None
 
     @staticmethod
@@ -1072,16 +1079,20 @@ class MemberMembership(models.Model):
             exclude_period_id=exclude_period_id,
         )
         if conflict:
-            # Create specific error message with exact conflict details
+            from members.utils.client_messages import format_display_date
+
             type_label = f"{membership_type} ({program_type})"
-            conflict_days = (conflict.end_date - conflict.start_date).days + 1
-            new_days = (end_date - start_date).days + 1
-            
+            new_range = (
+                f"{format_display_date(start_date)} to {format_display_date(end_date)}"
+            )
+            existing_range = (
+                f"{format_display_date(conflict.start_date)} to "
+                f"{format_display_date(conflict.end_date)}"
+            )
             return False, (
-                f"❌ OVERLAP CONFLICT: Cannot create {type_label} membership "
-                f"({start_date} to {end_date}, {new_days} days) because it overlaps with existing "
-                f"{type_label} membership ({conflict.start_date} to {conflict.end_date}, {conflict_days} days). "
-                f"Please choose a non-overlapping date range or extend the existing membership instead."
+                f"This {type_label} membership ({new_range}) overlaps an existing "
+                f"{type_label} membership ({existing_range}). "
+                f"Choose a different date range, or extend the existing membership instead."
             )
 
         return True, None
@@ -1665,6 +1676,27 @@ class GymProfileSettings(models.Model):
         default=False,
         help_text='Send confirmation email to member when payment is recorded.',
     )
+    # ── Global notification masters (Configuration → Notifications) ─────────────
+    allow_sms = models.BooleanField(
+        default=False,
+        help_text='Master: auto SMS to members (payment / thank-you / due / birthday). Off by default.',
+    )
+    allow_email = models.BooleanField(
+        default=False,
+        help_text='Master: auto email to members (gated further by notify_* flags). Off by default.',
+    )
+    allow_owner_sms = models.BooleanField(
+        default=False,
+        help_text='Unused — owner alerts are email-only. Kept for older rows.',
+    )
+    allow_owner_email = models.BooleanField(
+        default=False,
+        help_text='Master: email gym owners on new member / payment / expiry digest. Off by default.',
+    )
+    allow_owner_login_email = models.BooleanField(
+        default=False,
+        help_text='Email owners when staff/admin log in or log out. Off by default.',
+    )
     # ── Terms & attendance ──────────────────────────────────────────────────────
     terms_and_conditions = models.TextField(
         blank=True, default='',
@@ -2223,6 +2255,118 @@ class WhatsAppBirthdayLog(models.Model):
 
     def __str__(self):
         return f'WA birthday {self.year} → {self.member_id}'
+
+
+class MemberSmsLog(models.Model):
+    """Dedupe log for auto TextBee member SMS (one send per member+kind+ref_key)."""
+
+    KIND_NEW = 'new'
+    KIND_RENEW = 'renew'
+    KIND_UPGRADE = 'upgrade'
+    KIND_BALANCE = 'balance'
+    KIND_THANK_YOU = 'thank_you'
+    KIND_DUE = 'due'
+    KIND_BIRTHDAY = 'birthday'
+    KIND_CHOICES = (
+        (KIND_NEW, 'New membership payment'),
+        (KIND_RENEW, 'Renew / resale payment'),
+        (KIND_UPGRADE, 'Upgrade payment'),
+        (KIND_BALANCE, 'Balance / collect dues'),
+        (KIND_THANK_YOU, 'Thank you for visiting'),
+        (KIND_DUE, 'Membership due reminder'),
+        (KIND_BIRTHDAY, 'Birthday wish'),
+    )
+
+    member = models.ForeignKey(
+        Member, on_delete=models.CASCADE, related_name='sms_logs'
+    )
+    kind = models.CharField(max_length=16, choices=KIND_CHOICES)
+    ref_key = models.CharField(
+        max_length=64,
+        help_text='Dedupe key: payment id, membership:due, or birthday year.',
+    )
+    phone = models.CharField(max_length=20, blank=True, default='')
+    batch_id = models.CharField(max_length=128, blank=True, default='')
+    sent_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-sent_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['member', 'kind', 'ref_key'],
+                name='uniq_member_sms_kind_ref',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['kind', 'sent_at']),
+        ]
+
+    def __str__(self):
+        return f'SMS {self.kind} → {self.member_id} ({self.ref_key})'
+
+
+class MemberNotifyLog(models.Model):
+    """Inspectable log for auto member SMS/email notify (success, skip, fail)."""
+
+    CHANNEL_SMS = 'sms'
+    CHANNEL_EMAIL = 'email'
+    CHANNEL_OWNER_EMAIL = 'owner_email'
+    CHANNEL_CHOICES = (
+        (CHANNEL_SMS, 'SMS'),
+        (CHANNEL_EMAIL, 'Email'),
+        (CHANNEL_OWNER_EMAIL, 'Owner email'),
+    )
+
+    STATUS_QUEUED = 'queued'
+    STATUS_SENT = 'sent'
+    STATUS_SKIPPED = 'skipped'
+    STATUS_FAILED = 'failed'
+    STATUS_CHOICES = (
+        (STATUS_QUEUED, 'Queued'),
+        (STATUS_SENT, 'Sent'),
+        (STATUS_SKIPPED, 'Skipped'),
+        (STATUS_FAILED, 'Failed'),
+    )
+
+    KIND_NEW = MemberSmsLog.KIND_NEW
+    KIND_RENEW = MemberSmsLog.KIND_RENEW
+    KIND_UPGRADE = MemberSmsLog.KIND_UPGRADE
+    KIND_BALANCE = MemberSmsLog.KIND_BALANCE
+    KIND_THANK_YOU = MemberSmsLog.KIND_THANK_YOU
+    KIND_DUE = MemberSmsLog.KIND_DUE
+    KIND_BIRTHDAY = MemberSmsLog.KIND_BIRTHDAY
+    KIND_SALE_JOB = 'sale_job'
+    KIND_CHOICES = MemberSmsLog.KIND_CHOICES + (
+        (KIND_SALE_JOB, 'Sale notify job'),
+    )
+
+    member = models.ForeignKey(
+        Member,
+        on_delete=models.CASCADE,
+        related_name='notify_logs',
+        null=True,
+        blank=True,
+    )
+    channel = models.CharField(max_length=16, choices=CHANNEL_CHOICES)
+    kind = models.CharField(max_length=16, choices=KIND_CHOICES)
+    ref_key = models.CharField(max_length=64, blank=True, default='')
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES)
+    recipient = models.CharField(max_length=254, blank=True, default='')
+    detail = models.TextField(blank=True, default='')
+    payment_id = models.PositiveIntegerField(null=True, blank=True)
+    membership_id = models.PositiveIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['channel', 'status', 'created_at']),
+            models.Index(fields=['member', 'created_at']),
+            models.Index(fields=['ref_key', 'created_at']),
+        ]
+
+    def __str__(self):
+        return f'Notify {self.channel}/{self.kind} {self.status} → {self.member_id}'
 
 
 class WhatsAppDailyJobState(models.Model):

@@ -1,4 +1,6 @@
-"""Gym Details notify_* flags gate expiry reminder sends."""
+"""Gym Details notify_* flags gate expiry reminder sends; Config gates login alerts."""
+
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.messages import get_messages
@@ -6,6 +8,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from members.models import GymProfileSettings, Member
+from members.signals import send_login_logout_notification_email
 
 User = get_user_model()
 
@@ -30,4 +33,22 @@ class NotifyToggleTests(TestCase):
         resp = self.client.post(reverse('members:send_single_reminder', args=[self.member.pk]))
         self.assertEqual(resp.status_code, 302)
         text = ' '.join(str(m) for m in get_messages(resp.wsgi_request))
-        self.assertIn('turned off', text.lower())
+        self.assertTrue(
+            'turned off' in text.lower() or 'due emails are turned off' in text.lower(),
+            msg=text,
+        )
+
+    @patch('members.signals.send_client_templated_mail')
+    def test_login_alert_skipped_when_config_off(self, mock_mail):
+        self.profile.allow_owner_login_email = False
+        self.profile.save(update_fields=['allow_owner_login_email'])
+        send_login_logout_notification_email(self.admin, 'LOGIN', request=None)
+        mock_mail.assert_not_called()
+
+    @patch('members.signals.send_client_templated_mail')
+    def test_login_alert_sent_when_config_on(self, mock_mail):
+        self.profile.allow_owner_login_email = True
+        self.profile.save(update_fields=['allow_owner_login_email'])
+        send_login_logout_notification_email(self.admin, 'LOGIN', request=None)
+        mock_mail.assert_called_once()
+

@@ -1,0 +1,694 @@
+"""
+Auto member/owner notifications after sales and daily due/birthday jobs.
+
+All channel/event decisions go through ``members.utils.notify_gates`` (SSOT).
+Member SMS = short GymOWl copy; member email = professional HTML (+ invoice PDF on sales).
+Sale notify runs in a background thread after DB commit so desk UX stays fast.
+Never raises into sale UX.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import sys
+import threading
+from typing import Any
+
+from django.db import close_old_connections, transaction
+from django.utils import timezone
+
+logger = logging.getLogger(__name__)
+
+
+def _safe(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except Exception as exc:
+        logger.exception('member_notify soft-fail in %s', getattr(fn, '__name__', fn))
+        return exc
+
+
+def _member_email(member) -> str:
+    email = (getattr(member, 'email', None) or '').strip()
+    if email and '@' in email:
+        return email
+    return ''
+
+
+def _running_tests() -> bool:
+    if os.environ.get('DJANGO_TEST', '').strip().lower() in ('1', 'true', 'yes', 'on'):
+        return True
+    return any(arg in ('test', 'pytest') for arg in sys.argv)
+
+
+def _record_notify(
+    *,
+    member=None,
+    channel: str,
+    kind: str,
+    status: str,
+    ref_key: str = '',
+    recipient: str = '',
+    detail: str = '',
+    payment_id=None,
+    membership_id=None,
+):
+    try:
+        from members.models import MemberNotifyLog
+
+        MemberNotifyLog.objects.create(
+            member=member,
+            channel=channel,
+            kind=kind,
+            status=status,
+            ref_key=(ref_key or '')[:64],
+            recipient=(recipient or '')[:254],
+            detail=(detail or '')[:4000],
+            payment_id=payment_id,
+            membership_id=membership_id,
+        )
+    except Exception:
+        logger.exception('Failed to write MemberNotifyLog')
+
+
+def _exc_detail(exc: BaseException) -> str:
+    text = str(exc).strip() or exc.__class__.__name__
+    return text[:4000]
+
+
+def _send_owner_email(subject: str, body: str) -> bool:
+    """Domain From for owner business/login-style alerts. Gate with notify_gates first."""
+    from members.utils.email_helpers import get_admin_emails
+    from members.utils.mail import client_email_ready, send_client_mail
+
+    if not client_email_ready():
+        return False
+    recipients = get_admin_emails()
+    if not recipients:
+        return False
+    send_client_mail(
+        subject=subject,
+        message=body,
+        recipient_list=recipients,
+        fail_silently=False,
+    )
+    return True
+
+
+def notify_after_sale(
+    member,
+    *,
+    kind: str,
+    membership=None,
+    payment=None,
+) -> dict[str, Any]:
+    """
+    kind: 'new' | 'renew' | 'upgrade' | 'balance' (collect dues)
+    Member SMS/email + owner email; gates via notify_gates SSOT.
+    """
+    from members.utils.member_email import send_member_notify_email
+    from members.utils.member_sms import (
+        KIND_BALANCE,
+        KIND_NEW,
+        KIND_RENEW,
+        KIND_THANK_YOU,
+        KIND_UPGRADE,
+        context_from_sale,
+        send_member_sms,
+    )
+    from members.utils.notify_gates import member_email_allowed, owner_email_allowed
+
+    out: dict[str, Any] = {
+        'sms': None,
+        'thank_you': None,
+        'email': False,
+        'thank_you_email': False,
+        'owner_email': False,
+    }
+    kind_map = {
+        'new': KIND_NEW,
+        'renew': KIND_RENEW,
+        'upgrade': KIND_UPGRADE,
+        'balance': KIND_BALANCE,
+    }
+    sms_kind = kind_map.get(kind)
+    if not sms_kind:
+        return out
+
+    event = 'new_member' if kind == 'new' else 'payment'
+    ctx = context_from_sale(member, membership=membership, payment=payment)
+    pay_key = str(getattr(payment, 'pk', '') or f'{member.pk}:{sms_kind}:{timezone.now().date()}')
+    payment_id = getattr(payment, 'pk', None)
+    membership_id = getattr(membership, 'pk', None)
+
+    sms_res = _safe(
+        send_member_sms,
+        member,
+        sms_kind,
+        context=ctx,
+        ref_key=pay_key,
+        membership=membership,
+        payment=payment,
+    )
+    out['sms'] = sms_res if not isinstance(sms_res, BaseException) else None
+    if isinstance(sms_res, BaseException):
+        _record_notify(
+            member=member,
+            channel='sms',
+            kind=sms_kind,
+            status='failed',
+            ref_key=pay_key,
+            recipient=getattr(member, 'phone', '') or '',
+            detail=_exc_detail(sms_res),
+            payment_id=payment_id,
+            membership_id=membership_id,
+        )
+    elif sms_res is None:
+        pass
+    elif getattr(sms_res, 'ok', False):
+        _record_notify(
+            member=member,
+            channel='sms',
+            kind=sms_kind,
+            status='sent',
+            ref_key=pay_key,
+            recipient=getattr(sms_res, 'phone', '') or getattr(member, 'phone', '') or '',
+            detail=getattr(sms_res, 'batch_id', '') or '',
+            payment_id=payment_id,
+            membership_id=membership_id,
+        )
+    elif getattr(sms_res, 'skipped', False):
+        _record_notify(
+            member=member,
+            channel='sms',
+            kind=sms_kind,
+            status='skipped',
+            ref_key=pay_key,
+            recipient=getattr(member, 'phone', '') or '',
+            detail=getattr(sms_res, 'reason', '') or 'skipped',
+            payment_id=payment_id,
+            membership_id=membership_id,
+        )
+    else:
+        _record_notify(
+            member=member,
+            channel='sms',
+            kind=sms_kind,
+            status='failed',
+            ref_key=pay_key,
+            recipient=getattr(member, 'phone', '') or '',
+            detail=getattr(sms_res, 'reason', '') or getattr(sms_res, 'error', '') or 'sms_failed',
+            payment_id=payment_id,
+            membership_id=membership_id,
+        )
+
+    if kind == 'new':
+        ty_res = _safe(
+            send_member_sms,
+            member,
+            KIND_THANK_YOU,
+            context=ctx,
+            ref_key=f'thank_you:{pay_key}',
+            membership=membership,
+            payment=payment,
+        )
+        out['thank_you'] = ty_res if not isinstance(ty_res, BaseException) else None
+        if isinstance(ty_res, BaseException):
+            _record_notify(
+                member=member,
+                channel='sms',
+                kind=KIND_THANK_YOU,
+                status='failed',
+                ref_key=f'thank_you:{pay_key}',
+                recipient=getattr(member, 'phone', '') or '',
+                detail=_exc_detail(ty_res),
+                payment_id=payment_id,
+                membership_id=membership_id,
+            )
+        elif ty_res is not None and getattr(ty_res, 'ok', False):
+            _record_notify(
+                member=member,
+                channel='sms',
+                kind=KIND_THANK_YOU,
+                status='sent',
+                ref_key=f'thank_you:{pay_key}',
+                recipient=getattr(ty_res, 'phone', '') or getattr(member, 'phone', '') or '',
+                detail=getattr(ty_res, 'batch_id', '') or '',
+                payment_id=payment_id,
+                membership_id=membership_id,
+            )
+        elif ty_res is not None and getattr(ty_res, 'skipped', False):
+            _record_notify(
+                member=member,
+                channel='sms',
+                kind=KIND_THANK_YOU,
+                status='skipped',
+                ref_key=f'thank_you:{pay_key}',
+                recipient=getattr(member, 'phone', '') or '',
+                detail=getattr(ty_res, 'reason', '') or 'skipped',
+                payment_id=payment_id,
+                membership_id=membership_id,
+            )
+
+    to_email = _member_email(member)
+    if member_email_allowed(event) and to_email:
+        email_res = _safe(
+            send_member_notify_email,
+            member,
+            sms_kind,
+            context=ctx,
+            payment=payment,
+            membership=membership,
+        )
+        if email_res is True:
+            out['email'] = True
+            _record_notify(
+                member=member,
+                channel='email',
+                kind=sms_kind,
+                status='sent',
+                ref_key=pay_key,
+                recipient=to_email,
+                detail='professional html (+invoice if sale)',
+                payment_id=payment_id,
+                membership_id=membership_id,
+            )
+        elif isinstance(email_res, BaseException):
+            _record_notify(
+                member=member,
+                channel='email',
+                kind=sms_kind,
+                status='failed',
+                ref_key=pay_key,
+                recipient=to_email,
+                detail=_exc_detail(email_res),
+                payment_id=payment_id,
+                membership_id=membership_id,
+            )
+        else:
+            _record_notify(
+                member=member,
+                channel='email',
+                kind=sms_kind,
+                status='failed',
+                ref_key=pay_key,
+                recipient=to_email,
+                detail='send_member_notify_email returned False',
+                payment_id=payment_id,
+                membership_id=membership_id,
+            )
+
+        if kind == 'new' and member_email_allowed('thank_you'):
+            ty_email = _safe(
+                send_member_notify_email,
+                member,
+                KIND_THANK_YOU,
+                context=ctx,
+                membership=membership,
+            )
+            if ty_email is True:
+                out['thank_you_email'] = True
+                _record_notify(
+                    member=member,
+                    channel='email',
+                    kind=KIND_THANK_YOU,
+                    status='sent',
+                    ref_key=f'thank_you:{pay_key}',
+                    recipient=to_email,
+                    detail='thank_you html',
+                    payment_id=payment_id,
+                    membership_id=membership_id,
+                )
+            elif isinstance(ty_email, BaseException):
+                _record_notify(
+                    member=member,
+                    channel='email',
+                    kind=KIND_THANK_YOU,
+                    status='failed',
+                    ref_key=f'thank_you:{pay_key}',
+                    recipient=to_email,
+                    detail=_exc_detail(ty_email),
+                    payment_id=payment_id,
+                    membership_id=membership_id,
+                )
+    elif member_email_allowed(event) and not to_email:
+        _record_notify(
+            member=member,
+            channel='email',
+            kind=sms_kind,
+            status='skipped',
+            ref_key=pay_key,
+            detail='member has no email',
+            payment_id=payment_id,
+            membership_id=membership_id,
+        )
+    elif not member_email_allowed(event):
+        _record_notify(
+            member=member,
+            channel='email',
+            kind=sms_kind,
+            status='skipped',
+            ref_key=pay_key,
+            recipient=to_email,
+            detail='notify_gates member_email_allowed off',
+            payment_id=payment_id,
+            membership_id=membership_id,
+        )
+
+    if owner_email_allowed(event):
+        owner_line = (
+            f"{'New member' if kind == 'new' else kind.title()}: {ctx['NAME']} — "
+            f"Rs. {ctx['AMOUNT']} — {ctx['PLAN']} ({ctx['START']} → {ctx['END']})"
+        )
+        subject = (
+            f'New member: {ctx["NAME"]}'
+            if kind == 'new'
+            else f'Payment ({kind}): {ctx["NAME"]}'
+        )
+        owner_res = _safe(_send_owner_email, subject, owner_line)
+        if owner_res is True:
+            out['owner_email'] = True
+            _record_notify(
+                member=member,
+                channel='owner_email',
+                kind=sms_kind,
+                status='sent',
+                ref_key=pay_key,
+                detail=subject,
+                payment_id=payment_id,
+                membership_id=membership_id,
+            )
+        elif isinstance(owner_res, BaseException):
+            _record_notify(
+                member=member,
+                channel='owner_email',
+                kind=sms_kind,
+                status='failed',
+                ref_key=pay_key,
+                detail=_exc_detail(owner_res),
+                payment_id=payment_id,
+                membership_id=membership_id,
+            )
+        else:
+            _record_notify(
+                member=member,
+                channel='owner_email',
+                kind=sms_kind,
+                status='failed',
+                ref_key=pay_key,
+                detail='owner email not sent (not ready or no recipients)',
+                payment_id=payment_id,
+                membership_id=membership_id,
+            )
+
+    return out
+
+
+def _run_notify_after_sale_job(
+    *,
+    member_id: int,
+    kind: str,
+    membership_id: int | None,
+    payment_id: int | None,
+    ref_key: str,
+):
+    close_old_connections()
+    try:
+        from members.models import Member, MemberMembership, PaymentHistory
+
+        member = Member.objects.filter(pk=member_id).first()
+        if not member:
+            _record_notify(
+                channel='email',
+                kind='sale_job',
+                status='failed',
+                ref_key=ref_key,
+                detail=f'member {member_id} missing',
+                payment_id=payment_id,
+                membership_id=membership_id,
+            )
+            return
+        membership = (
+            MemberMembership.objects.filter(pk=membership_id).first()
+            if membership_id
+            else None
+        )
+        payment = PaymentHistory.objects.filter(pk=payment_id).first() if payment_id else None
+        notify_after_sale(
+            member,
+            kind=kind,
+            membership=membership,
+            payment=payment,
+        )
+    except Exception as exc:
+        logger.exception(
+            'Background notify_after_sale failed member=%s kind=%s',
+            member_id,
+            kind,
+        )
+        _record_notify(
+            channel='email',
+            kind='sale_job',
+            status='failed',
+            ref_key=ref_key,
+            detail=_exc_detail(exc),
+            payment_id=payment_id,
+            membership_id=membership_id,
+        )
+    finally:
+        close_old_connections()
+
+
+def schedule_notify_after_sale(
+    member,
+    *,
+    kind: str,
+    membership=None,
+    payment=None,
+) -> dict[str, Any]:
+    """
+    Prefer this from sale views: runs after commit in a daemon thread.
+    Under tests, runs synchronously so assertions stay deterministic.
+    """
+    member_id = getattr(member, 'pk', None)
+    membership_id = getattr(membership, 'pk', None)
+    payment_id = getattr(payment, 'pk', None)
+    ref_key = str(payment_id or f'{member_id}:{kind}:{timezone.now().date()}')
+
+    if _running_tests() or not member_id:
+        return notify_after_sale(
+            member,
+            kind=kind,
+            membership=membership,
+            payment=payment,
+        )
+
+    _record_notify(
+        member=member,
+        channel='email',
+        kind='sale_job',
+        status='queued',
+        ref_key=ref_key,
+        recipient=_member_email(member) or (getattr(member, 'phone', '') or ''),
+        detail=f'background notify queued kind={kind}',
+        payment_id=payment_id,
+        membership_id=membership_id,
+    )
+
+    def _enqueue():
+        thread = threading.Thread(
+            target=_run_notify_after_sale_job,
+            kwargs={
+                'member_id': member_id,
+                'kind': kind,
+                'membership_id': membership_id,
+                'payment_id': payment_id,
+                'ref_key': ref_key,
+            },
+            name=f'notify-sale-{member_id}-{kind}',
+            daemon=True,
+        )
+        thread.start()
+
+    if transaction.get_connection().in_atomic_block:
+        transaction.on_commit(_enqueue)
+    else:
+        _enqueue()
+    return {'queued': True, 'ref_key': ref_key, 'kind': kind}
+
+
+def run_due_sms(*, days_before: int = 7) -> dict[str, int]:
+    """One TextBee due SMS for memberships ending in exactly ``days_before`` days."""
+    from datetime import timedelta
+
+    from members.models import MemberMembership
+    from members.utils.member_sms import KIND_DUE, context_from_sale, send_member_sms
+    from members.utils.notify_gates import member_sms_allowed
+
+    result = {'sent': 0, 'skipped': 0, 'failed': 0}
+    if not member_sms_allowed('expiry'):
+        result['skipped'] = -1
+        return result
+
+    today = timezone.localdate()
+    target = today + timedelta(days=days_before)
+    qs = (
+        MemberMembership.objects.filter(end_date=target)
+        .exclude(status=MemberMembership.STATUS_TRANSFERRED)
+        .select_related('member', 'package')
+    )
+    for membership in qs:
+        member = membership.member
+        ctx = context_from_sale(member, membership=membership)
+        ctx['DUE_DATE'] = ctx.get('END') or target.strftime('%d-%m-%Y')
+        ref = f'due:{membership.pk}:{target.isoformat()}'
+        res = send_member_sms(
+            member,
+            KIND_DUE,
+            context=ctx,
+            ref_key=ref,
+            membership=membership,
+        )
+        if res.ok:
+            result['sent'] += 1
+            _record_notify(
+                member=member,
+                channel='sms',
+                kind=KIND_DUE,
+                status='sent',
+                ref_key=ref,
+                recipient=member.phone or '',
+                detail=res.batch_id or '',
+                membership_id=membership.pk,
+            )
+        elif res.skipped:
+            result['skipped'] += 1
+        else:
+            result['failed'] += 1
+            _record_notify(
+                member=member,
+                channel='sms',
+                kind=KIND_DUE,
+                status='failed',
+                ref_key=ref,
+                recipient=member.phone or '',
+                detail=getattr(res, 'reason', '') or 'failed',
+                membership_id=membership.pk,
+            )
+    return result
+
+
+def run_birthday_sms() -> dict[str, int]:
+    """Birthday SMS (allow_sms) + professional email (allow_email), via notify_gates."""
+    from django.db.models import Q
+
+    from members.models import Member, MemberSmsLog
+    from members.utils.member_email import send_member_notify_email
+    from members.utils.member_sms import KIND_BIRTHDAY, send_member_sms
+    from members.utils.notify_gates import member_email_allowed, member_sms_allowed
+
+    result = {'sent': 0, 'skipped': 0, 'failed': 0, 'email_sent': 0}
+    sms_ok = member_sms_allowed('birthday')
+    email_ok = member_email_allowed('birthday')
+    if not sms_ok and not email_ok:
+        result['skipped'] = -1
+        return result
+
+    today = timezone.localdate()
+    year = today.year
+    dob_q = Q(dob__month=today.month, dob__day=today.day)
+    if today.month == 2 and today.day == 28 and (
+        year % 4 != 0 or (year % 100 == 0 and year % 400 != 0)
+    ):
+        dob_q = dob_q | Q(dob__month=2, dob__day=29)
+
+    already = MemberSmsLog.objects.filter(
+        kind=KIND_BIRTHDAY, ref_key=str(year)
+    ).values_list('member_id', flat=True)
+    qs = Member.objects.filter(dob_q)
+    if sms_ok:
+        qs = qs.exclude(Q(phone__isnull=True) | Q(phone='')).exclude(pk__in=already)
+
+    for member in qs:
+        ctx = {'NAME': (member.name or '').strip() or 'Member'}
+        if sms_ok and (member.phone or '').strip():
+            res = send_member_sms(
+                member,
+                KIND_BIRTHDAY,
+                context=ctx,
+                ref_key=str(year),
+            )
+            if res.ok:
+                result['sent'] += 1
+                _record_notify(
+                    member=member,
+                    channel='sms',
+                    kind=KIND_BIRTHDAY,
+                    status='sent',
+                    ref_key=str(year),
+                    recipient=member.phone or '',
+                    detail=res.batch_id or '',
+                )
+            elif res.skipped:
+                result['skipped'] += 1
+            else:
+                result['failed'] += 1
+                _record_notify(
+                    member=member,
+                    channel='sms',
+                    kind=KIND_BIRTHDAY,
+                    status='failed',
+                    ref_key=str(year),
+                    recipient=member.phone or '',
+                    detail=getattr(res, 'reason', '') or 'failed',
+                )
+        if email_ok and _member_email(member):
+            email_res = _safe(send_member_notify_email, member, KIND_BIRTHDAY, context=ctx)
+            if email_res is True:
+                result['email_sent'] += 1
+                _record_notify(
+                    member=member,
+                    channel='email',
+                    kind=KIND_BIRTHDAY,
+                    status='sent',
+                    ref_key=str(year),
+                    recipient=_member_email(member),
+                )
+            elif isinstance(email_res, BaseException):
+                _record_notify(
+                    member=member,
+                    channel='email',
+                    kind=KIND_BIRTHDAY,
+                    status='failed',
+                    ref_key=str(year),
+                    recipient=_member_email(member),
+                    detail=_exc_detail(email_res),
+                )
+    return result
+
+
+def maybe_run_member_sms_daily() -> dict[str, Any]:
+    """
+    Desk/login hook: due + birthday notify jobs.
+    Safe to call often; MemberSmsLog dedupes SMS.
+    """
+    from members.utils.notify_gates import member_email_allowed, member_sms_allowed
+
+    out: dict[str, Any] = {'due': {}, 'birthday': {}, 'skipped': False, 'reason': ''}
+    try:
+        if (
+            not member_sms_allowed('expiry')
+            and not member_sms_allowed('birthday')
+            and not member_email_allowed('birthday')
+        ):
+            out['skipped'] = True
+            out['reason'] = 'notify_gates_off'
+            return out
+        out['due'] = run_due_sms(days_before=7)
+        out['birthday'] = run_birthday_sms()
+    except Exception:
+        logger.exception('maybe_run_member_sms_daily failed')
+        out['skipped'] = True
+        out['reason'] = 'error'
+    return out

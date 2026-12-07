@@ -943,7 +943,12 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
                 payment.save()
                 
                 # Add message about updated payment
-                messages.success(self.request, f"Updated existing payment from {payment.payment_date}: ₹{old_amount} → ₹{amount}")
+                from members.utils.client_messages import format_display_date
+                messages.success(
+                    self.request,
+                    f"Updated existing payment from {format_display_date(payment.payment_date)}: "
+                    f"₹{old_amount} → ₹{amount}",
+                )
             else:
                 # Create new payment
                 new_payment = PaymentHistory.objects.create(
@@ -957,7 +962,11 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
                 )
                 
                 # Add message about new payment
-                messages.success(self.request, f"Added new payment: ₹{amount} on {new_payment.payment_date}")
+                from members.utils.client_messages import format_display_date
+                messages.success(
+                    self.request,
+                    f"Added new payment: ₹{amount} on {format_display_date(new_payment.payment_date)}",
+                )
         
         # For new members only: Update corresponding MemberMembership record if dates or plan changed
         # Check if GP membership data is provided
@@ -1639,7 +1648,7 @@ def member_live_search(request):
 # New View for Single Reminder
 @login_required
 def send_single_reminder(request, pk):
-    from members.utils.mail import send_client_email_message, client_from_email, client_email_ready
+    from members.utils.mail import client_email_ready
 
     if not (
         has_model_permission(request.user, 'Member', 'change')
@@ -1649,12 +1658,22 @@ def send_single_reminder(request, pk):
 
     member = get_object_or_404(Member, pk=pk)
     recipient_email = (member.email or '').strip()
-    admin_email = getattr(settings, 'ADMIN_EMAIL', None)
     admin_emails = get_admin_emails()
 
     if not recipient_email or '@' not in recipient_email:
         messages.error(request, f"Cannot send reminder: Member '{member.name}' has invalid contact info ('{recipient_email}').")
         return redirect('members:member_list')
+
+    from members.utils.notify_gates import member_email_allowed, owner_email_allowed
+
+    if not member_email_allowed('expiry'):
+        messages.warning(
+            request,
+            'Membership due emails are turned off '
+            '(Configuration → Allow Email and/or Gym Details → notify membership expiry).',
+        )
+        referer_url = request.META.get('HTTP_REFERER', reverse_lazy('members:member_list'))
+        return redirect(referer_url)
 
     if not client_email_ready():
         messages.error(
@@ -1665,39 +1684,39 @@ def send_single_reminder(request, pk):
         referer_url = request.META.get('HTTP_REFERER', reverse_lazy('members:member_list'))
         return redirect(referer_url)
 
-    from gym_manager.brand import brand_context
-    from members.models import GymProfileSettings
-
-    profile = GymProfileSettings.load()
-    if not profile.notify_membership_expiry:
-        messages.warning(
-            request,
-            'Membership expiry emails are turned off in Gym Details → Email Notifications.',
-        )
-        referer_url = request.META.get('HTTP_REFERER', reverse_lazy('members:member_list'))
-        return redirect(referer_url)
-
-    context = {'member': member, 'gym': brand_context()}
     try:
-        # --- Part 1: Email to Member (client SMTP) ---
-        email_content = render_to_string('emails/expiry_reminder.txt', context).strip()
-        subject_line, email_body = email_content.split('\n', 1)
+        # --- Part 1: Professional due email to member (gym CC via send_member_notify_email) ---
+        from members.utils.member_email import send_member_notify_email
+        from members.utils.member_sms import KIND_DUE, context_from_sale
 
-        send_client_email_message(
-            subject=subject_line.replace('Subject: ', '').strip(),
-            body=email_body.strip(),
-            to=[recipient_email],
+        latest = (
+            member.memberships.exclude(status='TRANSFERRED')
+            .order_by('-end_date', '-pk')
+            .select_related('package')
+            .first()
         )
+        ctx = context_from_sale(member, membership=latest)
+        if latest and latest.end_date:
+            ctx['DUE_DATE'] = latest.end_date.strftime('%d-%m-%Y')
+        if not send_member_notify_email(
+            member,
+            KIND_DUE,
+            context=ctx,
+            membership=latest,
+        ):
+            raise RuntimeError('member due email not sent')
         messages.success(request, f"Member reminder sent successfully to {member.name} ({recipient_email}) via gym email.")
 
-        # --- Part 2: Email to Admins (system SMTP) ---
-        if admin_emails:
+        # --- Part 2: Email to Admins (gated by owner_email_allowed) ---
+        if admin_emails and owner_email_allowed('expiry'):
+            from members.utils.mail import send_client_mail
+
             admin_subject = f"Manual Reminder Sent: {member.name}"
             latest_gp = member.memberships.filter(membership_type='Gym').order_by('-end_date').first()
             latest_end = latest_gp.end_date if latest_gp else None
             admin_message = f"An expiry reminder was manually sent to {member.name} ({recipient_email}) by user {request.user.username}. Member expires on: {latest_end}."
             try:
-                send_system_mail(
+                send_client_mail(
                     subject=admin_subject,
                     message=admin_message,
                     recipient_list=admin_emails,
@@ -2153,6 +2172,11 @@ def collect_member_dues(request, pk):
                      'apply_taxes', 'surcharge_amount', 'generate_invoice'):
             if name in form.fields:
                 del form.fields[name]
+        # Keep ModelForm Meta.fields in sync — otherwise _post_clean/construct_instance
+        # KeyErrors on deleted model fields (e.g. apply_taxes).
+        meta = getattr(form, '_meta', None)
+        if meta is not None and meta.fields is not None:
+            meta.fields = tuple(f for f in meta.fields if f in form.fields)
 
     if request.method == 'POST':
         post = request.POST.copy()
@@ -2237,6 +2261,18 @@ def collect_member_dues(request, pk):
                         f"Linked to the open invoice"
                         f"{'s' if len(result['cleared']) != 1 else ''} and door access updated if needed.",
                     )
+                    try:
+                        from members.utils.member_notify import schedule_notify_after_sale
+
+                        _bal = result['created'][0] if result.get('created') else None
+                        schedule_notify_after_sale(
+                            member,
+                            kind='balance',
+                            membership=getattr(_bal, 'period', None) if _bal else None,
+                            payment=_bal,
+                        )
+                    except Exception:
+                        pass
                     if _wants_payment_panel(request):
                         return JsonResponse({'ok': True, 'redirect': _dues_next()})
                     return redirect(_dues_next())
@@ -3061,6 +3097,18 @@ def renew_member(request, pk):
                     )
                 except Exception:
                     pass  # Never block renewal on device errors
+
+                try:
+                    from members.utils.member_notify import schedule_notify_after_sale
+
+                    schedule_notify_after_sale(
+                        member,
+                        kind='renew',
+                        membership=locals().get('new_gp_period') or locals().get('new_pp_period'),
+                        payment=locals().get('invoice_payment') or locals().get('pp_payment'),
+                    )
+                except Exception:
+                    pass
 
                 messages.success(
                     request,
@@ -4005,7 +4053,9 @@ def transfer_membership(request, pk, membership_pk):
                 description=(
                     f'Transferred {membership_details} from {member.name} (Reg No: {member.reg_no}) '
                     f'to {target_member.name} (Reg No: {target_member.reg_no}) '
-                    f'for period {start_date} to {end_date}{payment_info}{fee_info}{fee_inv}'
+                    f'for period {start_date.strftime("%d-%m-%Y") if hasattr(start_date, "strftime") else start_date} '
+                    f'to {end_date.strftime("%d-%m-%Y") if hasattr(end_date, "strftime") else end_date}'
+                    f'{payment_info}{fee_info}{fee_inv}'
                 ),
                 request=request,
                 additional_data={
@@ -4337,6 +4387,17 @@ def upgrade_membership(request, pk, membership_pk):
                 )
             except Exception:
                 pass
+            try:
+                from members.utils.member_notify import schedule_notify_after_sale
+
+                schedule_notify_after_sale(
+                    member,
+                    kind='upgrade',
+                    membership=membership,
+                    payment=payment,
+                )
+            except Exception:
+                pass
             messages.success(
                 request,
                 f'Membership upgraded to {package.name}. '
@@ -4439,10 +4500,11 @@ def addon_membership_days(request, pk, membership_pk):
         )
         kept = int(result['after'].get('add_on_days') or 0)
         kept_msg = f' Imported baseline {kept}d kept.' if kept else ''
+        from members.utils.client_messages import format_display_date
         messages.success(
             request,
             f'Removed {result["after"]["days_removed"]} add-on day(s). '
-            f'End date is now {membership.end_date}.{kept_msg}',
+            f'End date is now {format_display_date(membership.end_date)}.{kept_msg}',
         )
         return redirect('members:member_detail', pk=pk)
 
@@ -4485,14 +4547,17 @@ def addon_membership_days(request, pk, membership_pk):
                     action='Membership Add-On Days',
                     description=(
                         f'Added {result["after"]["label"]} to {member.name} '
-                        f'membership #{membership.pk} (end → {membership.end_date})'
+                        f'membership #{membership.pk} '
+                        f'(end → {membership.end_date.strftime("%d-%m-%Y")})'
                     ),
                     request=request,
                 )
+                from members.utils.client_messages import format_display_date
                 messages.success(
                     request,
                     f'Added {result["after"]["label"]}. '
-                    f'New end date: {membership.end_date}. No payment recorded.',
+                    f'New end date: {format_display_date(membership.end_date)}. '
+                    f'No payment recorded.',
                 )
                 return redirect('members:member_detail', pk=pk)
     else:
@@ -4589,17 +4654,16 @@ def freeze_membership(request, pk, membership_pk):
                 },
                 request=request,
             )
-            when = (
-                f'scheduled {form.cleaned_data["suspension_start_date"]}'
-                if result['scheduled']
-                else 'started'
-            )
+            from members.utils.client_messages import format_display_date
+            freeze_start = format_display_date(form.cleaned_data['suspension_start_date'])
+            freeze_end = format_display_date(form.cleaned_data['suspension_end_date'])
+            when = f'scheduled {freeze_start}' if result['scheduled'] else 'started'
             log_activity(
                 user=request.user,
                 action='Membership Freeze Scheduled' if result['scheduled'] else 'Membership Frozen',
                 description=(
                     f'Freeze {when} for {member.name} (Reg {member.reg_no}) '
-                    f'until {form.cleaned_data["suspension_end_date"]}'
+                    f'until {freeze_end}'
                 ),
                 request=request,
             )
@@ -4692,10 +4756,11 @@ def unfreeze_membership(request, pk, membership_pk):
         if result['cancelled_scheduled']:
             messages.success(request, 'Scheduled freeze cancelled. End date unchanged.')
         else:
+            from members.utils.client_messages import format_display_date
             messages.success(
                 request,
                 f'Membership unfrozen. Applied +{result["frozen_days"]} day(s); '
-                f'end date is now {result["new_end"]}. '
+                f'end date is now {format_display_date(result["new_end"])}. '
                 f'Unused planned days were not added.',
             )
         return redirect('members:member_detail', pk=pk)
@@ -5006,6 +5071,11 @@ def gym_configuration_settings(request):
         profile.allow_member_search_in_attendance = _flag('allow_member_search_in_attendance')
         profile.allow_push_fingerprint = _flag('allow_push_fingerprint')
         profile.allow_referral = _flag('allow_referral')
+        profile.allow_sms = _flag('allow_sms')
+        profile.allow_email = _flag('allow_email')
+        # Owner alerts are email-only; do not toggle allow_owner_sms from this form.
+        profile.allow_owner_email = _flag('allow_owner_email')
+        profile.allow_owner_login_email = _flag('allow_owner_login_email')
         profile.save()
         messages.success(request, 'Configuration saved.')
         return redirect('members:gym_configuration_settings')

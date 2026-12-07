@@ -1,0 +1,24 @@
+Dear {{ member_name }},
+
+{{ intro }}
+
+{% if show_payment_box %}
+Plan: {{ plan }}
+Duration: {{ duration }}
+Amount: Rs. {{ amount }}
+Start: {{ start }}
+End: {{ end }}
+{% endif %}{% if show_due_box %}
+Plan: {{ plan }}
+Duration: {{ duration }}
+Due date: {{ due_date }}
+{% endif %}{% if invoice_attached %}
+Your official invoice is attached as a PDF for your records.
+{% endif %}
+{{ closing }}
+
+{% if gym_contact %}Call us: {{ gym_contact }}
+{% endif %}{% if gym_address %}{{ gym_address }}
+{% endif %}
+Warm regards,
+Team {{ gym_name }}

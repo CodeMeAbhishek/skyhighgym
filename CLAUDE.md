@@ -36,6 +36,7 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
               /iclock/devicecmd.aspx   (device reports command results)
   → members/adms_views.py
 ```
+- **Door identity SSOT:** Reader User ID / ATTLOG PIN = `Member.client_id` = **10-digit mobile** (no `+91`). Same value on `DeviceUserMapping.device_user_id`. Reg No is never the door PIN. Phone stays E.164 in DB. Agent rule: `.cursor/rules/biometric-client-id.mdc` (mirrored under `.claude/rules/`)
 - Device SNs: `NCD8250200429` (Primary / Main Entrance), `NCD8250200425` (Secondary / Second Entrance)
 - ATTLOG format: `PIN\tDateTime\tStatus\tVerify\tWorkCode\tReserved`
 - Devices can't authenticate (SN is the only identity), so protection is at the edge: Worker `ALLOWED_ASNS=45916` (Gujarat Telelink, the only network seen in 7 days of logs) + Worker secret `ADMS_PROXY_SECRET`; Django `_from_proxy` requires its SHA-256 (`ADMS_PROXY_SECRET_SHA256` on Render) and answers 403 otherwise (reader keeps data, retries). Unknown serials are never processed. ISP change / secret rotation steps: `docs/PUNCH_INTEGRATION.md`
@@ -56,7 +57,7 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 - **Auto push on sale (2026-12-04):** `sync_member_reader_after_sale()` in `members/utils/device_access.py` — after new-member / renew / upgrade invoice: schedule expiry + payment-due blocks, then ENROLL (or UNBLOCK if already blocked). No wait for Biometric → Push to reader. Gated by `allow_push_fingerprint` + `auto_enroll_new_members` / `auto_enroll_on_renewal`. Skips push when overdue rem, frozen, expired, or no PIN. Wired from `member_create`, renewal, upgrade.
 - **Access status UI (2026-12-04):** `member.is_device_blocked` → **Blocked** / **Unblocked** badges on profile Biometric tab, full biometric page, and Memberships pane (green “Door access unblocked” / red “Door access blocked”)
 - **Face relay (2026-12-02):** devices do NOT sync templates to each other. After a face enrollment the device itself POSTs `cdata.aspx?table=BIODATA` (**uppercase**, `text/plain`), line `BIODATA Pin=..\tNo=..\tIndex=..\tValid=..\tDuress=..\tType=9\tMajorVer=..\tMinorVer=..\tFormat=..\tTmp=..`. `_handle_biodata` stores it and relays to other active devices (blocked members never relayed). Bulk dumps during `DATA QUERY` are stored but not relayed
-- **Reader roster (fixed 2026-12-02):** the old `C:DATA:USERINFO` / `C:DATA:ATTLOG` `pending_command` values were malformed (ADMS = `C:<numeric id>:<command>`) — removed with the unauthenticated `/iclock/trigger-*` endpoints. Now: Roster → **Refresh from reader** queues `DATA QUERY USERINFO`; the reader answers with `table=OPERLOG` lines `USER PIN=..\tName=..\tPri=..\tCard=..` → `DevicePinUser` (matched to members by phone). `Pri=14` = admin. Devices page → **Re-send punches** queues `DATA QUERY ATTLOG StartTime=..\tEndTime=..` (last 24 h, IST)
+- **Reader roster (fixed 2026-12-02):** the old `C:DATA:USERINFO` / `C:DATA:ATTLOG` `pending_command` values were malformed (ADMS = `C:<numeric id>:<command>`) — removed with the unauthenticated `/iclock/trigger-*` endpoints. Now: Roster → **Refresh from reader** queues `DATA QUERY USERINFO`; the reader answers with `table=OPERLOG` lines `USER PIN=..\tName=..\tPri=..\tCard=..` → `DevicePinUser` (matched to members by `client_id` / phone digits). `Pri=14` = admin. Devices page → **Re-send punches** queues `DATA QUERY ATTLOG StartTime=..\tEndTime=..` (last 30 d)
 - **Never bulk-query BIODATA** (`DATA QUERY BIODATA`): every uploaded template is relayed (2 commands each), overwriting the other reader's existing faces and queueing ~2,000 commands ahead of any BLOCK. Queue drain rate: getrequest serves 1 command per poll, but the reader re-polls right after each result (cmd 758 sent 0.4 s after 757's ACK), so ≈1 command/s. Push missing members is capped at 50 per click
 - Both readers are the same model, so templates are compatible; cmd 758 (`DATA UPDATE BIODATA` → secondary) returned 0 and the face then worked there (2026-12-02)
 - **Inspecting device traffic:** Cloudflare Workers observability is ON for `adms-proxy` — MCP `POST /accounts/{id}/workers/observability/telemetry/query`, filter `$metadata.service = adms-proxy`, group by `$workers.event.path` / `$workers.event.search.table`. URLs + headers are logged, bodies are not
@@ -151,7 +152,7 @@ created_at, updated_at
 ## GymProfileSettings (as of 2026-12-05)
 Singleton (pk=1). Fields:
 - Brand: `name`, `short_name`, `branch`, `address`, `contact`, `tagline`, `accent_color`, `logo`
-- Notifications: `notify_new_member`, `notify_membership_expiry`, `notify_payment_received`
+- Notifications: `notify_new_member`, `notify_membership_expiry`, `notify_payment_received` (per-event); Config masters `allow_sms` / `allow_email` / `allow_owner_email` / `allow_owner_login_email` (owner alerts = email only; no owner SMS UI)
 - Attendance: `attendance_followup_days` (feeds Attendance hub “Need follow-up” KPI)
 - Feature flags (desk-staff allow/deny; owners bypass via `gym_config_allows`): `allow_edit_member_profile`, `allow_back_date_invoice`, `allow_delete_membership`, `allow_transfer_membership`, `allow_upgrade_membership`, `allow_freeze_membership` (mirror of MembershipSettings), `allow_change_package_start_date`, `allow_addon_days`, `allow_delete_enquiry`, `allow_member_search_in_attendance`, `allow_referral`
 - System-wide (everyone): `apply_gst`, `allow_push_fingerprint`
@@ -270,9 +271,9 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 - Invoice terms → `GymTaxSettings.terms_all` via `_build_invoice_context` / `terms_for_program`
 
 ## Configuration IA (as of 2026-12-05)
-- Config page sections: Member & membership · Sales & desk · Door access (push master only) · Attendance follow-up
-- Not on Config: terms editor, happy hours, biometric automation, GymOWl Employee SMS/Email/Data Hide
-- Rule of thumb: Config = “may desk staff use this op?” Access Control = “which staff roles?” Owners always full ops.
+- Config page sections: Member & membership · Sales & desk · Door access (push master only) · Notifications (SMS/Email masters) · Attendance follow-up
+- Not on Config: terms editor, happy hours, biometric automation, GymOWl Data Hide
+- Rule of thumb: Config = “may desk staff use this op?” + notification masters; Access Control = “which staff roles?” Owners always full ops.
 - Gym Details POST must never rewrite absent feature-flag checkboxes (wiped gym settings before fix)
 - Tests: `members/tests/test_config_ssot.py`, `members/tests/test_config_wiring.py`, `members/tests/test_gym_config_owner_bypass.py`
 - Parity note: `docs/audit/10_SCREEN_PARITY/53_configuration_ia.md`
@@ -285,12 +286,21 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 - Catalog CRUD + OTP export still owner-gated; Coupon Export column in Access Control matrix is cosmetic vs OTP export SSOT
 - Tests: `members/tests/test_coupons.py`
 
-## TextBee / SMS (as of 2026-12-05)
+## TextBee / SMS (as of 2026-12-06)
 - Optional Android SIM gateway: env `TEXTBEE_API_KEY`, `TEXTBEE_DEVICE_ID`, `TEXTBEE_TIMEOUT`
-- Code: `members/utils/textbee.py`, `python manage.py send_textbee_test --message "..."`
-- Stance: stay on free hosted TextBee for low volume; owner Notion review page for templates + postpaid plan — https://app.notion.com/p/42dcdc8b049b818da55cd3a656010cf8
+- Code: `members/utils/textbee.py`, `members/utils/member_sms.py`, `members/utils/member_notify.py`, `members/utils/member_email.py`, `python manage.py send_textbee_test --message "..."`
+- Owner-approved auto pack (Notion): new / renew / upgrade payment, thank-you (new join only), due (7d), birthday — **no add-on SMS**
+- Config masters: `allow_sms` / `allow_email` / `allow_owner_email` / `allow_owner_login_email` all default **False** (Configuration → Notifications; owner alerts = email only)
+- **Notify SSOT:** `members/utils/notify_gates.py` — all auto SMS/email/login decisions (masters × Gym Details `notify_*`); do not gate sends by reading `GymProfileSettings` flags directly
+- **Member email:** professional HTML (`emails/member_notify.html`) via `send_member_notify_email` — not SMS copy; new/renew/upgrade attach invoice PDF; gym inbox CC via `gym_cc_list` (`CLIENT_EMAIL_HOST_USER` / `STAFF_EMAIL`)
+- **Sale notify:** `schedule_notify_after_sale` runs SMS/email in a background thread after DB commit (sync under `manage.py test`); kinds `new` / `renew` / `upgrade` / `balance` (collect dues); inspect `MemberNotifyLog` for queued/sent/skipped/failed + Resend errors. Collect dues gated by SSOT `payment` event (`allow_sms`/`allow_email` × `notify_payment_received`) and RBAC `PaymentHistory.collect_dues` (Access Control column; UI CTAs hidden + server 403 when denied)
+- **Notify From:** member + owner auto emails (sale/due/birthday/login) use Resend domain From `noreply@skyhighgym.fitness` via `send_client_mail` / `send_member_notify_email` — not developer Gmail `send_system_mail`. Resend requires `skyhighgym.fitness` verified on the API key’s account or sends return 403
+- TextBee phone/account: env only (`TEXTBEE_API_KEY`, optional `TEXTBEE_DEVICE_ID`) — reinstall app on any phone, update env, no code change
+- Safety: `SMS_LIVE=True` on Render/desk for production; `SMS_LIVE=False` + `SMS_TEST_PHONES` only for staged allowlist tests; Config Allow SMS still required
+- Desk/login + `send_expiry_reminders` run due + birthday SMS (deduped via `MemberSmsLog`)
+- Stance: free hosted TextBee for low volume; owner Notion — https://app.notion.com/p/42dcdc8b049b818da55cd3a656010cf8
 - GymOWl Oct 2025 actuals (reference): 49 SMS (13 new / 2 renew / 4 upgrade / 14 thank-you / 16 due)
-- **Tests / agents:** never run live TextBee (or Resend/WhatsApp) to owner phones — see Dev rules + `no-owner-notify-in-tests.mdc`. `manage.py test` clears TextBee/WhatsApp keys and forces locmem email.
+- **Tests / agents:** never run live TextBee (or Resend/WhatsApp) to owner phones — see Dev rules + `no-owner-notify-in-tests.mdc`. `manage.py test` clears TextBee/WhatsApp keys, forces `SMS_LIVE=False`, locmem email.
 
 
 ## Dates (as of 2026-12-04)

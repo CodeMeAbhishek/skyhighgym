@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ subject_title }}</title>
+</head>
+<body style="margin:0;padding:0;background:#f0f2f5;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f0f2f5;padding:28px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#ffffff;border-radius:14px;overflow:hidden;box-shadow:0 8px 28px rgba(15,23,42,0.08);">
+          <tr>
+            <td style="background:linear-gradient(135deg,#111827 0%,#1f2937 100%);padding:22px 28px;">
+              <div style="color:#ffffff;font-size:20px;font-weight:700;">{{ gym_name }}</div>
+              <div style="padding-top:6px;color:#d1d5db;font-size:13px;">{{ headline }}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px;">
+              <p style="margin:0 0 12px;color:#111827;font-size:16px;font-weight:600;">Dear {{ member_name }},</p>
+              <p style="margin:0 0 18px;color:#4b5563;font-size:14px;line-height:1.55;">{{ intro }}</p>
+
+              {% if show_payment_box %}
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;margin:0 0 18px;">
+                <tr>
+                  <td style="padding:12px 16px;background:#f9fafb;color:#6b7280;font-size:12px;width:40%;border-bottom:1px solid #e5e7eb;">Plan</td>
+                  <td style="padding:12px 16px;color:#111827;font-size:14px;font-weight:600;border-bottom:1px solid #e5e7eb;">{{ plan }}</td>
+                </tr>
+                <tr>
+                  <td style="padding:12px 16px;background:#f9fafb;color:#6b7280;font-size:12px;border-bottom:1px solid #e5e7eb;">Duration</td>
+                  <td style="padding:12px 16px;color:#111827;font-size:14px;border-bottom:1px solid #e5e7eb;">{{ duration }}</td>
+                </tr>
+                <tr>
+                  <td style="padding:12px 16px;background:#f9fafb;color:#6b7280;font-size:12px;border-bottom:1px solid #e5e7eb;">Amount</td>
+                  <td style="padding:12px 16px;color:#111827;font-size:14px;border-bottom:1px solid #e5e7eb;">Rs. {{ amount }}</td>
+                </tr>
+                <tr>
+                  <td style="padding:12px 16px;background:#f9fafb;color:#6b7280;font-size:12px;border-bottom:1px solid #e5e7eb;">Start</td>
+                  <td style="padding:12px 16px;color:#111827;font-size:14px;border-bottom:1px solid #e5e7eb;">{{ start }}</td>
+                </tr>
+                <tr>
+                  <td style="padding:12px 16px;background:#f9fafb;color:#6b7280;font-size:12px;">End</td>
+                  <td style="padding:12px 16px;color:#111827;font-size:14px;">{{ end }}</td>
+                </tr>
+              </table>
+              {% endif %}
+
+              {% if show_due_box %}
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;margin:0 0 18px;">
+                <tr>
+                  <td style="padding:12px 16px;background:#f9fafb;color:#6b7280;font-size:12px;width:40%;border-bottom:1px solid #e5e7eb;">Plan</td>
+                  <td style="padding:12px 16px;color:#111827;font-size:14px;font-weight:600;border-bottom:1px solid #e5e7eb;">{{ plan }}</td>
+                </tr>
+                <tr>
+                  <td style="padding:12px 16px;background:#f9fafb;color:#6b7280;font-size:12px;border-bottom:1px solid #e5e7eb;">Duration</td>
+                  <td style="padding:12px 16px;color:#111827;font-size:14px;border-bottom:1px solid #e5e7eb;">{{ duration }}</td>
+                </tr>
+                <tr>
+                  <td style="padding:12px 16px;background:#f9fafb;color:#6b7280;font-size:12px;">Due date</td>
+                  <td style="padding:12px 16px;color:#111827;font-size:14px;font-weight:600;">{{ due_date }}</td>
+                </tr>
+              </table>
+              {% endif %}
+
+              {% if invoice_attached %}
+              <p style="margin:0 0 18px;color:#4b5563;font-size:14px;line-height:1.55;">
+                Your official invoice is attached as a PDF for your records.
+              </p>
+              {% endif %}
+
+              <p style="margin:0 0 8px;color:#4b5563;font-size:14px;line-height:1.55;">{{ closing }}</p>
+              {% if gym_contact or gym_address %}
+              <p style="margin:16px 0 0;color:#6b7280;font-size:13px;line-height:1.5;">
+                {% if gym_contact %}Call us: {{ gym_contact }}<br>{% endif %}
+                {% if gym_address %}{{ gym_address }}{% endif %}
+              </p>
+              {% endif %}
+              <p style="margin:18px 0 0;color:#111827;font-size:14px;line-height:1.5;">
+                Warm regards,<br>
+                <strong>Team {{ gym_name }}</strong>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:14px 28px;color:#9ca3af;font-size:11px;text-align:center;">
+              {{ gym_name }}{% if gym_branch %} · {{ gym_branch }}{% endif %}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

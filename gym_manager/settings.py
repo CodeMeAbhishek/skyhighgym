@@ -614,10 +614,16 @@ WHATSAPP_AUTO_DAILY = _wa_auto in ('1', 'true', 'yes', 'on')
 # If set (comma-separated mobiles), auto job only messages these numbers (manual UI still full).
 WHATSAPP_TEST_PHONES = os.environ.get('WHATSAPP_TEST_PHONES', '').strip()
 
-# TextBee Android SIM SMS gateway (https://textbee.dev) — test / optional channel
+# TextBee Android SIM SMS — swap phone/account anytime via env (no code change).
+# TEXTBEE_API_KEY from textbee.dev; TEXTBEE_DEVICE_ID optional (omit = default device).
 TEXTBEE_API_KEY = os.environ.get('TEXTBEE_API_KEY', '').strip()
 TEXTBEE_DEVICE_ID = os.environ.get('TEXTBEE_DEVICE_ID', '').strip()
 TEXTBEE_TIMEOUT = int(os.environ.get('TEXTBEE_TIMEOUT', '30') or 30)
+# SMS_LIVE=True → all members (Config Allow SMS still required).
+# SMS_LIVE=False → only SMS_TEST_PHONES (empty = nobody). Tests force False below.
+_sms_live = os.environ.get('SMS_LIVE', 'False').strip().lower()
+SMS_LIVE = _sms_live in ('1', 'true', 'yes', 'on')
+SMS_TEST_PHONES = os.environ.get('SMS_TEST_PHONES', '').strip()
 
 # Notification / role emails (recipients — not SMTP credentials)
 ADMIN_EMAIL = os.environ.get('ADMIN_EMAIL', 'skyhigh.gymfitness@gmail.com')
@@ -723,4 +729,6 @@ if _RUNNING_TESTS:
     WHATSAPP_ACCESS_TOKEN = ''
     TEXTBEE_API_KEY = ''
     TEXTBEE_DEVICE_ID = ''
+    SMS_LIVE = False
+    SMS_TEST_PHONES = ''
 

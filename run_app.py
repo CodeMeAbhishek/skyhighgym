@@ -620,6 +620,13 @@ def main():
                 start_whatsapp_daily_scheduler(interval_seconds=3600)
             except Exception as e:
                 logging.warning(f"WhatsApp daily job skipped: {e}")
+
+            try:
+                from members.utils.member_notify import maybe_run_member_sms_daily
+                sms_result = maybe_run_member_sms_daily()
+                logging.info(f"Member SMS daily: {sms_result.get('reason') or sms_result}")
+            except Exception as e:
+                logging.warning(f"Member SMS daily skipped: {e}")
             
             # Create and start the WSGI server
             try:
@@ -672,6 +679,9 @@ def main():
             wa_result = maybe_run_whatsapp_daily()
             logging.info(f"WhatsApp daily job: {wa_result.get('reason') or wa_result}")
             start_whatsapp_daily_scheduler(interval_seconds=3600)
+            from members.utils.member_notify import maybe_run_member_sms_daily
+            sms_result = maybe_run_member_sms_daily()
+            logging.info(f"Member SMS daily: {sms_result.get('reason') or sms_result}")
         except Exception as e:
             logging.warning(f"CRM/WhatsApp daily jobs skipped: {e}")
 

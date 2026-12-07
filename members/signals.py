@@ -92,13 +92,19 @@ from gym_manager.brand import (
     login_notify_emails,
     should_skip_login_notification,
 )
-from members.utils.mail import send_system_templated_mail
+from members.utils.mail import send_client_templated_mail
 
 
 def send_login_logout_notification_email(user, action, request=None):
     """Send HTML email notification for login/logout (includes branch name)."""
     if should_skip_login_notification(user):
         logging.info(f"Skipping login/logout notification for user: {getattr(user, 'username', None)}")
+        return
+
+    from members.utils.notify_gates import owner_login_email_allowed
+
+    if not owner_login_email_allowed():
+        logging.info('Skipping login/logout alert: Configuration → Allow Login Alerts is off')
         return
 
     recipients = login_notify_emails()
@@ -139,8 +145,8 @@ def send_login_logout_notification_email(user, action, request=None):
             'ip_address': ip_address,
         }
 
-        # fail_silently: never block login behind a slow mail API on Render Free
-        send_system_templated_mail(
+        # Domain From (noreply@skyhighgym.fitness). fail_silently: never block login.
+        send_client_templated_mail(
             subject=subject,
             template_base='emails/login_alert',
             context=context,

@@ -451,10 +451,9 @@ def create_member_from_cleaned_data(
         pass  # Never block member creation on device errors
 
     if confirm_device_mapping:
-        try:
-            pin = terminal_pin(member.phone)
-        except ValueError:
-            pin = None
+        from members.utils.device_mapping import member_reader_pin
+
+        pin = member_reader_pin(member) or None
         if pin:
             ensure_member_device_mapping(
                 member,
@@ -473,6 +472,17 @@ def create_member_from_cleaned_data(
         .order_by('-pk')
         .first()
     )
+    try:
+        from members.utils.member_notify import schedule_notify_after_sale
+
+        schedule_notify_after_sale(
+            member,
+            kind='new',
+            membership=_first_membership,
+            payment=payment or _sale_payment,
+        )
+    except Exception:
+        pass
     redirect_url = None
     if payment and member.phone:
         request.session['offer_invoice_whatsapp'] = True
