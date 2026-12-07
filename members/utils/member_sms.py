@@ -215,6 +215,63 @@ def context_from_sale(member, membership=None, payment=None) -> dict[str, Any]:
     }
 
 
+def message_body_for_sms_log(log, *, persist: bool = False) -> str:
+    """Return stored SMS body, or reconstruct from payment/membership for older logs."""
+    stored = (getattr(log, 'message', None) or '').strip()
+    if stored:
+        return stored
+
+    from members.models import MemberMembership, PaymentHistory
+
+    payment = None
+    membership = None
+    ref = (getattr(log, 'ref_key', None) or '').strip()
+    kind = (getattr(log, 'kind', None) or '').strip()
+
+    if ref.isdigit():
+        payment = (
+            PaymentHistory.objects.filter(pk=int(ref))
+            .select_related('period', 'member')
+            .first()
+        )
+        if payment is not None:
+            membership = payment.period
+    elif ref.startswith('thank_you:'):
+        pay_part = ref.split(':', 1)[1].strip()
+        if pay_part.isdigit():
+            payment = (
+                PaymentHistory.objects.filter(pk=int(pay_part))
+                .select_related('period', 'member')
+                .first()
+            )
+            if payment is not None:
+                membership = payment.period
+    elif ref.startswith('due:'):
+        parts = ref.split(':')
+        if len(parts) >= 2 and parts[1].isdigit():
+            membership = (
+                MemberMembership.objects.filter(pk=int(parts[1]))
+                .select_related('member', 'package')
+                .first()
+            )
+
+    member = getattr(log, 'member', None)
+    if member is None:
+        return ''
+
+    ctx = context_from_sale(member, membership=membership, payment=payment)
+    if kind == KIND_DUE and membership is not None and membership.end_date:
+        ctx['DUE_DATE'] = _fmt_date(membership.end_date)
+    body = render_member_sms(kind, ctx)
+    if persist and body and getattr(log, 'pk', None):
+        try:
+            type(log).objects.filter(pk=log.pk).update(message=body)
+            log.message = body
+        except Exception:
+            logger.exception('Failed to persist reconstructed SMS body for log=%s', log.pk)
+    return body
+
+
 def send_member_sms(
     member,
     kind: str,

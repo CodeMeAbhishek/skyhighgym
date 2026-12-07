@@ -45,6 +45,46 @@ class MessageSendLogRowsTests(TestCase):
         self.assertEqual(sms_rows[0]['status'], 'Delivered')
         self.assertEqual(sms_rows[0]['member'].pk, self.member.pk)
 
+    def test_reconstructs_message_when_body_missing(self):
+        from datetime import timedelta
+        from decimal import Decimal
+
+        from members.models import MemberMembership, PaymentHistory
+
+        membership = MemberMembership.objects.create(
+            member=self.member,
+            membership_type='Gym',
+            program_type='GP',
+            plan='1 Month',
+            start_date=self.day,
+            end_date=self.day + timedelta(days=30),
+            status='Active',
+        )
+        payment = PaymentHistory.objects.create(
+            member=self.member,
+            period=membership,
+            amount=Decimal('3000.00'),
+            payment_date=self.day,
+            payment_method='UPI',
+            payment_type='GYM',
+        )
+        MemberSmsLog.objects.create(
+            member=self.member,
+            kind=KIND_NEW,
+            ref_key=str(payment.pk),
+            phone='+919988776655',
+            message='',
+            batch_id='',
+        )
+        rows = message_send_log_rows(date_from=self.day, date_to=self.day, kind='new')
+        self.assertEqual(len(rows), 1)
+        self.assertIn('payment of Rs.', rows[0]['message'])
+        self.assertIn('3000', rows[0]['message'])
+        self.assertEqual(rows[0]['status'], 'Delivered')
+        self.assertTrue(
+            MemberSmsLog.objects.get(member=self.member, kind=KIND_NEW, ref_key=str(payment.pk)).message
+        )
+
     def test_kind_sms_excludes_whatsapp(self):
         MemberSmsLog.objects.create(
             member=self.member,

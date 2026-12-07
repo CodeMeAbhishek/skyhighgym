@@ -87,8 +87,8 @@
                         {% endif %}
                     </td>
                     <td>
-                        {% if r.status == 'Delivered' %}
-                        <span class="badge text-bg-success">Delivered</span>
+                        {% if r.status == 'Delivered' or r.status == 'Sent' %}
+                        <span class="badge text-bg-success">{{ r.status }}</span>
                         {% else %}
                         <span class="badge text-bg-secondary">{{ r.status|default:"Sent" }}</span>
                         {% endif %}

@@ -647,8 +647,12 @@ def message_send_log_rows(
                 | Q(ref_key__icontains=search)
                 | Q(message__icontains=search)
             )
+        from members.utils.member_sms import message_body_for_sms_log
+
         sms_labels = dict(MemberSmsLog.KIND_CHOICES)
         for log in sms_qs:
+            # Older rows predate MemberSmsLog.message — reconstruct + backfill.
+            body = message_body_for_sms_log(log, persist=True)
             rows.append(
                 {
                     'sent_at': log.sent_at,
@@ -658,9 +662,10 @@ def message_send_log_rows(
                     'detail': (log.ref_key or '').strip(),
                     'member': log.member,
                     'phone': (log.phone or (log.member.phone if log.member_id else '') or ''),
-                    'message': (log.message or '').strip(),
+                    'message': body,
                     'message_id': log.batch_id or '',
-                    'status': 'Delivered' if (log.batch_id or log.message) else 'Sent',
+                    # MemberSmsLog only stores TextBee-accepted sends (GymOWl "Delivered").
+                    'status': 'Delivered',
                     'sr_no': log.pk,
                 }
             )
