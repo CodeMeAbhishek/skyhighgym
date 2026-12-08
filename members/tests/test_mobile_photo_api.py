@@ -202,6 +202,25 @@ class MobilePhotoApiTests(TestCase):
         self.assertIn('photo_url', results[0])
         self.assertIn('photo_version', results[0])
 
+    @patch(
+        'members.utils.member_photos.member_photo_display_url',
+        return_value='https://res.cloudinary.com/demo/image/upload/member.jpg',
+    )
+    def test_photo_url_cache_bust_when_photo_present(self, _mock_display):
+        self.member.photo_cloudinary_id = 'sky-high-gym/members/photos/MOB001_test'
+        self.member.photo_version = 4
+        self.member.save(update_fields=['photo_cloudinary_id', 'photo_version'])
+
+        token = self._login().json()['token']
+        detail = self.client.get(
+            reverse('mobile_api:member_detail', kwargs={'pk': self.member.pk}),
+            **self._auth_headers(token),
+        )
+        self.assertEqual(detail.status_code, 200)
+        member = detail.json()['member']
+        self.assertEqual(member['photo_version'], 4)
+        self.assertIn('v=4', member['photo_url'])
+
     def test_member_list_pagination(self):
         token = self._login().json()['token']
         Member.objects.create(

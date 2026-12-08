@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
 import '../models.dart';
 import '../session.dart';
+import '../widgets/member_photo_image.dart';
 import 'account_screen.dart';
 import 'member_detail_screen.dart';
 
@@ -18,7 +18,7 @@ class SearchScreen extends StatefulWidget {
   State<SearchScreen> createState() => _SearchScreenState();
 }
 
-class _SearchScreenState extends State<SearchScreen> {
+class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver {
   final _controller = TextEditingController();
   final _focus = FocusNode();
   final _scroll = ScrollController();
@@ -36,17 +36,26 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(_onScroll);
     _load(reset: true);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _debounce?.cancel();
     _controller.dispose();
     _focus.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _load(reset: true, q: _controller.text.trim());
+    }
   }
 
   void _onScroll() {
@@ -82,6 +91,7 @@ class _SearchScreenState extends State<SearchScreen> {
     }
 
     final nextPage = reset ? 1 : _page + 1;
+    final previousResults = List<MemberCard>.from(_results);
     try {
       final page = await widget.session.api.listMembers(
         q: query,
@@ -91,11 +101,14 @@ class _SearchScreenState extends State<SearchScreen> {
       if (!mounted) return;
       if (query != _activeQ) return;
 
+      final merged = reset ? page.results : [...previousResults, ...page.results];
+      await MemberPhotoImage.evictStale(previousResults, merged);
+
       setState(() {
         _page = page.page;
         _hasMore = page.hasMore;
         _total = page.total;
-        _results = reset ? page.results : [..._results, ...page.results];
+        _results = merged;
         _loading = false;
         _loadingMore = false;
         _error = null;
@@ -339,16 +352,14 @@ class _Avatar extends StatelessWidget {
       child: url.isEmpty
           ? Text(initial, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 20))
           : ClipOval(
-              child: CachedNetworkImage(
-                imageUrl: url,
-                cacheKey: member.photoCacheKey,
+              child: MemberPhotoImage(
+                member: member,
                 width: 56,
                 height: 56,
-                fit: BoxFit.cover,
-                placeholder: (context, url) => Center(
+                placeholder: Center(
                   child: Text(initial, style: TextStyle(color: accent, fontWeight: FontWeight.w700)),
                 ),
-                errorWidget: (context, url, error) => Text(
+                error: Text(
                   initial,
                   style: TextStyle(color: accent, fontWeight: FontWeight.w700, fontSize: 20),
                 ),

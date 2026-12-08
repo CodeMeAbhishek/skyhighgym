@@ -1,13 +1,12 @@
 import 'dart:io';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../api_client.dart';
 import '../models.dart';
 import '../session.dart';
+import '../widgets/member_photo_image.dart';
 import 'confirm_upload_screen.dart';
 
 class MemberDetailScreen extends StatefulWidget {
@@ -46,8 +45,12 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       _error = null;
     });
     try {
+      final previous = _member;
       final m = await widget.session.api.memberDetail(widget.memberId);
       if (!mounted) return;
+      if (previous != null && previous.photoCacheKey != m.photoCacheKey) {
+        await MemberPhotoImage.evict(previous);
+      }
       setState(() {
         _member = m;
         _loading = false;
@@ -101,11 +104,8 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       ),
     );
     if (result != null && result.ok && mounted) {
-      // Drop old cached bytes so the new Cloudinary overwrite shows immediately.
       final old = _member!;
-      try {
-        await DefaultCacheManager().removeFile(old.photoCacheKey);
-      } catch (_) {}
+      await MemberPhotoImage.evict(old);
       final updated = old.copyWith(
         photoUrl: result.photoUrl.isNotEmpty ? result.photoUrl : old.photoUrl,
         hasPhoto: true,
@@ -155,18 +155,16 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                             backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.12),
                             child: (m?.photoUrl.isNotEmpty == true)
                                 ? ClipOval(
-                                    child: CachedNetworkImage(
-                                      imageUrl: m!.photoUrl,
-                                      cacheKey: m.photoCacheKey,
+                                    child: MemberPhotoImage(
+                                      member: m!,
                                       width: 144,
                                       height: 144,
-                                      fit: BoxFit.cover,
-                                      placeholder: (context, url) => Icon(
+                                      placeholder: Icon(
                                         Icons.person,
                                         size: 64,
                                         color: theme.colorScheme.primary,
                                       ),
-                                      errorWidget: (context, url, error) => Icon(
+                                      error: Icon(
                                         Icons.person,
                                         size: 64,
                                         color: theme.colorScheme.primary,
