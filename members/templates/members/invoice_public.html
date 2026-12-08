@@ -25,49 +25,97 @@
             font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
         }
         .invoice-public-bar {
+            position: sticky;
+            top: 0;
+            z-index: 20;
             display: flex;
             flex-wrap: wrap;
             gap: 0.75rem;
             align-items: center;
             justify-content: space-between;
-            max-width: 210mm;
-            margin: 0 auto;
             padding: 12px 16px;
             background: #fff;
             border-bottom: 1px solid #ddd;
+            box-shadow: 0 1px 0 rgba(0,0,0,0.04);
         }
         .invoice-public-bar__title {
             font-size: 0.95rem;
             font-weight: 600;
             color: #333;
+            min-width: 0;
+            flex: 1 1 12rem;
+        }
+        .invoice-public-bar__hint {
+            width: 100%;
+            margin: 0;
+            font-size: 0.8rem;
+            color: #666;
+            display: none;
         }
         .invoice-public-bar a {
             display: inline-block;
-            padding: 8px 14px;
+            padding: 10px 16px;
             background: {{ gym.accent_color|default:'#1a1a1a' }};
             color: {{ gym.accent_text_color|default:'#ffffff' }};
             text-decoration: none;
             border-radius: 6px;
             font-weight: 600;
-            font-size: 0.9rem;
+            font-size: 0.95rem;
+            cursor: pointer;
+            flex: 0 0 auto;
         }
         .invoice-public-bar a:focus-visible {
             outline: 2px solid #0d6efd;
             outline-offset: 2px;
         }
-        .invoice-wrap { padding: 12px 8px 24px; }
+        .invoice-wrap {
+            padding: 12px 8px 24px;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        .invoice-scale {
+            width: 100%;
+            overflow: hidden;
+        }
         .invoice-page {
+            width: 210mm;
             max-width: 210mm;
+            box-sizing: border-box;
             margin: 0 auto;
             padding: 8mm 6mm 11mm;
             background: #fff;
             box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+            transform-origin: top left;
+        }
+        .invoice-page.invoice-page--double {
+            width: 297mm;
+            max-width: 297mm;
+        }
+        @media (max-width: 820px) {
+            .invoice-public-bar__hint { display: block; }
+            .invoice-public-bar a {
+                width: 100%;
+                text-align: center;
+                padding: 12px 16px;
+            }
+            .invoice-wrap { padding: 8px 0 32px; }
+            .invoice-page {
+                margin: 0;
+                box-shadow: none;
+            }
         }
         @media print {
             body { background: #fff; }
             .invoice-public-bar { display: none !important; }
-            .invoice-wrap { padding: 0; }
-            .invoice-page { box-shadow: none; max-width: none; }
+            .invoice-wrap { padding: 0; overflow: visible; }
+            .invoice-scale { overflow: visible; height: auto !important; }
+            .invoice-page {
+                box-shadow: none;
+                max-width: none;
+                width: auto;
+                transform: none !important;
+                margin: 0;
+            }
         }
         @media (prefers-reduced-motion: reduce) {
             * { animation: none !important; transition: none !important; }
@@ -78,11 +126,44 @@
     <div class="invoice-public-bar no-print">
         <div class="invoice-public-bar__title">{{ gym.name }} — Invoice {{ bill_no }}</div>
         <a href="{{ pdf_url }}">Download PDF</a>
+        <p class="invoice-public-bar__hint">On phones the preview is scaled to fit. Use Download PDF for a clear full-page copy.</p>
     </div>
     <div class="invoice-wrap" data-template-size="{{ template_size|default:'A4' }}">
-        <div class="invoice-page{% if template_size == 'DOUBLE_A5' %} invoice-page--double{% endif %}">
-            {% include "members/_invoice_document.html" %}
+        <div class="invoice-scale" id="invoiceScale">
+            <div class="invoice-page{% if template_size == 'DOUBLE_A5' %} invoice-page--double{% endif %}" id="invoicePage">
+                {% include "members/_invoice_document.html" %}
+            </div>
         </div>
     </div>
+    <script>
+    (function () {
+        var page = document.getElementById('invoicePage');
+        var scaleBox = document.getElementById('invoiceScale');
+        if (!page || !scaleBox) return;
+
+        function fit() {
+            page.style.transform = 'none';
+            scaleBox.style.height = '';
+            var avail = scaleBox.clientWidth || document.documentElement.clientWidth || 0;
+            var natural = page.scrollWidth || page.offsetWidth || 1;
+            if (avail < 40 || natural < 40) return;
+            var s = Math.min(1, avail / natural);
+            if (s >= 0.999) {
+                page.style.transform = 'none';
+                scaleBox.style.height = '';
+                return;
+            }
+            page.style.transform = 'scale(' + s + ')';
+            scaleBox.style.height = Math.ceil(page.scrollHeight * s) + 'px';
+        }
+
+        fit();
+        window.addEventListener('resize', fit);
+        if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(fit).catch(function () {});
+        }
+        window.addEventListener('load', fit);
+    })();
+    </script>
 </body>
 </html>
