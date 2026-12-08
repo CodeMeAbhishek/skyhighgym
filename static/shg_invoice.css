@@ -359,7 +359,8 @@
     max-width: 210mm;
     min-height: 297mm;
     margin: 0 auto;
-    padding: 8mm 6mm 11mm; /* = @page margin in invoice.html (reference: footer ends 284 mm) */
+    /* = @page in invoice.html — equal L/R; deeper bottom so signature clears gym printers */
+    padding: 10mm 10mm 15mm 10mm;
     background: #fff;
     box-shadow: 0 2px 14px rgba(15, 23, 42, 0.08);
     box-sizing: border-box;
@@ -525,8 +526,8 @@
         max-width: 100% !important;
         height: auto !important;
         max-height: none !important;
-        /* A4 297mm - 8mm top - 11mm bottom @page margin - 1mm so rounding never adds a sheet */
-        min-height: 277mm !important;
+        /* A4 297mm - 10mm top - 15mm bottom @page - 1mm so rounding never adds a sheet */
+        min-height: 271mm !important;
         padding: 0 !important;
         box-sizing: border-box !important;
         display: flex !important;

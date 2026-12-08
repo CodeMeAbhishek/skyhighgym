@@ -322,7 +322,7 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 ## Invoice print (as of 2026-12-05)
 - Face copied from the client's GymOWl A4 scan — spec + measurements: `docs/audit/10_SCREEN_PARITY/55_invoice_gymowl_a4_print.md`
 - Shared document `_invoice_document.html` (screen, print, payment panel, email/WhatsApp PDF); styles `static/shg_invoice.css` (bump `?v=` in `invoice.html` + `payment_panel_invoice.html` on change)
-- One A4 page: `@page` 8mm 6mm 11mm = `.invoice-page` padding; sizes `calc(Npx * var(--inv-k|--inv-s))`; fit script in `invoice.html` shrinks k=s (min 0.5) or grows spacing; `SAFE` 0.997. Chrome runs `beforeprint` during print layout → measure at sheet width minus `@page` side margins. Never fixed height + `overflow:hidden`
+- One A4 page: `@page` 10mm 10mm 15mm 10mm = `.invoice-page` padding (equal L/R; deeper bottom for gym printers); sizes `calc(Npx * var(--inv-k|--inv-s))`; fit script in `invoice.html` shrinks k=s (min 0.5) or grows spacing; `SAFE` 0.97. Chrome runs `beforeprint` during print layout → measure at sheet width minus `@page` side margins. Never fixed height + `overflow:hidden`
 - Sign-off ends ~284mm (GymOWl position); physical test print on the gym printer still pending — earlier SHG cut at ~285mm
 - Comment = `PaymentHistory.notes` minus `[delta-import]` / `[import]` / `[gymowl-dues-reconcile …]` audit lines; **Print comment** checkbox (default on) → `comment=0|1` on email link / WhatsApp form (`_apply_invoice_comment_choice`)
 - Email/WhatsApp PDF (xhtml2pdf): `invoice_email.html` has its own inline styles — no CSS `var()`/`calc()` (crashes); `invoice_html_to_pdf()` maps ₹ → `Rs.`

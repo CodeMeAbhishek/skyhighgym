@@ -5,15 +5,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>{{ gym.name }} Invoice - {{ bill_no }}</title>
-    <link href="{% static 'shg_invoice.css' %}?v=20261208b" rel="stylesheet">
-    <link href="https://app.skyhighgym.fitness{% static 'shg_invoice.css' %}?v=20261208b" rel="stylesheet" media="(max-width: 0)" id="invoiceCssFallback">
+    <link href="{% static 'shg_invoice.css' %}?v=20261208c" rel="stylesheet">
+    <link href="https://app.skyhighgym.fitness{% static 'shg_invoice.css' %}?v=20261208c" rel="stylesheet" media="(max-width: 0)" id="invoiceCssFallback">
     <style>
         {% if template_size == 'A5' %}
         @page { size: A5; margin: 6mm 7mm; }
         {% elif template_size == 'DOUBLE_A5' %}
         @page { size: A4 landscape; margin: 6mm; }
         {% else %}
-        @page { size: A4; margin: 8mm 6mm 11mm; }
+        @page { size: A4; margin: 10mm 10mm 15mm 10mm; }
         {% endif %}
         .shg-inv {
             --inv-brand-override: {{ gym.accent_color|default:'#1a1a1a' }};
@@ -93,7 +93,7 @@
             max-width: none;
             box-sizing: border-box;
             margin: 0;
-            padding: 8mm 6mm 11mm;
+            padding: 10mm 10mm 15mm 10mm;
             background: #fff;
             box-shadow: 0 2px 8px rgba(0,0,0,0.35);
             transform-origin: top left;
@@ -120,7 +120,7 @@
                 width: auto;
                 max-width: none;
                 margin: 0;
-                padding: 8mm 6mm 11mm;
+                padding: 10mm 10mm 15mm 10mm;
             }
         }
         @media (prefers-reduced-motion: reduce) {
