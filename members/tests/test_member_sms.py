@@ -235,8 +235,57 @@ class MemberSmsGateTests(TestCase):
         self.assertEqual(result['sent'], 1)
         mock_send.assert_called_once()
         self.assertTrue(
-            MemberSmsLog.objects.filter(member=self.test_member, kind=KIND_DUE).exists()
+            MemberSmsLog.objects.filter(
+                member=self.test_member,
+                kind=KIND_DUE,
+                ref_key=f'due:{self.membership.pk}:7:{target.isoformat()}',
+            ).exists()
         )
+
+    @patch('members.utils.member_sms.send_sms')
+    def test_due_sms_default_runs_15_7_and_1_day_stages(self, mock_send):
+        """Client requirement: expiry SMS at 15, 7, and 1 days before end_date."""
+        mock_send.return_value = TextBeeResult(ok=True, batch_id='due-stage')
+        today = timezone.localdate()
+        pkg = self.membership.package
+        common = dict(
+            member=self.test_member,
+            package=pkg,
+            membership_type='Gym',
+            plan='Monthly',
+            program_type='GP',
+            start_date=today,
+            status=MemberMembership.STATUS_ACTIVE,
+        )
+        m15 = MemberMembership.objects.create(
+            **common, end_date=today + timedelta(days=15),
+        )
+        m7 = MemberMembership.objects.create(
+            **common, end_date=today + timedelta(days=7),
+        )
+        m1 = MemberMembership.objects.create(
+            **common, end_date=today + timedelta(days=1),
+        )
+        # Old 7-day-only membership should not block the new stage keys.
+        self.membership.end_date = today + timedelta(days=30)
+        self.membership.save(update_fields=['end_date'])
+
+        result = run_due_sms()
+        self.assertEqual(result['sent'], 3)
+        self.assertEqual(mock_send.call_count, 3)
+        keys = set(
+            MemberSmsLog.objects.filter(member=self.test_member, kind=KIND_DUE).values_list(
+                'ref_key', flat=True
+            )
+        )
+        self.assertIn(f'due:{m15.pk}:15:{(today + timedelta(days=15)).isoformat()}', keys)
+        self.assertIn(f'due:{m7.pk}:7:{(today + timedelta(days=7)).isoformat()}', keys)
+        self.assertIn(f'due:{m1.pk}:1:{(today + timedelta(days=1)).isoformat()}', keys)
+
+        # Second run same day: stages dedupe (no extra sends).
+        result2 = run_due_sms()
+        self.assertEqual(result2['sent'], 0)
+        self.assertEqual(mock_send.call_count, 3)
 
     @patch('members.utils.member_sms.send_sms')
     def test_birthday_sms(self, mock_send):

@@ -152,11 +152,18 @@ def employee_create(request):
                 ensure_employee_login,
             )
             password = employee_password_from_phone(emp.phone)
-            ensure_employee_login(emp, requested_by=request.user)
+            user = ensure_employee_login(emp, requested_by=request.user)
+            if user.is_active:
+                login_state = 'Login is active.'
+            else:
+                login_state = (
+                    'Login is inactive until you Activate this staff member on Team.'
+                )
             messages.success(
                 request,
                 f'Added “{emp.name}”. Login email: {emp.email} · Password: {password} '
-                f'(hand these to staff — no email sent). Use ⋮ → Add to Essl when ready for the readers.',
+                f'(hand these to staff — no email sent). {login_state} '
+                f'Use ⋮ → Add to Essl when ready for the readers.',
             )
 
             return redirect('members:employee_list')
@@ -170,8 +177,9 @@ def employee_create(request):
             'form': form,
             'title': 'Add staff member',
             'login_hint': (
-                'Login is created automatically: email to sign in, mobile number as password. '
-                'No invite email is sent — give the credentials to the staff member.'
+                'Login is created automatically (email + mobile as password). '
+                'New staff start inactive — tick Active only when they should be able to sign in, '
+                'or Activate later from Team. No invite email is sent.'
             ),
         },
     )
@@ -839,12 +847,14 @@ def employee_accept_invite(request, token):
                 username = f'{base_username}{counter}'
                 counter += 1
 
+            # Accepting the invite is owner-authorized activation.
             user = User.objects.create_user(
                 username=username,
                 email=invite.login_email,
                 password=password,
                 is_staff=True,
                 is_superuser=False,
+                is_active=True,
             )
 
             # Create UserProfile for new staff account
@@ -863,11 +873,12 @@ def employee_accept_invite(request, token):
             except Exception:
                 pass
 
-            # Link employee to this user
+            # Link employee to this user and mark staff Active (invite = activate).
             employee.user = user
-            employee.save(update_fields=['user'])
+            employee.is_active = True
+            employee.save(update_fields=['user', 'is_active', 'updated_at'])
 
-            # Assign the role matching the employee's job_role
+            # Job-role RBAC (must not skip — otherwise invitees get a bare staff login).
             try:
                 from members.enhanced_permissions import assign_role_for_employee
                 assign_role_for_employee(employee)

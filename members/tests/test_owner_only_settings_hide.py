@@ -5,6 +5,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from members.enhanced_permissions import (
+    _JOB_ROLE_PERMISSIONS,
     assign_role_for_employee,
     force_sync_job_role_permissions,
     has_model_permission,
@@ -20,7 +21,7 @@ User = get_user_model()
 class OwnerOnlySettingsHideTests(TestCase):
     def setUp(self):
         seed_job_role_roles()
-        force_sync_job_role_permissions()
+        force_sync_job_role_permissions(tuple(_JOB_ROLE_PERMISSIONS.keys()))
 
         self.staff = User.objects.create_user(
             username='desk_settings',
@@ -71,6 +72,7 @@ class OwnerOnlySettingsHideTests(TestCase):
         self.assertNotIn('gym-configuration', html)
         self.assertNotIn('>Configuration<', html)
         self.assertNotIn('Door access', html)
+        self.assertNotIn('SMS settings', html)
         self.assertNotIn('Gym Details', html)
         self.assertNotIn('Security Settings', html)
         self.assertNotIn('Tax &amp; Invoice', html)
@@ -88,6 +90,7 @@ class OwnerOnlySettingsHideTests(TestCase):
             reverse('members:gym_configuration_settings'),
             reverse('members:gym_details_settings'),
             reverse('members:device_list'),
+            reverse('members:sms_settings'),
             reverse('members:membership_settings'),
             reverse('members:tax_invoice_settings'),
             reverse('members:security_settings'),
@@ -119,6 +122,7 @@ class OwnerOnlySettingsHideTests(TestCase):
             reverse('members:gym_configuration_settings'),
             reverse('members:gym_details_settings'),
             reverse('members:device_list'),
+            reverse('members:sms_settings'),
             reverse('members:membership_settings'),
             reverse('members:tax_invoice_settings'),
             reverse('members:security_settings'),
@@ -133,6 +137,7 @@ class OwnerOnlySettingsHideTests(TestCase):
         html = resp.content.decode()
         self.assertIn('gym-configuration', html)
         self.assertIn('Door access', html)
+        self.assertIn('SMS settings', html)
         self.assertIn('Gym Details', html)
 
     def test_staff_still_opens_desk_surfaces(self):

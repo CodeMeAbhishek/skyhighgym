@@ -614,8 +614,20 @@
             font-size: 0.55rem;
             color: inherit !important;
         }
+        .shg-nav-sticker--nudge {
+            color: #922b21;
+            background: rgba(192, 57, 43, 0.16);
+            box-shadow: 0 0 0 0 rgba(192, 57, 43, 0.4);
+            animation: shg-nav-nudge-ping 1.9s ease-out infinite;
+        }
+        .shg-nav-sticker--nudge i {
+            width: auto !important;
+            font-size: 0.55rem;
+            color: inherit !important;
+        }
         .app-sidebar .nav-link.nav-link--live-pulse,
-        .app-sidebar .nav-link.nav-link--hot-pulse {
+        .app-sidebar .nav-link.nav-link--hot-pulse,
+        .app-sidebar .nav-link.nav-link--nudge-pulse {
             position: relative;
         }
         body.sidebar-collapsed:not(.sidebar-drawer-mode) .app-sidebar .nav-link.nav-link--live-pulse::after {
@@ -640,14 +652,33 @@
             border-radius: 50%;
             background: var(--accent-orange);
         }
+        body.sidebar-collapsed:not(.sidebar-drawer-mode) .app-sidebar .nav-link.nav-link--nudge-pulse::after {
+            content: '';
+            position: absolute;
+            top: 0.4rem;
+            right: 0.4rem;
+            width: 0.4rem;
+            height: 0.4rem;
+            border-radius: 50%;
+            background: #c0392b;
+            box-shadow: 0 0 0 0 rgba(192, 57, 43, 0.45);
+            animation: shg-nav-nudge-ping 1.9s ease-out infinite;
+        }
         @keyframes shg-nav-live-ping {
             0% { box-shadow: 0 0 0 0 rgba(39, 174, 96, 0.45); }
             70% { box-shadow: 0 0 0 6px rgba(39, 174, 96, 0); }
             100% { box-shadow: 0 0 0 0 rgba(39, 174, 96, 0); }
         }
+        @keyframes shg-nav-nudge-ping {
+            0% { box-shadow: 0 0 0 0 rgba(192, 57, 43, 0.4); }
+            70% { box-shadow: 0 0 0 6px rgba(192, 57, 43, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(192, 57, 43, 0); }
+        }
         @media (prefers-reduced-motion: reduce) {
             .shg-nav-sticker--live,
-            body.sidebar-collapsed:not(.sidebar-drawer-mode) .app-sidebar .nav-link.nav-link--live-pulse::after {
+            .shg-nav-sticker--nudge,
+            body.sidebar-collapsed:not(.sidebar-drawer-mode) .app-sidebar .nav-link.nav-link--live-pulse::after,
+            body.sidebar-collapsed:not(.sidebar-drawer-mode) .app-sidebar .nav-link.nav-link--nudge-pulse::after {
                 animation: none;
             }
         }
@@ -1475,15 +1506,15 @@
                 {# —— Attendance (expandable, same pattern as Members) —— #}
                 {% if can_view_attendance or user.is_superuser %}
                 <button type="button"
-                        class="nav-link nav-group-toggle {% if request.resolver_match.view_name == 'members:attendance' or request.resolver_match.view_name == 'members:attendance_live' or request.resolver_match.view_name == 'members:attendance_leaders' or request.resolver_match.view_name == 'members:attendance_streaks' or request.resolver_match.view_name == 'members:attendance_mark' or request.resolver_match.view_name == 'members:unmapped_punches' %}active{% endif %}"
+                        class="nav-link nav-group-toggle {% if request.resolver_match.view_name == 'members:attendance' or request.resolver_match.view_name == 'members:attendance_live' or request.resolver_match.view_name == 'members:attendance_leaders' or request.resolver_match.view_name == 'members:attendance_followup' or request.resolver_match.view_name == 'members:attendance_streaks' or request.resolver_match.view_name == 'members:attendance_mark' or request.resolver_match.view_name == 'members:unmapped_punches' %}active{% endif %}"
                         data-bs-toggle="collapse"
                         data-bs-target="#navAttendanceGroup"
-                        aria-expanded="{% if request.resolver_match.view_name == 'members:attendance' or request.resolver_match.view_name == 'members:attendance_live' or request.resolver_match.view_name == 'members:attendance_leaders' or request.resolver_match.view_name == 'members:attendance_streaks' or request.resolver_match.view_name == 'members:attendance_mark' or request.resolver_match.view_name == 'members:unmapped_punches' %}true{% else %}false{% endif %}"
+                        aria-expanded="{% if request.resolver_match.view_name == 'members:attendance' or request.resolver_match.view_name == 'members:attendance_live' or request.resolver_match.view_name == 'members:attendance_leaders' or request.resolver_match.view_name == 'members:attendance_followup' or request.resolver_match.view_name == 'members:attendance_streaks' or request.resolver_match.view_name == 'members:attendance_mark' or request.resolver_match.view_name == 'members:unmapped_punches' %}true{% else %}false{% endif %}"
                         aria-controls="navAttendanceGroup">
                     <i class="fas fa-clipboard-check"></i> <span>Attendance</span>
                     <i class="fas fa-chevron-down nav-chevron"></i>
                 </button>
-                <div class="collapse {% if request.resolver_match.view_name == 'members:attendance' or request.resolver_match.view_name == 'members:attendance_live' or request.resolver_match.view_name == 'members:attendance_leaders' or request.resolver_match.view_name == 'members:attendance_streaks' or request.resolver_match.view_name == 'members:attendance_mark' or request.resolver_match.view_name == 'members:unmapped_punches' %}show{% endif %}" id="navAttendanceGroup" data-nav-group="attendance" data-nav-default-open="1">
+                <div class="collapse {% if request.resolver_match.view_name == 'members:attendance' or request.resolver_match.view_name == 'members:attendance_live' or request.resolver_match.view_name == 'members:attendance_leaders' or request.resolver_match.view_name == 'members:attendance_followup' or request.resolver_match.view_name == 'members:attendance_streaks' or request.resolver_match.view_name == 'members:attendance_mark' or request.resolver_match.view_name == 'members:unmapped_punches' %}show{% endif %}" id="navAttendanceGroup" data-nav-group="attendance" data-nav-default-open="1">
                     <nav class="nav flex-column gap-1">
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:attendance' %}active{% endif %}" href="{% url 'members:attendance' %}">
                             <i class="fas fa-th-large"></i> <span>Overview</span>
@@ -1495,6 +1526,10 @@
                         <a class="nav-link nav-link--hot-pulse {% if request.resolver_match.view_name == 'members:attendance_leaders' or request.resolver_match.view_name == 'members:attendance_streaks' %}active{% endif %}" href="{% url 'members:attendance_leaders' %}">
                             <i class="fas fa-trophy"></i>
                             <span>Leaders <span class="shg-nav-sticker shg-nav-sticker--hot" aria-hidden="true"><i class="fas fa-fire" aria-hidden="true"></i> Hot</span></span>
+                        </a>
+                        <a class="nav-link nav-link--nudge-pulse {% if request.resolver_match.view_name == 'members:attendance_followup' %}active{% endif %}" href="{% url 'members:attendance_followup' %}">
+                            <i class="fas fa-user-clock"></i>
+                            <span>Need follow-up <span class="shg-nav-sticker shg-nav-sticker--nudge" aria-hidden="true"><i class="fas fa-clock" aria-hidden="true"></i> Nudge</span></span>
                         </a>
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:unmapped_punches' %}active{% endif %}" href="{% url 'members:unmapped_punches' %}">
                             <i class="fas fa-fingerprint"></i> <span>Unlinked check-ins</span>
@@ -1640,19 +1675,22 @@
                 {# —— Setting —— only if at least one child would show #}
                 {% if can_gym_settings or can_view_crm or can_view_audit %}
                 <button type="button"
-                        class="nav-link nav-group-toggle {% if request.resolver_match.view_name == 'members:device_list' or request.resolver_match.view_name == 'members:gym_details_settings' or request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' or request.resolver_match.view_name == 'crm:settings' or request.resolver_match.view_name == 'members:audit_dashboard' or request.resolver_match.view_name == 'members:audit_log' or request.resolver_match.view_name == 'members:activity_log' or request.resolver_match.view_name == 'members:security_settings' or request.resolver_match.view_name == 'members:membership_settings' or request.resolver_match.view_name == 'members:tax_invoice_settings' %}active{% endif %}"
+                        class="nav-link nav-group-toggle {% if request.resolver_match.view_name == 'members:device_list' or request.resolver_match.view_name == 'members:sms_settings' or request.resolver_match.view_name == 'members:gym_details_settings' or request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' or request.resolver_match.view_name == 'crm:settings' or request.resolver_match.view_name == 'members:audit_dashboard' or request.resolver_match.view_name == 'members:audit_log' or request.resolver_match.view_name == 'members:activity_log' or request.resolver_match.view_name == 'members:security_settings' or request.resolver_match.view_name == 'members:membership_settings' or request.resolver_match.view_name == 'members:tax_invoice_settings' %}active{% endif %}"
                         data-bs-toggle="collapse"
                         data-bs-target="#navSettingGroup"
-                        aria-expanded="{% if request.resolver_match.view_name == 'members:device_list' or request.resolver_match.view_name == 'members:gym_details_settings' or request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' or request.resolver_match.view_name == 'crm:settings' or request.resolver_match.view_name == 'members:audit_dashboard' or request.resolver_match.view_name == 'members:audit_log' or request.resolver_match.view_name == 'members:activity_log' or request.resolver_match.view_name == 'members:security_settings' or request.resolver_match.view_name == 'members:membership_settings' or request.resolver_match.view_name == 'members:tax_invoice_settings' %}true{% else %}false{% endif %}"
+                        aria-expanded="{% if request.resolver_match.view_name == 'members:device_list' or request.resolver_match.view_name == 'members:sms_settings' or request.resolver_match.view_name == 'members:gym_details_settings' or request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' or request.resolver_match.view_name == 'crm:settings' or request.resolver_match.view_name == 'members:audit_dashboard' or request.resolver_match.view_name == 'members:audit_log' or request.resolver_match.view_name == 'members:activity_log' or request.resolver_match.view_name == 'members:security_settings' or request.resolver_match.view_name == 'members:membership_settings' or request.resolver_match.view_name == 'members:tax_invoice_settings' %}true{% else %}false{% endif %}"
                         aria-controls="navSettingGroup">
                     <i class="fas fa-cog"></i> <span>Setting</span>
                     <i class="fas fa-chevron-down nav-chevron"></i>
                 </button>
-                <div class="collapse {% if request.resolver_match.view_name == 'members:device_list' or request.resolver_match.view_name == 'members:gym_details_settings' or request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' or request.resolver_match.view_name == 'crm:settings' or request.resolver_match.view_name == 'members:audit_dashboard' or request.resolver_match.view_name == 'members:audit_log' or request.resolver_match.view_name == 'members:activity_log' or request.resolver_match.view_name == 'members:security_settings' or request.resolver_match.view_name == 'members:membership_settings' or request.resolver_match.view_name == 'members:tax_invoice_settings' %}show{% endif %}" id="navSettingGroup" data-nav-group="setting">
+                <div class="collapse {% if request.resolver_match.view_name == 'members:device_list' or request.resolver_match.view_name == 'members:sms_settings' or request.resolver_match.view_name == 'members:gym_details_settings' or request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' or request.resolver_match.view_name == 'crm:settings' or request.resolver_match.view_name == 'members:audit_dashboard' or request.resolver_match.view_name == 'members:audit_log' or request.resolver_match.view_name == 'members:activity_log' or request.resolver_match.view_name == 'members:security_settings' or request.resolver_match.view_name == 'members:membership_settings' or request.resolver_match.view_name == 'members:tax_invoice_settings' %}show{% endif %}" id="navSettingGroup" data-nav-group="setting">
                     <nav class="nav flex-column gap-1">
                         {% if can_gym_settings %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:device_list' %}active{% endif %}" href="{% url 'members:device_list' %}">
                             <i class="fas fa-fingerprint"></i> <span>Door access</span>
+                        </a>
+                        <a class="nav-link {% if request.resolver_match.view_name == 'members:sms_settings' %}active{% endif %}" href="{% url 'members:sms_settings' %}">
+                            <i class="fas fa-sms"></i> <span>SMS settings</span>
                         </a>
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:gym_details_settings' %}active{% endif %}" href="{% url 'members:gym_details_settings' %}">
                             <i class="fas fa-info-circle"></i> <span>Gym Details</span>

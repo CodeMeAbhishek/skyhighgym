@@ -1,0 +1,154 @@
+{% extends 'base.html' %}
+{% block title %}SMS settings | {{ gym.short_name }}{% endblock %}
+{% block content %}
+<div class="shg-page-header">
+    <div class="min-w-0">
+        <h1 class="shg-page-header__title">
+            <i class="fas fa-sms me-2" aria-hidden="true"></i>SMS settings
+        </h1>
+        <p class="shg-page-header__sub mb-1">
+            Gym Android phone gateway (TextBee). Master switch and message events stay elsewhere.
+        </p>
+        <p class="small mb-0 {% if textbee_configured %}text-success{% else %}text-muted{% endif %}">
+            {% if textbee_configured %}
+            API key configured · {{ textbee_base_url }}
+            {% else %}
+            API key not set — add TEXTBEE_API_KEY (and TEXTBEE_BASE_URL) on the server.
+            {% endif %}
+        </p>
+    </div>
+    <div class="shg-page-header__actions">
+        <a href="{% url 'members:report_messages' %}" class="btn btn-sm btn-outline-secondary">
+            <i class="fas fa-comment-dots" aria-hidden="true"></i> SMS Report
+        </a>
+        <a href="{% url 'members:gym_configuration_settings' %}" class="btn btn-sm btn-outline-secondary">
+            <i class="fas fa-cog" aria-hidden="true"></i> Configuration
+        </a>
+    </div>
+</div>
+
+<div class="card shadow-sm border-0 mb-3" style="max-width: 920px;">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h6 mb-0 text-light">
+            <i class="fas fa-broadcast-tower me-1" aria-hidden="true"></i>Gateway status
+        </h2>
+        {% if not profile.allow_sms %}
+        <span class="badge bg-warning text-dark">SMS off — turn on in <a class="text-dark" href="{% url 'members:gym_configuration_settings' %}">Configuration</a></span>
+        {% else %}
+        <span class="badge bg-success">Allow SMS on</span>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        <p class="small text-muted mb-3">
+            Master switch: <a href="{% url 'members:gym_configuration_settings' %}">Allow SMS</a>.
+            Which events fire: <a href="{% url 'members:gym_details_settings' %}">Gym Details</a> notifications.
+            Credentials stay in server env (not edited here).
+        </p>
+        <dl class="row small mb-0">
+            <dt class="col-sm-3 text-muted">API host</dt>
+            <dd class="col-sm-9"><code>{{ textbee_base_url }}</code></dd>
+            <dt class="col-sm-3 text-muted">API key</dt>
+            <dd class="col-sm-9">{% if textbee_api_key_set %}Set{% else %}Missing{% endif %}</dd>
+            <dt class="col-sm-3 text-muted">Env device id</dt>
+            <dd class="col-sm-9">{% if textbee_env_device_id %}<code>{{ textbee_env_device_id }}</code>{% else %}<span class="text-muted">None (uses default phone)</span>{% endif %}</dd>
+            <dt class="col-sm-3 text-muted">Linked phones</dt>
+            <dd class="col-sm-9">{{ textbee_devices|length }}</dd>
+        </dl>
+    </div>
+</div>
+
+<div class="card shadow-sm border-0 mb-3" style="max-width: 920px;">
+    <div class="card-header">
+        <h2 class="h6 mb-0 text-light">
+            <i class="fas fa-mobile-alt me-1" aria-hidden="true"></i>Phones
+        </h2>
+    </div>
+    <div class="card-body p-0">
+        {% if textbee_devices_error %}
+        <p class="text-danger small mb-0 p-3">{{ textbee_devices_error }}</p>
+        {% elif not textbee_configured %}
+        <p class="text-muted small mb-0 p-3">Connect an API key to list phones.</p>
+        {% elif not textbee_devices %}
+        <p class="text-muted small mb-0 p-3">No phone linked yet. Install the TextBee APK and pair below.</p>
+        {% else %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Model</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Battery</th>
+                        <th scope="col">Last seen</th>
+                        <th scope="col">Id</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in textbee_devices %}
+                    <tr>
+                        <td>
+                            {{ d.name }}
+                            {% if d.is_default %}<span class="badge bg-primary ms-1">Default</span>{% endif %}
+                        </td>
+                        <td class="small text-muted">{{ d.brand }} {{ d.model }}</td>
+                        <td>
+                            {% if d.enabled %}
+                            <span class="badge bg-success">On</span>
+                            {% else %}
+                            <span class="badge bg-secondary">Off</span>
+                            {% endif %}
+                        </td>
+                        <td>{% if d.battery is not None %}{{ d.battery }}%{% else %}—{% endif %}</td>
+                        <td class="small text-muted">{{ d.last_seen|default:"—" }}</td>
+                        <td class="small"><code>{{ d.id }}</code></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card shadow-sm border-0 mb-3" style="max-width: 920px;">
+    <div class="card-header">
+        <h2 class="h6 mb-0 text-light">
+            <i class="fas fa-link me-1" aria-hidden="true"></i>Pair Android phone
+        </h2>
+    </div>
+    <div class="card-body">
+        <ol class="small text-muted mb-3">
+            <li>Install the Sky High TextBee APK (API host <code>sms.skyhighgym.fitness</code>).</li>
+            <li>Grant SMS / phone permissions and keep a working SIM in the phone.</li>
+            <li><strong>Preferred:</strong> paste the server <code>TEXTBEE_API_KEY</code> in the app settings, then wait for heartbeat here.</li>
+            <li><strong>Or:</strong> start sign-in on the phone, enter the pairing code below (needs <code>TEXTBEE_EMAIL</code> + <code>TEXTBEE_PASSWORD</code> on the server).</li>
+        </ol>
+        {% if textbee_can_approve %}
+        <form method="post" class="js-busy-on-submit row g-2 align-items-end" novalidate>
+            {% csrf_token %}
+            <input type="hidden" name="form" value="sms_device_link">
+            <div class="col-sm-4">
+                <label class="form-label small fw-semibold mb-1" for="pairing_code">Pairing code</label>
+                <input type="text" class="form-control form-control-sm" id="pairing_code" name="pairing_code"
+                       autocomplete="off" placeholder="e.g. ABCD-1234" required>
+            </div>
+            <div class="col-sm-4">
+                <label class="form-label small fw-semibold mb-1" for="device_name">Phone name (optional)</label>
+                <input type="text" class="form-control form-control-sm" id="device_name" name="device_name"
+                       maxlength="60" placeholder="Gym SMS phone">
+            </div>
+            <div class="col-sm-4">
+                <button type="submit" class="btn btn-sm btn-primary">
+                    <i class="fas fa-check" aria-hidden="true"></i> Approve link
+                </button>
+            </div>
+        </form>
+        {% else %}
+        <p class="small text-muted mb-0">
+            Pairing-code approve is unavailable until <code>TEXTBEE_EMAIL</code> and <code>TEXTBEE_PASSWORD</code>
+            are set on the server. Use API-key paste in the app instead.
+        </p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

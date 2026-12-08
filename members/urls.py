@@ -99,7 +99,8 @@ from .coupon_views import (
 )
 from .ops_list_views import (
     membership_list, device_list, device_create, device_edit, device_roster, device_roster_refresh,
-    device_resend_punches, device_push_all, cron_block_expired,
+    device_resend_punches, device_push_all, cron_block_expired, cron_expiry_reminders,
+    sms_settings,
 )
 from .staff_views import (
     access_control,
@@ -158,6 +159,7 @@ urlpatterns = [
     path('diet-plans/', diet_plan_hub, name='diet_plan_list'),
     path('membership-analytics/', membership_analytics, name='membership_analytics'),
     path('devices/', device_list, name='device_list'),
+    path('sms-settings/', sms_settings, name='sms_settings'),
     path('devices/add/', device_create, name='device_create'),
     path('devices/<int:pk>/edit/', device_edit, name='device_edit'),
     path('devices/<int:pk>/roster/', device_roster, name='device_roster'),
@@ -165,6 +167,11 @@ urlpatterns = [
     path('devices/<int:pk>/resend-punches/', device_resend_punches, name='device_resend_punches'),
     path('devices/<int:pk>/push-all/', device_push_all, name='device_push_all'),
     path('internal/cron/<str:token>/block-expired/', cron_block_expired, name='cron_block_expired'),
+    path(
+        'internal/cron/<str:token>/expiry-reminders/',
+        cron_expiry_reminders,
+        name='cron_expiry_reminders',
+    ),
     path('expenses/', expense_list, name='expense_list'),
     path('expenses/add/', expense_add, name='expense_add'),
     path('expenses/<int:pk>/edit/', expense_edit, name='expense_edit'),

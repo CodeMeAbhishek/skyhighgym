@@ -1,28 +1,33 @@
 """
-TextBee (https://textbee.dev) — Android SIM SMS gateway client.
+TextBee Android SIM SMS gateway client.
 
-Hosted API: POST https://api.textbee.dev/api/v1/gateway/send-sms
+Default hosted API: https://api.textbee.dev
+Self-host: set TEXTBEE_BASE_URL (e.g. https://sms.skyhighgym.fitness).
+
 Auth header: x-api-key
 
 Env:
-  TEXTBEE_API_KEY   — dashboard API key (required to send)
+  TEXTBEE_API_KEY   — API key (required to send / list devices)
+  TEXTBEE_BASE_URL  — optional origin; empty → api.textbee.dev
   TEXTBEE_DEVICE_ID — optional; omit to use default / latest heartbeat device
   TEXTBEE_TIMEOUT   — HTTP timeout seconds (default 30)
+  TEXTBEE_EMAIL / TEXTBEE_PASSWORD — optional; only for device-link approve (JWT)
 """
 
 from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urljoin
 
 import requests
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
-TEXTBEE_SEND_URL = 'https://api.textbee.dev/api/v1/gateway/send-sms'
+_DEFAULT_ORIGIN = 'https://api.textbee.dev'
 
 
 @dataclass
@@ -33,8 +38,53 @@ class TextBeeResult:
     raw: dict[str, Any] | None = None
 
 
+@dataclass
+class TextBeeDevice:
+    id: str
+    name: str = ''
+    brand: str = ''
+    model: str = ''
+    enabled: bool = True
+    is_default: bool = False
+    battery: int | None = None
+    last_seen: str = ''
+    raw: dict[str, Any] = field(default_factory=dict)
+
+
 def textbee_configured() -> bool:
     return bool((getattr(settings, 'TEXTBEE_API_KEY', '') or '').strip())
+
+
+def textbee_base_url() -> str:
+    raw = (getattr(settings, 'TEXTBEE_BASE_URL', '') or '').strip().rstrip('/')
+    return raw or _DEFAULT_ORIGIN
+
+
+def textbee_api_v1(path: str) -> str:
+    """Build absolute /api/v1/... URL under the configured origin."""
+    base = textbee_base_url()
+    p = path if path.startswith('/') else f'/{path}'
+    if not p.startswith('/api/'):
+        p = f'/api/v1{p}'
+    return urljoin(base + '/', p.lstrip('/'))
+
+
+def _api_headers(*, api_key: bool = True, bearer: str | None = None) -> dict[str, str]:
+    headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+    }
+    if bearer:
+        headers['Authorization'] = f'Bearer {bearer}'
+    elif api_key:
+        key = (getattr(settings, 'TEXTBEE_API_KEY', '') or '').strip()
+        if key:
+            headers['x-api-key'] = key
+    return headers
+
+
+def _timeout() -> int:
+    return int(getattr(settings, 'TEXTBEE_TIMEOUT', 30) or 30)
 
 
 def normalize_e164(phone: str, *, default_cc: str = '91') -> str:
@@ -66,7 +116,7 @@ def send_sms(
     if not textbee_configured():
         return TextBeeResult(
             ok=False,
-            message='TEXTBEE_API_KEY is not set. Add it to .env after creating a key at textbee.dev.',
+            message='TEXTBEE_API_KEY is not set. Add it to .env after creating a gateway key.',
         )
 
     if isinstance(recipients, str):
@@ -91,19 +141,12 @@ def send_sms(
     if did:
         payload['deviceId'] = did
 
-    headers = {
-        'x-api-key': settings.TEXTBEE_API_KEY.strip(),
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-    }
-    timeout = int(getattr(settings, 'TEXTBEE_TIMEOUT', 30) or 30)
-
     try:
         resp = requests.post(
-            TEXTBEE_SEND_URL,
+            textbee_api_v1('/gateway/send-sms'),
             json=payload,
-            headers=headers,
-            timeout=timeout,
+            headers=_api_headers(),
+            timeout=_timeout(),
         )
     except requests.RequestException as exc:
         logger.exception('TextBee request failed')
@@ -130,21 +173,226 @@ def send_sms(
             or resp.text
             or f'HTTP {resp.status_code}'
         )
+        if isinstance(err, dict):
+            err = err.get('message') or err.get('error') or str(err)
         return TextBeeResult(
             ok=False,
             message=str(err)[:500],
             raw=data if isinstance(data, dict) else None,
         )
 
+    # Prefer nested data when present
+    payload_data = data.get('data') if isinstance(data.get('data'), dict) else data
     batch_id = str(
-        data.get('smsBatchId')
+        (payload_data or {}).get('smsBatchId')
+        or (payload_data or {}).get('batchId')
+        or (payload_data or {}).get('id')
+        or data.get('smsBatchId')
         or data.get('batchId')
         or data.get('id')
         or ''
     )
     return TextBeeResult(
         ok=True,
-        message='Accepted by TextBee (check phone + delivery status in dashboard).',
+        message='Accepted by TextBee (check phone + delivery status).',
         batch_id=batch_id,
         raw=data if isinstance(data, dict) else None,
     )
+
+
+def _parse_device(row: dict[str, Any]) -> TextBeeDevice:
+    did = str(row.get('_id') or row.get('id') or '')
+    battery = row.get('batteryPercentage')
+    if battery is None:
+        battery = row.get('battery')
+    try:
+        battery_i = int(battery) if battery is not None else None
+    except (TypeError, ValueError):
+        battery_i = None
+    last = (
+        row.get('lastSeenAt')
+        or row.get('updatedAt')
+        or row.get('lastHeartbeatAt')
+        or ''
+    )
+    if hasattr(last, 'isoformat'):
+        last = last.isoformat()
+    return TextBeeDevice(
+        id=did,
+        name=str(row.get('name') or row.get('model') or 'Phone'),
+        brand=str(row.get('brand') or ''),
+        model=str(row.get('model') or ''),
+        enabled=bool(row.get('enabled', True)),
+        is_default=bool(row.get('isDefault') or row.get('default') or False),
+        battery=battery_i,
+        last_seen=str(last or ''),
+        raw=row,
+    )
+
+
+def list_devices() -> tuple[list[TextBeeDevice], str]:
+    """
+    GET /gateway/devices. Returns (devices, error_message).
+    error_message empty on success.
+    """
+    if not textbee_configured():
+        return [], 'TEXTBEE_API_KEY is not set.'
+    try:
+        resp = requests.get(
+            textbee_api_v1('/gateway/devices'),
+            headers=_api_headers(),
+            timeout=_timeout(),
+        )
+    except requests.RequestException as exc:
+        logger.exception('TextBee list_devices failed')
+        return [], f'Network error: {exc}'
+
+    try:
+        data = resp.json() if resp.content else {}
+    except ValueError:
+        return [], f'Bad response HTTP {resp.status_code}'
+
+    if resp.status_code >= 400:
+        err = data.get('message') or data.get('error') or f'HTTP {resp.status_code}'
+        if isinstance(err, dict):
+            err = err.get('message') or str(err)
+        return [], str(err)[:500]
+
+    rows = data.get('data') if isinstance(data, dict) else None
+    if rows is None:
+        rows = data if isinstance(data, list) else []
+    if isinstance(rows, dict):
+        rows = rows.get('devices') or rows.get('items') or []
+    if not isinstance(rows, list):
+        rows = []
+    return [_parse_device(r) for r in rows if isinstance(r, dict)], ''
+
+
+def dashboard_login() -> tuple[str, str]:
+    """
+    Login with TEXTBEE_EMAIL + TEXTBEE_PASSWORD for device-link JWT flows.
+    Returns (access_token, error).
+    """
+    email = (getattr(settings, 'TEXTBEE_EMAIL', '') or '').strip()
+    password = (getattr(settings, 'TEXTBEE_PASSWORD', '') or '').strip()
+    if not email or not password:
+        return '', 'Set TEXTBEE_EMAIL and TEXTBEE_PASSWORD to approve phone pairing codes.'
+    try:
+        resp = requests.post(
+            textbee_api_v1('/auth/login'),
+            json={
+                'email': email,
+                'password': password,
+                'turnstileToken': 'XXXX.DUMMY.TOKEN.XXXX',
+            },
+            headers=_api_headers(api_key=False),
+            timeout=_timeout(),
+        )
+    except requests.RequestException as exc:
+        return '', f'Network error: {exc}'
+    try:
+        data = resp.json() if resp.content else {}
+    except ValueError:
+        return '', f'Bad login response HTTP {resp.status_code}'
+    if resp.status_code >= 400:
+        err = data.get('message') or data.get('error') or f'HTTP {resp.status_code}'
+        if isinstance(err, dict):
+            err = err.get('message') or str(err)
+        return '', str(err)[:500]
+    token = ''
+    if isinstance(data.get('data'), dict):
+        token = str(data['data'].get('accessToken') or '')
+    token = token or str(data.get('accessToken') or '')
+    if not token:
+        return '', 'Login succeeded but no access token returned.'
+    return token, ''
+
+
+def lookup_device_link(code: str) -> tuple[dict[str, Any] | None, str]:
+    """GET /auth/device-links/:code with dashboard JWT."""
+    token, err = dashboard_login()
+    if err:
+        return None, err
+    clean = re.sub(r'[^A-Za-z0-9]', '', (code or '').strip())
+    if len(clean) < 4:
+        return None, 'Enter the pairing code shown on the phone.'
+    try:
+        resp = requests.get(
+            textbee_api_v1(f'/auth/device-links/{clean}'),
+            headers=_api_headers(api_key=False, bearer=token),
+            timeout=_timeout(),
+        )
+    except requests.RequestException as exc:
+        return None, f'Network error: {exc}'
+    try:
+        data = resp.json() if resp.content else {}
+    except ValueError:
+        return None, f'Bad response HTTP {resp.status_code}'
+    if resp.status_code >= 400:
+        err = data.get('message') or data.get('error') or f'HTTP {resp.status_code}'
+        if isinstance(err, dict):
+            err = err.get('message') or str(err)
+        return None, str(err)[:500]
+    payload = data.get('data') if isinstance(data.get('data'), dict) else data
+    return (payload if isinstance(payload, dict) else {}), ''
+
+
+def _device_link_code_parts(code: str) -> tuple[str, str]:
+    """
+    Return (path_code, typed_code).
+    Path uses alphanumerics only; typedCode must match the app display (often ABCD-1234).
+    """
+    raw = (code or '').strip().upper()
+    clean = re.sub(r'[^A-Za-z0-9]', '', raw)
+    if not clean:
+        return '', ''
+    # Prefer user typing (with hyphen); else format 8-char codes as XXXX-XXXX.
+    if re.fullmatch(r'[A-Z0-9]{4}-[A-Z0-9]{4}', raw):
+        typed = raw
+    elif len(clean) == 8:
+        typed = f'{clean[:4]}-{clean[4:]}'
+    else:
+        typed = raw or clean
+    return clean, typed
+
+
+def approve_device_link(
+    code: str,
+    *,
+    name: str = '',
+    make_default: bool = True,
+) -> tuple[bool, str]:
+    """POST /auth/device-links/:code/approve action=new."""
+    token, err = dashboard_login()
+    if err:
+        return False, err
+    clean, typed = _device_link_code_parts(code)
+    if len(clean) < 4:
+        return False, 'Enter the pairing code shown on the phone.'
+    body: dict[str, Any] = {'action': 'new', 'makeDefault': bool(make_default)}
+    if (name or '').strip():
+        body['name'] = name.strip()[:60]
+    body['typedCode'] = typed
+    try:
+        resp = requests.post(
+            textbee_api_v1(f'/auth/device-links/{clean}/approve'),
+            json=body,
+            headers=_api_headers(api_key=False, bearer=token),
+            timeout=_timeout(),
+        )
+    except requests.RequestException as exc:
+        return False, f'Network error: {exc}'
+    try:
+        data = resp.json() if resp.content else {}
+    except ValueError:
+        return False, f'Bad response HTTP {resp.status_code}'
+    if resp.status_code >= 400:
+        err = data.get('message') or data.get('error') or f'HTTP {resp.status_code}'
+        if isinstance(err, dict):
+            err = err.get('message') or str(err)
+        return False, str(err)[:500]
+    return True, 'Phone linked.'
+
+
+# Back-compat for older imports/tests
+TEXTBEE_SEND_URL = f'{_DEFAULT_ORIGIN}/api/v1/gateway/send-sms'

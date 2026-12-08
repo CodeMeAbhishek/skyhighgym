@@ -298,7 +298,7 @@ def device_roster_refresh(request, pk):
 @login_required
 @require_POST
 def device_resend_punches(request, pk):
-    """Ask the reader to re-send the last 24 h of punches (recovers punches missed during an outage)."""
+    """Ask the reader to re-send the last 30 days of punches (recovers missed / historical ATTLOG)."""
     _require_device_staff(request.user)
     from django.contrib import messages
     from django.shortcuts import get_object_or_404, redirect
@@ -306,11 +306,11 @@ def device_resend_punches(request, pk):
     from members.utils.device_access import request_punch_reupload
 
     device = get_object_or_404(Device, pk=pk)
-    request_punch_reupload(device, hours=24)
+    request_punch_reupload(device, days=30)
     messages.success(
         request,
-        f'Asked {device.name or device.serial_number} to re-send the last 24 hours of punches. '
-        'Punches already recorded are skipped.',
+        f'Asked {device.name or device.serial_number} to re-send the last 30 days of punches. '
+        'Punches already recorded are skipped. Keep the reader online while it uploads.',
     )
     return redirect('members:device_list')
 
@@ -439,3 +439,77 @@ def cron_block_expired(request, token):
         'reconcile_blocked': reconcile['blocked'],
         'reconcile_missing': reconcile['missing'],
     })
+
+
+@csrf_exempt
+@require_POST
+def cron_expiry_reminders(request, token):
+    """
+    Daily webhook (Supabase pg_cron) for membership due SMS (15/7/1) + birthday notify.
+    Token must match CRON_SECRET_TOKEN. Does not send owner digest email (use manage.py for that).
+    """
+    expected = getattr(settings, 'CRON_SECRET_TOKEN', '') or ''
+    if not expected or token != expected:
+        return HttpResponseForbidden('Invalid token')
+
+    from members.utils.member_notify import run_birthday_sms, run_due_sms
+
+    due = run_due_sms()
+    birthday = run_birthday_sms()
+    return JsonResponse({
+        'ok': True,
+        'due': due,
+        'birthday': birthday,
+    })
+
+
+@login_required
+def sms_settings(request):
+    """Gateway hub for TextBee SMS phone (Door-access shape; masters stay on Configuration)."""
+    _require_device_staff(request.user)
+
+    from django.conf import settings as dj_settings
+    from django.contrib import messages
+    from django.shortcuts import redirect
+
+    from members.models import GymProfileSettings
+    from members.utils import textbee as textbee_client
+
+    profile = GymProfileSettings.load()
+
+    if request.method == 'POST' and request.POST.get('form') == 'sms_device_link':
+        code = (request.POST.get('pairing_code') or '').strip()
+        name = (request.POST.get('device_name') or '').strip()
+        ok, msg = textbee_client.approve_device_link(code, name=name, make_default=True)
+        if ok:
+            messages.success(request, msg)
+        else:
+            messages.error(request, msg)
+        return redirect('members:sms_settings')
+
+    devices, devices_error = [], ''
+    if textbee_client.textbee_configured():
+        devices, devices_error = textbee_client.list_devices()
+
+    configured = textbee_client.textbee_configured()
+    base_url = textbee_client.textbee_base_url()
+    env_device_id = (getattr(dj_settings, 'TEXTBEE_DEVICE_ID', '') or '').strip()
+    can_approve = bool(
+        (getattr(dj_settings, 'TEXTBEE_EMAIL', '') or '').strip()
+        and (getattr(dj_settings, 'TEXTBEE_PASSWORD', '') or '').strip()
+    )
+
+    return render(
+        request,
+        'members/sms_settings.html',
+        {
+            'profile': profile,
+            'textbee_configured': configured,
+            'textbee_base_url': base_url,
+            'textbee_devices': devices,
+            'textbee_devices_error': devices_error,
+            'textbee_env_device_id': env_device_id,
+            'textbee_can_approve': can_approve,
+            'textbee_api_key_set': configured,
+        },
+    )

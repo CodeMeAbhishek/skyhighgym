@@ -518,8 +518,17 @@ def schedule_notify_after_sale(
     return {'queued': True, 'ref_key': ref_key, 'kind': kind}
 
 
-def run_due_sms(*, days_before: int = 7) -> dict[str, int]:
-    """One TextBee due SMS for memberships ending in exactly ``days_before`` days."""
+# Client requirement: membership expiry SMS at these exact offsets before end_date.
+DUE_SMS_DAYS_BEFORE = (15, 7, 1)
+
+
+def run_due_sms(*, days_before: int | tuple[int, ...] | list[int] | None = None) -> dict[str, int]:
+    """
+    TextBee due SMS for memberships ending in exactly N days.
+
+    Default ``days_before`` is ``DUE_SMS_DAYS_BEFORE`` (15, 7, 1).
+    Each stage uses its own ``ref_key`` so all three can send once per membership.
+    """
     from datetime import timedelta
 
     from members.models import MemberMembership
@@ -531,51 +540,60 @@ def run_due_sms(*, days_before: int = 7) -> dict[str, int]:
         result['skipped'] = -1
         return result
 
+    if days_before is None:
+        offsets: tuple[int, ...] = DUE_SMS_DAYS_BEFORE
+    elif isinstance(days_before, int):
+        offsets = (days_before,)
+    else:
+        offsets = tuple(int(d) for d in days_before)
+
     today = timezone.localdate()
-    target = today + timedelta(days=days_before)
-    qs = (
-        MemberMembership.objects.filter(end_date=target)
-        .exclude(status=MemberMembership.STATUS_TRANSFERRED)
-        .select_related('member', 'package')
-    )
-    for membership in qs:
-        member = membership.member
-        ctx = context_from_sale(member, membership=membership)
-        ctx['DUE_DATE'] = ctx.get('END') or target.strftime('%d-%m-%Y')
-        ref = f'due:{membership.pk}:{target.isoformat()}'
-        res = send_member_sms(
-            member,
-            KIND_DUE,
-            context=ctx,
-            ref_key=ref,
-            membership=membership,
+    for days in offsets:
+        target = today + timedelta(days=days)
+        qs = (
+            MemberMembership.objects.filter(end_date=target)
+            .exclude(status=MemberMembership.STATUS_TRANSFERRED)
+            .select_related('member', 'package')
         )
-        if res.ok:
-            result['sent'] += 1
-            _record_notify(
-                member=member,
-                channel='sms',
-                kind=KIND_DUE,
-                status='sent',
+        for membership in qs:
+            member = membership.member
+            ctx = context_from_sale(member, membership=membership)
+            ctx['DUE_DATE'] = ctx.get('END') or target.strftime('%d-%m-%Y')
+            # Include days stage so 15 → 7 → 1 are not collapsed by MemberSmsLog uniq.
+            ref = f'due:{membership.pk}:{days}:{target.isoformat()}'
+            res = send_member_sms(
+                member,
+                KIND_DUE,
+                context=ctx,
                 ref_key=ref,
-                recipient=member.phone or '',
-                detail=res.batch_id or '',
-                membership_id=membership.pk,
+                membership=membership,
             )
-        elif res.skipped:
-            result['skipped'] += 1
-        else:
-            result['failed'] += 1
-            _record_notify(
-                member=member,
-                channel='sms',
-                kind=KIND_DUE,
-                status='failed',
-                ref_key=ref,
-                recipient=member.phone or '',
-                detail=getattr(res, 'reason', '') or 'failed',
-                membership_id=membership.pk,
-            )
+            if res.ok:
+                result['sent'] += 1
+                _record_notify(
+                    member=member,
+                    channel='sms',
+                    kind=KIND_DUE,
+                    status='sent',
+                    ref_key=ref,
+                    recipient=member.phone or '',
+                    detail=res.batch_id or '',
+                    membership_id=membership.pk,
+                )
+            elif res.skipped:
+                result['skipped'] += 1
+            else:
+                result['failed'] += 1
+                _record_notify(
+                    member=member,
+                    channel='sms',
+                    kind=KIND_DUE,
+                    status='failed',
+                    ref_key=ref,
+                    recipient=member.phone or '',
+                    detail=getattr(res, 'reason', '') or 'failed',
+                    membership_id=membership.pk,
+                )
     return result
 
 
@@ -670,13 +688,21 @@ def run_birthday_sms() -> dict[str, int]:
 
 def maybe_run_member_sms_daily() -> dict[str, Any]:
     """
-    Desk/login hook: due + birthday notify jobs.
+    Optional desk/EXE backup for due + birthday notify.
+    On Render (web), skip — production schedule is cron_expiry_reminders (pg_cron).
     Safe to call often; MemberSmsLog dedupes SMS.
     """
+    from django.conf import settings as dj_settings
+
     from members.utils.notify_gates import member_email_allowed, member_sms_allowed
 
     out: dict[str, Any] = {'due': {}, 'birthday': {}, 'skipped': False, 'reason': ''}
     try:
+        # Web app: login must not run the full due/birthday job (latency + retries).
+        if getattr(dj_settings, 'IS_ON_RENDER', False):
+            out['skipped'] = True
+            out['reason'] = 'render_uses_cron'
+            return out
         if (
             not member_sms_allowed('expiry')
             and not member_sms_allowed('birthday')
@@ -685,7 +711,7 @@ def maybe_run_member_sms_daily() -> dict[str, Any]:
             out['skipped'] = True
             out['reason'] = 'notify_gates_off'
             return out
-        out['due'] = run_due_sms(days_before=7)
+        out['due'] = run_due_sms()  # 15, 7, 1 days before expiry
         out['birthday'] = run_birthday_sms()
     except Exception:
         logger.exception('maybe_run_member_sms_daily failed')

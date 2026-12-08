@@ -14,21 +14,22 @@ from members.utils.notify_gates import member_email_allowed, owner_email_allowed
 
 class Command(BaseCommand):
     help = (
-        'Sends 7-day membership due email/SMS and birthday notify via notify_gates SSOT; '
-        'owner digest when owner_email_allowed(expiry).'
+        'Sends membership due SMS at 15/7/1 days before expiry, 7-day due email, '
+        'and birthday notify via notify_gates SSOT; owner digest when owner_email_allowed(expiry).'
     )
 
     def handle(self, *args, **options):
         today = timezone.now().date()
+        # Email digest still uses the 7-day window (SMS covers 15/7/1).
         target_expiry_date = today + timedelta(days=7)
         summary_lines = []
         summary_lines.append(f"Expiry Reminder Run - {today.strftime('%d-%m-%Y')}")
         summary_lines.append("======================================")
 
-        # ── Member due SMS (TextBee) ───────────────────────────────────────
-        sms_due = run_due_sms(days_before=7)
+        # ── Member due SMS (TextBee) — 15, 7, and 1 days before expiry ─────
+        sms_due = run_due_sms()
         summary_lines.append(
-            f"Due SMS: sent={sms_due.get('sent', 0)} skipped={sms_due.get('skipped', 0)} "
+            f"Due SMS (15/7/1): sent={sms_due.get('sent', 0)} skipped={sms_due.get('skipped', 0)} "
             f"failed={sms_due.get('failed', 0)}"
         )
         self.stdout.write(self.style.SUCCESS(f"Due SMS: {sms_due}"))
