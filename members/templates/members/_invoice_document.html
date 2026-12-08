@@ -82,6 +82,7 @@
     <div class="shg-inv__comment"{% if hide_comment %} hidden{% endif %}>Comment: <strong>{{ comments|linebreaksbr }}</strong></div>
     {% endif %}
 
+    <div class="shg-inv__table-scroll" role="region" aria-label="Invoice line items" tabindex="0">
     <table class="shg-inv__items">
         <caption class="visually-hidden">Invoice line items</caption>
         <thead>
@@ -121,6 +122,7 @@
             {% endif %}
         </tbody>
     </table>
+    </div>
 
     <table class="shg-inv__summary">
         <tr>
@@ -155,6 +157,7 @@
     {% if show_payment_log and payment_log %}
     <section class="shg-inv__paylog" aria-label="Payment log">
         <h2 class="shg-inv__paylog-title">Payment log</h2>
+        <div class="shg-inv__table-scroll" role="region" aria-label="Payment log" tabindex="0">
         <table class="shg-inv__paylog-table">
             <thead>
                 <tr>
@@ -181,6 +184,7 @@
                 {% endfor %}
             </tbody>
         </table>
+        </div>
     </section>
     {% endif %}
 

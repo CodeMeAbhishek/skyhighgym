@@ -1,7 +1,7 @@
 """
-On the dedicated invoice share host, only /i/… (and healthz) are public.
+On the dedicated invoice share host, only public invoice routes (+ assets) are open.
 
-Root and other paths get a bland 404 — never the staff login page.
+Root and other app paths get a bland 404 — never the staff login page.
 """
 from __future__ import annotations
 
@@ -18,6 +18,17 @@ _BLAND_404 = (
     '</body></html>'
 )
 
+# Static/CSS must load on invoice.* or the page has no stylesheet (MIME text/html 404).
+_ALLOWED_PREFIXES = ('/i/', '/static/')
+_ALLOWED_EXACT = frozenset({'/healthz', '/favicon.ico'})
+
+
+def _invoice_host_path_allowed(path: str) -> bool:
+    p = path or '/'
+    if p in _ALLOWED_EXACT:
+        return True
+    return any(p.startswith(prefix) for prefix in _ALLOWED_PREFIXES)
+
 
 class InvoiceShareHostMiddleware:
     def __init__(self, get_response):
@@ -33,8 +44,7 @@ class InvoiceShareHostMiddleware:
             except Exception:
                 req_host = ''
             if req_host == share_host:
-                path = request.path or '/'
-                if path == '/healthz' or path.startswith('/i/'):
+                if _invoice_host_path_allowed(request.path or '/'):
                     return self.get_response(request)
                 return HttpResponseNotFound(
                     _BLAND_404,

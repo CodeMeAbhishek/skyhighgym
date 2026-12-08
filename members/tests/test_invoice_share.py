@@ -121,6 +121,16 @@ class InvoiceShareTokenTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.content, b'ok')
 
+    def test_invoice_host_allows_static_not_bland_gate(self):
+        """CSS must not be blocked as HTML 404 (breaks phone layout)."""
+        resp = self.client.get(
+            '/static/shg_invoice.css',
+            HTTP_HOST='invoice.skyhighgym.fitness',
+        )
+        self.assertNotIn(b'Invoice links only', resp.content)
+        # Real file → 200 css; missing → 404 from WhiteNoise, still not login HTML
+        self.assertNotIn(b'password', resp.content.lower())
+
     def test_issue_refresh_reuses_active_token(self):
         url1 = issue_invoice_share_url(self.payment)
         url2 = issue_invoice_share_url(self.payment)
