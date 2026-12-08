@@ -187,6 +187,42 @@ def client_friendly(message):
     return text
 
 
+@register.filter(name='linkify_urls')
+def linkify_urls(text):
+    """
+    Escape SMS/report body text and turn http(s) URLs into clickable links
+    (new tab). Used on SMS Report Message column.
+    """
+    import re
+    from django.utils.html import escape
+    from django.utils.safestring import mark_safe
+
+    raw = str(text or '')
+    if not raw:
+        return ''
+    escaped = escape(raw)
+    # Match after escape — URLs are ASCII-safe; trailing punctuation trimmed lightly
+    pattern = re.compile(
+        r'(https?://[^\s<>&\"]+)',
+        re.IGNORECASE,
+    )
+
+    def _repl(match):
+        url = match.group(1)
+        # Strip common trailing punctuation that is not part of the URL
+        trail = ''
+        while url and url[-1] in '.,;:)]}>\'\"':
+            trail = url[-1] + trail
+            url = url[:-1]
+        if not url:
+            return match.group(0)
+        return (
+            f'<a href="{url}" target="_blank" rel="noopener noreferrer">{url}</a>{trail}'
+        )
+
+    return mark_safe(pattern.sub(_repl, escaped))
+
+
 @register.filter
 def friendly_permissions(permissions):
     """

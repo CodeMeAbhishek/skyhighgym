@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load members_extras %}
 
 {% block title %}SMS Report | {{ gym.short_name }}{% endblock %}
 
@@ -79,9 +80,9 @@
                 <tr>
                     <td class="text-nowrap">{{ r.sr_no|default:"—" }}</td>
                     <td class="text-nowrap">{{ r.phone|default:"—" }}</td>
-                    <td style="min-width: 16rem; max-width: 28rem; white-space: normal;">
+                    <td style="min-width: 16rem; max-width: 28rem; white-space: normal; overflow-wrap: anywhere;">
                         {% if r.message %}
-                        {{ r.message }}
+                        {{ r.message|linkify_urls }}
                         {% else %}
                         <span class="text-muted">{{ r.kind }}{% if r.detail %} · {{ r.detail }}{% endif %}</span>
                         {% endif %}

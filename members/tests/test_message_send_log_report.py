@@ -159,6 +159,32 @@ class MessageSendLogReportViewTests(TestCase):
         self.assertContains(resp, 'Connect with gym front desk for renewal')
         self.assertContains(resp, 'Delivered')
 
+    def test_report_message_urls_are_clickable_links(self):
+        invoice_url = (
+            'https://invoice.skyhighgym.fitness/i/5VwVLeIy5nsklrJZgsX4JFDZjz2FfmwdGjz58y2YPx4/'
+        )
+        body = (
+            'Dear Report UI Member, payment of Rs. 1500(Renew). '
+            f'Invoice: {invoice_url}'
+        )
+        MemberSmsLog.objects.create(
+            member=self.member,
+            kind=KIND_NEW,
+            ref_key='pay:link',
+            phone='+919900112233',
+            message=body,
+            batch_id='batch-link',
+        )
+        today = timezone.localdate()
+        resp = self.client.get(
+            reverse('members:report_messages'),
+            {'from': today.isoformat(), 'to': today.isoformat()},
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, f'href="{invoice_url}"')
+        self.assertContains(resp, 'target="_blank"')
+        self.assertContains(resp, 'rel="noopener noreferrer"')
+
     @patch('members.utils.member_sms.send_sms')
     def test_send_member_sms_then_visible_on_report(self, mock_send):
         from members.models import GymProfileSettings
