@@ -43,3 +43,15 @@ def member_sale_copy() -> dict[str, str]:
         'submit_loading': 'Renewing…',
         'submit_icon': 'fa-sync-alt',
     }
+
+
+def upgrade_sale_copy() -> dict[str, str]:
+    """Labels for membership_upgrade_form.html (same sale sheet as renew/new)."""
+    return {
+        'page_title': 'Upgrade Plan',
+        'heading': 'Upgrade Plan',
+        'header_blurb': 'Move to a different package. Remaining value on the current plan is credited.',
+        'submit_label': 'Upgrade membership',
+        'submit_loading': 'Upgrading…',
+        'submit_icon': 'fa-level-up-alt',
+    }

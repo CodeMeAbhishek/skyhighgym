@@ -46,7 +46,43 @@ class EmployeeLoginTests(TestCase):
         self.assertEqual(user.email, 'meera@skyhigh.test')
         self.assertTrue(user.check_password('9000011111'))
         self.assertTrue(user.is_staff)
+        self.assertTrue(user.is_active)
         self.assertFalse(user.is_superuser)
+
+    def test_ensure_employee_login_inactive_when_staff_inactive(self):
+        emp = Employee.objects.create(
+            name='Pending Staff',
+            phone='+919000022222',
+            email='pending@skyhigh.test',
+            job_role=Employee.JOB_FRONT_DESK,
+            is_active=False,
+        )
+        user = ensure_employee_login(emp)
+        self.assertFalse(user.is_active)
+        self.assertTrue(user.check_password('9000022222'))
+
+    def test_employee_create_defaults_inactive_login(self):
+        """New staff email login cannot sign in until owner Activates."""
+        resp = self.client.post(
+            reverse('members:employee_add'),
+            {
+                'name': 'New Desk',
+                'phone': '9924593001',
+                'email': 'newdesk@skyhigh.test',
+                'job_roles': [Employee.JOB_FRONT_DESK],
+                'employee_type': Employee.EMPLOYEE_TYPE_FULL_TIME,
+                'activities': '',
+                # is_active omitted → inactive by default
+                'notes': '',
+            },
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        emp = Employee.objects.get(email='newdesk@skyhigh.test')
+        self.assertFalse(emp.is_active)
+        self.assertIsNotNone(emp.user_id)
+        self.assertFalse(emp.user.is_active)
+        self.assertContains(resp, 'inactive')
 
     def test_employee_create_auto_login_no_mail_and_lists_credentials(self):
         resp = self.client.post(
@@ -66,6 +102,8 @@ class EmployeeLoginTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         emp = Employee.objects.get(email='sachin1712@gmail.com')
         self.assertIsNotNone(emp.user_id)
+        self.assertTrue(emp.is_active)
+        self.assertTrue(emp.user.is_active)
         self.assertTrue(emp.user.check_password('9924593159'))
         # Flash tells owner to hand credentials — no invite email sent.
         self.assertContains(resp, 'sachin1712@gmail.com')
@@ -85,6 +123,7 @@ class EmployeeLoginTests(TestCase):
         emp.refresh_from_db()
         self.assertIsNotNone(emp.user_id)
         self.assertTrue(emp.user.check_password('9811122233'))
+        self.assertTrue(emp.user.is_active)
 
     def test_create_requires_email_and_phone(self):
         resp = self.client.post(

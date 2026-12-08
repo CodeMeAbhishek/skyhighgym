@@ -679,7 +679,8 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
                 duration = _infer_duration_label(r.start_date, r.end_date, r.plan)
                 row = [r.member.reg_no, r.member.name, r.start_date, r.end_date, duration]
                 if include_payment_info_in_sheets:
-                    pay = PaymentHistory.objects.filter(member=r.member, payment_date=r.start_date, payment_type='GYM').first()
+                    from members.templatetags.payment_tags import latest_sale_payment_for_period
+                    pay = latest_sale_payment_for_period(r)
                     row += [
                         pay.amount if pay and pay.amount is not None else 'N/A',
                         pay.rem_amount if pay and pay.rem_amount is not None else 'N/A',

@@ -13,7 +13,7 @@
 | DEV-UI | Biometric devices staff UI | P0 | Screen 30 | DONE | Devices |
 | MEM-002 | Decoupled E.164 Phone Normalization | P0 | Phase 1 | DONE | Members |
 | DEV-001 | Biometric Device Registry | P0 | Phase 1 | DONE | Devices |
-| DEV-002 | DeviceUserMapping (Phone != PIN) | P0 | Phase 1 | DONE | Devices |
+| DEV-002 | DeviceUserMapping (device_user_id = client_id = 10-digit mobile) | P0 | Phase 1 | DONE | Devices |
 | MBR-001 | Configurable Membership Packages | P0 | Phase 2 | DONE | Memberships |
 | PAY-001 | GST Tax Invoicing Ledger | P0 | Phase 2 | DONE | Payments |
 | ATT-001 | ADMS Ingress (Fly `/iclock` + desk ingest ledger) | P0 | Phase 3 | DONE | Attendance |

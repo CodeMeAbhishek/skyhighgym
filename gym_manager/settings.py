@@ -71,12 +71,18 @@ _load_env_files()
 # Load SECRET_KEY from environment variable
 SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-fallback-key-for-local-dev')
 
-# SECURITY WARNING: don't run with debug turned on in production!
-# Load DEBUG from environment variable (default to True for local dev)
-DEBUG = os.environ.get('DEBUG', 'True') == 'True'
-print(f"DEBUG={DEBUG} (from environment: {os.environ.get('DEBUG')})")
-
 IS_ON_RENDER = bool(os.environ.get('RENDER_EXTERNAL_HOSTNAME'))
+
+# SECURITY WARNING: don't run with debug turned on in production!
+# Render: default DEBUG=False unless env explicitly enables it; local dev defaults True.
+_debug_raw = os.environ.get('DEBUG')
+if _debug_raw is not None:
+    DEBUG = _debug_raw.strip().lower() in ('1', 'true', 'yes', 'on')
+elif IS_ON_RENDER:
+    DEBUG = False
+else:
+    DEBUG = True
+print(f"DEBUG={DEBUG} (from environment: {os.environ.get('DEBUG')})")
 
 # Initialize security settings that might be conditional
 SECURE_SSL_REDIRECT = False
@@ -184,6 +190,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'members.middleware.invoice_share_host.InvoiceShareHostMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware', # Add whitenoise middleware
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -548,15 +555,6 @@ ADMS_PROXY_SECRET_SHA256 = os.environ.get('ADMS_PROXY_SECRET_SHA256', '').strip(
 # Secret token for the internal cron webhook called by Supabase pg_cron
 CRON_SECRET_TOKEN = os.environ.get('CRON_SECRET_TOKEN', '').strip()
 
-# Fly pull — DECOMMISSIONED. Both eSSL X2008 terminals now push directly via
-# cloud ADMS: adms.skyhighgym.fitness → /iclock/cdata.aspx (no Fly needed).
-# PUNCH_FLY_PULL_ENABLED defaults to False everywhere; override only if you
-# temporarily re-enable the old pull path.
-PUNCH_FLY_BASE_URL = os.environ.get('PUNCH_FLY_BASE_URL', '').strip()
-_punch_pull = os.environ.get('PUNCH_FLY_PULL_ENABLED', 'False').strip().lower()
-PUNCH_FLY_PULL_ENABLED = _punch_pull in ('1', 'true', 'yes', 'on')
-PUNCH_FLY_PULL_INTERVAL_SECONDS = int(os.environ.get('PUNCH_FLY_PULL_INTERVAL_SECONDS', '5') or 5)
-
 # Login OTP email: True on desk/EXE; on Render Free without Brevo/Resend, password-only
 # (SMTP is blocked). Set LOGIN_OTP_VIA_EMAIL=True|False to override.
 _login_otp_flag = os.environ.get('LOGIN_OTP_VIA_EMAIL', '').strip().lower()
@@ -629,6 +627,37 @@ TEXTBEE_TIMEOUT = int(os.environ.get('TEXTBEE_TIMEOUT', '30') or 30)
 _sms_live = os.environ.get('SMS_LIVE', 'False').strip().lower()
 SMS_LIVE = _sms_live in ('1', 'true', 'yes', 'on')
 SMS_TEST_PHONES = os.environ.get('SMS_TEST_PHONES', '').strip()
+
+# Public absolute base for general member-facing links
+PUBLIC_SITE_URL = (
+    os.environ.get('PUBLIC_SITE_URL', '').strip().rstrip('/')
+    or os.environ.get('SITE_URL', '').strip().rstrip('/')
+    or (
+        f"https://{os.environ.get('RENDER_EXTERNAL_HOSTNAME').strip()}"
+        if os.environ.get('RENDER_EXTERNAL_HOSTNAME')
+        else 'https://app.skyhighgym.fitness'
+    )
+)
+SITE_URL = PUBLIC_SITE_URL
+# Invoice SMS share links use a dedicated host (no staff login at /)
+INVOICE_SHARE_BASE_URL = (
+    os.environ.get('INVOICE_SHARE_BASE_URL', '').strip().rstrip('/')
+    or 'https://invoice.skyhighgym.fitness'
+)
+try:
+    INVOICE_SHARE_DAYS = max(1, int(os.environ.get('INVOICE_SHARE_DAYS', '30') or 30))
+except (TypeError, ValueError):
+    INVOICE_SHARE_DAYS = 30
+# Allow the invoice share Host header (desk/DEBUG; Render already uses '*')
+if ALLOWED_HOSTS != ['*']:
+    from urllib.parse import urlparse as _urlparse_invoice
+
+    _inv_host = (_urlparse_invoice(INVOICE_SHARE_BASE_URL).hostname or '').strip().lower()
+    if _inv_host and _inv_host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_inv_host)
+    del _urlparse_invoice, _inv_host
+
+
 
 # Notification / role emails (recipients — not SMTP credentials)
 ADMIN_EMAIL = os.environ.get('ADMIN_EMAIL', 'skyhigh.gymfitness@gmail.com')

@@ -11,6 +11,30 @@ from members.models import Device, DeviceUserMapping, Member
 from members.utils.phone import phone_lookup_candidates, terminal_pin
 
 
+def member_reader_pin(member: Member) -> str:
+    """Door User ID / ATTLOG PIN for ADMS commands (not Reg No).
+
+    Order: ``Member.client_id`` → active ``DeviceUserMapping.device_user_id`` →
+    10-digit phone. Phone stays E.164 in DB; reader always gets digits.
+    """
+    cid = (getattr(member, 'client_id', None) or '').strip()
+    if cid:
+        return cid
+    mapping = (
+        DeviceUserMapping.objects.filter(member_id=member.pk, is_active=True)
+        .exclude(device_user_id='')
+        .order_by('-updated_at')
+        .values_list('device_user_id', flat=True)
+        .first()
+    )
+    if mapping:
+        return str(mapping).strip()
+    try:
+        return terminal_pin(member.phone) or ''
+    except (TypeError, ValueError):
+        return ''
+
+
 def upsert_device_from_sn(serial_number: str, *, touch_seen: bool = True) -> Optional[Device]:
     """Create or update a Device row from an ATTLOG serial (no live device commands)."""
     sn = (serial_number or '').strip()[:100]
@@ -82,7 +106,8 @@ def ensure_member_device_mapping(
 
     Does not modify Member.phone. Returns None if no valid PIN can be derived.
     """
-    pin = (device_user_id or '').strip()
+    # Reader User ID is Member.client_id (unique); phone is legacy fallback only.
+    pin = (device_user_id or '').strip() or (member.client_id or '').strip()
     if not pin:
         try:
             pin = terminal_pin(member.phone) or ''

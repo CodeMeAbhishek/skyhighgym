@@ -5,6 +5,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from members.enhanced_permissions import (
+    _JOB_ROLE_PERMISSIONS,
     assign_role_for_employee,
     force_sync_job_role_permissions,
     has_model_permission,
@@ -19,7 +20,7 @@ User = get_user_model()
 class RbacSsotGapTests(TestCase):
     def setUp(self):
         seed_job_role_roles()
-        force_sync_job_role_permissions()
+        force_sync_job_role_permissions(tuple(_JOB_ROLE_PERMISSIONS.keys()))
         self.user = User.objects.create_user(
             username='sachin_rbac',
             email='sachin_rbac@skyhigh.test',

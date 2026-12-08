@@ -5,6 +5,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from members.enhanced_permissions import (
+    _JOB_ROLE_PERMISSIONS,
     assign_role_for_employee,
     force_sync_job_role_permissions,
     seed_job_role_roles,
@@ -19,7 +20,7 @@ User = get_user_model()
 class CrmOwnerExportGateTests(TestCase):
     def setUp(self):
         seed_job_role_roles()
-        force_sync_job_role_permissions()
+        force_sync_job_role_permissions(tuple(_JOB_ROLE_PERMISSIONS.keys()))
         self.client = Client()
         self.staff = User.objects.create_user(
             'crm_export_staff',

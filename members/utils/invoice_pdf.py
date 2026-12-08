@@ -61,11 +61,21 @@ def _link_callback(uri, rel):
     return uri
 
 
-def logo_data_uri(static_path: str, size: int = 120) -> str | None:
+def logo_data_uri(static_path: str = '', size: int = 120) -> str | None:
     """
     Return a resized logo as a data URI for reliable PDF sizing.
-    Matches app header scale (~60 CSS px; 120 used for sharper print).
+    Prefers Cloudinary / uploaded gym logo; falls back to static_path.
     """
+    try:
+        from members.utils.gym_logo import gym_logo_bytes
+
+        raw = gym_logo_bytes(size=size)
+        if raw:
+            encoded = base64.b64encode(raw).decode('ascii')
+            return f'data:image/png;base64,{encoded}'
+    except Exception:
+        pass
+
     if not static_path:
         return None
     found = _resolve_static_file(static_path)

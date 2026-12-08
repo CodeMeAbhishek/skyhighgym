@@ -111,6 +111,7 @@ class MembershipAnalyticsTests(TestCase):
 
     def test_staff_cannot_see_or_download_analytics_export(self):
         from members.enhanced_permissions import (
+            _JOB_ROLE_PERMISSIONS,
             assign_role_for_employee,
             force_sync_job_role_permissions,
             seed_job_role_roles,
@@ -118,7 +119,7 @@ class MembershipAnalyticsTests(TestCase):
         from members.models import Employee
 
         seed_job_role_roles()
-        force_sync_job_role_permissions()
+        force_sync_job_role_permissions(tuple(_JOB_ROLE_PERMISSIONS.keys()))
         staff = User.objects.create_user(
             'ma_staff', email='ma_staff@test.com', password='pass', is_staff=True,
         )

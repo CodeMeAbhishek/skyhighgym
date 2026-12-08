@@ -1,0 +1,29 @@
+---
+description: Door / biometric User ID SSOT — client_id = 10-digit phone
+alwaysApply: true
+---
+
+# Biometric identity — Client ID = Door PIN
+
+## Hard rule
+
+For **all** eSSL / ADMS member operations (ENROLL, BLOCK, UNBLOCK, USERINFO, BIODATA, ATTLOG match, DeviceUserMapping, command queue):
+
+1. **Reader User ID / ATTLOG PIN = `Member.client_id`**
+2. **`client_id` = 10-digit Indian mobile** (same digits as phone, no `+91`)
+3. **Reg No is never the door PIN**
+4. Phone stays E.164 in DB (`+91…`); convert with `terminal_pin()` / `client_id` for the reader
+
+## Code expectations
+
+- Prefer `members.utils.device_mapping.member_reader_pin(member)` for all ADMS commands (BLOCK/UNBLOCK/ENROLL/DELETE, bulk push, reconcile)
+- Order: `client_id` → active `DeviceUserMapping.device_user_id` → 10-digit phone
+- `Member.terminal_pin` prefers `client_id`, then phone digits (UI/guards)
+- Punch / OPERLOG resolve: mapping → `client_id` → phone (`find_member_by_pin` / `_members_by_pin`)
+- Do not invent a separate biometric PIN or use Reg No as the reader User ID
+- Staff/employee door PINs use phone digits — not `Member.client_id`
+
+## Docs
+
+Canonical write-up: `docs/PUNCH_INTEGRATION.md` § Member PIN mapping.
+Migration notes: GymOWl Client Id → `Member.client_id` + mapping (`docs/audit/11_DATA_MIGRATION/MAPPING_SHEET.md`).

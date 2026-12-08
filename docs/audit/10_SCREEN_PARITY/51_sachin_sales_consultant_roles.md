@@ -32,7 +32,7 @@ Employee pk `32` — same email. **job_roles:** sales_consultant + receptionist 
 | Personal Trainer | **Prior SHG PT kept** (Member view, report card add/change, StaffShift) ∪ GymOWl attendance report |
 | Sales Consultant | GymOWl desk-sales matrix (+ SHG change on Member/Membership where useful for desk flows); no freeze/transfer/addon/employees/expenses/discount |
 
-`force_sync_job_role_permissions()` writes these presets after `ensure_*` backfills.
+Presets apply **on first create** only. `force_sync_job_role_permissions()` no longer runs on migrate/`ensure_*` (fix 2026-12-08) — owner Access Control ticks for **all** staff roles (incl. Receptionist / Sales / PT / Branch Manager) persist. Explicit force-sync is for restore/tests only.
 
 ## Post-implement verification
 

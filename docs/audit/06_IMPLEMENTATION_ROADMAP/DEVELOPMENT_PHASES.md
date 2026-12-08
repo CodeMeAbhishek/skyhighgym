@@ -3,7 +3,7 @@
 The upgrade is structured into 6 sequential development phases ordered by strict business and data dependencies.
 
 ## Phase 1: Tenant & Member Data Model Refactoring (P0)
-- **Goal**: Establish the multi-tenant architecture and decouple phone numbers from device PINs.
+- **Goal**: Establish multi-tenant architecture and door identity SSOT (`client_id` = 10-digit mobile = reader User ID) with `DeviceUserMapping`.
 - **Tasks**:
   - Implement `Tenant` and updated `Member` models with E.164 phone normalization.
   - Implement `Device` and `DeviceUserMapping` models.

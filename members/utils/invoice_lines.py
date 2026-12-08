@@ -99,15 +99,67 @@ def create_invoice_lines(payment, specs: list[dict[str, Any]]) -> list:
     return created
 
 
+def line_spec_for_fee(
+    *,
+    payment,
+    label: str,
+    line_no: int = 1,
+) -> dict[str, Any]:
+    """One-line fee invoice (freeze / transfer) — not a membership plan row."""
+    period = getattr(payment, 'period', None)
+    return {
+        'line_no': line_no,
+        'period': period,
+        'package': None,
+        'plan_name': (label or 'Fee')[:120],
+        'program_type': getattr(period, 'program_type', '') or 'GP',
+        'program_label': (label or 'Fee')[:64],
+        'duration_label': '—',
+        'sessions': None,
+        'start_date': getattr(payment, 'payment_date', None) or getattr(payment, 'invoice_date', None),
+        'end_date': None,
+        'amount': Decimal(str(getattr(payment, 'amount', 0) or 0)),
+    }
+
+
 def ensure_single_line_for_payment(payment) -> None:
-    """If payment has no lines and has a period, create one synthetic line."""
+    """If payment has no lines and has a period, create one synthetic line.
+
+    Never synthesize a membership plan line for fees, refunds, or dues receipts.
+    Skip when a newer sale/upgrade exists on the same period — synthesizing from
+    the live membership would stamp upgraded dates onto a historical bill.
+    """
     if not payment or not getattr(payment, 'pk', None):
         return
     if payment.invoice_lines.exists():
         return
+    if getattr(payment, 'refers_to_id', None) or getattr(payment, 'clears_payment_id', None):
+        return
+    ptype = (getattr(payment, 'payment_type', None) or '').upper()
+    if ptype in ('FREEZE', 'TRANSFER'):
+        label = 'Freeze charge' if ptype == 'FREEZE' else 'Transfer fee'
+        create_invoice_lines(payment, [line_spec_for_fee(payment=payment, label=label)])
+        return
     period = payment.period
     if not period:
         return
+    try:
+        from members.models import PaymentHistory
+
+        newer_sale = (
+            PaymentHistory.objects.filter(
+                period_id=period.pk,
+                pk__gt=payment.pk,
+                refers_to__isnull=True,
+                clears_payment__isnull=True,
+            )
+            .exclude(payment_type__in=('FREEZE', 'TRANSFER'))
+            .exists()
+        )
+        if newer_sale:
+            return
+    except Exception:
+        pass
     create_invoice_lines(
         payment,
         [line_spec_from_period(period=period, amount=payment.amount, line_no=1)],

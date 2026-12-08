@@ -514,3 +514,139 @@ class InvoiceOwnPaymentTotalsTests(TestCase):
 
         bogus = self.client.get(url + '?balance=nope')
         self.assertEqual(bogus.context['balance_mode'], 'issued')
+
+
+class HistoricalInvoiceAfterUpgradeTests(TestCase):
+    """Reprint of an original sale must not use the upgraded live package."""
+
+    def test_list_price_uses_invoice_line_package_not_live_period(self):
+        from members.models import PaymentInvoiceLine
+        from members.utils.invoice_lines import create_invoice_lines, line_spec_from_period
+
+        monthly, _ = MembershipPackage.objects.get_or_create(
+            name='Hist Inv Monthly',
+            defaults={
+                'category': MembershipPackage.CATEGORY_GENERAL,
+                'duration_value': 1,
+                'duration_unit': MembershipPackage.UNIT_MONTHS,
+                'rack_rate': Decimal('4000.00'),
+                'base_rate': Decimal('4000.00'),
+                'tax_rate_percent': Decimal('0'),
+                'program_type': 'GP',
+                'sort_order': 91,
+                'is_active': True,
+            },
+        )
+        quarterly, _ = MembershipPackage.objects.get_or_create(
+            name='Hist Inv Quarterly',
+            defaults={
+                'category': MembershipPackage.CATEGORY_GENERAL,
+                'duration_value': 3,
+                'duration_unit': MembershipPackage.UNIT_MONTHS,
+                'rack_rate': Decimal('9000.00'),
+                'base_rate': Decimal('9000.00'),
+                'tax_rate_percent': Decimal('0'),
+                'program_type': 'GP',
+                'sort_order': 92,
+                'is_active': True,
+            },
+        )
+        member = _minimal_member()
+        start = date(2026, 12, 5)
+        period = MemberMembership.objects.create(
+            member=member,
+            membership_type='Gym',
+            plan='Monthly',
+            program_type='GP',
+            package=monthly,
+            start_date=start,
+            end_date=date(2027, 1, 5),
+            status=MemberMembership.STATUS_ACTIVE,
+        )
+        sale = PaymentHistory.objects.create(
+            member=member,
+            period=period,
+            payment_date=start,
+            amount=Decimal('4000.00'),
+            payment_type='GYM',
+            payment_method='CASH',
+            invoice_number='SHGF/TEST/HIST-SALE',
+        )
+        create_invoice_lines(
+            sale,
+            [line_spec_from_period(period=period, amount=Decimal('4000.00'), package=monthly)],
+        )
+        # Simulate upgrade: live period now points at quarterly.
+        period.package = quarterly
+        period.plan = 'Quarterly'
+        period.end_date = date(2027, 3, 5)
+        period.save(update_fields=['package', 'plan', 'end_date'])
+        PaymentHistory.objects.create(
+            member=member,
+            period=period,
+            payment_date=date(2026, 12, 7),
+            amount=Decimal('3250.00'),
+            payment_type='UPGRADE',
+            payment_method='CASH',
+            invoice_number='SHGF/TEST/HIST-UPG',
+        )
+
+        ctx = _build_invoice_context(sale)
+        self.assertEqual(ctx['selected_plans_total'], '4,000.00')
+        line = ctx['invoice_lines'][0]
+        self.assertEqual(line['duration'], '1 Month')
+        self.assertEqual(line['end_date'], '05-01-2027')
+        stored = PaymentInvoiceLine.objects.get(payment=sale)
+        self.assertEqual(stored.package_id, monthly.pk)
+        self.assertEqual(stored.duration_label, '1 Month')
+
+    def test_ensure_single_line_skips_historical_when_newer_sale_exists(self):
+        from members.models import PaymentInvoiceLine
+        from members.utils.invoice_lines import ensure_single_line_for_payment
+
+        pkg, _ = MembershipPackage.objects.get_or_create(
+            name='Ens Line GP',
+            defaults={
+                'category': MembershipPackage.CATEGORY_GENERAL,
+                'duration_value': 3,
+                'duration_unit': MembershipPackage.UNIT_MONTHS,
+                'rack_rate': Decimal('9000.00'),
+                'base_rate': Decimal('9000.00'),
+                'tax_rate_percent': Decimal('0'),
+                'program_type': 'GP',
+                'sort_order': 93,
+                'is_active': True,
+            },
+        )
+        member = _minimal_member()
+        start = date(2026, 12, 1)
+        period = MemberMembership.objects.create(
+            member=member,
+            membership_type='Gym',
+            plan='Quarterly',
+            program_type='GP',
+            package=pkg,
+            start_date=start,
+            end_date=date(2027, 3, 1),
+            status=MemberMembership.STATUS_ACTIVE,
+        )
+        old = PaymentHistory.objects.create(
+            member=member,
+            period=period,
+            payment_date=start,
+            amount=Decimal('3000.00'),
+            payment_type='GYM',
+            payment_method='CASH',
+            invoice_number='SHGF/TEST/ENS-OLD',
+        )
+        PaymentHistory.objects.create(
+            member=member,
+            period=period,
+            payment_date=date(2026, 12, 7),
+            amount=Decimal('2000.00'),
+            payment_type='UPGRADE',
+            payment_method='CASH',
+            invoice_number='SHGF/TEST/ENS-NEW',
+        )
+        ensure_single_line_for_payment(old)
+        self.assertFalse(PaymentInvoiceLine.objects.filter(payment=old).exists())

@@ -1,4 +1,4 @@
-"""Membership upgrade helpers — credit current package list price toward a new package."""
+"""Membership upgrade helpers — credit remaining paid value toward a new package."""
 from __future__ import annotations
 
 from datetime import date

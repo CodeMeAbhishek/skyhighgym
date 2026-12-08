@@ -177,19 +177,37 @@ def _registered_device(sn: str):
 
 
 def _members_by_pin(pins: list[str]) -> dict:
-    """Batch version of find_member_by_pin: active PIN mapping first, then phone number."""
+    """Batch find_member_by_pin: mapping → client_id → phone (door PIN SSOT)."""
     from members.models import DeviceUserMapping, Member
     from members.utils.phone import phone_lookup_candidates
+    from members.utils.punch_ingest import find_member_by_pin
 
     found = {}
+    unique_pins = list(dict.fromkeys(p for p in pins if p))
     for mapping in DeviceUserMapping.objects.filter(
-        device_user_id__in=pins, is_active=True, member__isnull=False,
+        device_user_id__in=unique_pins, is_active=True, member__isnull=False,
     ).select_related('member'):
         found.setdefault(mapping.device_user_id, mapping.member)
-    candidates = {c for pin in pins if pin not in found for c in phone_lookup_candidates(pin)}
-    for member in Member.objects.filter(phone__in=candidates):
-        pin = member.terminal_pin
-        if pin and pin not in found:
+
+    missing = [pin for pin in unique_pins if pin not in found]
+    if missing:
+        candidates = {c for pin in missing for c in phone_lookup_candidates(pin)}
+        by_client = {
+            (m.client_id or '').strip(): m
+            for m in Member.objects.filter(client_id__in=candidates)
+            if (m.client_id or '').strip()
+        }
+        for pin in missing:
+            for cand in phone_lookup_candidates(pin):
+                member = by_client.get(cand)
+                if member:
+                    found[pin] = member
+                    break
+
+    still_missing = [pin for pin in unique_pins if pin not in found]
+    for pin in still_missing:
+        member = find_member_by_pin(pin)
+        if member:
             found[pin] = member
     return found
 

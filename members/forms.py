@@ -1342,13 +1342,10 @@ class EditMembershipForm(forms.ModelForm):
                 if months > 0:
                     self.fields['months_duration'].initial = months
             
-            # Pre-fill payment fields from the payment linked to this membership period
-            payment = (
-                PaymentHistory.objects
-                .filter(period=self.instance, refers_to__isnull=True)
-                .order_by('payment_date', 'id')
-                .first()
-            )
+            # Prefill from the latest sale/upgrade (not the original bill after upgrade).
+            from members.templatetags.payment_tags import latest_sale_payment_for_period
+
+            payment = latest_sale_payment_for_period(self.instance)
             
             if payment:
                 self.fields['amount'].initial = payment.amount
@@ -1548,17 +1545,17 @@ class FreezeMembershipForm(forms.Form):
 
 
 class UpgradeMembershipForm(forms.Form):
-    """Upgrade an active membership to a different package with remaining-value credit."""
+    """Upgrade an active membership — same payment sheet fields as renew/new sale."""
 
     package = forms.ModelChoiceField(
         queryset=MembershipPackage.objects.none(),
         label='Upgrade to package',
         required=True,
-        # Radios are rendered by `_package_category_picker.html` (not this widget).
+        # Plan table radios drive this hidden select (renew/new-sale pattern).
         widget=forms.Select(attrs={'class': 'd-none', 'id': 'id_upgrade_package', 'aria-hidden': 'true'}),
     )
     discount_amount = forms.DecimalField(
-        label='Discount (₹)',
+        label='Total Discount',
         required=False,
         min_value=0,
         max_digits=10,
@@ -1574,7 +1571,7 @@ class UpgradeMembershipForm(forms.Form):
     )
     coupon_code = forms.CharField(
         required=False,
-        label='Coupon code',
+        label='Coupon Code',
         help_text='Optional. Discount is calculated from the upgrade package list price.',
         widget=forms.TextInput(attrs={
             'class': 'form-control',
@@ -1590,12 +1587,7 @@ class UpgradeMembershipForm(forms.Form):
         max_digits=10,
         decimal_places=2,
         initial=0,
-        widget=forms.NumberInput(attrs={
-            'class': 'form-control',
-            'step': '0.01',
-            'min': '0',
-            'id': 'id_upgrade_surcharge',
-        }),
+        widget=forms.HiddenInput(attrs={'id': 'id_upgrade_surcharge'}),
     )
     grace_days = forms.IntegerField(
         label='Extra days after upgrade',
@@ -1611,76 +1603,52 @@ class UpgradeMembershipForm(forms.Form):
         help_text='Adds days to the new end date. Defaults from the selected package setting.',
     )
     amount_paid = forms.DecimalField(
-        label='Amount paid now (₹)',
-        required=True,
+        label='Amount paid today (₹)',
+        required=False,
         min_value=0,
         max_digits=10,
         decimal_places=2,
-        widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+        widget=forms.HiddenInput(attrs={'id': 'id_amount', 'step': '0.01', 'min': '0'}),
     )
     rem_amount = forms.DecimalField(
-        label='Remaining amount (₹)',
+        label='Remaining balance (₹)',
         required=False,
         min_value=0,
         max_digits=10,
         decimal_places=2,
         initial=0,
-        widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
-    )
-    rem_amount_due_date = forms.DateField(
-        label='Remaining due date',
-        required=False,
-        input_formats=['%Y-%m-%d', '%d-%m-%Y'],
-        widget=forms.DateInput(format='%Y-%m-%d', attrs={'class': 'form-control', 'type': 'date'}),
+        widget=forms.HiddenInput(attrs={'id': 'id_rem_amount', 'step': '0.01', 'min': '0'}),
     )
     payment_method = forms.ChoiceField(
-        label='Payment method',
-        required=True,
-        choices=[
-            ('CASH', 'Cash'),
-            ('UPI', 'UPI'),
-            ('CARD', 'Card'),
-            ('WALLET', 'Wallet'),
-            ('CHEQUE', 'Cheque'),
-            ('BANK_TRANSFER', 'Bank Transfer'),
-            ('OTHER', 'Other'),
-        ],
-        initial='CASH',
-        widget=forms.Select(attrs={'class': 'form-select'}),
-    )
-    payment_date = forms.DateField(
-        label='Payment date',
-        required=True,
-        input_formats=['%Y-%m-%d', '%d-%m-%Y'],
-        widget=forms.DateInput(format='%Y-%m-%d', attrs={'class': 'form-control', 'type': 'date'}),
-    )
-    invoice_date = forms.DateField(
-        label='Invoice date',
+        label='Payment Method',
         required=False,
-        input_formats=['%Y-%m-%d', '%d-%m-%Y'],
-        widget=forms.DateInput(format='%Y-%m-%d', attrs={'class': 'form-control', 'type': 'date'}),
+        choices=PAYMENT_METHOD_CHOICES,
+        initial='OTHER',
+        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_payment_method'}),
     )
-    apply_taxes = forms.BooleanField(
-        label='Apply taxes',
+    transaction_id = forms.CharField(
+        label='Transaction ID',
         required=False,
-        initial=False,
-        widget=forms.HiddenInput(),
-    )
-    generate_invoice = forms.BooleanField(
-        label='I want to make payment and generate invoice',
-        required=False,
-        initial=True,
-        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'Optional transaction reference',
+            'id': 'id_transaction_id',
+        }),
     )
     notes = forms.CharField(
-        label='Comment',
+        label='Comments',
         required=False,
-        widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 2, 'placeholder': 'Comment'}),
+        widget=forms.Textarea(attrs={
+            'class': 'form-control',
+            'rows': 3,
+            'placeholder': 'Shown on invoice (e.g. AXIS QR)',
+            'id': 'id_notes',
+        }),
+        help_text='Optional free text printed under Comments on the invoice.',
     )
 
     def __init__(self, *args, membership=None, credit=None, member=None, user=None, **kwargs):
         from django.utils import timezone
-        from .models import MembershipPackage
         from members.sale_profile import sale_profile_fields, member_sale_profile_initial
         from members.utils.gym_config import gym_config_allows
 
@@ -1691,6 +1659,8 @@ class UpgradeMembershipForm(forms.Form):
         self.user = user
         self._resolved_coupon = None
         self._coupon_discount = None
+        for name, field in payment_extra_fields(user=user).items():
+            self.fields[name] = field
         for name, field in sale_profile_fields().items():
             self.fields[name] = field
         today = timezone.localdate()
@@ -1714,6 +1684,7 @@ class UpgradeMembershipForm(forms.Form):
                         self.fields[key].initial = value
             self.fields['payment_date'].initial = today
             self.fields['invoice_date'].initial = today
+            self.fields['generate_invoice'].initial = True
         if not gym_config_allows(user, 'allow_back_date_invoice'):
             today_str = str(today)
             self.fields['payment_date'].widget.attrs['min'] = today_str
@@ -1751,6 +1722,13 @@ class UpgradeMembershipForm(forms.Form):
             cleaned['discount_amount'] = Decimal('0.00')
         if cleaned.get('surcharge_amount') is None:
             cleaned['surcharge_amount'] = Decimal('0.00')
+        if cleaned.get('amount_paid') is None:
+            cleaned['amount_paid'] = Decimal('0.00')
+        if not (cleaned.get('payment_method') or '').strip():
+            cleaned['payment_method'] = 'OTHER'
+        if not cleaned.get('payment_date'):
+            from django.utils import timezone
+            cleaned['payment_date'] = timezone.localdate()
         package = cleaned.get('package')
         code = (cleaned.get('coupon_code') or '').strip()
         if code and package is not None:
@@ -2917,6 +2895,11 @@ class EmployeeForm(forms.ModelForm):
         if not self.instance or not self.instance.pk:
             self.fields['email'].required = True
             self.fields['phone'].required = True
+            # Default inactive — owner must Activate before login works.
+            self.fields['is_active'].initial = False
+            self.fields['is_active'].help_text = (
+                'Leave unchecked so the new login cannot sign in until you Activate them on Team.'
+            )
         if self.instance and self.instance.pk:
             self.fields['job_roles'].initial = self.instance.get_job_role_slugs()
         elif not self.is_bound:

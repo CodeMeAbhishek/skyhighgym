@@ -35,5 +35,5 @@ This sitemap is based on the authorized local Comet session (`http://localhost:8
 - Dashboard displays “Today’s biometric check-ins”, mapped/unmapped states, verification method, and a terminal PIN field. **OBSERVED**
 - `/members/attendance/` states: “Biometric only — Present/Absent comes from eSSL face punches (no manual marking).” **OBSERVED**
 - `/members/punches/unmapped/` offers a device-PIN/member linking workflow. It was not used. **OBSERVED / intentional non-action**
-- The add-member UI currently labels phone as “unique — biometric PIN.” **OBSERVED.** This must be redesigned for migration so phone and terminal user ID are distinct.
+- The add-member UI historically labeled phone as “unique — biometric PIN.” **OBSERVED (superseded 2026-12-06).** Door User ID = `client_id` = 10-digit mobile; surface Client ID / Door PIN explicitly (not Reg No).
 - The local `/attendance/` URL returned a Django DEBUG 404, exposing a production-hardening issue: DEBUG must be disabled outside a controlled development environment. **OBSERVED / RECOMMENDATION**

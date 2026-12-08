@@ -104,7 +104,7 @@
         <a href="{% url 'dashboard' %}?from={{ range_from|date:'Y-m-d' }}&amp;to={{ range_to|date:'Y-m-d' }}" class="btn btn-warning btn-sm text-dark fw-semibold">
             <i class="fas fa-sync-alt me-1"></i>Refresh
         </a>
-        {% has_permission request.user 'Member' 'add' as can_create_sale %}
+        {% can_new_member_sale request.user as can_create_sale %}
         <form method="get" action="{% url 'members:member_list' %}" class="d-flex gap-1 mb-0" id="dashMemberSearchForm" role="search" aria-label="Search members">
             <div class="dash-member-search">
                 <label class="visually-hidden" for="dashMemberSearchInput">Search members</label>

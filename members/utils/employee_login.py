@@ -46,12 +46,15 @@ def ensure_employee_login(employee, *, requested_by=None) -> User:
             n += 1
 
     with transaction.atomic():
+        # Login follows staff Active flag — new staff stay locked out until
+        # the owner Activates them (Django rejects inactive users at login).
         user = User.objects.create_user(
             username=username,
             email=email,
             password=password,
             is_staff=True,
             is_superuser=False,
+            is_active=bool(getattr(employee, 'is_active', False)),
             first_name=(employee.name or '').split(' ', 1)[0][:30],
         )
         try:
@@ -88,3 +91,19 @@ def ensure_employee_login(employee, *, requested_by=None) -> User:
             pass
 
     return user
+
+
+def sync_employee_user_credentials(employee) -> None:
+    """Keep linked User email/password in sync after staff profile edits."""
+    if not employee.user_id:
+        return
+    user = employee.user
+    email = (employee.email or '').strip().lower()
+    password = employee_password_from_phone(employee.phone)
+    update_fields = []
+    if email and '@' in email and user.email.lower() != email:
+        user.email = email
+        update_fields.append('email')
+    user.set_password(password)
+    update_fields.append('password')
+    user.save(update_fields=update_fields)

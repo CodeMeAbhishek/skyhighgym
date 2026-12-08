@@ -90,7 +90,7 @@ flowchart LR
 | Entity | Essential fields | Notes |
 |---|---|---|
 | `Device` | id, tenant_id, branch_id, serial_number, vendor, model, transport_mode, enabled_at, last_seen_at, status | Serial number unique within a tenant; never use phone as device identity. |
-| `DeviceUserMapping` | id, device_id, member_id nullable, device_user_id, state, source, linked_by, linked_at, last_sync_state | Separate terminal user ID/PIN from member phone. |
+| `DeviceUserMapping` | id, device_id, member_id nullable, device_user_id, state, source, linked_by, linked_at, last_sync_state | Door User ID per device; for members `device_user_id` = `Member.client_id` (10-digit mobile). Phone stays E.164 on `Member`. |
 | `DeviceCommand` | id, device_id, command_type, payload_reference, idempotency_key, state, queued_at, polled_at, acknowledged_at, error_code | Command payload must never contain unsupported biometric templates by default. |
 | `AttendanceIngestEvent` | id, device_id, raw_event_hash, device_user_id, occurred_at_device, received_at_server, event_kind, verify_type, source_sequence | Immutable append-only event. |
 | `AttendanceRecord` | id, member_id nullable, ingest_event_id, attendance_date, state, match_state | Derived operational view; retain link to raw normalized event. |

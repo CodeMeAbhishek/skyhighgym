@@ -269,7 +269,7 @@
           </div>
           {% if form.coupon_code.errors %}<div class="field-error">{{ form.coupon_code.errors }}</div>{% endif %}
                                         </div>
-                                    {% endif %}
+                                            {% endif %}
         <div class="shg-sale-row"><span>Amount Paid (₹)</span><strong id="salePaid">0</strong></div>
         <div class="shg-sale-row"><span>Remaining Amount</span><strong id="saleRemaining">₹0.00</strong></div>
         {% if form.rem_amount_due_date %}
@@ -277,15 +277,15 @@
           <label class="form-label mb-1" for="{{ form.rem_amount_due_date.id_for_label }}">Remaining Amount Due Date</label>
           {{ form.rem_amount_due_date }}
           {% if form.rem_amount_due_date.errors %}<div class="field-error">{{ form.rem_amount_due_date.errors }}</div>{% endif %}
-                    </div>
-                                {% endif %}
+                                        </div>
+                                    {% endif %}
         <div class="shg-sale-grand">
           <span class="label" id="saleGrandLabel">Total Amount</span>
           <span class="value"><span id="saleGrand">₹0</span></span>
                             </div>
       </aside>
-    </div>
-
+                    </div>
+                    
     <div class="shg-sale-actions">
       <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-outline-secondary">Cancel</a>
       <button type="submit" class="btn btn-primary is-waiting" id="saleSubmit" disabled>{{ sale_copy.submit_label }}</button>
@@ -538,7 +538,7 @@
       if (ppNotes && notesEl) ppNotes.value = notesEl.value;
       if (paidEl) paidEl.value = '';
       if (remEl) remEl.value = '';
-    } else {
+            } else {
       if (paidEl) paidEl.value = paid ? paid.toFixed(2) : '';
       if (remEl) remEl.value = remaining.toFixed(2);
       if (ppAmount) ppAmount.value = '';

@@ -10,8 +10,8 @@ Do this when you are next to the **eSSL** machine and the desk/software is runni
 
 ## Before you start
 
-- [ ] Desk app / `python manage.py runserver` is running (or packaged desk EXE)
-- [ ] `.env` has punch pull enabled (`PUNCH_FLY_PULL_ENABLED=True`, Fly URL + token set)
+- [ ] Desk app / `python manage.py runserver` is running (or packaged desk EXE), **or** use live web (`app.skyhighgym.fitness`)
+- [ ] Readers push via ADMS (`adms.skyhighgym.fitness` → Cloudflare → Render); devices show recent `last_seen` on Door access
 - [ ] You can open **Members**, **Attendance**, and **Unmapped punches** in the browser/app
 
 ---
@@ -36,9 +36,9 @@ Example:
 ## Path A — Member already in software (preferred)
 
 1. [ ] Open **Members** and find them by phone / name  
-2. [ ] Confirm phone matches the machine PIN  
-   - Software may show `+91XXXXXXXXXX`  
-   - Machine PIN should be the same **10 digits** (no `+91`)  
+2. [ ] Confirm **Client ID / Door PIN** matches the machine User ID  
+   - `Member.client_id` = machine PIN = **10-digit mobile** (no `+91`)  
+   - Phone in software may show `+91XXXXXXXXXX` (same digits)  
 3. [ ] Ask them to **punch once** on the machine  
 4. [ ] Wait ~5–10 seconds  
 5. [ ] Check **Attendance** for today’s date → member should be **Present**  
@@ -67,7 +67,7 @@ Example:
 
 | What you see | What to check |
 |--------------|----------------|
-| No punch in app at all | Is software running? Is Fly pull on? Did the machine accept the punch? |
+| No punch in app at all | Is app/web up? Does Door access show recent `last_seen`? Did the machine accept the punch? |
 | Punch in **Unmapped** | PIN ≠ phone digits, or mapping not confirmed — link manually |
 | Wrong member | Duplicate phone / wrong mapping — do not auto-overwrite; fix carefully |
 | Present but “membership inactive” note | Membership dates/expired — punch still recorded |

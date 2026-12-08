@@ -291,7 +291,7 @@
             <header class="id-card-header">
                 {% if logo_data_uri %}
                 <img class="logo" src="{{ logo_data_uri }}" alt="">
-                {% elif gym.logo %}
+                {% elif gym.logo_is_uploaded %}
                 <img class="logo" src="{{ gym.logo_src }}" alt="">
                 {% endif %}
                 <div class="gym-name">{{ gym.name }}</div>
@@ -330,7 +330,7 @@
             <header class="id-card-header">
                 {% if logo_data_uri %}
                 <img class="logo" src="{{ logo_data_uri }}" alt="">
-                {% elif gym.logo %}
+                {% elif gym.logo_is_uploaded %}
                 <img class="logo" src="{{ gym.logo_src }}" alt="">
                 {% endif %}
                 <div class="gym-name">{{ gym.name }}</div>

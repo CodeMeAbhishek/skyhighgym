@@ -12,7 +12,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from members.enhanced_permissions import has_model_permission
+from members.enhanced_permissions import can_new_member_sale, has_model_permission
 from members.forms import (
     MemberRegistrationPaymentForm,
     MemberRegistrationPersonalForm,

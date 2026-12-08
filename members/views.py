@@ -58,7 +58,7 @@ import pyzipper
 import msoffcrypto
 from .custom_login_view import custom_login_view
 from .audit_utils import log_audit, log_activity, audit_action, track_user_activity
-from .enhanced_permissions import has_model_permission
+from .enhanced_permissions import can_renew_member_sale, has_model_permission
 from .email_verification_views import (
     member_email_otp_enabled,
     session_email_is_verified,
@@ -898,75 +898,10 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
         
         # Save the member (personal information only)
         member.save()
-        
-        # For new members, process payment information if provided
-        amount = form.cleaned_data.get('amount')
-        rem_amount = form.cleaned_data.get('rem_amount', 0) or 0
-        
-        # Check if this is an update to existing payment or a new payment
-        if amount is not None:
-            today = timezone.now().date()
-            
-            # Look for existing Gym payment from today
-            payment = PaymentHistory.objects.filter(
-                member=member,
-                payment_type='GYM',
-                payment_date=today
-            ).first()
-            
-            # If no payment from today exists, look for the latest payment to update
-            if not payment:
-                latest_payment = PaymentHistory.objects.filter(
-                    member=member,
-                    payment_type='GYM'
-                ).order_by('-payment_date').first()
-                
-                # If latest payment exists and is recent (within 7 days), update it instead of creating new
-                if latest_payment and (today - latest_payment.payment_date).days <= 7:
-                    payment = latest_payment
-            
-            if payment:
-                # Update existing payment
-                old_amount = payment.amount
-                old_rem_amount = payment.rem_amount
-                
-                payment.amount = amount
-                payment.rem_amount = rem_amount
-                
-                # Add note about the update
-                update_note = f'Updated during member edit. Previous: Amount={old_amount}, Rem Amount={old_rem_amount}'
-                if payment.notes:
-                    payment.notes += f' | {update_note}'
-                else:
-                    payment.notes = update_note
-                    
-                payment.save()
-                
-                # Add message about updated payment
-                from members.utils.client_messages import format_display_date
-                messages.success(
-                    self.request,
-                    f"Updated existing payment from {format_display_date(payment.payment_date)}: "
-                    f"₹{old_amount} → ₹{amount}",
-                )
-            else:
-                # Create new payment
-                new_payment = PaymentHistory.objects.create(
-                    member=member,
-                    payment_date=timezone.now().date(),
-                    amount=amount,
-                    rem_amount=rem_amount,
-                    payment_type='GYM',
-                    notes='Payment added during member edit',
-                    created_by=self.request.user,
-                )
-                
-                # Add message about new payment
-                from members.utils.client_messages import format_display_date
-                messages.success(
-                    self.request,
-                    f"Added new payment: ₹{amount} on {format_display_date(new_payment.payment_date)}",
-                )
+
+        # Payments are never created/updated here — use Add Payment / Renew / Upgrade /
+        # registration wizard. Legacy logic rewrote any GYM bill within 7 days and
+        # orphaned payments without a membership period.
         
         # For new members only: Update corresponding MemberMembership record if dates or plan changed
         # Check if GP membership data is provided
@@ -1992,9 +1927,9 @@ def edit_payment(request, pk, payment_pk):
                 before_method = payment.payment_method
                 before_type = payment.payment_type
                 
-                # Don't merge refunds with original payments - they should remain separate
+                # Always update this payment row — never merge/delete by same date
+                # (same-day sale + upgrade is normal; merge wiped invoice lines / bill nos).
                 if payment.refers_to:
-                    # For refunds, just save normally without merging
                     form.save()
                     payment.refresh_from_db()
                     log_activity(
@@ -2005,66 +1940,43 @@ def edit_payment(request, pk, payment_pk):
                     )
                     messages.success(request, "Refund record updated successfully")
                 else:
-                    # For regular payments, check if there's another payment on the same date (excluding current payment)
-                    existing_payment = PaymentHistory.objects.filter(
-                        member_id=pk,
-                        payment_date=form.cleaned_data['payment_date']
-                    ).exclude(pk=payment_pk).first()
-                    
-                    if existing_payment and not existing_payment.refers_to:
-                        # Only merge if the existing payment is also a regular payment (not a refund)
-                        # Update the notes of the existing payment
-                        existing_payment.notes = form.cleaned_data['notes']
-                        existing_payment.save()
-                        # Delete the current payment since we've merged it with the existing one
-                        payment.delete()
-                        log_activity(
-                            user=request.user,
-                            action='Payment Updated',
-                            description=f'Updated and merged payment of ₹{before_amount} for {payment.member.name} with existing payment on {form.cleaned_data["payment_date"].strftime("%d-%m-%Y")}',
-                            request=request
-                        )
-                        messages.success(request, "Payment record updated and merged with existing payment for the same date.")
-                    else:
-                        # No other regular payment on this date, save as normal
-                        _strip_payment_discount(request, form.cleaned_data, form=form)
-                        form.save()
-                        payment.refresh_from_db()
+                    _strip_payment_discount(request, form.cleaned_data, form=form)
+                    form.save()
+                    payment.refresh_from_db()
 
-                        # Save/update split-mode rows
-                        if has_model_permission(request.user, 'PaymentHistory', 'split_payment'):
-                            from members.utils.payment_splits import parse_splits, save_splits, SplitValidationError
-                            try:
-                                splits = parse_splits(request.POST, total=payment.amount)
-                                if splits is not None:
-                                    save_splits(payment, splits)
-                            except SplitValidationError:
-                                pass
-
+                    if has_model_permission(request.user, 'PaymentHistory', 'split_payment'):
+                        from members.utils.payment_splits import parse_splits, save_splits, SplitValidationError
                         try:
-                            from members.utils.scheduled_blocks import sync_payment_due_device_access
-                            sync_payment_due_device_access(payment, requested_by=request.user)
-                        except Exception:
+                            splits = parse_splits(request.POST, total=payment.amount)
+                            if splits is not None:
+                                save_splits(payment, splits)
+                        except SplitValidationError:
                             pass
 
-                        changes = []
-                        if before_amount != payment.amount:
-                            changes.append(f"Amount: ₹{before_amount} → ₹{payment.amount}")
-                        if before_date != payment.payment_date:
-                            changes.append(f"Date: {before_date.strftime('%d-%m-%Y')} → {payment.payment_date.strftime('%d-%m-%Y')}")
-                        if before_method != payment.payment_method:
-                            changes.append(f"Method: {before_method} → {payment.get_payment_method_display()}")
-                        if before_type != payment.payment_type:
-                            changes.append(f"Type: {before_type} → {payment.get_payment_type_display()}")
+                    try:
+                        from members.utils.scheduled_blocks import sync_payment_due_device_access
+                        sync_payment_due_device_access(payment, requested_by=request.user)
+                    except Exception:
+                        pass
 
-                        change_summary = ", ".join(changes) if changes else "Payment details updated"
-                        log_activity(
-                            user=request.user,
-                            action='Payment Updated',
-                            description=f'Updated payment for {payment.member.name}: {change_summary}',
-                            request=request
-                        )
-                        messages.success(request, "Payment record updated successfully")
+                    changes = []
+                    if before_amount != payment.amount:
+                        changes.append(f"Amount: ₹{before_amount} → ₹{payment.amount}")
+                    if before_date != payment.payment_date:
+                        changes.append(f"Date: {before_date.strftime('%d-%m-%Y')} → {payment.payment_date.strftime('%d-%m-%Y')}")
+                    if before_method != payment.payment_method:
+                        changes.append(f"Method: {before_method} → {payment.get_payment_method_display()}")
+                    if before_type != payment.payment_type:
+                        changes.append(f"Type: {before_type} → {payment.get_payment_type_display()}")
+
+                    change_summary = ", ".join(changes) if changes else "Payment details updated"
+                    log_activity(
+                        user=request.user,
+                        action='Payment Updated',
+                        description=f'Updated payment for {payment.member.name}: {change_summary}',
+                        request=request
+                    )
+                    messages.success(request, "Payment record updated successfully")
                 return _payment_action_done(request, pk)
             except Exception as e:
                 from members.utils.client_messages import client_safe_error
@@ -2368,6 +2280,37 @@ def add_payment(request, pk):
                 
                 payment.save()
 
+                # Stamp invoice lines when linked to a membership (sale snapshot).
+                if payment.period_id and not payment.refers_to_id and not payment.clears_payment_id:
+                    try:
+                        from members.utils.invoice_lines import (
+                            create_invoice_lines,
+                            line_spec_from_period,
+                        )
+                        from members.utils.package_pricing import package_list_price
+
+                        line_amount = payment.amount or Decimal('0')
+                        pkg = getattr(payment.period, 'package', None)
+                        if pkg is not None and (payment.payment_type or '') in (
+                            'GYM', 'PP', 'UPGRADE', 'RESALE',
+                        ):
+                            rack = package_list_price(pkg)
+                            if rack > 0:
+                                line_amount = rack
+                        create_invoice_lines(
+                            payment,
+                            [
+                                line_spec_from_period(
+                                    period=payment.period,
+                                    amount=line_amount,
+                                    package=pkg,
+                                    line_no=1,
+                                )
+                            ],
+                        )
+                    except Exception:
+                        pass
+
                 # Save split-mode rows if the user has permission and submitted them
                 if has_model_permission(request.user, 'PaymentHistory', 'split_payment'):
                     from members.utils.payment_splits import parse_splits, save_splits, SplitValidationError
@@ -2552,6 +2495,28 @@ def add_refund(request, pk, payment_pk):
             try:
                 refund.full_clean()
                 refund.save()
+
+                # Fold remaining dues down so rem does not keep showing after a refund.
+                # Cap at current rem — refund of paid cash does not create new rem.
+                orig_rem = Decimal(str(original.rem_amount or 0))
+                refund_amt = Decimal(str(amount))
+                if orig_rem > 0 and refund_amt > 0:
+                    new_rem = max(Decimal('0'), orig_rem - refund_amt)
+                    PaymentHistory.objects.filter(pk=original.pk).update(rem_amount=new_rem)
+                    original.rem_amount = new_rem
+
+                total_refunded = (
+                    PaymentHistory.objects.filter(refers_to=original)
+                    .aggregate(total=Sum('amount'))['total']
+                    or Decimal('0')
+                )
+                fully_refunded = total_refunded >= Decimal(str(original.amount or 0))
+                if fully_refunded:
+                    try:
+                        from members.utils.scheduled_blocks import sync_payment_due_device_access
+                        sync_payment_due_device_access(original, requested_by=request.user)
+                    except Exception:
+                        pass
                 
                 # Log the refund
                 log_audit(
@@ -2566,6 +2531,8 @@ def add_refund(request, pk, payment_pk):
                         'payment_method': refund.payment_method,
                         'refers_to_id': refund.refers_to_id,
                         'notes': refund.notes,
+                        'original_rem_after': str(original.rem_amount or 0),
+                        'fully_refunded': fully_refunded,
                     },
                     user=request.user,
                     request=request,
@@ -2946,67 +2913,45 @@ def renew_member(request, pk):
                                 end_date=pp_end_date,
                                 status=MemberMembership.STATUS_ACTIVE,
                             )
-                            # Create or update payment for PP using PP start date
-                            pp_payment = member.payments.filter(
-                                payment_type=pp_pay_type, payment_date=pp_start_date
-                            ).first()
                         if pp_amount not in [None, ''] and pp_plan and pp_start_date and pp_end_date:
+                            # Always a new bill on the new period — never reuse a same-day
+                            # PP payment (that destroyed prior invoice lines / period links).
                             cgst, sgst = None, None
                             stamped_pp_notes = (pp_notes or '').strip()
-                            if pp_payment:
-                                pp_payment.amount = pp_amount
-                                pp_payment.rem_amount = pp_rem_amount
-                                pp_payment.rem_amount_due_date = form.cleaned_data.get('rem_amount_due_date')
-                                pp_payment.discount_amount = form.cleaned_data.get('discount_amount') or None
-                                pp_payment.apply_taxes = False
-                                pp_payment.payment_date = pp_start_date
-                                pp_payment.payment_method = pp_payment_method
-                                pp_payment.transaction_id = pp_transaction_id
-                                pp_payment.notes = stamped_pp_notes
-                                pp_payment.payment_type = pp_pay_type
-                                if not pp_payment.invoice_number:
-                                    pp_payment.invoice_number = next_invoice_number()
-                                pp_payment.cgst_amount = cgst
-                                pp_payment.sgst_amount = sgst
-                                pp_payment.save()
-                            else:
-                                # Use module-level PaymentHistory import
-                                invoice_payment = PaymentHistory.objects.create(
-                                    member=member,
-                                    period=new_pp_period,
-                                    payment_date=pp_start_date,
-                                    amount=pp_amount,
-                                    rem_amount=pp_rem_amount,
-                                    rem_amount_due_date=form.cleaned_data.get('rem_amount_due_date'),
-                                    discount_amount=form.cleaned_data.get('discount_amount') or None,
-                                    apply_taxes=False,
-                                    payment_type=pp_pay_type,
-                                    payment_method=pp_payment_method,
-                                    transaction_id=pp_transaction_id,
-                                    invoice_number=next_invoice_number(),
-                                    cgst_amount=cgst,
-                                    sgst_amount=sgst,
-                                    notes=stamped_pp_notes,
-                                    created_by=request.user,
-                                )
-                            if invoice_payment is None and pp_payment:
-                                invoice_payment = pp_payment
-                            if invoice_payment:
-                                from members.utils.invoice_lines import (
-                                    create_invoice_lines,
-                                    line_spec_from_period,
-                                )
-                                create_invoice_lines(
-                                    invoice_payment,
-                                    [
-                                        line_spec_from_period(
-                                            period=new_pp_period,
-                                            amount=pp_amount,
-                                            package=pp_package,
-                                            line_no=1,
-                                        )
-                                    ],
-                                )
+                            invoice_payment = PaymentHistory.objects.create(
+                                member=member,
+                                period=new_pp_period,
+                                payment_date=pp_start_date,
+                                amount=pp_amount,
+                                rem_amount=pp_rem_amount,
+                                rem_amount_due_date=form.cleaned_data.get('rem_amount_due_date'),
+                                discount_amount=form.cleaned_data.get('discount_amount') or None,
+                                apply_taxes=False,
+                                payment_type=pp_pay_type,
+                                payment_method=pp_payment_method,
+                                transaction_id=pp_transaction_id,
+                                invoice_number=next_invoice_number(),
+                                cgst_amount=cgst,
+                                sgst_amount=sgst,
+                                notes=stamped_pp_notes,
+                                created_by=request.user,
+                            )
+                            pp_payment = invoice_payment
+                            from members.utils.invoice_lines import (
+                                create_invoice_lines,
+                                line_spec_from_period,
+                            )
+                            create_invoice_lines(
+                                invoice_payment,
+                                [
+                                    line_spec_from_period(
+                                        period=new_pp_period,
+                                        amount=pp_amount,
+                                        package=pp_package,
+                                        line_no=1,
+                                    )
+                                ],
+                            )
                             messages.success(
                                 request,
                                 f"Personal Programme membership renewed successfully for {member.name}!",
@@ -3068,6 +3013,22 @@ def renew_member(request, pk):
                                     sgst_amount=sgst,
                                     notes=stamped_pp_notes,
                                     created_by=request.user,
+                                )
+                                pp_payment = invoice_payment
+                                from members.utils.invoice_lines import (
+                                    create_invoice_lines,
+                                    line_spec_from_period,
+                                )
+                                create_invoice_lines(
+                                    invoice_payment,
+                                    [
+                                        line_spec_from_period(
+                                            period=new_pp_period,
+                                            amount=pp_amount,
+                                            package=pp_package,
+                                            line_no=1,
+                                        )
+                                    ],
                                 )
                 
                 # Expiry + payment-due schedules, then push to readers (no wait for manual push).
@@ -3701,12 +3662,11 @@ def edit_membership(request, pk, membership_pk):
             
             if amount is not None:
                 payment_type = 'GYM' if membership.program_type == 'GP' else 'PP'
-                payment = (
-                    PaymentHistory.objects
-                    .filter(period=membership, refers_to__isnull=True)
-                    .order_by('payment_date', 'id')
-                    .first()
-                )
+                from members.templatetags.payment_tags import latest_sale_payment_for_period
+
+                # Update the latest sale/upgrade — never rewrite the original bill
+                # after an upgrade created a newer payment on the same period.
+                payment = latest_sale_payment_for_period(membership)
                 
                 if payment:
                     payment_changed = (
@@ -3958,24 +3918,34 @@ def transfer_membership(request, pk, membership_pk):
             
             # Transfer linked payments to the new membership
             linked_payments = PaymentHistory.objects.filter(period=membership)
-            payment_count = linked_payments.count()
+            payment_ids = list(linked_payments.values_list('pk', flat=True))
+            payment_count = len(payment_ids)
             
             if payment_count > 0:
                 # Update payments to link to new membership
                 linked_payments.update(period=new_membership, member=target_member)
+
+                # Keep invoice line period in sync with the moved payment rows
+                # (face snapshots for plan/dates stay; FK must match payment.period).
+                from members.models import PaymentInvoiceLine
+                PaymentInvoiceLine.objects.filter(payment_id__in=payment_ids).update(
+                    period_id=new_membership.pk,
+                )
                 
                 # Also update all refunds linked to these payments
-                for payment in linked_payments:
-                    refunds = PaymentHistory.objects.filter(refers_to=payment)
+                for payment_id in payment_ids:
+                    refunds = PaymentHistory.objects.filter(refers_to_id=payment_id)
                     if refunds.exists():
                         refunds.update(member=target_member)
 
             fee_payment = None
             if fee_amount > 0:
                 cgst = sgst = None
-                note_line = (
-                    f'Transfer fee from {member.name} (Reg {member.reg_no}) '
-                    f'to {target_member.name} (Reg {target_member.reg_no})'
+                from members.utils.client_notes import staff_or_auto, transfer_fee_comment
+
+                note_line = transfer_fee_comment(
+                    from_name=member.name,
+                    to_name=target_member.name,
                 )
                 fee_payment = PaymentHistory(
                     member=target_member,
@@ -3991,10 +3961,19 @@ def transfer_membership(request, pk, membership_pk):
                     invoice_number=next_invoice_number() if generate_invoice else '',
                     cgst_amount=cgst,
                     sgst_amount=sgst,
-                    notes=fee_notes or note_line,
+                    notes=staff_or_auto(fee_notes, note_line),
                     created_by=request.user,
                 )
                 fee_payment.save()
+                try:
+                    from members.utils.invoice_lines import create_invoice_lines, line_spec_for_fee
+
+                    create_invoice_lines(
+                        fee_payment,
+                        [line_spec_for_fee(payment=fee_payment, label='Transfer fee')],
+                    )
+                except Exception:
+                    pass
             
             # Log audit for original membership
             log_audit(
@@ -4293,15 +4272,22 @@ def upgrade_membership(request, pk, membership_pk):
             change = apply_package_to_membership(
                 membership, package, grace_days=grace_days
             )
-            note_line = (
-                f'Upgraded from {before_data["package"]} → {package.name}; '
-                f'credit ₹{credit}; discount ₹{discount}; surcharge ₹{surcharge}; '
-                f'due ₹{due}; extra days {grace_days}.'
+            from members.utils.client_notes import (
+                staff_or_auto,
+                upgrade_membership_remark,
+                upgrade_payment_comment,
             )
-            membership.notes = ((membership.notes or '').strip() + '\n' + note_line).strip()
+
+            # Invoice + Remark stay readable; audit/activity keep the breakdown.
+            remark_line = upgrade_membership_remark(package=package)
+            membership.notes = ((membership.notes or '').strip() + '\n' + remark_line).strip()
             membership.save()
 
             cgst = sgst = None
+            payment_comment = staff_or_auto(
+                notes,
+                upgrade_payment_comment(package=package, credit=credit),
+            )
 
             payment = PaymentHistory(
                 member=member,
@@ -4312,7 +4298,13 @@ def upgrade_membership(request, pk, membership_pk):
                 rem_amount=rem_amount,
                 rem_amount_due_date=form.cleaned_data.get('rem_amount_due_date'),
                 payment_type='UPGRADE',
-                payment_method=form.cleaned_data.get('payment_method') or 'CASH',
+                payment_method=form.cleaned_data.get('payment_method') or 'OTHER',
+                transaction_id=(form.cleaned_data.get('transaction_id') or '').strip(),
+                bank_name=(form.cleaned_data.get('bank_name') or '').strip(),
+                cheque_number=(form.cleaned_data.get('cheque_number') or '').strip(),
+                approve_code=(form.cleaned_data.get('approve_code') or '').strip(),
+                card_type=(form.cleaned_data.get('card_type') or '').strip(),
+                upi_or_ref=(form.cleaned_data.get('upi_or_ref') or '').strip(),
                 apply_taxes=False,
                 generate_invoice=generate_invoice,
                 invoice_number=next_invoice_number() if generate_invoice else '',
@@ -4320,7 +4312,7 @@ def upgrade_membership(request, pk, membership_pk):
                 sgst_amount=sgst,
                 discount_amount=discount if discount else None,
                 surcharge_amount=surcharge if surcharge else None,
-                notes=notes or note_line,
+                notes=payment_comment,
                 created_by=request.user,
             )
             upgrade_coupon = getattr(form, '_resolved_coupon', None)
@@ -4330,17 +4322,30 @@ def upgrade_membership(request, pk, membership_pk):
                 stamp_payment_coupon(payment, upgrade_coupon, upgrade_discount)
             payment.save()
             from members.utils.invoice_lines import create_invoice_lines, line_spec_from_period
+            from members.utils.package_pricing import package_list_price
+            # Line amount = package rack (list); cash paid stays on PaymentHistory.amount.
+            line_amount = package_list_price(package)
+            if line_amount <= 0:
+                line_amount = amount_paid
             create_invoice_lines(
                 payment,
                 [
                     line_spec_from_period(
                         period=membership,
-                        amount=amount_paid,
+                        amount=line_amount,
                         package=package,
                         line_no=1,
                     )
                 ],
             )
+            if has_model_permission(request.user, 'PaymentHistory', 'split_payment'):
+                from members.utils.payment_splits import parse_splits, save_splits, SplitValidationError
+                try:
+                    splits = parse_splits(request.POST, total=payment.amount)
+                    if splits:
+                        save_splits(payment, splits)
+                except SplitValidationError:
+                    pass
             try:
                 from members.utils.scheduled_blocks import sync_payment_due_device_access
                 sync_payment_due_device_access(payment, requested_by=request.user)
@@ -4409,7 +4414,8 @@ def upgrade_membership(request, pk, membership_pk):
     else:
         form = UpgradeMembershipForm(membership=membership, credit=credit, member=member, user=request.user)
 
-    from members.package_picker import packages_by_category
+    from members.registration_views import _mode_extras_json, _sale_sheet_catalog
+    from members.sale_ui import upgrade_sale_copy
 
     package_meta = {
         str(p.pk): {
@@ -4424,6 +4430,12 @@ def upgrade_membership(request, pk, membership_pk):
     selected_pkg = form.data.get('package') if form.is_bound else (
         form['package'].value() if 'package' in form.fields else None
     )
+    catalog = _sale_sheet_catalog(request.user)
+    allowed_ids = {p.pk for p in form.fields['package'].queryset}
+    plan_tabs = []
+    for tab in catalog.get('plan_tabs') or []:
+        pkgs = [p for p in tab.get('packages') or [] if p.pk in allowed_ids]
+        plan_tabs.append({**tab, 'packages': pkgs})
 
     return render(request, 'members/membership_upgrade_form.html', {
         'member': member,
@@ -4432,10 +4444,12 @@ def upgrade_membership(request, pk, membership_pk):
         'credit': credit,
         'paid_total': None,
         'can_apply_discount': has_model_permission(request.user, 'PaymentHistory', 'discount'),
+        'can_split': has_model_permission(request.user, 'PaymentHistory', 'split_payment'),
         'package_meta_json': json.dumps(package_meta),
-        'packages_by_category': packages_by_category(
-            form.fields['package'].queryset, selected_id=selected_pkg
-        ),
+        'sale_copy': upgrade_sale_copy(),
+        'plan_tabs': plan_tabs,
+        'payment_modes': catalog.get('payment_modes') or [],
+        'mode_extras_json': _mode_extras_json(),
         'selected_package_id': selected_pkg,
     })
 
@@ -4960,6 +4974,8 @@ def gym_details_settings(request):
     tax = GymTaxSettings.load()
 
     def _ctx(**overrides):
+        from members.utils.gym_logo import gym_logo_display_url
+
         return {
             'profile': profile,
             'form_name': overrides.get('form_name', profile.name),
@@ -4973,13 +4989,13 @@ def gym_details_settings(request):
                 (profile.accent_color or '').strip() or gym_accent_color(),
             ),
             'tax_gstin': (tax.gstin or '').strip(),
-            'logo_preview_url': (
-                profile.logo.url if profile.logo else None
-            ),
+            'logo_preview_url': gym_logo_display_url(profile),
             'client_from_email': client_from_email() or '',
         }
 
     if request.method == 'POST':
+        from members.utils.gym_logo import clear_gym_logo, save_gym_logo
+
         name = (request.POST.get('name') or '').strip()
         short_name = (request.POST.get('short_name') or '').strip()
         branch = (request.POST.get('branch') or '').strip()
@@ -5017,14 +5033,16 @@ def gym_details_settings(request):
         profile.notify_payment_received = bool(request.POST.get('notify_payment_received'))
         # Feature flags live only on Configuration — never rewrite them from Gym Details
         # (this form has no flag checkboxes; treating absent POST as False wiped gym settings).
+        profile.save()
+
         if request.POST.get('clear_logo') in ('1', 'on', 'true', 'yes'):
-            if profile.logo:
-                profile.logo.delete(save=False)
-            profile.logo = None
+            clear_gym_logo(profile)
         uploaded = request.FILES.get('logo')
         if uploaded:
-            profile.logo = uploaded
-        profile.save()
+            ok, err = save_gym_logo(profile, uploaded)
+            if not ok:
+                messages.error(request, err or 'Logo could not be saved.')
+                return render(request, 'members/gym_details_settings.html', _ctx())
         messages.success(
             request,
             'Gym details saved. Invoices and app chrome use these values immediately.',
@@ -5519,13 +5537,10 @@ def _build_id_card_context(member, membership):
     gym = brand_context()
     tax = GymTaxSettings.load()
     pos = (tax.place_of_supply or 'Gujarat').strip() or 'Gujarat'
-    payment = (
-        membership.payments
-        .filter(refers_to__isnull=True)
-        .exclude(payment_type='FREEZE')
-        .order_by('payment_date', 'pk')
-        .first()
-    )
+    from members.templatetags.payment_tags import latest_sale_payment_for_period
+
+    # Latest sale/upgrade receipt — not the original 1-month bill after upgrade.
+    payment = latest_sale_payment_for_period(membership)
 
     enrolled_for = '—'
     if membership.package_id and membership.package:
@@ -5708,7 +5723,21 @@ def _build_invoice_context(payment, balance_mode='issued'):
     from decimal import ROUND_HALF_UP
 
     list_price = Decimal(str(display_amount or 0))
-    pkg = getattr(period, 'package', None) if period else None
+    # Prefer the package snapshotted on PaymentInvoiceLine — live period.package
+    # may already be the upgrade target when reprinting the original sale bill.
+    pkg = None
+    try:
+        line_pkg = (
+            payment.invoice_lines.select_related('package')
+            .order_by('line_no', 'pk')
+            .first()
+        )
+        if line_pkg is not None and getattr(line_pkg, 'package_id', None):
+            pkg = line_pkg.package
+    except Exception:
+        pkg = None
+    if pkg is None:
+        pkg = getattr(period, 'package', None) if period else None
     # Package list price only for plan sales — not transfer/freeze fees.
     plan_sale_types = {'GYM', 'PP', 'UPGRADE', 'RESALE'}
     if (
@@ -5826,6 +5855,11 @@ def _build_invoice_context(payment, balance_mode='issued'):
             )
             if linked_later:
                 later_sale_payments = linked_later
+            # Upgrade/resale/fee bills are standalone — never treat an earlier
+            # upgrade on the same period as this bill's "original sale" (that made
+            # ₹0-due upgrades with amount_paid typed in look like ₹3k balance dues).
+            ptype = (payment.payment_type or '').upper()
+            allow_sibling_balance_heuristic = ptype in ('GYM', 'PP')
             for row in PaymentHistory.objects.filter(
                 member=member,
                 period=period,
@@ -5837,6 +5871,8 @@ def _build_invoice_context(payment, balance_mode='issued'):
                         later_sale_payments.append(row)
                     continue
                 if getattr(row, 'clears_payment_id', None):
+                    continue
+                if not allow_sibling_balance_heuristic:
                     continue
                 if _order_key(row) < this_key:
                     earlier_sale_payments.append(row)
@@ -5928,31 +5964,31 @@ def _build_invoice_context(payment, balance_mode='issued'):
         invoice_data.setdefault('template_size', 'A4')
         invoice_data.setdefault('authorized_by', '')
 
-    # Comments: staff free text on PaymentHistory.notes (hide auto-stamps).
-    _auto_notes = {
-        'Initial payment on member creation',
-        'Initial PP payment on member creation',
-        'Payment added during member edit',
-        'PP payment on creation',
-    }
-    # Strip GymOWl / import audit lines (user_id=, delta import, [delta-import], …).
+    # Comments: staff free text on PaymentHistory.notes; humanize technical auto-stamps.
+    from members.utils.client_notes import (
+        INTERNAL_PAYMENT_NOTES,
+        humanize_payment_notes,
+        invoice_balance_lead,
+        invoice_later_dues_note,
+    )
     from members.utils.gymowl_notes import strip_gymowl_audit_notes
 
     raw_notes = strip_gymowl_audit_notes(payment.notes)
-    comments = '' if raw_notes in _auto_notes else raw_notes
+    comments = '' if raw_notes in INTERNAL_PAYMENT_NOTES else humanize_payment_notes(raw_notes)
 
     def _bill_of(row):
         return (row.invoice_number or '').strip() or f'{row.pk:03d}'
 
     if earlier_sale_payments:
-        lead = f'Balance payment against bill {_bill_of(earlier_sale_payments[0])}'
-        # collect_member_dues stamps its own "Balance payment — …" note; replace it.
-        comments = lead if comments.startswith('Balance payment') else (
-            f'{lead}\n{comments}' if comments else lead
-        )
+        lead = invoice_balance_lead(_bill_of(earlier_sale_payments[0]))
+        # collect_member_dues stamps its own balance note; replace with the lead.
+        if (comments or '').lower().startswith('balance payment'):
+            comments = lead
+        else:
+            comments = f'{lead}\n{comments}' if comments else lead
     if balance_mode == 'current' and later_sale_payments:
         later_bills = ', '.join(_bill_of(row) for row in later_sale_payments)
-        note = f'Amount paid includes dues collected later (bill {later_bills})'
+        note = invoice_later_dues_note(later_bills)
         comments = f'{comments}\n{note}' if comments else note
     invoice_data['comments'] = comments
     # Legacy key kept empty so old Remarks amount echo is not printed.
@@ -5986,8 +6022,25 @@ def _build_invoice_context(payment, balance_mode='issued'):
         except Exception:
             pass
     elif not invoice_data.get('invoice_lines'):
-        pkg = getattr(period, 'package', None) if period else None
-        duration_cell = invoice_data.get('duration_label') or ''
+        # Display-only fallback. Avoid live membership dates/package when a newer
+        # sale/upgrade exists — that would reprint the upgrade onto an old bill.
+        use_live_period = True
+        if period is not None and getattr(payment, 'pk', None):
+            try:
+                use_live_period = not (
+                    PaymentHistory.objects.filter(
+                        period_id=period.pk,
+                        pk__gt=payment.pk,
+                        refers_to__isnull=True,
+                        clears_payment__isnull=True,
+                    )
+                    .exclude(payment_type__in=('FREEZE', 'TRANSFER'))
+                    .exists()
+                )
+            except Exception:
+                use_live_period = True
+        pkg = getattr(period, 'package', None) if (period and use_live_period) else None
+        duration_cell = invoice_data.get('duration_label') or '' if use_live_period else ''
         sessions_cell = '—'
         plan_name = ''
         if pkg is not None:
@@ -6007,16 +6060,25 @@ def _build_invoice_context(payment, balance_mode='issued'):
             f'Reg. No - {member.reg_no}' if member.reg_no else '—'
         )
         prog = invoice_data.get('program_label') or ''
-        start_cell = (
-            period.start_date.strftime('%d-%m-%Y')
-            if period and getattr(period, 'start_date', None)
-            else ''
-        )
-        end_cell = (
-            period.end_date.strftime('%d-%m-%Y')
-            if period and getattr(period, 'end_date', None)
-            else ''
-        )
+        if use_live_period:
+            start_cell = (
+                period.start_date.strftime('%d-%m-%Y')
+                if period and getattr(period, 'start_date', None)
+                else ''
+            )
+            end_cell = (
+                period.end_date.strftime('%d-%m-%Y')
+                if period and getattr(period, 'end_date', None)
+                else ''
+            )
+        else:
+            start_cell = (
+                payment.payment_date.strftime('%d-%m-%Y')
+                if getattr(payment, 'payment_date', None)
+                else ''
+            )
+            end_cell = ''
+            plan_name = plan_name or (payment.get_payment_type_display() if payment.payment_type else '')
         sac_cell = sac_code or '—'
         if period and getattr(period, 'pk', None):
             plan_id_cell = str(period.pk)

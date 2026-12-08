@@ -220,6 +220,10 @@ def maybe_run_whatsapp_daily(*, force: bool = False) -> dict[str, Any]:
         'birthday': {},
     }
 
+    if getattr(settings, 'IS_ON_RENDER', False):
+        out['reason'] = 'render_uses_cron'
+        return out
+
     if not whatsapp_api_ready() and not force:
         out['reason'] = 'whatsapp_not_ready'
         return out

@@ -14,8 +14,8 @@ This document provides a module-by-module evaluation of functional differences b
 
 ## 3. Biometric & Hardware Integration
 - **GymOwl**: Displays registered devices (`ESSL / FACE / AI MARS`). Supports bulk push of members and employees to eSSL terminals. Allows per-member blocking and unblocking.
-- **Our App**: Ingests face check-ins and provides an unmapped-punch queue. However, it lacks a device registry, device status monitoring, and hardware command dispatch. Crucially, the UI labels phone as biometric PIN.
-- **Gap**: Critical (P0). Must decouple phone from device PIN and implement device management.
+- **Our App**: Ingests face check-ins and provides an unmapped-punch queue. Device registry / live ADMS commands landed later; door PIN SSOT is `client_id` = 10-digit mobile.
+- **Gap**: Critical (P0). Implement device management with door User ID = `client_id` = 10-digit mobile (`DeviceUserMapping`).
 
 ## 4. Payments, Billing & Invoicing
 - **GymOwl**: Complete double-entry financial ledger. Generates sequential GST tax invoices (`SHGF/2026-27/251`) with SAC 999723, CGST/SGST breakdowns, multi-mode payment splits, and PDF generation. Allows date corrections and due date extensions.

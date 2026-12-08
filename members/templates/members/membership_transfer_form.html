@@ -4,7 +4,7 @@
 {% block title %}Transfer Plan — {{ member.name }}{% endblock %}
 
 {% block content %}
-{% has_permission request.user 'Member' 'add' as can_add_member %}
+{% can_new_member_sale request.user as can_add_member %}
 <div class="container-fluid px-2 px-sm-3" style="max-width: 760px;">
     <div class="shg-page-header">
         <div class="min-w-0">

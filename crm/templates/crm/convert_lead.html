@@ -1,8 +1,11 @@
 {% extends 'crm/base_crm.html' %}
+{% load members_extras %}
 
 {% block title %}Register from enquiry - {{ gym.short_name }}{% endblock %}
 
 {% block crm_content %}
+{% can_new_member_sale request.user as can_new_sale_from_enquiry %}
+{% can_renew_member_sale request.user as can_renew_sale_from_enquiry %}
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h1><i class="fas fa-user-plus me-2"></i> Register enquiry as member</h1>
     <a href="{% url 'crm:lead_detail' lead.pk %}" class="btn btn-outline-secondary">
@@ -45,8 +48,13 @@
                 <p class="mb-2">
                     Phone matches <strong>{{ matched_member.name }}</strong>
                     (Reg. no. {{ matched_member.reg_no }}).
+                    {% if can_renew_sale_from_enquiry %}
                     Use <strong>Renew Membership</strong> for a new package sale on that member file.
+                    {% else %}
+                    Open the member profile to review their file.
+                    {% endif %}
                 </p>
+                {% if can_renew_sale_from_enquiry %}
                 <form method="post" class="d-inline">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="resale">
@@ -54,6 +62,7 @@
                         <i class="fas fa-sync-alt me-2"></i> Open Renew Membership
                     </button>
                 </form>
+                {% endif %}
                 <a href="{% url 'members:member_detail' matched_member.pk %}" class="btn btn-outline-primary ms-1">
                     View member
                 </a>
@@ -71,6 +80,7 @@
                 </div>
                 {% endif %}
                 {% endif %}
+                {% if can_new_sale_from_enquiry %}
                 <p>Continue to member registration. Name, phone, and email will be filled in for you. After membership setup, this enquiry is marked <strong>Converted</strong>.</p>
                 <form method="post">
                     {% csrf_token %}
@@ -82,6 +92,9 @@
                         </button>
                     </div>
                 </form>
+                {% else %}
+                <a href="{% url 'crm:lead_detail' lead.pk %}" class="btn btn-secondary"><i class="fas fa-arrow-left me-1" aria-hidden="true"></i> Back to enquiry</a>
+                {% endif %}
             </div>
         </div>
     </div>

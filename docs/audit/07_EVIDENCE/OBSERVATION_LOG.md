@@ -12,7 +12,7 @@ This log chronicles the primary observational events during the audit.
 | EV-REA-006 | GymOwl | `/expenses/list` | RUNTIME EVIDENCE | Expense ledger, Add Expense modal |
 | EV-REA-007 | GymOwl | `/employees/list` | RUNTIME EVIDENCE | Staff directory, role badges, Add Employee modal |
 | EV-REA-008 | Our App | `/members/attendance/` | RUNTIME EVIDENCE | Biometric face check-in feed, unmapped queue |
-| EV-REA-009 | Our App | `/members/add/` | RUNTIME EVIDENCE | Add Member form coupling phone to biometric PIN |
+| EV-REA-009 | Our App | `/members/add/` | RUNTIME EVIDENCE (historical UI copy) | Form labeled phone as biometric PIN — now SSOT: `client_id` = 10-digit mobile = door PIN (see biometric-client-id rule) |
 | EV-REA-010 | Our App | `/crm/` | RUNTIME EVIDENCE | CRM lead metrics and pipeline cards |
 | EV-REA-011 | GymOwl | `/enquiry/list` | RUNTIME EVIDENCE | CRM lead intake, Add Enquiry modal with 30+ fields |
 | EV-REA-012 | GymOwl | `/follow-up/list` | RUNTIME EVIDENCE | Follow-up automation queue (1,980+ tasks) |

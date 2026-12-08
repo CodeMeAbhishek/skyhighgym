@@ -12,11 +12,10 @@ def device_commands_live() -> bool:
 
 
 def _member_pin(member: Member) -> str:
-    try:
-        return (member.terminal_pin or '') if member.phone else ''
-    except Exception:
-        from members.utils.phone import terminal_pin
-        return terminal_pin(member.phone) if member.phone else ''
+    """Door PIN for ADMS = client_id → active mapping → phone digits (not Reg No)."""
+    from members.utils.device_mapping import member_reader_pin
+
+    return member_reader_pin(member)
 
 
 def _next_cmd_id(device) -> int:
@@ -58,13 +57,19 @@ def request_reader_roster(device) -> None:
     queue_raw_command(device, 'DATA QUERY USERINFO')
 
 
-def request_punch_reupload(device, hours: int = 24) -> None:
-    """Ask a reader to re-send its punches for the last `hours`; already-ingested punches are skipped."""
+def request_punch_reupload(device, hours: int | None = None, *, days: int | None = None) -> None:
+    """Ask a reader to re-send punches; already-ingested punches are skipped.
+
+    Prefer `days` (desk default is 30). `hours` kept for older callers.
+    """
     from datetime import timedelta
 
     from django.utils import timezone
     end = timezone.localtime()  # reader clocks run on local time (IST)
-    start = end - timedelta(hours=hours)
+    if days is not None:
+        start = end - timedelta(days=max(1, int(days)))
+    else:
+        start = end - timedelta(hours=max(1, int(hours if hours is not None else 24)))
     fmt = '%Y-%m-%d %H:%M:%S'
     queue_raw_command(device, f'DATA QUERY ATTLOG StartTime={start.strftime(fmt)}\tEndTime={end.strftime(fmt)}')
 
@@ -351,7 +356,9 @@ def queue_device_command(
             activate=True,
         )
         if mapping is None:
-            raise ValueError('Cannot enroll: add a phone number on the member profile first.')
+            raise ValueError(
+                'Cannot enroll: set Client ID / Door PIN (10-digit mobile) on the member profile first.'
+            )
         pin = mapping.device_user_id or pin
         push_access = bool(pin)
         include_biodata = True

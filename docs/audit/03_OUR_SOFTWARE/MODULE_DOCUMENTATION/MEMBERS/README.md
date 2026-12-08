@@ -36,7 +36,7 @@ Read-only discovery, conducted through the authorized Comet tab at `http://local
 | MEM-115 | Referral reward rule | OBSERVED | Add form says referrer’s active GP/PP gets +1 month only when the new membership is at least 12 months. Save-time enforcement UNKNOWN. |
 | MEM-116 | GP plan / payment fields | OBSERVED | General-programme form exposes Plan, Start Date, End Date, Amount, Remaining Amount, Payment Method, and Transaction ID. |
 | MEM-117 | Payment methods | OBSERVED | Cash, Card, UPI, and Bank Transfer options are visible. No payment was submitted. |
-| MEM-118 | Phone ↔ biometric PIN coupling | OBSERVED | The current form label says “Phone (unique — biometric PIN)”. This directly conflicts with the project migration requirement **not to assume phone number is device PIN**. Preserve as current-app behavior, but redesign before migration. |
+| MEM-118 | Phone ↔ biometric PIN labeling | OBSERVED (superseded 2026-12-06) | Form labeled phone as biometric PIN. **Owner SSOT:** door User ID = `client_id` = 10-digit mobile. Prefer explicit Client ID / Door PIN labeling; keep mapping table. |
 
 ## Add-member form: visible fields and options
 

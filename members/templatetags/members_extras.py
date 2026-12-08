@@ -5,7 +5,12 @@ from django import template
 from django.contrib.auth.models import User
 from django.utils import timezone
 from datetime import date
-from members.enhanced_permissions import get_user_roles, has_model_permission
+from members.enhanced_permissions import (
+    can_new_member_sale as _can_new_member_sale,
+    can_renew_member_sale as _can_renew_member_sale,
+    get_user_roles,
+    has_model_permission,
+)
 
 register = template.Library()
 
@@ -62,30 +67,28 @@ def remaining_days(end_date):
 
 @register.filter
 def get_payment_for_program(member, program):
-    """Get the payment associated with a specific program."""
+    """Latest sale/upgrade payment for a membership period (unused legacy filter)."""
     if not member or not program:
         return None
-    
-    # Try to find payment by payment_type and period
-    payment_type = 'GYM' if program.membership_type == 'Gym' else 'PP'
-    
-    # First try to find payment linked to this specific period
-    payment = member.payments.filter(
-        payment_type=payment_type,
-        period=program
-    ).first()
-    
+    from members.templatetags.payment_tags import latest_sale_payment_for_period
+
+    payment = latest_sale_payment_for_period(program)
     if payment:
         return payment
-    
-    # If no payment linked to period, try to find by date range
-    payment = member.payments.filter(
-        payment_type=payment_type,
-        payment_date__gte=program.start_date,
-        payment_date__lte=program.end_date
-    ).first()
-    
-    return payment
+
+    # Fallback: date-range match when period FK was never set (legacy rows).
+    payment_type = 'GYM' if program.membership_type == 'Gym' else 'PP'
+    return (
+        member.payments.filter(
+            payment_type=payment_type,
+            payment_date__gte=program.start_date,
+            payment_date__lte=program.end_date,
+            refers_to__isnull=True,
+            clears_payment__isnull=True,
+        )
+        .order_by('-payment_date', '-pk')
+        .first()
+    )
 
 
 @register.filter
@@ -104,6 +107,18 @@ def has_audit_permission(user):
 def has_permission(user, model_name, action):
     """Check if user has specific permission for a model and action."""
     return has_model_permission(user, model_name, action)
+
+
+@register.simple_tag
+def can_new_member_sale(user):
+    """True when user may open new-member sale / Create a sale CTAs."""
+    return _can_new_member_sale(user)
+
+
+@register.simple_tag
+def can_renew_member_sale(user):
+    """True when user may renew / resale from membership CTAs."""
+    return _can_renew_member_sale(user)
 
 
 @register.simple_tag

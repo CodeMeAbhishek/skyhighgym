@@ -77,7 +77,7 @@ Example line:
 
 | Field | Meaning |
 |-------|---------|
-| PIN | Device user ID (usually 10-digit phone without +91) |
+| PIN | Device User ID = `Member.client_id` (= 10-digit mobile, no +91). Not Reg No. |
 | DateTime | Local time `YYYY-MM-DD HH:MM:SS` |
 | Status | 0=check-in, 1=check-out |
 | Verify | 0=password, 1=fingerprint, 4=card, 15=face |
@@ -107,14 +107,17 @@ its data and retries.
 
 ### Staff actions (Devices page)
 - **Roster → Refresh from reader**: queues `DATA QUERY USERINFO`; the roster fills in ~1 minute
-- **Re-send punches**: queues `DATA QUERY ATTLOG StartTime=<now-24h>\tEndTime=<now>` (reader-local
+- **Re-send punches**: queues `DATA QUERY ATTLOG StartTime=<now-30d>\tEndTime=<now>` (reader-local
   time); punches already recorded are skipped
 
 ---
 
 ## `ingest_punch()` — `members/utils/punch_ingest.py`
 
-- Resolves PIN → Member via `DeviceUserMapping` or `Member.phone` fallback
+- Resolves ATTLOG PIN → Member (order):
+  1. Active `DeviceUserMapping.device_user_id`
+  2. `Member.client_id` (door User ID SSOT — same as 10-digit mobile)
+  3. `Member.phone` (E.164 / digit variants) legacy fallback
 - Creates `AttendanceIngestEvent` (full audit trail)
 - Creates `PunchLog` (device_sn, pin, punched_at)
 - Creates/updates `AttendanceRecord` (marks Present for that date)
@@ -158,14 +161,19 @@ then redeploy Render. Readers keep their data during the gap (403 → retry).
 
 ---
 
-## Member PIN mapping
+## Member PIN mapping (SSOT)
 
-Members are pushed to both readers from SHG (**Register on reader**) with **User ID = 10-digit
-mobile number** (no `+91`). Capture the face on either reader; SHG copies it to the other one.
+**Reader User ID / ATTLOG PIN = `Member.client_id` = 10-digit mobile** (no `+91`).  
+Same value is stored on `DeviceUserMapping.device_user_id` when enrolled.  
+**Reg No is never the door PIN.** Phone is stored E.164 (`+91…`); door ops always use the 10-digit form.
+
+Members are pushed to both readers from SHG (**Register on reader**) with that User ID.  
+Capture the face on either reader; SHG copies it to the other one.
 
 Punch resolves PIN → Member:
-1. `DeviceUserMapping.device_user_id` (explicit, preferred)
-2. Fallback: `Member.phone` (strips `+91`, tries variants)
+1. `DeviceUserMapping.device_user_id` (explicit)
+2. `Member.client_id`
+3. `Member.phone` (legacy digit / E.164 variants)
 
 Unmapped punches still save to `PunchLog` with `member=None`.
 Resolve them in `/members/punches/unmapped/`.

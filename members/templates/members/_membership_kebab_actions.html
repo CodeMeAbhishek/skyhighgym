@@ -10,7 +10,7 @@
 {% has_permission request.user 'MemberMembership' 'transfer' as can_transfer_membership %}
 {% has_permission request.user 'MemberMembership' 'freeze' as can_freeze_membership %}
 {% has_permission request.user 'MemberMembership' 'addon' as can_addon_membership %}
-{% has_permission request.user 'Member' 'renew' as can_renew_member %}
+{% can_renew_member_sale request.user as can_renew_member %}
 {% has_permission request.user 'MemberMembership' 'view' as can_view_membership_sections %}
 {% with whatsapp_link=membership_whatsapp_links|get_item:m.pk %}
 {% with m_active=m.get_status %}

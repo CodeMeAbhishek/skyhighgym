@@ -62,6 +62,7 @@ class ConfigWiringTests(TestCase):
     def test_attendance_search_ignored_when_flag_off_for_staff(self):
         """Owners bypass Config; desk staff still follow allow_member_search_in_attendance."""
         from members.enhanced_permissions import (
+            _JOB_ROLE_PERMISSIONS,
             assign_role_for_employee,
             force_sync_job_role_permissions,
             seed_job_role_roles,
@@ -69,7 +70,7 @@ class ConfigWiringTests(TestCase):
         from members.models import Employee
 
         seed_job_role_roles()
-        force_sync_job_role_permissions()
+        force_sync_job_role_permissions(tuple(_JOB_ROLE_PERMISSIONS.keys()))
         staff = User.objects.create_user(
             'wire_staff', 'wire_staff@skyhigh.test', 'pass', is_staff=True
         )

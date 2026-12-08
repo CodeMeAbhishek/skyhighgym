@@ -1,9 +1,13 @@
 {% extends 'crm/base_crm.html' %}
 {% load static %}
+{% load members_extras %}
 
 {% block title %}{{ lead.full_name }} - Enquiry - {{ gym.short_name }}{% endblock %}
 
 {% block crm_content %}
+{% has_permission request.user 'Lead' 'sale' as can_sale_enquiry %}
+{% can_new_member_sale request.user as can_new_sale_from_enquiry %}
+{% can_renew_member_sale request.user as can_renew_sale_from_enquiry %}
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
         <h1><i class="fas fa-user me-2"></i> {{ lead.full_name }}</h1>
@@ -18,10 +22,12 @@
             <a href="{% url 'crm:lead_edit' lead.pk %}" class="btn btn-warning">
                 <i class="fas fa-edit me-2"></i> Edit enquiry
             </a>
+            {% if can_sale_enquiry and can_new_sale_from_enquiry %}
             <a href="{% url 'crm:convert_lead' lead.pk %}" class="btn btn-success">
                 <i class="fas fa-user-plus me-2"></i> Register as member
             </a>
-            {% if matched_member %}
+            {% endif %}
+            {% if matched_member and can_sale_enquiry and can_renew_sale_from_enquiry %}
             <a href="{% url 'crm:lead_resale' lead.pk %}" class="btn btn-outline-success" title="Phone matches member {{ matched_member.name }} — open Renew">
                 <i class="fas fa-sync-alt me-2"></i> Renew Membership
             </a>
@@ -30,9 +36,11 @@
             <a href="{% url 'members:member_detail' lead.converted_to_member.pk %}" class="btn btn-primary">
                 <i class="fas fa-eye me-2"></i> View member profile
             </a>
+            {% if can_sale_enquiry and can_renew_sale_from_enquiry %}
             <a href="{% url 'crm:lead_resale' lead.pk %}" class="btn btn-outline-success" title="Open Renew Membership for this member">
                 <i class="fas fa-sync-alt me-2"></i> Renew Membership
             </a>
+            {% endif %}
             <div class="text-center mt-2">
                 <span class="badge bg-success fs-6 mb-2">
                     <i class="fas fa-check me-1"></i> Joined as member

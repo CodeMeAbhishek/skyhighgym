@@ -1,257 +1,508 @@
 {% extends 'base.html' %}
+{% load static %}
 
-{% block title %}Upgrade Plan — {{ member.name }}{% endblock %}
-
-{% block extra_css %}
-<style>
-  .shg-package-picker .nav-link {
-    cursor: pointer;
-    color: var(--text-muted, #6c757d);
-  }
-  .shg-package-picker .nav-link.active {
-    color: var(--primary, #0d6efd);
-    font-weight: 600;
-  }
-  .shg-package-picker__row:has(input:checked) {
-    background: color-mix(in srgb, var(--primary, #0d6efd) 8%, transparent);
-  }
-  .shg-package-picker__row label {
-    cursor: pointer;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .shg-package-picker .tab-pane {
-      transition: none !important;
-    }
-  }
-</style>
-{% endblock %}
+{% block title %}{{ sale_copy.page_title }} — {{ member.name }} | {{ gym.short_name }}{% endblock %}
 
 {% block content %}
-<div class="container-fluid px-2 px-sm-3" style="max-width: 860px;">
-    <div class="shg-page-header">
-        <div class="min-w-0">
-            <h1 class="shg-page-header__title">
-                <i class="fas fa-level-up-alt me-2" aria-hidden="true"></i>Upgrade Plan
-            </h1>
-            <p class="shg-page-header__sub mb-0">
-                Move to a different package. Current package list price is credited (e.g. ₹7k → ₹11k asks for ₹4k).
-            </p>
+<div class="shg-sale">
+  <div class="shg-sale-head">
+    <div>
+      <h1>{{ sale_copy.heading }}</h1>
+      <p class="text-muted mb-0">{{ member.name }}{% if member.reg_no %} · {{ member.reg_no }}{% endif %}</p>
+      {% if sale_copy.header_blurb %}
+      <p class="text-muted small mb-0 mt-1">{{ sale_copy.header_blurb }}</p>
+      {% endif %}
+    </div>
+    <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-sm btn-outline-secondary">
+      <i class="fas fa-arrow-left" aria-hidden="true"></i> Back to member
+    </a>
+  </div>
+
+  <div class="wizard-section">
+    <h3 class="wizard-section-title">Current plan</h3>
+    <div class="renew-status-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+      <div class="renew-status-card" style="border:1px solid var(--border-color,#dee2e6);border-radius:0.5rem;padding:0.75rem 0.9rem;background:var(--bg-lighter,#fff);">
+        <h3 style="font-size:0.85rem;font-weight:600;margin:0 0 0.4rem;">Package</h3>
+        <div class="fw-semibold">
+          {% if membership.package %}{{ membership.package.name }}{% else %}{{ membership.plan }}{% endif %}
         </div>
-        <div class="shg-page-header__actions">
-            <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-sm btn-outline-secondary">
-                <i class="fas fa-arrow-left" aria-hidden="true"></i> Back to {{ member.name|truncatechars:24 }}
-            </a>
-        </div>
+        <div class="small text-muted mt-1">{{ membership.get_program_type_display }}</div>
+        <div class="small text-muted">{{ membership.start_date|date:"d-m-Y" }} → {{ membership.end_date|date:"d-m-Y" }}</div>
+      </div>
+      <div class="renew-status-card" style="border:1px solid var(--border-color,#dee2e6);border-radius:0.5rem;padding:0.75rem 0.9rem;background:var(--bg-lighter,#fff);">
+        <h3 style="font-size:0.85rem;font-weight:600;margin:0 0 0.4rem;">Upgrade credit</h3>
+        <div class="fw-semibold">₹{{ credit }}</div>
+        <div class="small text-muted mt-1">Current package list price credited toward the new plan.</div>
+      </div>
+    </div>
+  </div>
+
+  <form method="post" novalidate enctype="multipart/form-data" class="js-busy-on-submit" id="upgrade-sale-form">
+    {% csrf_token %}
+    <div class="d-none" aria-hidden="true">
+      {{ form.package }}
+      {{ form.amount_paid }}
+      {{ form.rem_amount }}
+      {{ form.payment_method }}
+      {{ form.surcharge_amount }}
+      {{ form.generate_invoice }}
+      {{ form.apply_taxes }}
     </div>
 
-    <div class="card shadow-sm border-0 mt-3">
-        <div class="card-body">
-            <div class="mb-3 p-3 rounded" style="background: var(--bg-light);">
-                <h2 class="h6 mb-2">Existing plan details</h2>
-                <p class="mb-1"><strong>Member:</strong> {{ member.name }} ({{ member.reg_no }})</p>
-                <p class="mb-1"><strong>Package:</strong>
-                    {% if membership.package %}{{ membership.package.name }}{% else %}{{ membership.plan }}{% endif %}
-                    · {{ membership.get_program_type_display }}
-                </p>
-                <p class="mb-1"><strong>Period:</strong>
-                    {{ membership.start_date|date:"d-m-Y" }} → {{ membership.end_date|date:"d-m-Y" }}
-                </p>
-                <p class="mb-0"><strong>Upgrade credit (current package list price):</strong> ₹{{ credit }}</p>
+    {% if form.non_field_errors %}
+    <div class="alert alert-danger" role="alert">
+      {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+    </div>
+    {% endif %}
+
+    {% include "members/_sale_member_profile.html" with form=form %}
+
+    <div class="row g-3 mb-3">
+      {% if form.invoice_date %}
+      <div class="col-md-6">
+        <label class="form-label" for="{{ form.invoice_date.id_for_label }}">{{ form.invoice_date.label }}</label>
+        {{ form.invoice_date }}
+        {% if form.invoice_date.errors %}<div class="field-error text-danger small">{{ form.invoice_date.errors }}</div>{% endif %}
+      </div>
+      {% endif %}
+      {% if form.payment_date %}
+      <div class="col-md-6">
+        <label class="form-label" for="{{ form.payment_date.id_for_label }}">{{ form.payment_date.label }}</label>
+        {{ form.payment_date }}
+        {% if form.payment_date.errors %}<div class="field-error text-danger small">{{ form.payment_date.errors }}</div>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="wizard-section">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h2 class="wizard-section-title mb-0">Plans</h2>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="saleClearPlans">Clear Selected</button>
+      </div>
+      <div class="shg-sale-tabs" role="tablist" aria-label="Plan category">
+        {% for tab in plan_tabs %}
+        <button type="button" class="js-sale-tab{% if forloop.first %} is-active{% endif %}" data-category="{{ tab.key }}" role="tab" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}">{{ tab.label }}</button>
+        {% endfor %}
+      </div>
+      {% for tab in plan_tabs %}
+      <div class="js-sale-tab-panel" data-category="{{ tab.key }}" {% if not forloop.first %}hidden{% endif %}>
+        <div class="table-responsive">
+          <table class="shg-sale-plan-table">
+            <thead>
+              <tr>
+                <th style="width:2rem;"></th>
+                <th>Name</th>
+                <th>Duration</th>
+                <th>Sessions</th>
+                <th>Cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for pkg in tab.packages %}
+              <tr class="js-plan-row" data-package-id="{{ pkg.pk }}" data-rate="{{ pkg.rack_rate }}" data-base-rate="{{ pkg.base_rate }}" data-grace="{{ pkg.upgrade_grace_days|default:0 }}" data-category="{{ pkg.category }}">
+                <td>
+                  <input type="radio" name="sale_plan_radio" class="form-check-input js-plan-radio" value="{{ pkg.pk }}" aria-label="Select {{ pkg.name }}">
+                </td>
+                <td>{{ pkg.name }}</td>
+                <td>{{ pkg.get_duration_display_label }}</td>
+                <td>{% if pkg.session_limit %}{{ pkg.session_limit }}{% else %}—{% endif %}</td>
+                <td>₹{{ pkg.rack_rate }}</td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="5" class="text-muted">No upgrade packages in this category.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endfor %}
+      {% if form.package.errors %}<div class="field-error text-danger small">{{ form.package.errors }}</div>{% endif %}
+    </div>
+
+    <div class="shg-sale-pay-grid">
+      <div>
+        <div class="wizard-section">
+          <h2 class="wizard-section-title">Comment</h2>
+          {{ form.notes }}
+          {% if form.notes.errors %}<div class="field-error text-danger small">{{ form.notes.errors }}</div>{% endif %}
+        </div>
+        <div class="wizard-section">
+          <h2 class="wizard-section-title">Payment mode</h2>
+          <div class="shg-sale-modes" id="salePayModes">
+            {% for value, label in payment_modes %}
+            <div class="form-check">
+              <input class="form-check-input js-pay-mode" type="checkbox" value="{{ value }}" data-label="{{ label }}" id="mode_{{ value }}"{% if form.payment_method.value == value %} checked{% endif %}>
+              <label class="form-check-label" for="mode_{{ value }}">{{ label }}</label>
             </div>
-
-            <form method="post" class="js-busy-on-submit" autocomplete="off" id="upgradeForm" enctype="multipart/form-data">
-                {% csrf_token %}
-                {% if form.non_field_errors %}
-                <div class="alert alert-danger" role="alert">{{ form.non_field_errors }}</div>
-                {% endif %}
-
-                {% include "members/_sale_member_profile.html" with form=form %}
-
-                <div class="mb-3">
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                        <label class="form-label required-asterisk mb-0">{{ form.package.label }}</label>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="upgradeClearSelected">
-                            Clear selected
-                        </button>
-                    </div>
-                    {% include "members/_package_category_picker.html" with field=form.package packages_by_category=packages_by_category selected_package_id=selected_package_id input_name="package" picker_id="upgradePkg" %}
-                    <div class="form-text" id="upgradeDueHelp">
-                        Package − credit − discount + surcharge = upgrade due.
-                        <span id="upgradeDuePreview" class="fw-semibold d-block mt-1"></span>
-                    </div>
-                </div>
-
-                <div class="row g-3 mb-3">
-                    {% if can_apply_discount %}
-                    <div class="col-md-4">
-                        <label class="form-label" for="{{ form.discount_amount.id_for_label }}">{{ form.discount_amount.label }}</label>
-                        {{ form.discount_amount }}
-                        {% if form.discount_amount.help_text %}<div class="form-text">{{ form.discount_amount.help_text }}</div>{% endif %}
-                        {% if form.discount_amount.errors %}<div class="text-danger small">{{ form.discount_amount.errors }}</div>{% endif %}
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label" for="{{ form.coupon_code.id_for_label }}">{{ form.coupon_code.label }}</label>
-                        {{ form.coupon_code }}
-                        {% if form.coupon_code.help_text %}<div class="form-text">{{ form.coupon_code.help_text }}</div>{% endif %}
-                        {% if form.coupon_code.errors %}<div class="text-danger small">{{ form.coupon_code.errors }}</div>{% endif %}
-                    </div>
-                    {% endif %}
-                    <div class="col-md-4">
-                        <label class="form-label" for="{{ form.surcharge_amount.id_for_label }}">{{ form.surcharge_amount.label }}</label>
-                        {{ form.surcharge_amount }}
-                        {% if form.surcharge_amount.errors %}<div class="text-danger small">{{ form.surcharge_amount.errors }}</div>{% endif %}
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label" for="{{ form.grace_days.id_for_label }}">{{ form.grace_days.label }}</label>
-                        {{ form.grace_days }}
-                        {% if form.grace_days.help_text %}<div class="form-text">{{ form.grace_days.help_text }}</div>{% endif %}
-                        {% if form.grace_days.errors %}<div class="text-danger small">{{ form.grace_days.errors }}</div>{% endif %}
-                    </div>
-                </div>
-
-                <div class="row g-3 mb-3">
-                    <div class="col-md-6">
-                        <label class="form-label required-asterisk" for="{{ form.amount_paid.id_for_label }}">{{ form.amount_paid.label }}</label>
-                        {{ form.amount_paid }}
-                        {% if form.amount_paid.errors %}<div class="text-danger small">{{ form.amount_paid.errors }}</div>{% endif %}
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label required-asterisk" for="{{ form.payment_method.id_for_label }}">{{ form.payment_method.label }}</label>
-                        {{ form.payment_method }}
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="{{ form.rem_amount.id_for_label }}">{{ form.rem_amount.label }}</label>
-                        {{ form.rem_amount }}
-                        {% if form.rem_amount.errors %}<div class="text-danger small">{{ form.rem_amount.errors }}</div>{% endif %}
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="{{ form.rem_amount_due_date.id_for_label }}">{{ form.rem_amount_due_date.label }}</label>
-                        {{ form.rem_amount_due_date }}
-                        {% if form.rem_amount_due_date.errors %}<div class="text-danger small">{{ form.rem_amount_due_date.errors }}</div>{% endif %}
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label required-asterisk" for="{{ form.payment_date.id_for_label }}">{{ form.payment_date.label }}</label>
-                        {{ form.payment_date }}
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="{{ form.invoice_date.id_for_label }}">{{ form.invoice_date.label }}</label>
-                        {{ form.invoice_date }}
-                    </div>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label" for="{{ form.notes.id_for_label }}">{{ form.notes.label }}</label>
-                    {{ form.notes }}
-                </div>
-
-                <div class="form-check mb-4">
-                    {{ form.generate_invoice }}
-                    <label class="form-check-label" for="{{ form.generate_invoice.id_for_label }}">{{ form.generate_invoice.label }}</label>
-                </div>
-
-                <div class="d-flex flex-wrap gap-2">
-                    <button type="submit" class="btn btn-primary" id="upgradeSubmitBtn">
-                        <i class="fas fa-level-up-alt" aria-hidden="true"></i>
-                        <span id="upgradeSubmitLabel">Upgrade membership</span>
-                    </button>
-                    <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-outline-secondary">
-                        <i class="fas fa-times" aria-hidden="true"></i> Cancel
-                    </a>
-                </div>
-            </form>
+            {% endfor %}
+          </div>
+          <div id="saleModeAmounts" class="mt-3"></div>
+          <input type="hidden" name="split-count" id="shgSplitCount" value="0">
+          <div class="row g-3 mt-1" id="saleModeExtras">
+            <div class="col-md-6" data-field="transaction_id">
+              <label class="form-label" for="{{ form.transaction_id.id_for_label }}">{{ form.transaction_id.label }}</label>
+              {{ form.transaction_id }}
+            </div>
+            {% if form.bank_name %}<div class="col-md-6" data-field="bank_name"><label class="form-label" for="{{ form.bank_name.id_for_label }}">{{ form.bank_name.label }}</label>{{ form.bank_name }}{% if form.bank_name.errors %}<div class="field-error text-danger small">{{ form.bank_name.errors }}</div>{% endif %}</div>{% endif %}
+            {% if form.cheque_number %}<div class="col-md-6" data-field="cheque_number"><label class="form-label" for="{{ form.cheque_number.id_for_label }}">{{ form.cheque_number.label }}</label>{{ form.cheque_number }}{% if form.cheque_number.errors %}<div class="field-error text-danger small">{{ form.cheque_number.errors }}</div>{% endif %}</div>{% endif %}
+            {% if form.approve_code %}<div class="col-md-6" data-field="approve_code"><label class="form-label" for="{{ form.approve_code.id_for_label }}">{{ form.approve_code.label }}</label>{{ form.approve_code }}</div>{% endif %}
+            {% if form.card_type %}<div class="col-md-6" data-field="card_type"><label class="form-label" for="{{ form.card_type.id_for_label }}">{{ form.card_type.label }}</label>{{ form.card_type }}</div>{% endif %}
+            {% if form.upi_or_ref %}<div class="col-md-6" data-field="upi_or_ref"><label class="form-label" for="{{ form.upi_or_ref.id_for_label }}">{{ form.upi_or_ref.label }}</label>{{ form.upi_or_ref }}</div>{% endif %}
+          </div>
+          {% if form.payment_method.errors %}<div class="field-error text-danger small">{{ form.payment_method.errors }}</div>{% endif %}
         </div>
+      </div>
+
+      <aside class="shg-sale-totals" id="saleCalculator" aria-label="Upgrade totals">
+        <div class="shg-sale-row"><span>Selected Plans Total</span><strong id="saleListTotal">₹0.00</strong></div>
+        <div class="shg-sale-row"><span>Upgrade credit</span><strong id="saleCredit">−₹{{ credit }}</strong></div>
+        <div class="mb-2">
+          <label class="form-label mb-1" for="id_upgrade_discount">Total Discount</label>
+          {% if can_apply_discount %}
+          <div class="shg-sale-input-affix">
+            {{ form.discount_amount }}
+            <span class="affix">₹</span>
+          </div>
+          {% if form.discount_amount.errors %}<div class="field-error text-danger small">{{ form.discount_amount.errors }}</div>{% endif %}
+          {% else %}
+          <input type="text" class="form-control" value="0.00" disabled>
+          {% endif %}
+        </div>
+        <div class="mb-2">
+          <label class="form-label mb-1" for="saleReverse">Subtotal</label>
+          <div class="shg-sale-input-affix">
+            <input type="number" class="form-control" id="saleReverse" min="0" step="0.01" value="0" inputmode="decimal">
+            <span class="affix">₹</span>
+          </div>
+          <div class="form-text">Type subtotal to back-calculate discount (same as renew).</div>
+        </div>
+        <div class="mb-2">
+          <label class="form-label mb-1" for="saleSurchargePct">Surcharges</label>
+          <div class="shg-sale-input-affix">
+            <input type="number" class="form-control" id="saleSurchargePct" min="0" step="0.01" value="0">
+            <span class="affix">%</span>
+          </div>
+        </div>
+        <div class="shg-sale-row"><span>Payable Amount</span><strong id="salePayable">₹0.00</strong></div>
+        {% if can_apply_discount %}
+        <div class="mb-2 mt-2" id="saleCouponRow">
+          <label class="form-label mb-1" for="{{ form.coupon_code.id_for_label }}">Coupon Code</label>
+          <div class="input-group">
+            {{ form.coupon_code }}
+            <button type="button" class="btn btn-outline-secondary" id="saleCouponApply" disabled title="Applied on save">Apply</button>
+          </div>
+          {% if form.coupon_code.errors %}<div class="field-error text-danger small">{{ form.coupon_code.errors }}</div>{% endif %}
+        </div>
+        {% endif %}
+        <div class="mb-2 mt-2">
+          <label class="form-label mb-1" for="{{ form.grace_days.id_for_label }}">{{ form.grace_days.label }}</label>
+          {{ form.grace_days }}
+          {% if form.grace_days.help_text %}<div class="form-text">{{ form.grace_days.help_text }}</div>{% endif %}
+          {% if form.grace_days.errors %}<div class="field-error text-danger small">{{ form.grace_days.errors }}</div>{% endif %}
+        </div>
+        <div class="shg-sale-row"><span>Amount Paid (₹)</span><strong id="salePaid">0</strong></div>
+        <div class="shg-sale-row"><span>Remaining Amount</span><strong id="saleRemaining">₹0.00</strong></div>
+        {% if form.rem_amount_due_date %}
+        <div class="mb-2 mt-2" id="saleDueWrap" hidden>
+          <label class="form-label mb-1" for="{{ form.rem_amount_due_date.id_for_label }}">{{ form.rem_amount_due_date.label }}</label>
+          {{ form.rem_amount_due_date }}
+          {% if form.rem_amount_due_date.errors %}<div class="field-error text-danger small">{{ form.rem_amount_due_date.errors }}</div>{% endif %}
+        </div>
+        {% endif %}
+        <div class="shg-sale-grand">
+          <span class="label" id="saleGrandLabel">Total Amount</span>
+          <span class="value"><span id="saleGrand">₹0</span></span>
+        </div>
+      </aside>
     </div>
+
+    <div class="shg-sale-actions">
+      <a href="{% url 'members:member_detail' member.pk %}" class="btn btn-outline-secondary">Cancel</a>
+      <button type="submit" class="btn btn-primary is-waiting" id="saleSubmit" disabled>{{ sale_copy.submit_label }}</button>
+    </div>
+  </form>
 </div>
 {% endblock %}
 
 {% block extrajs %}
+<script src="{% static 'shg_payment_extras.js' %}"></script>
 <script>
 (function () {
-  var meta = {{ package_meta_json|safe }};
-  var credit = parseFloat('{{ credit }}') || 0;
-  var paid = document.getElementById('id_amount_paid');
+  var form = document.getElementById('upgrade-sale-form');
+  if (!form) return;
+  var CREDIT = parseFloat('{{ credit }}') || 0;
+  var MODE_EXTRAS = {{ mode_extras_json|safe }};
+  var packageSelect = document.getElementById('id_upgrade_package');
+  var methodInput = document.getElementById('id_payment_method');
   var discountEl = document.getElementById('id_upgrade_discount');
-  var surchargeEl = document.getElementById('id_upgrade_surcharge');
+  var surchargeHidden = document.getElementById('id_upgrade_surcharge');
+  var reverseEl = document.getElementById('saleReverse');
+  var paidEl = document.getElementById('id_amount');
+  var remEl = document.getElementById('id_rem_amount');
+  var surchargeEl = document.getElementById('saleSurchargePct');
   var graceEl = document.getElementById('id_upgrade_grace_days');
-  var preview = document.getElementById('upgradeDuePreview');
-  var submitLabel = document.getElementById('upgradeSubmitLabel');
-  var clearBtn = document.getElementById('upgradeClearSelected');
+  var lastPayable = 0;
+  var fillingDiscount = false;
   var graceTouched = false;
 
-  function selectedRadio() {
-    return document.querySelector('#upgradePkg input[name="package"]:checked');
+  function money(el) {
+    if (!el || el.value === '') return 0;
+    var n = parseFloat(el.value);
+    return isNaN(n) ? 0 : n;
   }
-
-  function num(el) {
-    if (!el) return 0;
-    var v = parseFloat(el.value);
-    return isNaN(v) ? 0 : v;
+  function rupee(n) { return '₹' + (Math.round(n * 100) / 100).toFixed(2); }
+  function round2(n) { return Math.round(n * 100) / 100; }
+  function selectedRow() { return form.querySelector('.js-plan-row.is-selected'); }
+  function listTotal() {
+    var row = selectedRow();
+    return row ? (parseFloat(row.getAttribute('data-rate') || '0') || 0) : 0;
   }
-
-  function refresh() {
-    var radio = selectedRadio();
-    if (!radio) {
-      if (preview) preview.textContent = '';
-      if (submitLabel) submitLabel.textContent = 'Upgrade membership';
-      return;
-    }
-    var pk = radio.value;
-    var list = parseFloat((meta[pk] && meta[pk].rack_rate) || radio.getAttribute('data-rack-rate') || radio.getAttribute('data-base-rate')) || 0;
-    var floor = parseFloat((meta[pk] && meta[pk].base_rate) || radio.getAttribute('data-floor-rate') || '0') || 0;
-    var discount = Math.max(0, num(discountEl));
-    var maxDiscount = Math.max(0, Math.round((list - floor) * 100) / 100);
-    if (floor > 0 && discount > maxDiscount) {
-      discount = maxDiscount;
-      if (discountEl) discountEl.value = discount.toFixed(2);
-    }
-    var surcharge = Math.max(0, num(surchargeEl));
-    var due = Math.max(0, Math.round((list - credit - discount + surcharge) * 100) / 100);
-    if (preview) {
-      preview.textContent =
-        'Selected ₹' + list.toFixed(2) +
-        ' − credit ₹' + credit.toFixed(2) +
-        ' − discount ₹' + discount.toFixed(2) +
-        ' + surcharge ₹' + surcharge.toFixed(2) +
-        ' = due ₹' + due.toFixed(2);
-    }
-    if (paid && !paid.dataset.touched) {
-      paid.value = due.toFixed(2);
-    }
-    if (submitLabel) {
-      submitLabel.textContent = '₹' + due.toFixed(2) + ' Upgrade';
-    }
-    if (graceEl && !graceTouched && meta[pk]) {
-      graceEl.value = String(meta[pk].grace_days != null ? meta[pk].grace_days : (radio.getAttribute('data-grace-days') || 0));
-    }
+  function floorTotal() {
+    var row = selectedRow();
+    return row ? (parseFloat(row.getAttribute('data-base-rate') || '0') || 0) : 0;
   }
-
-  if (paid) {
-    paid.addEventListener('input', function () { paid.dataset.touched = '1'; });
+  function paidFromModes() {
+    var sum = 0;
+    form.querySelectorAll('.js-mode-amount').forEach(function (el) { sum += money(el); });
+    return round2(sum);
   }
-  if (graceEl) {
-    graceEl.addEventListener('input', function () { graceTouched = true; });
+  function dueDateValid() {
+    var el = document.getElementById('id_rem_amount_due_date');
+    if (!el) return false;
+    var v = (el.value || '').trim();
+    if (!v) return false;
+    var parsed = new Date(v.length === 10 && v.charAt(2) === '-' ? v.slice(6) + '-' + v.slice(3, 5) + '-' + v.slice(0, 2) : v);
+    return !isNaN(parsed.getTime());
   }
-  ['change', 'input'].forEach(function (evt) {
-    document.getElementById('upgradeForm').addEventListener(evt, function (e) {
-      if (e.target && (e.target.name === 'package' || e.target === discountEl || e.target === surchargeEl || e.target === graceEl)) {
-        if (e.target.name === 'package') {
-          graceTouched = false;
-          if (paid) delete paid.dataset.touched;
+  function syncSubmit(remaining) {
+    var btn = document.getElementById('saleSubmit');
+    if (!btn) return;
+    var noPlan = !selectedRow();
+    var needsDate = remaining > 0 && !dueDateValid();
+    var blocked = noPlan || needsDate;
+    btn.disabled = blocked;
+    btn.classList.toggle('is-waiting', blocked);
+    if (noPlan) btn.title = 'Select a plan first';
+    else if (needsDate) btn.title = 'Set the remaining amount due date';
+    else btn.title = '';
+  }
+  function setRowEnabled(row, on) {
+    row.classList.toggle('is-selected', on);
+  }
+  function selectPlan(row) {
+    form.querySelectorAll('.js-plan-row').forEach(function (r) {
+      setRowEnabled(r, r === row);
+      var radio = r.querySelector('.js-plan-radio');
+      if (radio) radio.checked = r === row;
+    });
+    if (packageSelect) packageSelect.value = row.getAttribute('data-package-id') || '';
+    if (graceEl && !graceTouched) {
+      graceEl.value = String(row.getAttribute('data-grace') || '0');
+    }
+    refreshSale();
+  }
+  function clearPlanSelection() {
+    form.querySelectorAll('.js-plan-radio').forEach(function (r) { r.checked = false; });
+    form.querySelectorAll('.js-plan-row').forEach(function (row) { setRowEnabled(row, false); });
+    if (packageSelect) packageSelect.value = '';
+    graceTouched = false;
+    refreshSale();
+  }
+  function refreshSale() {
+    var list = listTotal();
+    var reverse = Math.max(0, money(reverseEl));
+    var surchargePct = Math.max(0, money(surchargeEl));
+    var discount = 0;
+    var floor = floorTotal();
+    var afterDiscount = 0;
+    if (reverse > 0) {
+      if (floor > 0 && reverse < floor) {
+        reverse = floor;
+        if (reverseEl) reverseEl.value = reverse.toFixed(2);
+      }
+      discount = Math.max(0, round2(list - reverse));
+      if (discountEl) {
+        fillingDiscount = true;
+        discountEl.value = discount.toFixed(2);
+        fillingDiscount = false;
+      }
+      afterDiscount = reverse;
+    } else {
+      discount = Math.max(0, money(discountEl));
+      if (discount > list && list >= 0) {
+        discount = 0;
+        if (discountEl) discountEl.value = '0';
+      }
+      afterDiscount = round2(list - discount);
+      if (floor > 0 && afterDiscount < floor) {
+        afterDiscount = floor;
+        discount = Math.max(0, round2(list - afterDiscount));
+        if (discountEl) {
+          fillingDiscount = true;
+          discountEl.value = discount.toFixed(2);
+          fillingDiscount = false;
         }
-        refresh();
+      }
+    }
+    // Same as upgrade_due: package − credit − discount, then % surcharge on that base.
+    var afterCredit = Math.max(0, round2(afterDiscount - CREDIT));
+    var surchargeAmt = round2(afterCredit * (surchargePct / 100));
+    var payable = round2(afterCredit + surchargeAmt);
+    if (surchargeHidden) surchargeHidden.value = surchargeAmt.toFixed(2);
+    var paid = paidFromModes();
+    lastPayable = payable;
+    var remaining = Math.max(0, round2(payable - paid));
+    if (paidEl) paidEl.value = paid ? paid.toFixed(2) : '0.00';
+    if (remEl) remEl.value = remaining.toFixed(2);
+    var listEl = document.getElementById('saleListTotal');
+    if (listEl) listEl.textContent = rupee(list);
+    var creditEl = document.getElementById('saleCredit');
+    if (creditEl) creditEl.textContent = '−' + rupee(CREDIT);
+    var payEl = document.getElementById('salePayable');
+    if (payEl) payEl.textContent = rupee(payable);
+    var paidLabel = document.getElementById('salePaid');
+    if (paidLabel) paidLabel.textContent = String(paid % 1 === 0 ? paid.toFixed(0) : paid.toFixed(2));
+    var remLabel = document.getElementById('saleRemaining');
+    if (remLabel) remLabel.textContent = rupee(remaining);
+    var dueWrap = document.getElementById('saleDueWrap');
+    if (dueWrap) dueWrap.hidden = remaining <= 0;
+    var couponRow = document.getElementById('saleCouponRow');
+    if (couponRow) couponRow.hidden = reverse > 0;
+    var grand = document.getElementById('saleGrand');
+    if (grand) grand.textContent = '₹' + (paid % 1 === 0 ? paid.toFixed(0) : paid.toFixed(2));
+    syncSubmit(remaining);
+    if (typeof window.shgSyncRemDueDate === 'function') window.shgSyncRemDueDate(remEl, form);
+  }
+  function selectedModes() {
+    return Array.prototype.slice.call(form.querySelectorAll('.js-pay-mode:checked')).map(function (el) {
+      return { value: el.value, label: el.getAttribute('data-label') || el.value };
+    });
+  }
+  function syncModeExtras(modes) {
+    var need = {};
+    modes.forEach(function (m) {
+      (MODE_EXTRAS[m.value] || []).forEach(function (name) { need[name] = true; });
+    });
+    ['transaction_id', 'bank_name', 'cheque_number', 'approve_code', 'card_type', 'upi_or_ref'].forEach(function (name) {
+      var el = form.querySelector('[data-field="' + name + '"]');
+      if (!el) return;
+      var show = !!need[name];
+      el.style.display = show ? '' : 'none';
+      if (!show) {
+        el.querySelectorAll('input, select, textarea').forEach(function (inp) { inp.value = ''; });
       }
     });
-  });
-  if (clearBtn) {
-    clearBtn.addEventListener('click', function () {
-      var radios = document.querySelectorAll('#upgradePkg input[name="package"]');
-      radios.forEach(function (r) { r.checked = false; });
-      graceTouched = false;
-      if (paid) delete paid.dataset.touched;
-      refresh();
-    });
   }
-  refresh();
+  function renderModeAmounts() {
+    var box = document.getElementById('saleModeAmounts');
+    var countEl = document.getElementById('shgSplitCount');
+    var modes = selectedModes();
+    if (!box) return modes;
+    var prevAmount = {};
+    var prevRef = {};
+    box.querySelectorAll('.js-mode-amount').forEach(function (inp) {
+      prevAmount[inp.getAttribute('data-method')] = inp.value;
+    });
+    box.querySelectorAll('.js-mode-ref').forEach(function (inp) {
+      prevRef[inp.getAttribute('data-method')] = inp.value;
+    });
+    var multi = modes.length >= 2;
+    var html = '';
+    modes.forEach(function (m, i) {
+      var amountAttrs = multi ? ' name="split-' + i + '-amount"' : '';
+      var methodHidden = multi ? '<input type="hidden" name="split-' + i + '-method" value="' + m.value + '">' : '';
+      var ref = multi
+        ? '<input class="form-control js-mode-ref mt-2" data-method="' + m.value + '" name="split-' + i + '-ref" type="text" placeholder="Reference" value="' + (prevRef[m.value] || '') + '">'
+        : '';
+      html += '<div class="mt-3"><div class="fw-semibold mb-1">' + m.label + '</div>'
+        + '<input class="form-control js-mode-amount" placeholder="Amount" inputmode="decimal" data-method="' + m.value + '"' + amountAttrs + ' type="number" min="0" step="0.01" value="' + (prevAmount[m.value] || '') + '">'
+        + methodHidden + ref + '</div>';
+    });
+    box.innerHTML = html;
+    if (countEl) countEl.value = multi ? String(modes.length) : '0';
+    box.querySelectorAll('.js-mode-amount').forEach(function (inp) {
+      inp.addEventListener('input', function () { onModeAmount(inp); });
+    });
+    return modes;
+  }
+  function onModeAmount(inp) {
+    var sum = 0;
+    form.querySelectorAll('.js-mode-amount').forEach(function (el) { sum += money(el); });
+    if (lastPayable > 0 && sum - lastPayable > 0.009) {
+      inp.value = '';
+      window.alert('Amount exceeds payable amount');
+    }
+    refreshSale();
+  }
+  function syncPayModes() {
+    var modes = selectedModes();
+    if (!modes.length) {
+      var other = document.getElementById('mode_OTHER') || form.querySelector('.js-pay-mode');
+      if (other) { other.checked = true; modes = selectedModes(); }
+    }
+    if (methodInput) methodInput.value = modes[0] ? modes[0].value : 'OTHER';
+    modes = renderModeAmounts();
+    syncModeExtras(modes);
+    if (typeof window.shgInitPaymentExtras === 'function') {
+      window.shgInitPaymentExtras({ root: form, methodEl: methodInput, remEl: remEl });
+    }
+    refreshSale();
+  }
+
+  form.querySelectorAll('.js-sale-tab').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var cat = btn.getAttribute('data-category');
+      form.querySelectorAll('.js-sale-tab').forEach(function (b) {
+        var on = b === btn;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      form.querySelectorAll('.js-sale-tab-panel').forEach(function (panel) {
+        panel.hidden = panel.getAttribute('data-category') !== cat;
+      });
+    });
+  });
+  form.querySelectorAll('.js-plan-radio').forEach(function (radio) {
+    radio.addEventListener('change', function () {
+      var row = radio.closest('.js-plan-row');
+      if (row) selectPlan(row);
+    });
+  });
+  var clearBtn = document.getElementById('saleClearPlans');
+  if (clearBtn) clearBtn.addEventListener('click', clearPlanSelection);
+  form.querySelectorAll('.js-pay-mode').forEach(function (el) {
+    el.addEventListener('change', syncPayModes);
+  });
+  if (discountEl) discountEl.addEventListener('input', function () {
+    if (fillingDiscount) return;
+    if (reverseEl && money(reverseEl) > 0) reverseEl.value = '0';
+    refreshSale();
+  });
+  if (reverseEl) reverseEl.addEventListener('input', refreshSale);
+  if (surchargeEl) surchargeEl.addEventListener('input', refreshSale);
+  if (graceEl) graceEl.addEventListener('input', function () { graceTouched = true; });
+  var dueDateEl = document.getElementById('id_rem_amount_due_date');
+  if (dueDateEl) {
+    dueDateEl.addEventListener('input', refreshSale);
+    dueDateEl.addEventListener('change', refreshSale);
+  }
+  form.addEventListener('submit', function (ev) {
+    refreshSale();
+    var btn = document.getElementById('saleSubmit');
+    if (btn && btn.disabled) ev.preventDefault();
+  });
+
+  var presetId = packageSelect && packageSelect.value ? packageSelect.value : '';
+  if (presetId) {
+    var existing = form.querySelector('.js-plan-row[data-package-id="' + presetId + '"]');
+    if (existing) {
+      var tabBtn = form.querySelector('.js-sale-tab[data-category="' + existing.getAttribute('data-category') + '"]');
+      if (tabBtn) tabBtn.click();
+      selectPlan(existing);
+    }
+  }
+  syncPayModes();
+  refreshSale();
 })();
 </script>
 {% endblock %}

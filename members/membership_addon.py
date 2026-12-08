@@ -40,15 +40,17 @@ def membership_remark_for_display(notes: str | None) -> str:
     """
     if not notes:
         return ''
+    from members.utils.client_notes import humanize_membership_remark_line
     from members.utils.gymowl_notes import is_gymowl_audit_note_line
 
     kept = [
-        ln.strip()
+        humanize_membership_remark_line(ln)
         for ln in str(notes).splitlines()
         if ln.strip()
         and not is_addon_note_line(ln)
         and not is_gymowl_audit_note_line(ln)
     ]
+    kept = [ln for ln in kept if ln]
     return kept[-1] if kept else ''
 
 

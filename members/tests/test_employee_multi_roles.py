@@ -5,6 +5,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from members.enhanced_permissions import (
+    _JOB_ROLE_PERMISSIONS,
     assign_role_for_employee,
     force_sync_job_role_permissions,
     has_model_permission,

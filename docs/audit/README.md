@@ -11,7 +11,8 @@ The client has decided to transition to our software. This audit provides the pr
 - **Application A (Reference Product)**: `https://admin.gymowl.in/dashboard`
 - **Application B (Target Product)**: `http://localhost:8000/members/`
 - **Hardware Integration Target**: `eSSL X2008` (ZAM180_TFT platform, ADMS Push Mode)
-- **Primary Operational Constraint**: The gym will use mobile numbers as the unique member identifier, but **phone numbers must NOT be assumed to be biometric terminal PINs**. Historical terminal user IDs must be preserved.
+- **Primary Operational Constraint (updated 2026-12-06)**: Reader User ID / ATTLOG PIN = `Member.client_id` = **10-digit mobile** (same digits as phone, no `+91`). Reg No is never the door PIN. Older “decouple phone from PIN” notes below are superseded for SHG ops — see `.cursor/rules/biometric-client-id.mdc` and `docs/PUNCH_INTEGRATION.md`.
+- **Live ops (updated 2026-12-08)**: Punches via Cloudflare ADMS (Fly pull removed). SMS gateway `sms.skyhighgym.fitness` proven; member SMS still gated off (`SMS_LIVE=False`). Session: `10_SCREEN_PARITY/57_session_2026-12-08.md`.
 - **Audit Execution Mode**: Strictly read-only discovery. No production data, settings, communications, or device configurations were modified.
 
 ## Master Documentation Directory Structure

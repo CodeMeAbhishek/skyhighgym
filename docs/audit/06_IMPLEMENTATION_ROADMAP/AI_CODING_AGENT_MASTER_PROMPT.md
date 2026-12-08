@@ -1,5 +1,7 @@
 # AI Coding Agent Master Prompt
 
+> **Supersedes older “decouple phone from PIN” audit wording (2026-12-06):** door User ID = `Member.client_id` = 10-digit mobile. Canonical rule: `.cursor/rules/biometric-client-id.mdc` and `docs/PUNCH_INTEGRATION.md`.
+
 ## Objective
 
 You are tasked with upgrading and extending our gym management application into a production-grade, multi-tenant software system. This system will replace an existing provider (GymOwl) while retaining the gym’s existing attendance hardware: an **eSSL X2008 biometric terminal**.
@@ -10,12 +12,12 @@ Before writing code or running migrations, review this entire document and the r
 
 1. **Inspect before editing**: Run Git status and inspect existing models, views, and templates. Never overwrite working features or assume an unverified stack.
 2. **Preserve existing functionality**: The current repository has working member listings and an initial biometric check-in ingestion pipeline. Extend and refactor carefully; do not start from scratch.
-3. **Hardware Biometric Identity Rule (Phone Number == Terminal PIN)**:
-   - **CONFIRMED BY GYM OWNER & LIVE RUNTIME LOGS**: The physical eSSL X2008 attendance device is configured so that each member's User ID / PIN is literally their **10-digit mobile number** (e.g. `9714761297`, `8866292376`).
-   - In our database, normalize mobile numbers to E.164 (`+91...`) for member identity, and extract the 10-digit string (`terminal_pin`) for 1:1 hardware matching.
-   - When ingesting punches from ADMS (`POST /iclock/cdata.aspx?table=ATTLOG`), match `PIN` directly against `Member.phone` (or `terminal_pin`).
-   - If an incoming PIN does not match any member's phone number, route it to `/members/punches/unmapped/` for manual reconciliation.
-   - When provisioning or syncing new members to the eSSL terminal, set `User ID = 10-digit phone number` (numeric digits only, no `+91` prefix, since device keypad firmware requires numeric PINs).
+3. **Hardware Biometric Identity Rule (`client_id` == 10-digit mobile == Reader User ID)**:
+   - **CONFIRMED BY GYM OWNER**: Reader User ID / ATTLOG PIN = `Member.client_id` = **10-digit mobile** (no `+91`). Reg No is never the door PIN. See `.cursor/rules/biometric-client-id.mdc` and `docs/PUNCH_INTEGRATION.md`.
+   - Phone stays E.164 (`+91...`) in DB; door ops use `member.terminal_pin` / `client_id` / `DeviceUserMapping.device_user_id` (same 10 digits).
+   - ATTLOG match order: active mapping → `Member.client_id` → phone digit/E.164 fallback.
+   - Unmapped PINs → `/members/punches/unmapped/` for manual link.
+   - Provision / ENROLL / BLOCK with User ID = that 10-digit `client_id` (firmware requires numeric PINs).
 4. **Hardware safety boundary**:
    - Never send live biometric enrollment or deletion commands to the physical eSSL device without prior controlled testing and explicit owner approval.
    - Do not attempt to contact, probe, or replay traffic to the previous provider’s IP address (`223.235.65.153`).
@@ -44,7 +46,7 @@ Implement features strictly in the following dependency order:
 - Introduce explicit tenant scoping across all core tables.
 - Refactor the member model:
   - Phone normalized to E.164 (`+91...`) with a tenant-scoped unique constraint.
-  - Separate `device_user_id` mapping via a `DeviceUserMapping` table.
+  - `DeviceUserMapping.device_user_id` = `Member.client_id` (10-digit mobile) for ADMS enroll, BLOCK/UNBLOCK, and punch resolution.
 - Build a multi-step Member Registration flow:
   1. Personal Information (Name, Phone, Email, Gender, DOB).
   2. Plan Selection (linking to active Membership Packages).
@@ -102,7 +104,7 @@ Implement features strictly in the following dependency order:
 
 - [ ] All database migrations run cleanly forwards and backwards.
 - [ ] Phone number normalization and uniqueness are enforced at the database level.
-- [ ] No terminal PIN is automatically set equal to a phone number without an explicit mapping record.
+- [ ] Door User ID / ATTLOG PIN equals `Member.client_id` (10-digit mobile); `DeviceUserMapping.device_user_id` matches; never use Reg No as PIN.
 - [ ] Biometric attendance events are ingested, deduplicated, and matched against `DeviceUserMapping`.
 - [ ] Unmatched biometric punches appear in the unmapped queue and can be safely resolved.
 - [ ] Payments generate immutable receipts with correct tax breakdowns.

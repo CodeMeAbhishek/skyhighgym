@@ -97,13 +97,17 @@ def apply_dues_collection(
                 continue
             take = rem if left >= rem else left
             inv = (original.invoice_number or '').strip() or f'#{original.pk}'
-            note_bits = [
-                f'Balance payment — cleared ₹{take} against {inv} '
-                f'(sale dated {original.payment_date:%d-%m-%Y})',
-            ]
-            if (notes or '').strip():
-                note_bits.append(notes.strip())
+            from members.utils.client_notes import balance_payment_comment
 
+            auto_note = balance_payment_comment(
+                amount=take,
+                invoice=inv,
+                sale_date=original.payment_date,
+            )
+            staff_note = (notes or '').strip()
+            receipt_notes = (
+                f'{auto_note}\n{staff_note}' if staff_note else auto_note
+            )
             balance_payment = PaymentHistory(
                 member=member,
                 period=original.period,
@@ -120,7 +124,7 @@ def apply_dues_collection(
                 approve_code=extras.get('approve_code', ''),
                 card_type=extras.get('card_type', ''),
                 upi_or_ref=extras.get('upi_or_ref', ''),
-                notes='\n'.join(note_bits),
+                notes=receipt_notes,
                 generate_invoice=bool(generate_invoice),
                 clears_payment=original,
                 created_by=created_by,

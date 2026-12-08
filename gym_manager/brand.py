@@ -58,13 +58,15 @@ def gym_logo_static():
 
 
 def gym_logo_src():
-    """Resolved URL for <img src> — uploaded media preferred, else static path URL."""
-    obj = _gym_profile_settings()
-    if obj is not None and obj.logo:
-        try:
-            return obj.logo.url
-        except Exception:
-            pass
+    """Resolved URL for <img src> — Cloudinary / local upload preferred, else static."""
+    try:
+        from members.utils.gym_logo import gym_logo_display_url
+
+        url = gym_logo_display_url()
+        if url:
+            return url
+    except Exception:
+        pass
     path = gym_logo_static()
     try:
         from django.templatetags.static import static
@@ -74,8 +76,13 @@ def gym_logo_src():
 
 
 def gym_logo_is_uploaded():
-    obj = _gym_profile_settings()
-    return bool(obj is not None and obj.logo)
+    try:
+        from members.utils.gym_logo import gym_has_custom_logo
+
+        return gym_has_custom_logo()
+    except Exception:
+        obj = _gym_profile_settings()
+        return bool(obj is not None and obj.logo)
 
 
 def gym_signature_static():
@@ -208,7 +215,7 @@ def brand_context():
     if profile is not None:
         for field in profile._meta.get_fields():
             name = field.name
-            if name in ctx or name in ('id', 'logo'):
+            if name in ctx or name in ('id', 'logo', 'logo_cloudinary_id'):
                 continue
             try:
                 ctx[name] = getattr(profile, name)

@@ -59,6 +59,18 @@ build/
 # Collected static noise
 staticfiles/**/*.gz
 
+# TextBee Firebase / data-store credentials (local only — never commit)
+textbee-firebase/service-account.json
+textbee-firebase/google-services.json
+textbee-firebase/.env.firebase.local
+textbee-firebase/.mongo_pass
+textbee-firebase/.mongo_atlas_uri
+textbee-firebase/upstash-agent-redis.md
+textbee-firebase/atlas-ephemeral.json
+textbee-selfhost/
+
+
+
 
 # GymOWl migration extracts (PII) — root-only (do not ignore templates/.../reports/)
 artifacts/

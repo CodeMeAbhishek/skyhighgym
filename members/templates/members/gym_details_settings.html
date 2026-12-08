@@ -135,8 +135,9 @@
                                accept="image/png,image/jpeg,image/webp,image/gif"
                                aria-describedby="logoHelp">
                         <div class="form-text" id="logoHelp">
-                            Optional. Leave empty to keep the current logo
-                            (packaged static default when no upload is stored).
+                            Optional. On the web app the logo is stored in Cloudinary so it
+                            survives deploys. Leave empty to keep the current logo
+                            (static default when none is uploaded).
                         </div>
                         {% if logo_preview_url %}
                         <div class="form-check mt-2">

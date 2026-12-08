@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth import login, authenticate
 from django.shortcuts import render, redirect
 from django.urls import reverse
@@ -41,18 +42,18 @@ def _finish_login(request, user, login_type, reason):
         description=f'{login_type.capitalize()} {user.username} logged in successfully',
         request=request,
     )
-    # Desk: once-per-day WhatsApp expiry + birthday (no Task Scheduler)
-    try:
-        from members.utils.whatsapp_jobs import maybe_run_whatsapp_daily
-        maybe_run_whatsapp_daily()
-    except Exception:
-        pass
-    # TextBee due + birthday (MemberSmsLog dedupes; gated by Allow SMS + SMS_LIVE)
-    try:
-        from members.utils.member_notify import maybe_run_member_sms_daily
-        maybe_run_member_sms_daily()
-    except Exception:
-        pass
+    # Desk only: once-per-day WhatsApp + TextBee jobs (Render uses pg_cron webhook)
+    if not getattr(settings, 'IS_ON_RENDER', False):
+        try:
+            from members.utils.whatsapp_jobs import maybe_run_whatsapp_daily
+            maybe_run_whatsapp_daily()
+        except Exception:
+            pass
+        try:
+            from members.utils.member_notify import maybe_run_member_sms_daily
+            maybe_run_member_sms_daily()
+        except Exception:
+            pass
     return redirect('landing_page')
 
 

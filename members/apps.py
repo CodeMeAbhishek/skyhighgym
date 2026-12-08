@@ -34,6 +34,5 @@ class MembersConfig(AppConfig):
         import members.smtp_signals  # noqa: F401
         post_migrate.connect(_seed_default_roles, sender=self)
 
-        # Punch ingest is now cloud ADMS-only:
-        #   eSSL X2008 → adms.skyhighgym.fitness (Cloudflare Worker) → /iclock/cdata.aspx
-        # The Fly background puller is decommissioned; nothing to start here.
+        # Punch ingest is cloud ADMS-only (no background puller):
+        #   eSSL → adms.skyhighgym.fitness (Cloudflare) → /iclock/cdata.aspx

@@ -32,16 +32,16 @@ Sky High Gym staff UI. Keep polish inside the existing Bootstrap shell. Do **not
 Pattern: **data-dense + drill-down** ops dashboard (tables, filters, KPIs). CTA for primary work above the fold.
 
 ### Header device status
-- Profile menu rows: **Device Online** (punch within 15m) · **No recent punch** (Fly sync OK, quiet) · **Sync unreachable** (pull failing)
-- Role letter from `Device.device_type` (P/S/T/Q); blank falls back to list order. Edit in Django admin.
-- Do not label punch silence as Device Offline — Fly has no `/gym/devices` heartbeat API for SHG
-- Puller publishes sync outcome to cache (`fly_punch_sync`); timestamp caption = Last punch / Last sync attempt
+- Profile menu rows from active `Device`: **Device Online** (punch / ADMS activity within 15m) · quieter labels when `last_seen_at` is stale
+- Role letter from `Device.device_type` (P/S/T/Q); blank falls back to list order
+- Live path: eSSL → Cloudflare ADMS → `/iclock/` (no Fly puller)
 
 ### Attendance hierarchy
 - `/members/attendance/` — **Hub** (path cards → Live / Leaders; today KPIs)
 - `/members/attendance/live/` — **Live punch feed** (newest first, live pulse)
 - `/members/attendance/leaders/` — **Leaders** (rank by Most streak or Most present)
-- Sidebar: expandable **Attendance** group owns navigation (Overview / Live punch feed / Leaders / Unmapped PINs); do not also list Unmapped under Setting
+- Sidebar: expandable **Attendance** group owns navigation (Overview / Live punch feed / Leaders / Need follow-up / Unlinked check-ins); do not also list Unmapped under Setting
+- `/members/attendance/follow-up/` — **Need follow-up** list (Config `attendance_followup_days`; Overview KPI links here)
 - No in-page segment strip or path cards that repeat those links
 - SHG tokens only (no OLED / purple skins)
 

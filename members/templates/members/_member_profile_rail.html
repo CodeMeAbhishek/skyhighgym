@@ -45,7 +45,7 @@
         </div>
     </div>
 
-    {% has_permission request.user 'Member' 'renew' as rail_can_renew %}
+    {% can_renew_member_sale request.user as rail_can_renew %}
     {% has_permission request.user 'PaymentHistory' 'collect_dues' as rail_can_collect_dues %}
     {% if rail_can_renew %}
     <a href="{% url 'members:renew_member' member.pk %}"

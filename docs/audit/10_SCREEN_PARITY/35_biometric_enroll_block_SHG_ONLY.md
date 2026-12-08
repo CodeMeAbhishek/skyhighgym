@@ -22,7 +22,7 @@
 
 | Field | Sample / notes |
 |---|---|
-| Device PIN | `9876500123` (from `member.terminal_pin`) |
+| Device PIN | `9876500123` (from `member.client_id` / `member.terminal_pin`) |
 | Software block | Badge **Allowed** / **Blocked from Essl** via `member.is_device_blocked` |
 | Live device send | **Dry run only** badge when live flag off |
 

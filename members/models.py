@@ -1661,7 +1661,13 @@ class GymProfileSettings(models.Model):
         upload_to='gym/logo/',
         blank=True,
         null=True,
-        help_text='Optional uploaded logo. When empty, static GYM_LOGO_STATIC is used.',
+        help_text='Legacy local logo (desk/EXE). Prefer logo_cloudinary_id on web.',
+    )
+    logo_cloudinary_id = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        help_text='Cloudinary public_id for gym logo (survives Render deploys).',
     )
     # Email notification toggles (sent from noreply@skyhighgym.fitness via Resend)
     notify_new_member = models.BooleanField(
@@ -2374,6 +2380,39 @@ class MemberNotifyLog(models.Model):
         return f'Notify {self.channel}/{self.kind} {self.status} → {self.member_id}'
 
 
+class InvoiceShareToken(models.Model):
+    """Public, expiring token so members can view/download one invoice without login."""
+
+    payment = models.ForeignKey(
+        PaymentHistory,
+        on_delete=models.CASCADE,
+        related_name='share_tokens',
+    )
+    token = models.CharField(max_length=64, unique=True, db_index=True)
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_accessed_at = models.DateTimeField(null=True, blank=True)
+    access_count = models.PositiveIntegerField(default=0)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['payment', 'expires_at']),
+        ]
+
+    def __str__(self):
+        return f'InvoiceShareToken payment={self.payment_id} …{self.token[-6:]}'
+
+    @property
+    def is_active(self) -> bool:
+        from django.utils import timezone
+
+        if self.revoked_at is not None:
+            return False
+        return self.expires_at >= timezone.now()
+
+
 class WhatsAppDailyJobState(models.Model):
     """Singleton: last successful desk WhatsApp daily job (expiry + birthday)."""
 
@@ -2506,7 +2545,11 @@ class Employee(models.Model):
     shift1_out_time = models.TimeField(null=True, blank=True, help_text='Default Shift 1 end time')
     shift2_in_time = models.TimeField(null=True, blank=True, help_text='Default Shift 2 start time (optional)')
     shift2_out_time = models.TimeField(null=True, blank=True, help_text='Default Shift 2 end time (optional)')
-    is_active = models.BooleanField(default=True, db_index=True)
+    is_active = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text='When off, linked login cannot sign in. New staff start inactive until the owner Activates them.',
+    )
     is_device_blocked = models.BooleanField(
         default=False,
         help_text='Software flag for Essl/device deny (Block from Essl). Owners are never blocked via UI.',
@@ -2681,9 +2724,10 @@ class Employee(models.Model):
 
 class EmployeeInvite(models.Model):
     """
-    One-time invite token for an employee to set their own password.
-    Created by Owner / Admin → token is shown as a copy-link. Never auto-emailed.
-    Employee clicks the link → sets password → gains access.
+    Legacy desk-EXE invite tokens (kept for old links and DB rows).
+
+    Web SSOT: owner uses Create login (email + 10-digit mobile password) and Activate.
+    Pending tokens are expired when hit; accept/resend views do not provision users.
     """
     PENDING = 'pending'
     ACCEPTED = 'accepted'
@@ -3563,7 +3607,7 @@ class AttendanceIngestEvent(models.Model):
         max_length=64,
         blank=True,
         default='',
-        help_text='Fly punch queue id (or other upstream idempotency key)',
+        help_text='Upstream punch idempotency key (optional)',
     )
     raw_line = models.CharField(max_length=255, blank=True, default='')
     match_state = models.CharField(

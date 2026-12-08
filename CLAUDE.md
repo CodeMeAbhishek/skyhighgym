@@ -24,6 +24,7 @@ Django gym management system. Dual deploy:
 | Domain | Points to |
 |--------|-----------|
 | `app.skyhighgym.fitness` | Render web service (Django) |
+| `invoice.skyhighgym.fitness` | Same Render web — public invoice SMS share only (`/i/…`; root hardened) |
 | `adms.skyhighgym.fitness` | Cloudflare Worker `adms-proxy` → Render |
 | `skyhighgym.fitness` / `www` | (future) Vercel marketing site |
 
@@ -40,7 +41,6 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 - Device SNs: `NCD8250200429` (Primary / Main Entrance), `NCD8250200425` (Secondary / Second Entrance)
 - ATTLOG format: `PIN\tDateTime\tStatus\tVerify\tWorkCode\tReserved`
 - Devices can't authenticate (SN is the only identity), so protection is at the edge: Worker `ALLOWED_ASNS=45916` (Gujarat Telelink, the only network seen in 7 days of logs) + Worker secret `ADMS_PROXY_SECRET`; Django `_from_proxy` requires its SHA-256 (`ADMS_PROXY_SECRET_SHA256` on Render) and answers 403 otherwise (reader keeps data, retries). Unknown serials are never processed. ISP change / secret rotation steps: `docs/PUNCH_INTEGRATION.md`
-- Fly.io is **decommissioned**; ignore `Fly punch pull failed 401` startup noise
 - Run `python manage.py setup_devices` after a DB wipe
 
 ## Live push commands (as of 2026-12-01) — DEVICE_COMMANDS_LIVE=True in production
@@ -116,15 +116,15 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 - 9 job roles: `gym_owner`, `branch_manager`, `front_desk`, `sales_consultant`, `receptionist`, `diet_consultant`, `personal_trainer`, `general_trainer`, `housekeeping` + `other`
 - `JOB_ROLE_TO_RBAC_ROLE` dict maps job slug → RBAC Role name
 - **Sales Consultant (2026-12-04):** GymOWl desk-sales matrix — members + renew/resale/upgrade, pay balance, enquiry/follow-up verbs, packages view, diet assign, reports/export; no employees/expenses/addon/freeze/transfer. Sachin Pathare = Receptionist + Sales Consultant + Personal Trainer (matched to GymOWl)
-- **GymOWl Access Control sync:** Union of GymOWl grants + existing SHG presets (do not strip SHG extras). Receptionist keeps SHG renew/payments/leads; Personal Trainer keeps report card/shifts; Sales Consultant = GymOWl desk-sales matrix. `force_sync_job_role_permissions()` re-applies after `ensure_*`. Capture: `docs/audit/imports/gymowl_access_control/` + parity `51_sachin_sales_consultant_roles.md`
+- **GymOWl Access Control sync:** Union of GymOWl grants + existing SHG presets (do not strip SHG extras). Receptionist keeps SHG renew/payments/leads; Personal Trainer keeps report card/shifts; Sales Consultant = GymOWl desk-sales matrix. Presets seed **on create only**; `force_sync_job_role_permissions()` defaults to **no overwrite** so owner Access Control ticks for **all** staff roles survive migrate. Pass role names (e.g. `_GYMOWL_SYNCED_JOB_ROLES` or all `_JOB_ROLE_PERMISSIONS` keys) only for explicit restore / tests. Capture: `docs/audit/imports/gymowl_access_control/` + parity `51_sachin_sales_consultant_roles.md`
 - **RBAC SSOT (2026-12-04):** `Role.permissions` is sole source when a role declares a model key — no `Member.view` nav/list fallbacks for Employee/Expense/Attendance/Payments/ReportCard; Access Control POST syncs `PermissionMatrix`; Lead verbs (`sale`/`schedule_followup`/…) are real gates with EXTENDED_FALLBACK to `change`; new sale/renew also requires `MemberMembership.add`; diet assign uses `MemberPlan.change`. `ensure_default_roles` assigns job-role RBAC for linked employees and must not pile on generic Staff (OR-union leaked freeze/discount)
 - `seed_job_role_roles()` is idempotent — runs on `ensure_default_roles()` → auto-seeds on `migrate`
 - `assign_role_for_employee(employee)` wires RBAC role from job_role
 - `discount` permission action on `PaymentHistory` — hides discount/coupon fields in wizard + renewal
 - **Add-on days (`MemberMembership.addon`) — owner only (2026-12-04):** True for **Gym Owner** and **Admin**; False for Branch Manager, Front Desk, Staff, etc. `ensure_membership_ops_permissions()` force-syncs the `addon` key (including True→False). Access Control UI still lists the column for manual overrides.
 - Access Control page at `/members/staff/access-control/` (button on employee list)
-- Employee invite flow: Owner generates one-time link → auto-emailed via Resend → employee sets password → Role assigned
-- **Access Levels** (`/members/roles/`) and **User Access** (`/members/user-roles/`) pages REMOVED from codebase (2026-12-01) — redundant with invite flow
+- Staff login: email + 10-digit mobile password (`ensure_employee_login`); new staff default inactive until owner Activate; RBAC on activate
+- **Access Levels** (`/members/roles/`) and **User Access** (`/members/user-roles/`) pages REMOVED from codebase (2026-12-01)
 - **RBAC fully tested** (2026-12-01) — Playwright browser automation, 103 screenshots, all 7 non-owner roles, zero security bypasses
 
 ## Employee protection rules (as of 2026-12-01)
@@ -151,7 +151,7 @@ created_at, updated_at
 
 ## GymProfileSettings (as of 2026-12-05)
 Singleton (pk=1). Fields:
-- Brand: `name`, `short_name`, `branch`, `address`, `contact`, `tagline`, `accent_color`, `logo`
+- Brand: `name`, `short_name`, `branch`, `address`, `contact`, `tagline`, `accent_color`, `logo` (legacy local), `logo_cloudinary_id` (web — Cloudinary; survives Render)
 - Notifications: `notify_new_member`, `notify_membership_expiry`, `notify_payment_received` (per-event); Config masters `allow_sms` / `allow_email` / `allow_owner_email` / `allow_owner_login_email` (owner alerts = email only; no owner SMS UI)
 - Attendance: `attendance_followup_days` (feeds Attendance hub “Need follow-up” KPI)
 - Feature flags (desk-staff allow/deny; owners bypass via `gym_config_allows`): `allow_edit_member_profile`, `allow_back_date_invoice`, `allow_delete_membership`, `allow_transfer_membership`, `allow_upgrade_membership`, `allow_freeze_membership` (mirror of MembershipSettings), `allow_change_package_start_date`, `allow_addon_days`, `allow_delete_enquiry`, `allow_member_search_in_attendance`, `allow_referral`
@@ -183,7 +183,7 @@ Top-right profile menu (settings managers / owners — staff without Lead.manage
 - Domain `skyhighgym.fitness` verified on Resend (region: ap-northeast-1)
 - DNS on Cloudflare: DKIM `resend._domainkey`, SPF `send`, MX `send`, CNAME `rsend`
 - `send_client_templated_mail()` in `members/utils/mail.py`
-- Employee invite email via `members/utils/invite_email.py`
+- Legacy `EmployeeInvite` rows only — invite email/resend retired on web
 
 ## Member photos
 - Stored on Cloudinary under `sky-high-gym/members/photos/{REG}_{PK}`
@@ -249,10 +249,11 @@ Parity notes numbered 01–53+ in `docs/audit/10_SCREEN_PARITY/`.
 - `Employee` model has `photo_cloudinary_id`, `id_proof_cloudinary_id`, `id_proof_filename` fields (migration 0059)
 - Existing local files display as fallback if no Cloudinary ID set yet (no bulk upload command exists for employees unlike members)
 
-## Employee invite flow (as of 2026-12-01)
-- `employee_create_invite` auto-emails the invite link via Resend on submission
-- Success page: green banner if sent, orange warning if email failed; Copy + Send Email buttons both present
-- Link expires in 7 days
+## Staff login (web SSOT)
+- Add/edit staff with email + phone → `ensure_employee_login` (password = 10-digit mobile); inactive until owner Activate
+- `employee_create_invite` URL aliases `employee_create_login` (no Resend email)
+- Edit staff syncs linked User email/password; activate runs `assign_role_for_employee`
+- Old `/staff/accept-invite/` and `/resend-invite/` show retired message only
 
 ## GymProfileSettings flag wiring status (as of 2026-12-05)
 All Configuration allow switches are wired (UI + server) except `allow_happy_hours` (hidden stub — no happy-hours pricing):
@@ -286,21 +287,21 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 - Catalog CRUD + OTP export still owner-gated; Coupon Export column in Access Control matrix is cosmetic vs OTP export SSOT
 - Tests: `members/tests/test_coupons.py`
 
-## TextBee / SMS (as of 2026-12-06)
-- Optional Android SIM gateway: env `TEXTBEE_API_KEY`, `TEXTBEE_DEVICE_ID`, `TEXTBEE_TIMEOUT`
-- Code: `members/utils/textbee.py`, `members/utils/member_sms.py`, `members/utils/member_notify.py`, `members/utils/member_email.py`, `python manage.py send_textbee_test --message "..."`
-- Owner-approved auto pack (Notion): new / renew / upgrade payment, thank-you (new join only), due (7d), birthday — **no add-on SMS**
-- Config masters: `allow_sms` / `allow_email` / `allow_owner_email` / `allow_owner_login_email` all default **False** (Configuration → Notifications; owner alerts = email only)
-- **Notify SSOT:** `members/utils/notify_gates.py` — all auto SMS/email/login decisions (masters × Gym Details `notify_*`); do not gate sends by reading `GymProfileSettings` flags directly
-- **Member email:** professional HTML (`emails/member_notify.html`) via `send_member_notify_email` — not SMS copy; new/renew/upgrade attach invoice PDF; gym inbox CC via `gym_cc_list` (`CLIENT_EMAIL_HOST_USER` / `STAFF_EMAIL`)
-- **Sale notify:** `schedule_notify_after_sale` runs SMS/email in a background thread after DB commit (sync under `manage.py test`); kinds `new` / `renew` / `upgrade` / `balance` (collect dues); inspect `MemberNotifyLog` for queued/sent/skipped/failed + Resend errors. Collect dues gated by SSOT `payment` event (`allow_sms`/`allow_email` × `notify_payment_received`) and RBAC `PaymentHistory.collect_dues` (Access Control column; UI CTAs hidden + server 403 when denied)
-- **Notify From:** member + owner auto emails (sale/due/birthday/login) use Resend domain From `noreply@skyhighgym.fitness` via `send_client_mail` / `send_member_notify_email` — not developer Gmail `send_system_mail`. Resend requires `skyhighgym.fitness` verified on the API key’s account or sends return 403
-- TextBee phone/account: env only (`TEXTBEE_API_KEY`, optional `TEXTBEE_DEVICE_ID`) — reinstall app on any phone, update env, no code change
-- Safety: `SMS_LIVE=True` on Render/desk for production; `SMS_LIVE=False` + `SMS_TEST_PHONES` only for staged allowlist tests; Config Allow SMS still required
-- Desk/login + `send_expiry_reminders` run due + birthday SMS (deduped via `MemberSmsLog`)
-- Stance: free hosted TextBee for low volume; owner Notion — https://app.notion.com/p/42dcdc8b049b818da55cd3a656010cf8
-- GymOWl Oct 2025 actuals (reference): 49 SMS (13 new / 2 renew / 4 upgrade / 14 thank-you / 16 due)
-- **Tests / agents:** never run live TextBee (or Resend/WhatsApp) to owner phones — see Dev rules + `no-owner-notify-in-tests.mdc`. `manage.py test` clears TextBee/WhatsApp keys, forces `SMS_LIVE=False`, locmem email.
+## Workflows map (SMS / email / punches)
+- Short: `docs/WORKFLOWS_SMS_EMAIL_PUNCH.md`
+- Notion Memory: https://app.notion.com/p/430cdc8b049b81b78fedfed5ff876278
+
+## TextBee / SMS (as of 2026-12-08)
+- **Self-host API:** `https://sms.skyhighgym.fitness` (Cloudflare → Render TextBee Nest). SHG: `TEXTBEE_BASE_URL` + `TEXTBEE_API_KEY` (+ optional `TEXTBEE_DEVICE_ID`). Runbook: `textbee-firebase/SMS_GATEWAY_RUNBOOK.md`. UI: Setting → **SMS settings**
+- Code: `textbee.py`, `member_sms.py`, `member_notify.py`, `member_email.py`, `notify_gates.py`, `expiry_reminders.py`; `manage.py send_textbee_test`
+- Auto pack: new / renew / upgrade payment, thank-you (new join only), due **15/7/1**, birthday — **no add-on SMS**
+- Config masters default **False**: `allow_sms` / `allow_email` / `allow_owner_email` / `allow_owner_login_email`
+- **Web schedule:** Supabase pg_cron `shg-expiry-reminders` (09:00 IST) → `cron_expiry_reminders` → `run_expiry_reminders_job()` (due SMS + birthday + 7-day member email + owner digest). Login on Render does **not** run desk WhatsApp/SMS dailies
+- **Desk/EXE only:** `maybe_run_member_sms_daily` / `maybe_run_whatsapp_daily` when `not IS_ON_RENDER`
+- **Gates (2026-12-08):** `SMS_LIVE=False`, `SMS_TEST_PHONES=` empty (gateway proven; no allowlist). Go-live = `SMS_LIVE=True` + Config Allow SMS + Gym Details notify events
+- Sale notify: `schedule_notify_after_sale`; logs `MemberNotifyLog` / `MemberSmsLog`
+- **Invoice URL in payment SMS (2026-12-08):** `new`/`renew`/`upgrade`/`balance` append `Invoice: https://invoice.skyhighgym.fitness/i/<token>/` (dedicated host; root ≠ login). `InvoiceShareToken` 30d; HTML+PDF = `_build_invoice_context` SSOT. Soft-fail omits URL. Not on due/birthday/thank-you. Env: `INVOICE_SHARE_BASE_URL`, `INVOICE_SHARE_DAYS`. Ops: CF CNAME + Render custom domain for `invoice.`
+- **Tests / agents:** never live-notify owners/members — `no-owner-notify-in-tests.mdc`; tests force `SMS_LIVE=False`
 
 
 ## Dates (as of 2026-12-04)

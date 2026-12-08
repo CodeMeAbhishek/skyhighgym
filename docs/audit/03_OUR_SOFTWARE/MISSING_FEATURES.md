@@ -3,7 +3,7 @@
 This document identifies all capabilities observed in GymOwl that are currently absent, partial, or requiring redesign in our local application.
 
 ## 1. Architectural & Safety Gaps
-- **Coupling of Phone Number to Biometric PIN**: The Add Member UI labels phone as *“Phone (unique — biometric PIN)”*. This violates our migration requirement to decouple phone numbers from device PINs.
+- **Door PIN labeling (SSOT 2026-12-06)**: Door User ID = `Member.client_id` = 10-digit mobile. Prefer explicit Client ID / Door PIN UI; do not treat Reg No as PIN. See `.cursor/rules/biometric-client-id.mdc`.
 - **Production Hardening (`DEBUG = True`)**: The application runs with Django Debug mode enabled, leaking internal URL configurations and stack traces on 404 errors (such as `/attendance/`).
 
 ## 2. Missing Core Modules

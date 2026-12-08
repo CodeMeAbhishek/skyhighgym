@@ -1,0 +1,88 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ gym.name }} Invoice - {{ bill_no }}</title>
+    <link href="{% static 'shg_invoice.css' %}?v=20261205f" rel="stylesheet">
+    <style>
+        {% if template_size == 'A5' %}
+        @page { size: A5; margin: 6mm 7mm; }
+        {% elif template_size == 'DOUBLE_A5' %}
+        @page { size: A4 landscape; margin: 6mm; }
+        {% else %}
+        @page { size: A4; margin: 8mm 6mm 11mm; }
+        {% endif %}
+        .shg-inv {
+            --inv-brand-override: {{ gym.accent_color|default:'#1a1a1a' }};
+            --inv-brand-text-override: {{ gym.accent_text_color|default:'#fff' }};
+        }
+        body {
+            margin: 0;
+            background: #f0f0f0;
+            color: #111;
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+        }
+        .invoice-public-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            align-items: center;
+            justify-content: space-between;
+            max-width: 210mm;
+            margin: 0 auto;
+            padding: 12px 16px;
+            background: #fff;
+            border-bottom: 1px solid #ddd;
+        }
+        .invoice-public-bar__title {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: #333;
+        }
+        .invoice-public-bar a {
+            display: inline-block;
+            padding: 8px 14px;
+            background: {{ gym.accent_color|default:'#1a1a1a' }};
+            color: {{ gym.accent_text_color|default:'#ffffff' }};
+            text-decoration: none;
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+        .invoice-public-bar a:focus-visible {
+            outline: 2px solid #0d6efd;
+            outline-offset: 2px;
+        }
+        .invoice-wrap { padding: 12px 8px 24px; }
+        .invoice-page {
+            max-width: 210mm;
+            margin: 0 auto;
+            padding: 8mm 6mm 11mm;
+            background: #fff;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+        }
+        @media print {
+            body { background: #fff; }
+            .invoice-public-bar { display: none !important; }
+            .invoice-wrap { padding: 0; }
+            .invoice-page { box-shadow: none; max-width: none; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            * { animation: none !important; transition: none !important; }
+        }
+    </style>
+</head>
+<body class="shg-print-doc">
+    <div class="invoice-public-bar no-print">
+        <div class="invoice-public-bar__title">{{ gym.name }} — Invoice {{ bill_no }}</div>
+        <a href="{{ pdf_url }}">Download PDF</a>
+    </div>
+    <div class="invoice-wrap" data-template-size="{{ template_size|default:'A4' }}">
+        <div class="invoice-page{% if template_size == 'DOUBLE_A5' %} invoice-page--double{% endif %}">
+            {% include "members/_invoice_document.html" %}
+        </div>
+    </div>
+</body>
+</html>

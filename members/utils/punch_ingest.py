@@ -90,11 +90,19 @@ def find_member_by_pin(pin: str) -> Optional[Member]:
     """
     Resolve ATTLOG PIN to a Member.
 
-    Prefer active DeviceUserMapping; fall back to Member.phone (E.164 / digits).
+    Reader User ID / PIN is Member.client_id (unique door identity). Order:
+    1. Active DeviceUserMapping
+    2. Member.client_id (exact PIN / digit candidates)
+    3. Member.phone (E.164 / digits) as legacy fallback
     """
     mapping = find_mapping_by_pin(pin)
     if mapping and mapping.member_id:
         return mapping.member
+
+    for candidate in phone_lookup_candidates(pin):
+        member = Member.objects.filter(client_id=candidate).first()
+        if member:
+            return member
 
     for candidate in phone_lookup_candidates(pin):
         member = Member.objects.filter(phone=candidate).first()
@@ -192,7 +200,7 @@ def ingest_punch(
     Append an AttendanceIngestEvent, project PunchLog, mark Present when mapped.
 
     Idempotent on:
-    - source_event_id (Fly queue id) when provided
+    - source_event_id (upstream idempotency key) when provided
     - raw_event_hash of (device_sn, pin, punched_at, status, verify_type)
     - existing PunchLog (device_sn, pin, punched_at)
     - near-duplicate scans within DEDUP_SECONDS for the same device + PIN

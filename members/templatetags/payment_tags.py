@@ -4,6 +4,92 @@ import re
 
 register = template.Library()
 
+# Fee / settlement rows never drive membership Invoice / ID-card / edit-payment CTAs.
+_NON_SALE_PAYMENT_TYPES = frozenset({'FREEZE', 'TRANSFER'})
+
+
+def _is_period_sale_payment(payment) -> bool:
+    """True for plan sale / upgrade / resale rows (not refund, dues receipt, or fee)."""
+    if payment is None:
+        return False
+    if getattr(payment, 'refers_to_id', None) or getattr(payment, 'clears_payment_id', None):
+        return False
+    ptype = (getattr(payment, 'payment_type', None) or '').upper()
+    if ptype in _NON_SALE_PAYMENT_TYPES:
+        return False
+    return True
+
+
+def latest_sale_payment_for_period(membership, payments=None):
+    """Newest plan sale/upgrade payment for a membership period.
+
+    Used by Invoice kebab CTAs, edit-membership payment prefill, and ID card
+    receipt/fees so post-upgrade actions target the current bill — not the
+    original 1-month sale, a dues receipt, or a refund.
+    """
+    if membership is None:
+        return None
+    membership_id = getattr(membership, 'pk', None)
+    if membership_id is None:
+        return None
+
+    if payments is None:
+        try:
+            from members.models import PaymentHistory
+
+            return (
+                PaymentHistory.objects.filter(
+                    period_id=membership_id,
+                    refers_to__isnull=True,
+                    clears_payment__isnull=True,
+                )
+                .exclude(payment_type__in=list(_NON_SALE_PAYMENT_TYPES))
+                .order_by('-payment_date', '-pk')
+                .first()
+            )
+        except Exception:
+            return None
+
+    matches = [
+        p
+        for p in payments
+        if (
+            (
+                getattr(p, 'period_id', None) == membership_id
+                or getattr(p, 'period', None) == membership
+            )
+            and _is_period_sale_payment(p)
+        )
+    ]
+    if matches:
+        # pk is monotonic for PaymentHistory; prefer it over payment_date so
+        # same-day upgrade bills win over the earlier sale on that day.
+        return max(matches, key=lambda p: (getattr(p, 'pk', 0) or 0))
+
+    # Combo sale: one PaymentHistory, N PaymentInvoiceLine rows (shared Bill No).
+    try:
+        from members.models import PaymentInvoiceLine
+    except Exception:
+        return None
+
+    payment_ids = [p.pk for p in payments if getattr(p, 'pk', None)]
+    if not payment_ids:
+        return None
+    line = (
+        PaymentInvoiceLine.objects.filter(
+            period_id=membership_id,
+            payment_id__in=payment_ids,
+            payment__refers_to__isnull=True,
+            payment__clears_payment__isnull=True,
+        )
+        .exclude(payment__payment_type__in=list(_NON_SALE_PAYMENT_TYPES))
+        .select_related('payment')
+        .order_by('-payment_id', 'line_no')
+        .first()
+    )
+    return line.payment if line else None
+
+
 @register.filter
 def get_payment_for_renewal(payments, renewal_date):
     for payment in payments:
@@ -11,33 +97,11 @@ def get_payment_for_renewal(payments, renewal_date):
             return payment
     return None
 
+
 @register.filter
 def get_payment_for_membership(payments, membership):
-    """Payment for a membership — direct period link or multi-plan invoice line."""
-    if membership is None:
-        return None
-    membership_id = getattr(membership, 'pk', None)
-    for payment in payments:
-        if payment.period_id == membership_id or payment.period == membership:
-            return payment
-    # Combo sale: one PaymentHistory, N PaymentInvoiceLine rows (shared Bill No).
-    try:
-        from members.models import PaymentInvoiceLine
-        line = (
-            PaymentInvoiceLine.objects.filter(
-                period_id=membership_id,
-                payment_id__in=[p.pk for p in payments],
-            )
-            .select_related('payment')
-            .order_by('payment_id', 'line_no')
-            .first()
-        )
-        if line:
-            return line.payment
-    except Exception:
-        pass
-    return None
-
+    """Latest sale/upgrade payment for a membership — Invoice / print CTAs."""
+    return latest_sale_payment_for_period(membership, payments=payments)
 
 
 @register.filter

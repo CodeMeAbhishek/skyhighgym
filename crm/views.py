@@ -30,7 +30,11 @@ from .utils.notify import notify_lead_assigned, notify_lead_received, notify_tas
 from members.models import Member
 from members.audit_utils import log_audit, log_activity
 from .permissions import LeadPermissionMixin, require_lead_permission
-from members.enhanced_permissions import has_model_permission
+from members.enhanced_permissions import (
+    can_new_member_sale,
+    can_renew_member_sale,
+    has_model_permission,
+)
 
 
 class LeadListView(LoginRequiredMixin, LeadPermissionMixin, ListView):
@@ -755,6 +759,7 @@ def _lead_pks_matching_member_phone(leads):
 def convert_lead(request, lead_id):
     """Confirm conversion, then open member registration with lead pre-fill."""
     require_lead_permission(request.user, 'sale')
+    from django.core.exceptions import PermissionDenied
     lead = get_object_or_404(Lead, pk=lead_id)
     matched_member = _member_matching_lead_phone(lead)
 
@@ -770,6 +775,11 @@ def convert_lead(request, lead_id):
         action = (request.POST.get('action') or 'fresh').strip().lower()
         if action == 'resale' and matched_member:
             return redirect('crm:lead_resale', lead_id=lead.pk)
+
+        if not can_new_member_sale(request.user):
+            if not has_model_permission(request.user, 'Member', 'add'):
+                raise PermissionDenied('You do not have permission to add members.')
+            raise PermissionDenied('You do not have permission to add membership periods.')
 
         log_audit(
             model_name='Lead',
@@ -806,9 +816,11 @@ def convert_lead(request, lead_id):
 def lead_resale(request, lead_id):
     """Enquiry → Renew: open Renew Membership for the matched / converted member."""
     require_lead_permission(request.user, 'sale')
-    if not has_model_permission(request.user, 'Member', 'renew'):
-        from django.core.exceptions import PermissionDenied
-        raise PermissionDenied('You do not have permission to renew members.')
+    from django.core.exceptions import PermissionDenied
+    if not can_renew_member_sale(request.user):
+        if not has_model_permission(request.user, 'Member', 'renew'):
+            raise PermissionDenied('You do not have permission to renew members.')
+        raise PermissionDenied('You do not have permission to add membership periods.')
 
     lead = get_object_or_404(Lead, pk=lead_id)
     member = _member_matching_lead_phone(lead)

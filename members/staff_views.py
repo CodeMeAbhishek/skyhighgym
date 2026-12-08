@@ -25,6 +25,12 @@ from members.forms import EmployeeForm, StaffShiftForm
 from members.models import Employee, EmployeeInvite, Role, StaffShift
 from members.utils.client_messages import client_safe_error
 
+INVITE_FLOW_RETIRED_MESSAGE = (
+    'Staff sign-in uses email and your 10-digit mobile number as the password. '
+    'Ask the gym owner to use Create login on your staff profile, then Activate '
+    'when you should be able to sign in. Invite links are no longer used.'
+)
+
 
 def _can_view_employees(user) -> bool:
     return user.is_superuser or has_model_permission(user, 'Employee', 'view')
@@ -191,13 +197,35 @@ def employee_edit(request, pk):
     if not _can_manage_employees(request.user):
         raise PermissionDenied('You do not have permission to edit staff.')
 
+    from members.utils.employee_photos import employee_photo_display_url, employee_proof_display_url
+
     employee = get_object_or_404(Employee, pk=pk)
     form = EmployeeForm(request.POST or None, request.FILES or None, instance=employee)
+
+    def _edit_context(extra_emp=None):
+        emp = extra_emp or employee
+        return {
+            'form': form,
+            'title': f'Edit {emp.name}',
+            'employee': emp,
+            'photo_url': employee_photo_display_url(emp),
+            'proof_url': employee_proof_display_url(emp),
+            'proof_filename': emp.id_proof_filename or (
+                emp.id_proof.name.split('/')[-1] if emp.id_proof else ''
+            ),
+        }
+
     if request.method == 'POST' and form.is_valid():
         try:
             emp = form.save()
             _upload_employee_media(request, emp)
             if emp.user_id:
+                try:
+                    from members.utils.employee_login import sync_employee_user_credentials
+                    sync_employee_user_credentials(emp)
+                except ValueError as exc:
+                    messages.error(request, client_safe_error(exc, action='update login for this staff member'))
+                    return render(request, 'members/staff/employee_form.html', _edit_context(emp))
                 try:
                     from members.enhanced_permissions import assign_role_for_employee
                     assign_role_for_employee(emp)
@@ -208,19 +236,7 @@ def employee_edit(request, pk):
         except Exception as exc:  # noqa: BLE001
             messages.error(request, client_safe_error(exc, action='update this staff member'))
 
-    from members.utils.employee_photos import employee_photo_display_url, employee_proof_display_url
-    return render(
-        request,
-        'members/staff/employee_form.html',
-        {
-            'form': form,
-            'title': f'Edit {employee.name}',
-            'employee': employee,
-            'photo_url': employee_photo_display_url(employee),
-            'proof_url': employee_proof_display_url(employee),
-            'proof_filename': employee.id_proof_filename or (employee.id_proof.name.split('/')[-1] if employee.id_proof else ''),
-        },
-    )
+    return render(request, 'members/staff/employee_form.html', _edit_context())
 
 
 @login_required
@@ -244,6 +260,12 @@ def employee_toggle_active(request, pk):
             if u.is_active != employee.is_active:
                 u.is_active = employee.is_active
                 u.save(update_fields=['is_active'])
+            if employee.is_active:
+                try:
+                    from members.enhanced_permissions import assign_role_for_employee
+                    assign_role_for_employee(employee)
+                except Exception:
+                    pass
             login_note = (
                 ' Login enabled.' if employee.is_active else ' Login disabled.'
             )
@@ -764,141 +786,39 @@ def employee_create_invite(request, pk):
 @login_required
 @require_http_methods(['POST'])
 def employee_resend_invite(request, pk):
-    """Resend the invite email for an employee's latest pending invite (from the list page)."""
+    """Legacy bookmark — invite email is retired; no outbound mail."""
     if not (request.user.is_superuser or has_model_permission(request.user, 'Employee', 'change')):
         raise PermissionDenied('You do not have permission to manage employee accounts.')
 
-    employee = get_object_or_404(Employee, pk=pk)
-    invite = EmployeeInvite.objects.filter(
-        employee=employee, status=EmployeeInvite.PENDING
-    ).order_by('-created_at').first()
-
+    get_object_or_404(Employee, pk=pk)
     is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+    retired_msg = INVITE_FLOW_RETIRED_MESSAGE
 
-    if not invite:
-        warn_msg = f'No pending invite found for {employee.name}. Create one first.'
-        if is_ajax:
-            return JsonResponse({'ok': False, 'error': warn_msg})
-        messages.warning(request, warn_msg)
-        return redirect('members:employee_list')
+    EmployeeInvite.objects.filter(
+        employee_id=pk, status=EmployeeInvite.PENDING
+    ).update(status=EmployeeInvite.EXPIRED)
 
-    try:
-        from members.utils.invite_email import send_employee_invite_email
-        sent = send_employee_invite_email(invite, request)
-        if sent:
-            ok_msg = f'Invite email resent to {invite.login_email}.'
-            if is_ajax:
-                return JsonResponse({'ok': True, 'msg': ok_msg})
-            messages.success(request, ok_msg)
-        else:
-            warn_msg = f'Could not deliver email to {invite.login_email} — share the link manually.'
-            if is_ajax:
-                return JsonResponse({'ok': False, 'error': warn_msg})
-            messages.warning(request, warn_msg)
-    except Exception as exc:
-        err_msg = f'Email error: {exc}'
-        if is_ajax:
-            return JsonResponse({'ok': False, 'error': err_msg})
-        messages.error(request, err_msg)
-
+    if is_ajax:
+        return JsonResponse({'ok': False, 'error': retired_msg}, status=410)
+    messages.info(request, retired_msg)
     return redirect('members:employee_list')
 
 
 def employee_accept_invite(request, token):
-    """
-    Public page — employee clicks invite link, sets their own password, gets logged in.
-    """
-    from django.contrib.auth import login
-    from django.contrib.auth.models import User
-    from django.utils import timezone
+    """Legacy invite URL — retired; never provisions or activates staff."""
 
-    try:
-        invite = EmployeeInvite.objects.select_related('employee').get(
-            token=token, status=EmployeeInvite.PENDING
-        )
-    except EmployeeInvite.DoesNotExist:
-        return render(request, 'members/staff/invite_invalid.html', {
-            'reason': 'This invite link is invalid or has already been used.'
-        })
-
-    if invite.is_expired:
+    invite = (
+        EmployeeInvite.objects.select_related('employee')
+        .filter(token=token)
+        .order_by('-created_at')
+        .first()
+    )
+    if invite and invite.status == EmployeeInvite.PENDING:
         invite.status = EmployeeInvite.EXPIRED
         invite.save(update_fields=['status'])
-        return render(request, 'members/staff/invite_invalid.html', {
-            'reason': 'This invite link has expired. Ask your Gym Owner to generate a new one.'
-        })
 
-    employee = invite.employee
-
-    if request.method == 'POST':
-        password = request.POST.get('password', '')
-        password2 = request.POST.get('password2', '')
-        if len(password) < 8:
-            messages.error(request, 'Password must be at least 8 characters.')
-        elif password != password2:
-            messages.error(request, 'Passwords do not match.')
-        else:
-            # Create or link User account
-            username = invite.login_email.split('@')[0].lower().replace('.', '_')
-            # Ensure unique username
-            base_username = username
-            counter = 1
-            while User.objects.filter(username=username).exists():
-                username = f'{base_username}{counter}'
-                counter += 1
-
-            # Accepting the invite is owner-authorized activation.
-            user = User.objects.create_user(
-                username=username,
-                email=invite.login_email,
-                password=password,
-                is_staff=True,
-                is_superuser=False,
-                is_active=True,
-            )
-
-            # Create UserProfile for new staff account
-            try:
-                from members.models import UserProfile
-                profile, _ = UserProfile.objects.get_or_create(
-                    user=user,
-                    defaults={
-                        'account_type': UserProfile.ACCOUNT_STAFF,
-                        'credentials_configured': True,
-                    }
-                )
-                profile.credentials_configured = True
-                profile.account_type = UserProfile.ACCOUNT_STAFF
-                profile.save(update_fields=['credentials_configured', 'account_type'])
-            except Exception:
-                pass
-
-            # Link employee to this user and mark staff Active (invite = activate).
-            employee.user = user
-            employee.is_active = True
-            employee.save(update_fields=['user', 'is_active', 'updated_at'])
-
-            # Job-role RBAC (must not skip — otherwise invitees get a bare staff login).
-            try:
-                from members.enhanced_permissions import assign_role_for_employee
-                assign_role_for_employee(employee)
-            except Exception:
-                pass
-
-            # Mark invite as accepted
-            invite.status = EmployeeInvite.ACCEPTED
-            invite.accepted_at = timezone.now()
-            invite.save(update_fields=['status', 'accepted_at'])
-
-            # Log them in
-            from django.contrib.auth import authenticate
-            user = authenticate(request, username=username, password=password)
-            if user:
-                login(request, user)
-                messages.success(request, f'Welcome, {employee.name}! Your account is set up.')
-            return redirect('landing_page')
-
-    return render(request, 'members/staff/invite_accept.html', {
-        'employee': employee,
-        'invite': invite,
-    })
+    return render(
+        request,
+        'members/staff/invite_invalid.html',
+        {'reason': INVITE_FLOW_RETIRED_MESSAGE},
+    )

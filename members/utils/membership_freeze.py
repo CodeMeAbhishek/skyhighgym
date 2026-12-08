@@ -63,6 +63,8 @@ def apply_freeze(
 
     payment = None
     if fee > 0:
+        from members.utils.client_notes import freeze_fee_comment
+
         payment = PaymentHistory(
             member=membership.member,
             period=membership,
@@ -72,7 +74,7 @@ def apply_freeze(
             rem_amount=Decimal('0'),
             payment_type='FREEZE',
             payment_method=payment_method or 'CASH',
-            notes=f'Freeze charge ({start_date} → {end_date})',
+            notes=freeze_fee_comment(start=start_date, end=end_date),
             generate_invoice=bool(generate_invoice),
             invoice_number=next_invoice_number() if generate_invoice else '',
             apply_taxes=False,
@@ -80,6 +82,15 @@ def apply_freeze(
         )
         payment.full_clean()
         payment.save()
+        try:
+            from members.utils.invoice_lines import create_invoice_lines, line_spec_for_fee
+
+            create_invoice_lines(
+                payment,
+                [line_spec_for_fee(payment=payment, label='Freeze charge')],
+            )
+        except Exception:
+            pass
 
     blocked = False
     if also_block_device:

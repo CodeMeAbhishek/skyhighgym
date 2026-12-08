@@ -92,7 +92,7 @@ Do **not** merge Member into User just to look like GymOWl.
 
 ## What SHG already has that GymOWl inference doesn’t emphasize
 
-- Cleaner **device PIN mapping** (`DeviceUserMapping`) vs phone-as-user conflation  
+- Explicit **`client_id` + DeviceUserMapping`** with door PIN = 10-digit mobile (not Reg No)  
 - **Punch ingest** pipeline + unmapped PIN hub  
 - **WhatsApp** reminder/birthday/invoice paths  
 - **Cloudinary** member photos  

@@ -1,4 +1,4 @@
-"""Web cron webhook for membership due SMS (15/7/1) + birthday."""
+"""Web cron webhook for membership due SMS (15/7/1) + birthday + emails + owner digest."""
 
 from unittest.mock import patch
 
@@ -26,19 +26,23 @@ class CronExpiryRemindersTests(TestCase):
         resp = self.client.get(self.url)
         self.assertEqual(resp.status_code, 405)
 
-    @patch('members.utils.member_notify.run_birthday_sms')
-    @patch('members.utils.member_notify.run_due_sms')
-    def test_post_runs_due_and_birthday(self, mock_due, mock_bday):
-        mock_due.return_value = {'sent': 2, 'skipped': 0, 'failed': 0}
-        mock_bday.return_value = {'sent': 1, 'skipped': 0, 'failed': 0}
+    @patch('members.utils.expiry_reminders.run_expiry_reminders_job')
+    def test_post_runs_full_expiry_job(self, mock_job):
+        mock_job.return_value = {
+            'sms_due': {'sent': 2, 'skipped': 0, 'failed': 0},
+            'sms_birthday': {'sent': 1, 'skipped': 0, 'failed': 0},
+            'member_email': {'skipped': False, 'sent': 3, 'failed': 0, 'reason': ''},
+            'owner_digest': {'skipped': False, 'sent': True, 'reason': ''},
+        }
         resp = self.client.post(self.url)
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
         self.assertTrue(data['ok'])
         self.assertEqual(data['due']['sent'], 2)
         self.assertEqual(data['birthday']['sent'], 1)
-        mock_due.assert_called_once_with()
-        mock_bday.assert_called_once_with()
+        self.assertEqual(data['member_email']['sent'], 3)
+        self.assertTrue(data['owner_digest']['sent'])
+        mock_job.assert_called_once_with()
 
     @override_settings(IS_ON_RENDER=True)
     @patch('members.utils.member_notify.run_due_sms')

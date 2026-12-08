@@ -94,7 +94,7 @@
                 <i class="fas fa-envelope" aria-hidden="true"></i> Email members
             </a>
             {% endif %}
-            {% has_permission request.user 'Member' 'add' as can_add_member %}
+            {% can_new_member_sale request.user as can_add_member %}
             {% if can_add_member %}
             <a href="{% url 'members:member_add' %}" class="btn btn-primary btn-sm" title="Add a new member">
                 <i class="fas fa-plus" aria-hidden="true"></i> Add New Member

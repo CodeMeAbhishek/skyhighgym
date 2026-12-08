@@ -170,6 +170,22 @@ def has_model_permission(user, model, action):
     return _store(False)
 
 
+def can_new_member_sale(user) -> bool:
+    """New member sale: Member.add and MemberMembership.add (UI + server SSOT)."""
+    return (
+        has_model_permission(user, 'Member', 'add')
+        and has_model_permission(user, 'MemberMembership', 'add')
+    )
+
+
+def can_renew_member_sale(user) -> bool:
+    """Renew / resale: Member.renew and MemberMembership.add (UI + server SSOT)."""
+    return (
+        has_model_permission(user, 'Member', 'renew')
+        and has_model_permission(user, 'MemberMembership', 'add')
+    )
+
+
 def has_field_permission(user, model, field, action):
     """
     Check if user has permission for specific field access.
@@ -1159,7 +1175,8 @@ def ensure_membership_ops_permissions() -> int:
     return updated
 
 
-# Roles whose Permission JSON is force-synced from GymOWl Access Control captures.
+# Historical GymOWl desk roles — use only with an *explicit* force_sync call
+# (disaster recovery / test setup). Never auto-overwrite on migrate.
 _GYMOWL_SYNCED_JOB_ROLES = ('Receptionist', 'Sales Consultant', 'Personal Trainer')
 
 
@@ -1167,15 +1184,15 @@ def force_sync_job_role_permissions(role_names=None) -> list:
     """
     Overwrite Role.permissions from _JOB_ROLE_PERMISSIONS for the given names.
 
-    Default: all named job-role presets (restores accidental Access Control wipes).
-    Pass ``_GYMOWL_SYNCED_JOB_ROLES`` to limit to desk roles only.
+    Default: **no roles** — owner Access Control ticks for every staff role
+    (incl. Receptionist / Sales Consultant / Personal Trainer / Branch Manager)
+    must survive migrate / ensure_default_roles.
+
+    Pass ``_GYMOWL_SYNCED_JOB_ROLES`` or ``tuple(_JOB_ROLE_PERMISSIONS.keys())``
+    only for explicit restore / test setup.
     Returns names that changed.
     """
-    names = (
-        tuple(role_names)
-        if role_names is not None
-        else tuple(_JOB_ROLE_PERMISSIONS.keys())
-    )
+    names = tuple(role_names) if role_names is not None else ()
     updated = []
     for role_name in names:
         permissions = _JOB_ROLE_PERMISSIONS.get(role_name)
@@ -1201,7 +1218,7 @@ def seed_job_role_roles() -> list:
     Idempotently create one Role row per named job role (incl. Sales Consultant).
     Returns list of newly-created role names.
     Safe to call repeatedly — skips already-existing rows.
-    Force-syncs GymOWl-captured Receptionist / Sales Consultant / Personal Trainer.
+    Does not overwrite permissions on existing roles (owner Access Control wins).
     """
     created = []
     for role_name, permissions in _JOB_ROLE_PERMISSIONS.items():
@@ -1214,7 +1231,6 @@ def seed_job_role_roles() -> list:
         )
         if was_created:
             created.append(role_name)
-    force_sync_job_role_permissions()
     return created
 
 
@@ -1291,8 +1307,8 @@ def ensure_default_roles(*, assign_users: bool = True) -> dict:
     ensure_lead_role_permissions()
     ensure_payment_sale_permissions()
     ensure_membership_ops_permissions()
-    # Re-apply GymOWl Access Control captures after ensure_* backfills
-    force_sync_job_role_permissions()
+    # Do not force-sync job-role JSON here — owner Access Control edits for all
+    # staff roles must persist across migrate / ensure_default_roles.
 
     if not assign_users:
         return result

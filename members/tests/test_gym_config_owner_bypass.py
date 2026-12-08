@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from members.enhanced_permissions import (
+    _JOB_ROLE_PERMISSIONS,
     assign_role_for_employee,
     force_sync_job_role_permissions,
     seed_job_role_roles,
@@ -34,7 +35,7 @@ User = get_user_model()
 class GymConfigOwnerBypassTests(TestCase):
     def setUp(self):
         seed_job_role_roles()
-        force_sync_job_role_permissions()
+        force_sync_job_role_permissions(tuple(_JOB_ROLE_PERMISSIONS.keys()))
 
         self.owner = User.objects.create_superuser(
             'cfg_owner', 'cfg_owner@skyhigh.test', 'pass'

@@ -40,7 +40,7 @@ Our local Django-based application provides a solid foundational codebase with s
   - An append-only biometric punch ingestion mechanism that captures face punches.
   - A dedicated **Unmapped Punches Queue** (`/members/punches/unmapped/`) allowing manual linking of unmatched device punches.
 - **Critical Architectural & Functional Gaps**:
-  - **Coupling of Phone to Biometric PIN**: The Add Member UI currently labels the phone field as *“Phone (unique — biometric PIN)”*. This violates our migration requirement to decouple phone from device PIN.
+  - **Door identity labeling (resolved as SSOT 2026-12-06)**: Reader User ID / ATTLOG PIN = `Member.client_id` = 10-digit mobile (phone stored E.164). Legacy UI that labeled phone as “biometric PIN” was awkward copy of that reality—not a requirement to invent a separate PIN. See `.cursor/rules/biometric-client-id.mdc`.
   - **No Package/Plan Definition UI**: Plans are currently hardcoded dropdown options rather than configurable database packages with pricing, tax, and session controls.
   - **No Dedicated Payments & Invoicing Module**: Payments are captured as simple form fields during registration rather than structured transaction records with tax invoices.
   - **No Staff/Trainer Management**: No employee directory, trainer assignment, or staff attendance tracking.

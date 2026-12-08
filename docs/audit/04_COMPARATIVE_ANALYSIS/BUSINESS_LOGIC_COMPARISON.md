@@ -3,12 +3,12 @@
 This document details the exact business logic rules observed in GymOwl compared to our target software implementation.
 
 ## 1. Member Identity & Biometric Terminal PIN
-- **GymOwl**: Members have a Client ID and a 10-digit mobile number. When pushed to the eSSL terminal, GymOwl provisions a distinct terminal user ID/PIN.
-- **Our Current App**: The Add Member UI couples phone to terminal PIN (*“Phone (unique — biometric PIN)”*).
+- **GymOwl / Sky High Gym (owner SSOT)**: GymOWl **Client Id** and machine User ID are the **10-digit mobile**. SHG: `Member.client_id` and `DeviceUserMapping.device_user_id` must match that value; Reg No is administrative only. See `11_DATA_MIGRATION/MAPPING_SHEET.md` and `.cursor/rules/biometric-client-id.mdc`.
+- **Our app**: Phone stored E.164; door ops use `client_id` / `terminal_pin` / mapping (same 10 digits).
 - **Mandatory Target Rule**:
-  - `Member.phone_e164` must be normalized and unique within the gym tenant.
-  - A separate `DeviceUserMapping` entity maps `member_id` to `device_user_id`.
-  - Migration must preserve historical terminal user IDs without renumbering.
+  - Phone normalized E.164 and unique within the gym.
+  - `DeviceUserMapping.device_user_id` = `Member.client_id` = 10-digit mobile for enroll, BLOCK/UNBLOCK, and ATTLOG match.
+  - Preserve historic on-device IDs on import when already aligned; never use Reg No as PIN.
 
 ## 2. Membership Subscription Lifecycle
 - **Fresh Sale**: Inception of a new subscription with invoice generation, payment capture, and device access granting.

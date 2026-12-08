@@ -49,9 +49,9 @@ Also created Render Key Value **`skyhigh-textbee-redis`** (`red-dcbnrdm8bjmc739o
 
 1. [x] Deploy TextBee API on the **other** Render account (`skyhigh-textbee-api.onrender.com`).
 2. [x] Cloudflare CNAME `sms.skyhighgym.fitness` → that hostname.
-3. [x] SHG local `TEXTBEE_BASE_URL` + new API key; SMS settings UI at `/members/sms-settings/`.
-4. [ ] Manually set Render `API_PUBLIC_URL` / `FRONTEND_URL` / `APP_PUBLIC_URL` to the custom domain (other-account dashboard; MCP is alphapeakmode-only).
-5. [ ] Install Android APK and pair phone (see `SMS_GATEWAY_RUNBOOK.md`). No live owner/member SMS during verify.
+3. [x] SHG `TEXTBEE_BASE_URL` + API key; SMS settings UI; phone paired; gateway SMS OK (2026-12-08).
+4. [ ] Confirm TextBee Render `API_PUBLIC_URL` / `FRONTEND_URL` / `APP_PUBLIC_URL` on other-account dashboard if not already.
+5. [x] APK installed + paired. **Member SMS still off:** `SMS_LIVE=False`, empty `SMS_TEST_PHONES` until go-live.
 
 ## Console links
 

@@ -69,6 +69,43 @@ class DeviceMappingAndPunchTests(TestCase):
         found = find_member_by_pin('9876543210')
         self.assertEqual(found.pk, self.member.pk)
 
+    def test_find_member_by_client_id_when_phone_differs(self):
+        """Reader User ID is Member.client_id (unique), not necessarily the phone."""
+        self.mapping.is_active = False
+        self.mapping.save(update_fields=['is_active'])
+        self.member.client_id = '4242424242'
+        self.member.phone = '+919111122222'  # different from door PIN
+        self.member.save(update_fields=['client_id', 'phone'])
+        found = find_member_by_pin('4242424242')
+        self.assertEqual(found.pk, self.member.pk)
+
+    def test_terminal_pin_prefers_client_id(self):
+        self.member.client_id = '4242424242'
+        self.member.phone = '+919111122222'
+        self.member.save(update_fields=['client_id', 'phone'])
+        self.assertEqual(self.member.terminal_pin, '4242424242')
+        self.member.client_id = ''
+        self.member.save(update_fields=['client_id'])
+        self.assertEqual(self.member.terminal_pin, '9111122222')
+
+    def test_block_command_uses_client_id_not_phone(self):
+        from members.models import DeviceCommandLog
+        from members.utils.device_access import queue_device_command
+
+        self.mapping.is_active = False
+        self.mapping.save(update_fields=['is_active'])
+        self.member.client_id = '4242424242'
+        self.member.phone = '+919111122222'
+        self.member.save(update_fields=['client_id', 'phone'])
+        with self.settings(DEVICE_COMMANDS_LIVE=False):
+            log = queue_device_command(
+                self.member,
+                action=DeviceCommandLog.ACTION_BLOCK,
+                detail='test',
+            )
+        self.assertEqual(log.device_user_id, '4242424242')
+        self.assertTrue(self.member.is_device_blocked)
+
     def test_ingest_creates_device_and_maps(self):
         result = ingest_punch(
             pin='9876543210',

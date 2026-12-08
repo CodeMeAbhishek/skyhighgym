@@ -273,7 +273,10 @@
             <div class="card-body">
                 <div class="form-check">
                     {{ form.is_active }}
-                    <label class="form-check-label fw-semibold" for="{{ form.is_active.id_for_label }}">Active</label>
+                    <label class="form-check-label fw-semibold" for="{{ form.is_active.id_for_label }}">Active (can log in)</label>
+                    {% if form.is_active.help_text %}
+                    <div class="form-text">{{ form.is_active.help_text }}</div>
+                    {% endif %}
                     <div class="form-text">Inactive staff are hidden from trainer assignment dropdowns.</div>
                 </div>
             </div>

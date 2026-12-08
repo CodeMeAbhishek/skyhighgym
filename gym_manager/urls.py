@@ -42,6 +42,7 @@ from members.profile_views import profile_view, profile_verify_view
 from members.resend_webhooks import resend_webhook
 from members.punch_webhooks import punch_webhook
 from members.adms_views import adms_punch, adms_getrequest, adms_devicecmd
+from members.invoice_share_views import invoice_share_pdf, invoice_share_view
 
 
 def healthz(_request):
@@ -56,6 +57,9 @@ urlpatterns = [
     path('iclock/cdata.aspx', adms_punch, name='adms_punch'),
     path('iclock/getrequest.aspx', adms_getrequest, name='adms_getrequest'),
     path('iclock/devicecmd.aspx', adms_devicecmd, name='adms_devicecmd'),
+    # Public invoice share (payment SMS) — no login
+    path('i/<str:token>/', invoice_share_view, name='invoice_share_view'),
+    path('i/<str:token>/pdf/', invoice_share_pdf, name='invoice_share_pdf'),
     path('', member_views.custom_login_view, name='landing_page'),
     path('members/', include('members.urls')),
     path('crm/', include('crm.urls')),

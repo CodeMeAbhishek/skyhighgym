@@ -1,16 +1,3 @@
-Subject: Your {{ gym.name }} Membership is Expiring Soon!
+Subject: Membership due reminder — Skyhigh Gym and Fitness
 
-Hi {{ member.name }},
-
-This is a friendly reminder that your gym membership is due to expire on {% with latest_m=member.memberships.all|dictsortreversed:"end_date"|first %}{{ latest_m.end_date|date:"d-m-Y" %}{% endwith %}.
-
-We hope you've been enjoying your time at {{ gym.name }}!
-
-To renew your membership or discuss options, please visit the front desk{% if gym.contact %} or call {{ gym.contact }}{% endif %}{% if gym.branch %} ({{ gym.branch }}){% endif %}.
-{% if gym.address %}{{ gym.address }}{% endif %}
-
-Note: If you have already renewed your membership, please kindly ignore this message.
-
-Thanks,
-
-The {{ gym.name }} Management Team
+Dear {{ member_name }}, Your {{ plan }} for {{ duration }} will be due on {{ due_date }}. Connect with gym front desk for renewal. Ignore if done.

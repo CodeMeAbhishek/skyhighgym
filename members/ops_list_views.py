@@ -445,21 +445,22 @@ def cron_block_expired(request, token):
 @require_POST
 def cron_expiry_reminders(request, token):
     """
-    Daily webhook (Supabase pg_cron) for membership due SMS (15/7/1) + birthday notify.
-    Token must match CRON_SECRET_TOKEN. Does not send owner digest email (use manage.py for that).
+    Daily webhook (Supabase pg_cron): due SMS, birthday notify, 7-day member emails,
+    and owner digest (same job as manage.py send_expiry_reminders).
     """
     expected = getattr(settings, 'CRON_SECRET_TOKEN', '') or ''
     if not expected or token != expected:
         return HttpResponseForbidden('Invalid token')
 
-    from members.utils.member_notify import run_birthday_sms, run_due_sms
+    from members.utils.expiry_reminders import run_expiry_reminders_job
 
-    due = run_due_sms()
-    birthday = run_birthday_sms()
+    result = run_expiry_reminders_job()
     return JsonResponse({
         'ok': True,
-        'due': due,
-        'birthday': birthday,
+        'due': result.get('sms_due', {}),
+        'birthday': result.get('sms_birthday', {}),
+        'member_email': result.get('member_email', {}),
+        'owner_digest': result.get('owner_digest', {}),
     })
 
 

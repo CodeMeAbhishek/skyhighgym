@@ -82,5 +82,5 @@ class AddonDaysRemoveBaselineTests(TestCase):
         )
         self.assertEqual(
             membership_remark_for_display(notes),
-            'Upgraded from A → B; credit ₹100.',
+            'Upgraded to B',
         )

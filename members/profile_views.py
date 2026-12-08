@@ -261,10 +261,21 @@ def profile_verify_view(request):
             if 'password' in pending:
                 update_session_auth_hash(request, user)
 
+            excel_skipped_render = False
             if 'excel_password' in pending and user.is_superuser:
-                upsert_env_value('EXCEL_PASSWORD', pending['excel_password'])
+                if getattr(settings, 'IS_ON_RENDER', False):
+                    excel_skipped_render = True
+                    pending.pop('excel_password', None)
+                else:
+                    upsert_env_value('EXCEL_PASSWORD', pending['excel_password'])
 
             _clear_profile_session(request)
+            if excel_skipped_render:
+                messages.warning(
+                    request,
+                    'Excel password was not saved on the web app. Set EXCEL_PASSWORD in the '
+                    'Render dashboard environment variables, then redeploy.',
+                )
             messages.success(request, 'Profile updated successfully.')
             return redirect('user_profile')
         except Exception as e:

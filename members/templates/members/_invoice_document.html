@@ -6,7 +6,7 @@
             <td class="shg-inv__logo-cell">
                 {% if logo_data_uri %}
                 <img src="{{ logo_data_uri }}" alt="" class="shg-inv__logo">
-                {% elif gym.logo %}
+                {% elif gym.logo_is_uploaded %}
                 <img src="{{ gym.logo_src }}" alt="" class="shg-inv__logo">
                 {% endif %}
             </td>

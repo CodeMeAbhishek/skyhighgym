@@ -543,12 +543,19 @@ def due_membership_row(membership: MemberMembership, *, today: Optional[date] = 
     package = membership.package
     trainer = membership.assigned_trainer or membership.trainer
 
+    # Same filter as latest_sale_payment_for_period — skip refunds, dues
+    # receipts, freeze, and transfer fee rows.
+    _non_sale = {'FREEZE', 'TRANSFER'}
     sale_payments = [
         p
         for p in membership.payments.all()
-        if p.refers_to_id is None and (p.payment_type or '') != 'FREEZE'
+        if (
+            p.refers_to_id is None
+            and getattr(p, 'clears_payment_id', None) is None
+            and (p.payment_type or '').upper() not in _non_sale
+        )
     ]
-    sale_payments.sort(key=lambda p: (p.payment_date or date.min, p.pk or 0), reverse=True)
+    sale_payments.sort(key=lambda p: (p.pk or 0,), reverse=True)
     primary = sale_payments[0] if sale_payments else None
 
     price = None
@@ -778,27 +785,26 @@ def pt_sales_row(membership: MemberMembership) -> dict[str, Any]:
     package = membership.package
     amount = Decimal('0')
     invoice = ''
+    # Skip refunds, dues receipts, freeze/transfer fees; prefer latest invoice no.
+    _non_sale = {'FREEZE', 'TRANSFER'}
+    sale_for_invoice = []
     for pay in membership.payments.all():
-        if pay.refers_to_id:
+        if pay.refers_to_id or getattr(pay, 'clears_payment_id', None):
             continue
-        if pay.payment_type in ('PP', 'RESALE') or (
+        ptype = (pay.payment_type or '').upper()
+        if ptype in _non_sale:
+            continue
+        is_pt_sale = ptype in ('PP', 'RESALE', 'UPGRADE') or (
             pay.period_id == membership.pk and membership.program_type == 'PP'
-        ):
-            amount += pay.amount or Decimal('0')
-            if not invoice and pay.invoice_number:
-                invoice = pay.invoice_number
-    if amount == 0 and package is not None:
-        amount = package.rack_rate or package.base_rate or Decimal('0')
-
-    sessions = package.session_limit if package is not None else None
-    today = timezone.localdate()
-    if membership.status == MemberMembership.STATUS_TRANSFERRED:
-        status = 'Transferred'
-    elif membership.status == MemberMembership.STATUS_FROZEN or membership.is_suspended:
-        status = 'Frozen'
-    elif membership.end_date and membership.end_date < today:
-        status = 'Past'
-    elif membership.start_date and membership.start_date > today:
+        )
+        if not is_pt_sale:
+            continue
+        amount += pay.amount or Decimal('0')
+        sale_for_invoice.append(pay)
+    for pay in sorted(sale_for_invoice, key=lambda p: (p.pk or 0), reverse=True):
+        if pay.invoice_number:
+            invoice = pay.invoice_number
+            break
         status = 'Upcoming'
     else:
         status = 'Active'
