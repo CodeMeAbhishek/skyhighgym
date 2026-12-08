@@ -5,9 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>{{ gym.name }} Invoice - {{ bill_no }}</title>
-    {# Prefer same-host WhiteNoise; also try app host if invoice.* static is blocked at edge #}
-    <link href="{% static 'shg_invoice.css' %}?v=20261208a" rel="stylesheet">
-    <link href="https://app.skyhighgym.fitness{% static 'shg_invoice.css' %}?v=20261208a" rel="stylesheet" media="(max-width: 0)" id="invoiceCssFallback">
+    <link href="{% static 'shg_invoice.css' %}?v=20261208b" rel="stylesheet">
+    <link href="https://app.skyhighgym.fitness{% static 'shg_invoice.css' %}?v=20261208b" rel="stylesheet" media="(max-width: 0)" id="invoiceCssFallback">
     <style>
         {% if template_size == 'A5' %}
         @page { size: A5; margin: 6mm 7mm; }
@@ -20,9 +19,9 @@
             --inv-brand-override: {{ gym.accent_color|default:'#1a1a1a' }};
             --inv-brand-text-override: {{ gym.accent_text_color|default:'#fff' }};
         }
-        body {
+        html, body {
             margin: 0;
-            background: #f0f0f0;
+            background: #525659; /* Drive / PDF-viewer chrome */
             color: #111;
             font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
         }
@@ -37,13 +36,13 @@
             justify-content: space-between;
             padding: 12px 16px;
             padding-top: max(12px, env(safe-area-inset-top));
-            background: #fff;
-            border-bottom: 1px solid #ddd;
+            background: #2b2b2b;
+            border-bottom: 1px solid #1a1a1a;
+            color: #f5f5f5;
         }
         .invoice-public-bar__title {
             font-size: 0.95rem;
             font-weight: 600;
-            color: #333;
             min-width: 0;
             flex: 1 1 12rem;
             word-break: break-word;
@@ -52,8 +51,7 @@
             width: 100%;
             margin: 0;
             font-size: 0.8rem;
-            color: #666;
-            display: none;
+            color: #c8c8c8;
         }
         .invoice-public-bar a {
             display: inline-block;
@@ -69,234 +67,130 @@
             text-align: center;
         }
         .invoice-public-bar a:focus-visible {
-            outline: 2px solid #0d6efd;
+            outline: 2px solid #8ab4f8;
             outline-offset: 2px;
         }
-        .invoice-wrap {
-            padding: 12px 8px 24px;
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-        }
-        .invoice-page {
-            width: 210mm;
-            max-width: 210mm;
-            box-sizing: border-box;
-            margin: 0 auto;
-            padding: 8mm 6mm 11mm;
-            background: #fff;
-            box-shadow: 0 1px 4px rgba(0,0,0,0.08);
-        }
-        .invoice-page.invoice-page--double {
-            width: 297mm;
-            max-width: 297mm;
-        }
-
-        /* Phone / tablet: reflow readable layout (screen only). Print/PDF stay A4. */
         @media screen and (max-width: 820px) {
-            .invoice-public-bar__hint { display: block; }
             .invoice-public-bar a {
                 width: 100%;
                 padding: 14px 16px;
                 font-size: 1rem;
             }
-            .invoice-wrap {
-                padding: 8px 10px 28px;
-                overflow-x: visible;
-            }
-            .invoice-page,
-            .invoice-page.invoice-page--double {
-                width: 100% !important;
-                max-width: 100% !important;
-                margin: 0;
-                padding: 14px 12px 20px;
-                box-shadow: none;
-            }
-            .shg-inv {
-                font-size: 14px !important;
-                line-height: 1.4 !important;
-                --inv-k: 1 !important;
-                --inv-s: 1 !important;
-            }
-            .shg-inv__head,
-            .shg-inv__parties,
-            .shg-inv__kv {
-                display: block !important;
-                width: 100% !important;
-            }
-            .shg-inv__head tr,
-            .shg-inv__parties tr,
-            .shg-inv__kv tr {
-                display: block !important;
-            }
-            .shg-inv__head td,
-            .shg-inv__parties td,
-            .shg-inv__party,
-            .shg-inv__logo-cell,
-            .shg-inv__title-cell,
-            .shg-inv__bill-cell {
-                display: block !important;
-                width: 100% !important;
-                max-width: 100% !important;
-                height: auto !important;
-                padding: 6px 0 !important;
-                text-align: left !important;
-            }
-            .shg-inv__title-cell {
-                text-align: left !important;
-                font-size: 1.25rem !important;
-                font-weight: 700 !important;
-            }
-            .shg-inv__logo {
-                height: 48px !important;
-                max-width: 160px !important;
-            }
-            .shg-inv__party--to {
-                margin-top: 12px;
-                padding-top: 12px !important;
-                border-top: 1px solid #ddd;
-            }
-            /* Wide tables: wrapper scrolls (CSS-Tricks / LogRocket pattern) */
-            .shg-inv__table-scroll {
-                width: 100%;
-                max-width: 100%;
-                overflow-x: auto;
-                -webkit-overflow-scrolling: touch;
-                margin: 8px 0 12px;
-                border: 1px solid #e5e5e5;
-                border-radius: 4px;
-            }
-            .shg-inv__table-scroll:focus-visible {
-                outline: 2px solid #0d6efd;
-                outline-offset: 2px;
-            }
-            .shg-inv__items,
-            .shg-inv__paylog-table {
-                min-width: 36rem;
-                margin: 0 !important;
-            }
-            .shg-inv__kv {
-                min-width: 0 !important;
-                width: 100% !important;
-            }
-            .shg-inv__kv th {
-                width: 38% !important;
-            }
-            .shg-inv__summary,
-            .shg-inv__signoff {
-                display: block !important;
-                width: 100% !important;
-            }
-            .shg-inv__summary tr,
-            .shg-inv__signoff tr {
-                display: block !important;
-            }
-            .shg-inv__summary > tbody > tr > td,
-            .shg-inv__summary-tax,
-            .shg-inv__summary-mid,
-            .shg-inv__summary-due,
-            .shg-inv__auth-by,
-            .shg-inv__member-sign {
-                display: block !important;
-                width: 100% !important;
-                max-width: 100% !important;
-                padding: 8px 0 !important;
-                text-align: left !important;
-            }
-            .shg-inv table.shg-inv__sumtab,
-            .shg-inv table.shg-inv__sumtab--due {
-                width: 100% !important;
-                margin-left: 0 !important;
-            }
-            .shg-inv__sumtab--due td:first-child {
-                text-align: left !important;
-            }
-            .shg-inv__terms-body td {
-                font-size: 0.85rem !important;
-                line-height: 1.35 !important;
-            }
+        }
+
+        /* Drive-style: full A4 sheet, fit-to-width scale (no reflow / no sideways tables) */
+        .invoice-wrap {
+            padding: 16px 0 32px;
+            overflow: hidden;
+        }
+        .invoice-fit {
+            width: 100%;
+            margin: 0 auto;
+            overflow: hidden;
+        }
+        .invoice-page {
+            width: 210mm;
+            max-width: none;
+            box-sizing: border-box;
+            margin: 0;
+            padding: 8mm 6mm 11mm;
+            background: #fff;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+            transform-origin: top left;
+            transform: scale(var(--fit-scale, 1));
+        }
+        .invoice-page.invoice-page--double {
+            width: 297mm;
+        }
+        .shg-inv__table-scroll {
+            overflow: visible;
         }
 
         @media print {
-            body { background: #fff; }
+            html, body { background: #fff; }
             .invoice-public-bar { display: none !important; }
-            .invoice-wrap { padding: 0; overflow: visible; }
+            .invoice-wrap, .invoice-fit {
+                padding: 0;
+                overflow: visible;
+                height: auto !important;
+            }
             .invoice-page {
                 box-shadow: none;
-                max-width: none;
+                transform: none !important;
                 width: auto;
+                max-width: none;
                 margin: 0;
                 padding: 8mm 6mm 11mm;
             }
-            .shg-inv__table-scroll {
-                overflow: visible !important;
-                border: none !important;
-                margin: 0 !important;
-            }
-            .shg-inv__items,
-            .shg-inv__paylog-table {
-                min-width: 0 !important;
-            }
-            .shg-inv__head,
-            .shg-inv__parties,
-            .shg-inv__summary,
-            .shg-inv__signoff,
-            .shg-inv table {
-                display: table !important;
-                min-width: 0 !important;
-                width: 100% !important;
-            }
-            .shg-inv__head tr,
-            .shg-inv__parties tr,
-            .shg-inv__summary tr,
-            .shg-inv__signoff tr {
-                display: table-row !important;
-            }
-            .shg-inv__head td,
-            .shg-inv__parties td,
-            .shg-inv__summary > tbody > tr > td,
-            .shg-inv__signoff td {
-                display: table-cell !important;
-            }
         }
         @media (prefers-reduced-motion: reduce) {
-            * { animation: none !important; transition: none !important; }
+            .invoice-page { transition: none !important; }
         }
     </style>
-    <script>
-    /* If same-host CSS failed (blocked host), enable app-host fallback. */
-    (function () {
-        var primary = document.querySelector('link[href*="shg_invoice.css"]:not(#invoiceCssFallback)');
-        var fallback = document.getElementById('invoiceCssFallback');
-        if (!primary || !fallback) return;
-        primary.addEventListener('error', function () {
-            fallback.media = 'all';
-        });
-        // MIME-type refusals do not always fire error; probe after a tick
-        setTimeout(function () {
-            try {
-                var ok = false;
-                for (var i = 0; i < document.styleSheets.length; i++) {
-                    var href = document.styleSheets[i].href || '';
-                    if (href.indexOf('shg_invoice') !== -1) { ok = true; break; }
-                }
-                if (!ok) fallback.media = 'all';
-            } catch (e) {
-                fallback.media = 'all';
-            }
-        }, 400);
-    })();
-    </script>
 </head>
 <body class="shg-print-doc">
     <div class="invoice-public-bar no-print">
         <div class="invoice-public-bar__title">{{ gym.name }} — Invoice {{ bill_no }}</div>
         <a href="{{ pdf_url }}">Download PDF</a>
-        <p class="invoice-public-bar__hint">Tip: Download PDF for a full A4 copy. Tables below scroll sideways on small screens.</p>
+        <p class="invoice-public-bar__hint">Same page layout as the PDF — pinch or download for a clearer copy.</p>
     </div>
     <div class="invoice-wrap" data-template-size="{{ template_size|default:'A4' }}">
-        <div class="invoice-page{% if template_size == 'DOUBLE_A5' %} invoice-page--double{% endif %}">
-            {% include "members/_invoice_document.html" %}
+        <div class="invoice-fit" id="invoiceFit">
+            <div class="invoice-page{% if template_size == 'DOUBLE_A5' %} invoice-page--double{% endif %}" id="invoicePage">
+                {% include "members/_invoice_document.html" %}
+            </div>
         </div>
     </div>
+    <script>
+    (function () {
+        /* CSS fallback if invoice-host static is blocked */
+        var primary = document.querySelector('link[href*="shg_invoice"]:not(#invoiceCssFallback)');
+        var fallback = document.getElementById('invoiceCssFallback');
+        if (primary && fallback) {
+            primary.addEventListener('error', function () { fallback.media = 'all'; });
+            setTimeout(function () {
+                try {
+                    var ok = false;
+                    for (var i = 0; i < document.styleSheets.length; i++) {
+                        var href = document.styleSheets[i].href || '';
+                        if (href.indexOf('shg_invoice') !== -1) { ok = true; break; }
+                    }
+                    if (!ok) fallback.media = 'all';
+                } catch (e) { fallback.media = 'all'; }
+            }, 400);
+        }
+
+        /* Fit A4 sheet to viewport width (Google Drive-style). */
+        var page = document.getElementById('invoicePage');
+        var fit = document.getElementById('invoiceFit');
+        if (!page || !fit) return;
+
+        function fitToWidth() {
+            page.style.setProperty('--fit-scale', '1');
+            fit.style.height = '';
+            var pad = 16; /* side breathing room */
+            var avail = Math.max(280, window.innerWidth - pad);
+            var natural = page.getBoundingClientRect().width || page.offsetWidth;
+            if (!natural) return;
+            var scale = Math.min(1, avail / natural);
+            page.style.setProperty('--fit-scale', String(scale));
+            /* transform does not affect layout height — shrink shell so scroll matches scaled page */
+            var naturalH = page.offsetHeight || page.getBoundingClientRect().height;
+            fit.style.height = Math.ceil(naturalH * scale) + 'px';
+            fit.style.width = Math.ceil(natural * scale) + 'px';
+        }
+
+        fitToWidth();
+        window.addEventListener('resize', fitToWidth);
+        window.addEventListener('orientationchange', function () {
+            setTimeout(fitToWidth, 150);
+        });
+        if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(fitToWidth).catch(function () {});
+        }
+        window.addEventListener('load', fitToWidth);
+        setTimeout(fitToWidth, 300);
+    })();
+    </script>
 </body>
 </html>
