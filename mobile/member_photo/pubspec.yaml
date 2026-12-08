@@ -1,0 +1,26 @@
+name: member_photo
+description: Sky High Gym staff app — search members, capture profile photos, push USERPIC to door readers.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  http: ^1.2.2
+  http_parser: ^4.0.2
+  image_picker: ^1.1.2
+  flutter_secure_storage: ^9.2.4
+  google_fonts: ^6.2.1
+  cached_network_image: ^3.4.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

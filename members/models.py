@@ -2413,6 +2413,45 @@ class InvoiceShareToken(models.Model):
         return self.expires_at >= timezone.now()
 
 
+class MobileStaffToken(models.Model):
+    """Opaque Bearer token for the staff member-photo Android APK."""
+
+    user = models.ForeignKey(
+        'auth.User',
+        on_delete=models.CASCADE,
+        related_name='mobile_staff_tokens',
+    )
+    key = models.CharField(max_length=64, unique=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['user', 'revoked_at']),
+        ]
+
+    def __str__(self):
+        return f'MobileStaffToken user={self.user_id} …{self.key[-6:]}'
+
+    @property
+    def is_active(self) -> bool:
+        return self.revoked_at is None
+
+    @classmethod
+    def issue_for_user(cls, user, *, revoke_others: bool = True) -> 'MobileStaffToken':
+        import secrets
+
+        from django.utils import timezone
+
+        if revoke_others:
+            cls.objects.filter(user=user, revoked_at__isnull=True).update(
+                revoked_at=timezone.now()
+            )
+        return cls.objects.create(user=user, key=secrets.token_urlsafe(32))
+
+
 class WhatsAppDailyJobState(models.Model):
     """Singleton: last successful desk WhatsApp daily job (expiry + birthday)."""
 

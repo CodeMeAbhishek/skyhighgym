@@ -62,6 +62,7 @@ urlpatterns = [
     path('i/<str:token>/pdf/', invoice_share_pdf, name='invoice_share_pdf'),
     path('', member_views.custom_login_view, name='landing_page'),
     path('members/', include('members.urls')),
+    path('api/mobile/', include('members.mobile_urls')),
     path('crm/', include('crm.urls')),
     path('classes/', include('classes.urls')),
     path('accounts/login/', member_views.custom_login_view, name='custom_login'),
