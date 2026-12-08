@@ -124,14 +124,15 @@ def _attendance_note(punched_at: datetime, verify_type: int, *, expired: bool = 
 
 
 def member_has_active_membership(member: Member, on_date) -> bool:
-    """True if member may enter/use the gym on on_date.
+    """True if a membership covers on_date by calendar (Active Membership sense).
 
-    Covers date range, not transferred, and not frozen. Freeze pauses entry
-    (industry standard); punches may still log with an inactive note.
-    Software Essl block (`is_device_blocked`) also denies entry eligibility.
+    Date range, not transferred, not frozen. Freeze pauses entry; punches may
+    still log with an inactive note.
+
+    Door block (`Member.is_device_blocked`) is separate — do not fold it in here,
+    or the profile shows “No active membership today” while an Active row exists.
+    Readers / Unblock UI own door access badges.
     """
-    if getattr(member, 'is_device_blocked', False):
-        return False
     return MemberMembership.objects.filter(
         member=member,
         start_date__lte=on_date,
