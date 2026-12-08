@@ -190,7 +190,6 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
-    'members.middleware.invoice_share_host.InvoiceShareHostMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware', # Add whitenoise middleware
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -639,25 +638,6 @@ PUBLIC_SITE_URL = (
     )
 )
 SITE_URL = PUBLIC_SITE_URL
-# Invoice SMS share links use a dedicated host (no staff login at /)
-INVOICE_SHARE_BASE_URL = (
-    os.environ.get('INVOICE_SHARE_BASE_URL', '').strip().rstrip('/')
-    or 'https://invoice.skyhighgym.fitness'
-)
-try:
-    INVOICE_SHARE_DAYS = max(1, int(os.environ.get('INVOICE_SHARE_DAYS', '30') or 30))
-except (TypeError, ValueError):
-    INVOICE_SHARE_DAYS = 30
-# Allow the invoice share Host header (desk/DEBUG; Render already uses '*')
-if ALLOWED_HOSTS != ['*']:
-    from urllib.parse import urlparse as _urlparse_invoice
-
-    _inv_host = (_urlparse_invoice(INVOICE_SHARE_BASE_URL).hostname or '').strip().lower()
-    if _inv_host and _inv_host not in ALLOWED_HOSTS:
-        ALLOWED_HOSTS.append(_inv_host)
-    del _urlparse_invoice, _inv_host
-
-
 
 # Notification / role emails (recipients — not SMTP credentials)
 ADMIN_EMAIL = os.environ.get('ADMIN_EMAIL', 'skyhigh.gymfitness@gmail.com')

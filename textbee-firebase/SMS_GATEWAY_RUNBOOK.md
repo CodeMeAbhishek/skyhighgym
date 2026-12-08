@@ -60,12 +60,6 @@ Primary runner is **not** desk login / EXE.
 4. Redeploy SHG web so env applies
 5. Never use owner phones as agent/test recipients
 
-Payment confirmation SMS (`new` / `renew` / `upgrade` / `balance`) may include
-`Invoice: https://invoice.skyhighgym.fitness/i/<token>/` (~30 days, no login).
-Ops: Cloudflare CNAME `invoice` → Render web; Render custom domain; env
-`INVOICE_SHARE_BASE_URL=https://invoice.skyhighgym.fitness`, `INVOICE_SHARE_DAYS`.
-On that host, `/` is a bland 404 (not staff login).
-
 ## Safety
 
 - Tests clear TextBee keys and force `SMS_LIVE=False`

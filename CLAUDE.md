@@ -24,7 +24,6 @@ Django gym management system. Dual deploy:
 | Domain | Points to |
 |--------|-----------|
 | `app.skyhighgym.fitness` | Render web service (Django) |
-| `invoice.skyhighgym.fitness` | Same Render web — public invoice SMS share only (`/i/…`; root hardened) |
 | `adms.skyhighgym.fitness` | Cloudflare Worker `adms-proxy` → Render |
 | `skyhighgym.fitness` / `www` | (future) Vercel marketing site |
 
@@ -300,7 +299,6 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 - **Desk/EXE only:** `maybe_run_member_sms_daily` / `maybe_run_whatsapp_daily` when `not IS_ON_RENDER`
 - **Gates (2026-12-08):** `SMS_LIVE=False`, `SMS_TEST_PHONES=` empty (gateway proven; no allowlist). Go-live = `SMS_LIVE=True` + Config Allow SMS + Gym Details notify events
 - Sale notify: `schedule_notify_after_sale`; logs `MemberNotifyLog` / `MemberSmsLog`
-- **Invoice URL in payment SMS (2026-12-08):** `new`/`renew`/`upgrade`/`balance` append `Invoice: https://invoice.skyhighgym.fitness/i/<token>/` (dedicated host; root ≠ login). `InvoiceShareToken` 30d; HTML+PDF = `_build_invoice_context` SSOT. Soft-fail omits URL. Not on due/birthday/thank-you. Env: `INVOICE_SHARE_BASE_URL`, `INVOICE_SHARE_DAYS`. Ops: CF CNAME + Render custom domain for `invoice.`
 - **Tests / agents:** never live-notify owners/members — `no-owner-notify-in-tests.mdc`; tests force `SMS_LIVE=False`
 
 

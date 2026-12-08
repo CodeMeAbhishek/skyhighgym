@@ -2384,39 +2384,6 @@ class MemberNotifyLog(models.Model):
         return f'Notify {self.channel}/{self.kind} {self.status} → {self.member_id}'
 
 
-class InvoiceShareToken(models.Model):
-    """Public, expiring token so members can view/download one invoice without login."""
-
-    payment = models.ForeignKey(
-        PaymentHistory,
-        on_delete=models.CASCADE,
-        related_name='share_tokens',
-    )
-    token = models.CharField(max_length=64, unique=True, db_index=True)
-    expires_at = models.DateTimeField()
-    created_at = models.DateTimeField(auto_now_add=True)
-    last_accessed_at = models.DateTimeField(null=True, blank=True)
-    access_count = models.PositiveIntegerField(default=0)
-    revoked_at = models.DateTimeField(null=True, blank=True)
-
-    class Meta:
-        ordering = ['-created_at']
-        indexes = [
-            models.Index(fields=['payment', 'expires_at']),
-        ]
-
-    def __str__(self):
-        return f'InvoiceShareToken payment={self.payment_id} …{self.token[-6:]}'
-
-    @property
-    def is_active(self) -> bool:
-        from django.utils import timezone
-
-        if self.revoked_at is not None:
-            return False
-        return self.expires_at >= timezone.now()
-
-
 class MobileStaffToken(models.Model):
     """Opaque Bearer token for the staff member-photo Android APK."""
 

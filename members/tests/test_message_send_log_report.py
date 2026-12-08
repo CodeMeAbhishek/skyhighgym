@@ -160,12 +160,10 @@ class MessageSendLogReportViewTests(TestCase):
         self.assertContains(resp, 'Delivered')
 
     def test_report_message_urls_are_clickable_links(self):
-        invoice_url = (
-            'https://invoice.skyhighgym.fitness/i/5VwVLeIy5nsklrJZgsX4JFDZjz2FfmwdGjz58y2YPx4/'
-        )
+        sample_url = 'https://example.com/help/renewal'
         body = (
             'Dear Report UI Member, payment of Rs. 1500(Renew). '
-            f'Invoice: {invoice_url}'
+            f'More info: {sample_url}'
         )
         MemberSmsLog.objects.create(
             member=self.member,
@@ -181,7 +179,7 @@ class MessageSendLogReportViewTests(TestCase):
             {'from': today.isoformat(), 'to': today.isoformat()},
         )
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, f'href="{invoice_url}"')
+        self.assertContains(resp, f'href="{sample_url}"')
         self.assertContains(resp, 'target="_blank"')
         self.assertContains(resp, 'rel="noopener noreferrer"')
 
