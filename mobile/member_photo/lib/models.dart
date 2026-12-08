@@ -80,6 +80,7 @@ class MemberCard {
   final String packageName;
   final String photoUrl;
   final bool hasPhoto;
+  final int photoVersion;
 
   const MemberCard({
     required this.id,
@@ -92,6 +93,7 @@ class MemberCard {
     required this.packageName,
     required this.photoUrl,
     required this.hasPhoto,
+    this.photoVersion = 0,
   });
 
   factory MemberCard.fromJson(Map<String, dynamic> json) {
@@ -106,10 +108,15 @@ class MemberCard {
       packageName: (json['package'] as String?) ?? '',
       photoUrl: (json['photo_url'] as String?) ?? '',
       hasPhoto: json['has_photo'] == true,
+      photoVersion: (json['photo_version'] as num?)?.toInt() ?? 0,
     );
   }
 
-  MemberCard copyWith({String? photoUrl, bool? hasPhoto}) {
+  MemberCard copyWith({
+    String? photoUrl,
+    bool? hasPhoto,
+    int? photoVersion,
+  }) {
     return MemberCard(
       id: id,
       name: name,
@@ -121,13 +128,36 @@ class MemberCard {
       packageName: packageName,
       photoUrl: photoUrl ?? this.photoUrl,
       hasPhoto: hasPhoto ?? this.hasPhoto,
+      photoVersion: photoVersion ?? this.photoVersion,
     );
   }
+
+  /// Stable cache key so overwritten Cloudinary assets refresh in the UI.
+  String get photoCacheKey => 'member_${id}_v$photoVersion';
+}
+
+class MemberPage {
+  final List<MemberCard> results;
+  final int page;
+  final int pageSize;
+  final int total;
+  final bool hasMore;
+  final String q;
+
+  const MemberPage({
+    required this.results,
+    required this.page,
+    required this.pageSize,
+    required this.total,
+    required this.hasMore,
+    required this.q,
+  });
 }
 
 class PhotoUploadResult {
   final bool ok;
   final String photoUrl;
+  final int photoVersion;
   final int userpicQueued;
   final String message;
   final String faceUnlockNote;
@@ -136,6 +166,7 @@ class PhotoUploadResult {
   const PhotoUploadResult({
     required this.ok,
     this.photoUrl = '',
+    this.photoVersion = 0,
     this.userpicQueued = 0,
     this.message = '',
     this.faceUnlockNote = '',

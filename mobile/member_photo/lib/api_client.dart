@@ -78,15 +78,24 @@ class ApiClient {
     return data;
   }
 
-  Future<List<MemberCard>> searchMembers(String q) async {
+  /// Browse directory (empty q) or search (q length >= 2). Paginated.
+  Future<MemberPage> listMembers({
+    String q = '',
+    int page = 1,
+    int pageSize = 25,
+  }) async {
     final resp = await _http.get(
-      _uri('/members/search/', {'q': q}),
+      _uri('/members/search/', {
+        'q': q,
+        'page': '$page',
+        'page_size': '$pageSize',
+      }),
       headers: _headers(),
     );
     final data = _decode(resp);
     if (resp.statusCode != 200 || data['ok'] != true) {
       throw ApiException(
-        (data['error'] as String?) ?? 'Search failed.',
+        (data['error'] as String?) ?? 'Could not load members.',
         statusCode: resp.statusCode,
       );
     }
@@ -94,7 +103,14 @@ class ApiClient {
         .whereType<Map<String, dynamic>>()
         .map(MemberCard.fromJson)
         .toList();
-    return list;
+    return MemberPage(
+      results: list,
+      page: (data['page'] as num?)?.toInt() ?? page,
+      pageSize: (data['page_size'] as num?)?.toInt() ?? pageSize,
+      total: (data['total'] as num?)?.toInt() ?? list.length,
+      hasMore: data['has_more'] == true,
+      q: (data['q'] as String?) ?? q,
+    );
   }
 
   Future<MemberCard> memberDetail(int id) async {
@@ -148,6 +164,7 @@ class ApiClient {
     return PhotoUploadResult(
       ok: true,
       photoUrl: (data['photo_url'] as String?) ?? '',
+      photoVersion: (data['photo_version'] as num?)?.toInt() ?? 0,
       userpicQueued: (data['userpic_queued'] as num?)?.toInt() ?? 0,
       message: (data['message'] as String?) ?? 'Photo saved.',
       faceUnlockNote: (data['face_unlock_note'] as String?) ?? '',

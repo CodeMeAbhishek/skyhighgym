@@ -203,7 +203,8 @@ def save_member_photo_from_upload(member, uploaded_file) -> Tuple[bool, Optional
     old_cloud_id = (member.photo_cloudinary_id or '').strip()
     _clear_local_photo_field(member)
     member.photo_cloudinary_id = cloud_id
-    member.save(update_fields=['photo', 'photo_cloudinary_id'])
+    member.photo_version = int(getattr(member, 'photo_version', 0) or 0) + 1
+    member.save(update_fields=['photo', 'photo_cloudinary_id', 'photo_version'])
 
     if old_cloud_id and old_cloud_id != cloud_id:
         delete_cloudinary_photo(old_cloud_id)
@@ -230,7 +231,8 @@ def clear_member_photo(member) -> Tuple[bool, Optional[str]]:
 
     _clear_local_photo_field(member)
     member.photo_cloudinary_id = ''
-    member.save(update_fields=['photo', 'photo_cloudinary_id'])
+    member.photo_version = int(getattr(member, 'photo_version', 0) or 0) + 1
+    member.save(update_fields=['photo', 'photo_cloudinary_id', 'photo_version'])
     return True, warning
 
 

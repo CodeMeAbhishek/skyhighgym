@@ -451,6 +451,10 @@ class Member(models.Model):
         default='',
         help_text='Cloudinary public_id (source of truth for member photo)',
     )
+    photo_version = models.PositiveIntegerField(
+        default=0,
+        help_text='Bumps on each photo upload/clear so clients can bust image caches.',
+    )
 
     def sync_name_from_parts(self):
         """Keep canonical name in sync with first/last when those are set."""

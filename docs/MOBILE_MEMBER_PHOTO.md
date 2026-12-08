@@ -12,6 +12,8 @@ Android app for desk staff: search members on `https://app.skyhighgym.fitness`, 
 
 Face unlock still needs **one scan at either door**; SHG then copies the template to the other reader.
 
+“Queued to door readers” means: the profile photo was also sent as the **small check-in picture** on the reader screen (USERPIC). Readers pick it up on their next poll (often under a minute). It is **not** face-unlock enrollment.
+
 ## Install (sideload)
 
 1. Copy the release APK to the phone:
@@ -43,7 +45,7 @@ Mounted at `/api/mobile/` on the web app (Render):
 | POST | `/api/mobile/login/` | email + password → Bearer token |
 | POST | `/api/mobile/logout/` | Bearer |
 | GET | `/api/mobile/me/` | Bearer |
-| GET | `/api/mobile/members/search/?q=` | Bearer + `Member.view` |
+| GET | `/api/mobile/members/search/?q=&page=&page_size=` | Bearer + `Member.view` (empty/short `q` = paginated directory) |
 | GET | `/api/mobile/members/<id>/` | Bearer + `Member.view` |
 | POST | `/api/mobile/members/<id>/photo/` | Bearer + edit-profile RBAC; multipart field `photo` |
 

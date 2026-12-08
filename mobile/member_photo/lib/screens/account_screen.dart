@@ -58,8 +58,9 @@ class AccountScreen extends StatelessWidget {
                   Text(brand.gymName),
                   const SizedBox(height: 12),
                   Text(
-                    'Photos update Cloudinary profiles and the door reader verify portrait. '
-                    'Face unlock still requires a physical scan at either door.',
+                    'Photos update the member profile and the small picture on the door '
+                    'check-in screen. Face unlock still needs one scan at either door — '
+                    'a phone photo cannot enroll biometric access.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: const Color(0xFF64748B),
                       height: 1.4,

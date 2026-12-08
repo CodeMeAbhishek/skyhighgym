@@ -110,7 +110,9 @@ class _ConfirmUploadScreenState extends State<ConfirmUploadScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Saves to the member profile and queues the door-reader portrait (USERPIC).',
+                'This updates their profile photo in the gym app, and sends the same '
+                'picture to the door check-in screen (the small face shown when they punch). '
+                'It does not turn on face unlock by itself.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: const Color(0xFF64748B),
                   height: 1.35,

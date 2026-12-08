@@ -52,9 +52,16 @@ def _can_edit_member_photo(user) -> bool:
 def _member_photo_payload(member: Member) -> dict:
     from members.utils.member_photos import member_photo_display_url
 
+    url = member_photo_display_url(member, width=400) or ''
+    version = int(getattr(member, 'photo_version', 0) or 0)
+    # Same Cloudinary public_id is overwritten on re-upload; bust client/CDN caches.
+    if url and version:
+        sep = '&' if '?' in url else '?'
+        url = f'{url}{sep}v={version}'
     return {
-        'photo_url': member_photo_display_url(member, width=400) or '',
+        'photo_url': url,
         'has_photo': bool(member.has_photo),
+        'photo_version': version,
     }
 
 
@@ -172,37 +179,55 @@ def mobile_me(request):
     })
 
 
+def _membership_prefetch():
+    return Prefetch(
+        'memberships',
+        queryset=MemberMembership.objects.select_related('package').order_by(
+            '-end_date', '-id'
+        ),
+    )
+
+
 @csrf_exempt
 @require_GET
 @mobile_login_required
 def mobile_member_search(request):
+    """Search members, or browse a paginated directory when q is empty / short."""
     if not _can_view_members(request.user):
         return JsonResponse({'ok': False, 'error': 'You do not have permission to view members.'}, status=403)
 
     from .filters import filter_member_search
 
     q = (request.GET.get('q') or request.GET.get('search') or '').strip()
-    if len(q) < 2:
-        return JsonResponse({'ok': True, 'results': [], 'q': q})
-
-    limit = 20
     try:
-        limit = min(max(int(request.GET.get('limit') or 20), 1), 40)
+        page = max(int(request.GET.get('page') or 1), 1)
     except (TypeError, ValueError):
-        limit = 20
+        page = 1
+    try:
+        page_size = min(max(int(request.GET.get('page_size') or request.GET.get('limit') or 25), 1), 50)
+    except (TypeError, ValueError):
+        page_size = 25
 
-    qs = filter_member_search(Member.objects.all(), 'search', q)
-    qs = qs.prefetch_related(
-        Prefetch(
-            'memberships',
-            queryset=MemberMembership.objects.select_related('package').order_by(
-                '-end_date', '-id'
-            ),
-        )
-    ).order_by('name')[:limit]
+    qs = Member.objects.all()
+    if len(q) >= 2:
+        qs = filter_member_search(qs, 'search', q)
 
-    results = [_serialize_member_card(m) for m in qs]
-    return JsonResponse({'ok': True, 'results': results, 'q': q})
+    qs = qs.prefetch_related(_membership_prefetch()).order_by('name', 'pk')
+    total = qs.count()
+    offset = (page - 1) * page_size
+    page_qs = list(qs[offset : offset + page_size])
+    results = [_serialize_member_card(m) for m in page_qs]
+    has_more = offset + len(results) < total
+
+    return JsonResponse({
+        'ok': True,
+        'results': results,
+        'q': q,
+        'page': page,
+        'page_size': page_size,
+        'total': total,
+        'has_more': has_more,
+    })
 
 
 @csrf_exempt
@@ -213,14 +238,7 @@ def mobile_member_detail(request, pk: int):
         return JsonResponse({'ok': False, 'error': 'You do not have permission to view members.'}, status=403)
 
     member = get_object_or_404(
-        Member.objects.prefetch_related(
-            Prefetch(
-                'memberships',
-                queryset=MemberMembership.objects.select_related('package').order_by(
-                    '-end_date', '-id'
-                ),
-            )
-        ),
+        Member.objects.prefetch_related(_membership_prefetch()),
         pk=pk,
     )
     return JsonResponse({'ok': True, 'member': _serialize_member_card(member)})
@@ -238,7 +256,6 @@ def mobile_member_photo_upload(request, pk: int):
 
     from members.utils.member_photos import (
         cloudinary_configured,
-        member_photo_display_url,
         member_photos_enabled,
         save_member_photo_from_upload,
     )
@@ -275,28 +292,37 @@ def mobile_member_photo_upload(request, pk: int):
         if gym.allow_push_fingerprint and pin:
             userpic_queued = int(push_member_userpic(member) or 0)
             if userpic_queued:
-                userpic_message = 'Portrait queued to door readers.'
+                userpic_message = (
+                    'Profile photo saved. The small picture on the door check-in '
+                    'screen will update when the readers next sync (usually within a minute).'
+                )
             else:
                 userpic_message = (
-                    'Photo saved. Door portrait was not queued '
-                    '(push may be off, or devices inactive).'
+                    'Profile photo saved. Could not send the door check-in picture '
+                    '(readers offline or push is off). Try again from Desk → Biometric if needed.'
                 )
         else:
             userpic_message = (
-                'Photo saved. Door portrait push skipped '
-                '(push fingerprint off or member has no door PIN).'
+                'Profile photo saved. Door check-in picture was not sent '
+                '(door push is off, or this member has no door PIN).'
             )
     except Exception:
-        userpic_message = 'Photo saved. Door portrait push failed; try again from desk if needed.'
+        userpic_message = (
+            'Profile photo saved. Could not update the door check-in picture; '
+            'try again from the desk app if needed.'
+        )
 
+    photo_payload = _member_photo_payload(member)
     return JsonResponse({
         'ok': True,
-        'photo_url': member_photo_display_url(member, width=400) or '',
-        'has_photo': bool(member.has_photo),
+        'photo_url': photo_payload['photo_url'],
+        'has_photo': photo_payload['has_photo'],
+        'photo_version': photo_payload['photo_version'],
         'userpic_queued': userpic_queued,
-        'message': userpic_message or 'Photo saved.',
+        'message': userpic_message or 'Profile photo saved.',
         'face_unlock_note': (
-            'Face unlock still needs one scan at either door reader. '
-            'This photo is the profile portrait shown on the reader verify screen.'
+            'This does not enroll face unlock. The member still needs one face scan '
+            'at either door for biometric access. The phone photo only updates their '
+            'profile photo and the small picture shown when they check in.'
         ),
     })

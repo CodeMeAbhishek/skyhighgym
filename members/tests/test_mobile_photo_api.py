@@ -180,13 +180,15 @@ class MobilePhotoApiTests(TestCase):
 
     def test_search_min_length_and_hit(self):
         token = self._login().json()['token']
-        empty = self.client.get(
+        # Short q still browses the directory (paginated home list).
+        browse = self.client.get(
             reverse('mobile_api:member_search'),
-            {'q': 'N'},
+            {'q': 'N', 'page_size': 10},
             **self._auth_headers(token),
         )
-        self.assertEqual(empty.status_code, 200)
-        self.assertEqual(empty.json()['results'], [])
+        self.assertEqual(browse.status_code, 200)
+        self.assertGreaterEqual(browse.json()['total'], 1)
+        self.assertTrue(any(r['reg_no'] == 'MOB001' for r in browse.json()['results']))
 
         hit = self.client.get(
             reverse('mobile_api:member_search'),
@@ -198,6 +200,26 @@ class MobilePhotoApiTests(TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]['reg_no'], 'MOB001')
         self.assertIn('photo_url', results[0])
+        self.assertIn('photo_version', results[0])
+
+    def test_member_list_pagination(self):
+        token = self._login().json()['token']
+        Member.objects.create(
+            name='Second Mobile',
+            phone='+919900001235',
+            client_id='9900001235',
+            reg_no='MOB002',
+        )
+        page1 = self.client.get(
+            reverse('mobile_api:member_search'),
+            {'page': 1, 'page_size': 1},
+            **self._auth_headers(token),
+        )
+        self.assertEqual(page1.status_code, 200)
+        data = page1.json()
+        self.assertEqual(len(data['results']), 1)
+        self.assertTrue(data['has_more'])
+        self.assertGreaterEqual(data['total'], 2)
 
     def test_search_forbidden_without_view(self):
         token = self._login('mob_denied@example.com', '1111111111').json()['token']

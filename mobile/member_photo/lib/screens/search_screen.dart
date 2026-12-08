@@ -21,62 +21,120 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   final _controller = TextEditingController();
   final _focus = FocusNode();
+  final _scroll = ScrollController();
   Timer? _debounce;
+
   List<MemberCard> _results = [];
   bool _loading = false;
+  bool _loadingMore = false;
   String? _error;
-  String _lastQ = '';
+  String _activeQ = '';
+  int _page = 0;
+  bool _hasMore = true;
+  int _total = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+    _load(reset: true);
+  }
 
   @override
   void dispose() {
     _debounce?.cancel();
     _controller.dispose();
     _focus.dispose();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_hasMore || _loading || _loadingMore) return;
+    if (!_scroll.hasClients) return;
+    final pos = _scroll.position;
+    if (pos.pixels >= pos.maxScrollExtent - 240) {
+      _load(reset: false);
+    }
   }
 
   void _onQueryChanged(String value) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 320), () {
-      _runSearch(value.trim());
+      _load(reset: true, q: value.trim());
     });
   }
 
-  Future<void> _runSearch(String q) async {
-    if (q.length < 2) {
+  Future<void> _load({required bool reset, String? q}) async {
+    final query = q ?? _activeQ;
+    if (reset) {
       setState(() {
-        _results = [];
+        _loading = true;
         _error = null;
-        _lastQ = q;
-        _loading = false;
+        _activeQ = query;
+        _page = 0;
+        _hasMore = true;
+        _results = [];
       });
-      return;
+    } else {
+      if (!_hasMore || _loadingMore) return;
+      setState(() => _loadingMore = true);
     }
-    setState(() {
-      _loading = true;
-      _error = null;
-      _lastQ = q;
-    });
+
+    final nextPage = reset ? 1 : _page + 1;
     try {
-      final list = await widget.session.api.searchMembers(q);
-      if (!mounted || _lastQ != q) return;
+      final page = await widget.session.api.listMembers(
+        q: query,
+        page: nextPage,
+        pageSize: 25,
+      );
+      if (!mounted) return;
+      if (query != _activeQ) return;
+
       setState(() {
-        _results = list;
+        _page = page.page;
+        _hasMore = page.hasMore;
+        _total = page.total;
+        _results = reset ? page.results : [..._results, ...page.results];
         _loading = false;
+        _loadingMore = false;
+        _error = null;
       });
     } on ApiException catch (e) {
-      if (!mounted || _lastQ != q) return;
+      if (!mounted || query != _activeQ) return;
       setState(() {
         _error = e.message;
-        _results = [];
         _loading = false;
+        _loadingMore = false;
+        if (reset) _results = [];
       });
     } catch (_) {
-      if (!mounted || _lastQ != q) return;
+      if (!mounted || query != _activeQ) return;
       setState(() {
-        _error = 'Search failed. Check your connection.';
-        _results = [];
+        _error = 'Could not load members. Check your connection.';
         _loading = false;
+        _loadingMore = false;
+        if (reset) _results = [];
+      });
+    }
+  }
+
+  Future<void> _openMember(MemberCard m) async {
+    final updated = await Navigator.of(context).push<MemberCard>(
+      MaterialPageRoute(
+        builder: (_) => MemberDetailScreen(
+          session: widget.session,
+          memberId: m.id,
+          initial: m,
+        ),
+      ),
+    );
+    if (updated != null && mounted) {
+      setState(() {
+        final i = _results.indexWhere((x) => x.id == updated.id);
+        if (i >= 0) {
+          _results = List<MemberCard>.from(_results)..[i] = updated;
+        }
       });
     }
   }
@@ -112,10 +170,9 @@ class _SearchScreenState extends State<SearchScreen> {
             child: TextField(
               controller: _controller,
               focusNode: _focus,
-              autofocus: true,
               textInputAction: TextInputAction.search,
               onChanged: _onQueryChanged,
-              onSubmitted: (v) => _runSearch(v.trim()),
+              onSubmitted: (v) => _load(reset: true, q: v.trim()),
               decoration: InputDecoration(
                 hintText: 'Search name, phone, or reg no',
                 prefixIcon: const Icon(Icons.search),
@@ -126,17 +183,32 @@ class _SearchScreenState extends State<SearchScreen> {
                         icon: const Icon(Icons.clear),
                         onPressed: () {
                           _controller.clear();
-                          _onQueryChanged('');
+                          _load(reset: true, q: '');
                           _focus.requestFocus();
                         },
                       ),
               ),
             ),
           ),
+          if (_total > 0 && !_loading)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+              child: Text(
+                q.length >= 2
+                    ? '$_total match${_total == 1 ? '' : 'es'}'
+                    : '$_total members',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: const Color(0xFF64748B),
+                ),
+              ),
+            ),
           if (_loading)
             const LinearProgressIndicator(minHeight: 2),
           Expanded(
-            child: _buildBody(theme, q),
+            child: RefreshIndicator(
+              onRefresh: () => _load(reset: true, q: _controller.text.trim()),
+              child: _buildBody(theme, q),
+            ),
           ),
         ],
       ),
@@ -144,54 +216,64 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Widget _buildBody(ThemeData theme, String q) {
-    if (_error != null) {
-      return _EmptyState(
-        icon: Icons.error_outline,
-        title: 'Could not search',
-        body: _error!,
-      );
-    }
-    if (q.length < 2) {
-      return const _EmptyState(
-        icon: Icons.person_search_outlined,
-        title: 'Find a member',
-        body: 'Type at least 2 characters to search by name, phone, or registration number.',
+    if (_error != null && _results.isEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          SizedBox(
+            height: MediaQuery.sizeOf(context).height * 0.5,
+            child: _EmptyState(
+              icon: Icons.error_outline,
+              title: 'Could not load members',
+              body: _error!,
+            ),
+          ),
+        ],
       );
     }
     if (!_loading && _results.isEmpty) {
-      return _EmptyState(
-        icon: Icons.search_off,
-        title: 'No members found',
-        body: 'Nothing matched “$q”. Try another name, phone, or reg no.',
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          SizedBox(
+            height: MediaQuery.sizeOf(context).height * 0.5,
+            child: _EmptyState(
+              icon: q.length >= 2 ? Icons.search_off : Icons.people_outline,
+              title: q.length >= 2 ? 'No members found' : 'No members yet',
+              body: q.length >= 2
+                  ? 'Nothing matched “$q”. Try another name, phone, or reg no.'
+                  : 'Members will appear here once they are added on the desk app.',
+            ),
+          ),
+        ],
       );
     }
+
     return ListView.separated(
+      controller: _scroll,
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      itemCount: _results.length,
+      itemCount: _results.length + (_hasMore || _loadingMore ? 1 : 0),
       separatorBuilder: (context, index) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
+        if (index >= _results.length) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          );
+        }
         final m = _results[index];
         return Material(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => MemberDetailScreen(
-                    session: widget.session,
-                    memberId: m.id,
-                    initial: m,
-                  ),
-                ),
-              );
-            },
+            onTap: () => _openMember(m),
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Row(
                 children: [
-                  _Avatar(url: m.photoUrl, name: m.name),
+                  _Avatar(member: m),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -240,23 +322,38 @@ class _SearchScreenState extends State<SearchScreen> {
 }
 
 class _Avatar extends StatelessWidget {
-  const _Avatar({required this.url, required this.name});
+  const _Avatar({required this.member});
 
-  final String url;
-  final String name;
+  final MemberCard member;
 
   @override
   Widget build(BuildContext context) {
+    final name = member.name;
+    final url = member.photoUrl;
     final initial = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : '?';
     final accent = Theme.of(context).colorScheme.primary;
     return CircleAvatar(
       radius: 28,
       backgroundColor: accent.withValues(alpha: 0.12),
       foregroundColor: accent,
-      backgroundImage: url.isNotEmpty ? CachedNetworkImageProvider(url) : null,
       child: url.isEmpty
           ? Text(initial, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 20))
-          : null,
+          : ClipOval(
+              child: CachedNetworkImage(
+                imageUrl: url,
+                cacheKey: member.photoCacheKey,
+                width: 56,
+                height: 56,
+                fit: BoxFit.cover,
+                placeholder: (context, url) => Center(
+                  child: Text(initial, style: TextStyle(color: accent, fontWeight: FontWeight.w700)),
+                ),
+                errorWidget: (context, url, error) => Text(
+                  initial,
+                  style: TextStyle(color: accent, fontWeight: FontWeight.w700, fontSize: 20),
+                ),
+              ),
+            ),
     );
   }
 }
