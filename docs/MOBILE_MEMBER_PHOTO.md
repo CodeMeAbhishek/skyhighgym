@@ -19,7 +19,7 @@ Face unlock still needs **one scan at either door**; SHG then copies the templat
 1. Copy the release APK to the phone:
    - `mobile/member_photo/build/app/outputs/flutter-apk/app-release.apk`
 2. On Android: allow install from that source (Files / Chrome).
-3. Open **SHG Photos** → sign in with desk **email** + password (staff password = 10-digit mobile).
+3. Open **SHG Photos** → sign in with staff **email** + password.
 
 Rebuild:
 

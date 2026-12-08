@@ -74,7 +74,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(
                         labelText: 'Email',
-                        hintText: 'Your desk login email',
                       ),
                       validator: (v) {
                         if (v == null || v.trim().isEmpty) {
@@ -92,7 +91,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       onFieldSubmitted: (_) => _submit(),
                       decoration: InputDecoration(
                         labelText: 'Password',
-                        hintText: 'Same password as the web desk',
                         suffixIcon: IconButton(
                           tooltip: _obscure ? 'Show password' : 'Hide password',
                           onPressed: () => setState(() => _obscure = !_obscure),
@@ -121,16 +119,6 @@ class _LoginScreenState extends State<LoginScreen> {
                               : const Text('Sign in'),
                         );
                       },
-                    ),
-                    const SizedBox(height: 20),
-                    Text(
-                      'Use the same email and password as https://app.skyhighgym.fitness '
-                      '(owners: your account password; staff: usually your 10-digit mobile).',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: const Color(0xFF64748B),
-                        height: 1.4,
-                      ),
                     ),
                   ],
                 ),
