@@ -78,6 +78,39 @@ class DashboardPermissionVisibilityTests(TestCase):
                     problems.append(f'{role}: {link}')
         self.assertEqual(problems, [])
 
+    def test_desk_role_sidebar_and_attendance_pages_have_no_forbidden_links(self):
+        from members.models import Employee, PunchLog, Role
+
+        Employee.objects.create(name='Desk Puncher', phone='+919700001111', email='desk@example.com',
+                                job_role=Employee.JOB_TRAINER)
+        PunchLog.objects.create(device_sn='SN1', pin='9700001111', punched_at=timezone.now())
+        Role.objects.create(name='DPV Desk', permissions={
+            'Member': {'view': True, 'add': True, 'change': True, 'renew': True},
+            'MemberMembership': {'view': True, 'add': True},
+            'PaymentHistory': {'view': True, 'add': True, 'collect_dues': True},
+            'Lead': {'view': True, 'add': True, 'change': True},
+            'AttendanceRecord': {'view': True},
+            'Employee': {'view': False, 'add': False, 'change': False},
+        })
+        c = self._client('DPV Desk')
+        dash = c.get(reverse('dashboard')).content.decode()
+        self.assertIn('Desk Puncher', dash)
+        pages = {reverse('dashboard')} | {
+            h for h in re.findall(r'href="(/(?:members|crm)/[^"#?]*)"', dash)
+        } | {reverse('members:attendance'), '/members/attendance/live/', '/members/attendance/follow-up/'}
+        problems = []
+        for page in sorted(pages):
+            resp = c.get(page)
+            if resp.status_code != 200:
+                continue
+            html = resp.content.decode()
+            for link in sorted(set(re.findall(r'href="(/[^"#?]*)', html))):
+                if link.startswith(('/static', '/media')) or re.search(r'logout|send|delete|export|download', link):
+                    continue
+                if c.get(link).status_code == 403:
+                    problems.append(f'{page}: {link}')
+        self.assertEqual(sorted(set(problems)), [])
+
     def test_member_view_only_role_member_list_has_no_forbidden_links(self):
         from members.models import Role
 

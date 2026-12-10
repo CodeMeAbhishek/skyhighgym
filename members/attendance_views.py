@@ -233,7 +233,9 @@ def attendance_hub(request):
     from members.utils.punch_display import enrich_punches_for_display
     for punch in recent_punches:
         punch.verify_label = verify_label(punch.verify_type)
-    enrich_punches_for_display(recent_punches)
+    from members.staff_views import _can_manage_employees
+
+    enrich_punches_for_display(recent_punches, link_staff=_can_manage_employees(request.user))
 
     present_members = list(
         Member.objects.filter(
@@ -498,7 +500,9 @@ def attendance_desk(request):
         else:
             punch.device_label = punch.device_sn or '—'
             punch.device_role = ''
-    enrich_punches_for_display(day_punches)
+    from members.staff_views import _can_manage_employees
+
+    enrich_punches_for_display(day_punches, link_staff=_can_manage_employees(request.user))
 
     stats = _day_punch_stats(attendance_date)
 

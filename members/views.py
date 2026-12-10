@@ -1221,7 +1221,7 @@ def _build_dashboard_metrics(today):
     }
 
 
-def _today_punch_feed(today):
+def _today_punch_feed(today, link_staff=True):
     """Live biometric feed — not cached so check-ins show immediately."""
     from .models import PunchLog
     from members.utils.punch_display import enrich_punches_for_display
@@ -1235,7 +1235,7 @@ def _today_punch_feed(today):
     )
     for punch in today_punches:
         punch.verify_label = verify_label(punch.verify_type)
-    enrich_punches_for_display(today_punches)
+    enrich_punches_for_display(today_punches, link_staff=link_staff)
     return {
         'today_punches': today_punches,
         'today_checkin_count': (
@@ -1572,7 +1572,9 @@ def dashboard(request):
         metrics = _build_dashboard_metrics(today)
         cache.set(cache_key, metrics, 90)
 
-    punch_feed = _today_punch_feed(today)
+    from members.staff_views import _can_manage_employees
+
+    punch_feed = _today_punch_feed(today, link_staff=_can_manage_employees(request.user))
     ops_key = (
         f'dashboard_ops_v2:{today.isoformat()}:'
         f'{range_from.isoformat()}:{range_to.isoformat()}:'

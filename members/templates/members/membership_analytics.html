@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load members_extras %}
 
 {% block title %}Membership Analytics | {{ gym.short_name }}{% endblock %}
 
@@ -419,8 +420,11 @@
                     <td colspan="6">
                         <div class="ma-empty">
                             <div class="ma-empty-title">No package sales in this period</div>
-                            <p class="mb-2">{% if category %}Try clearing the category filter or widening dates.{% else %}Widen the date range, or check Membership Packages if the catalog is empty.{% endif %}</p>
+                            {% has_permission request.user 'MembershipPackage' 'view' as can_view_packages %}
+                            <p class="mb-2">{% if category %}Try clearing the category filter or widening dates.{% elif can_view_packages or request.user.is_superuser %}Widen the date range, or check Membership Packages if the catalog is empty.{% else %}Widen the date range.{% endif %}</p>
+                            {% if can_view_packages or request.user.is_superuser %}
                             <a class="btn btn-sm btn-outline-primary" href="{% url 'members:package_list' %}"><i class="fas fa-box-open" aria-hidden="true"></i> Open packages</a>
+                            {% endif %}
                         </div>
                     </td>
                 </tr>

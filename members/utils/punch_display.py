@@ -55,7 +55,7 @@ def _employees_by_pin(pins: set[str]) -> dict[str, Employee]:
     return out
 
 
-def enrich_punches_for_display(punches: Iterable) -> None:
+def enrich_punches_for_display(punches: Iterable, link_staff: bool = True) -> None:
     """
     Attach display fields on each punch:
       display_name, display_kind, display_url, display_badge, is_identified
@@ -99,7 +99,7 @@ def enrich_punches_for_display(punches: Iterable) -> None:
             else:
                 punch.display_kind = 'staff'
                 punch.display_badge = emp.job_roles_display or 'Staff'
-            punch.display_url = reverse('members:employee_edit', args=[emp.pk])
+            punch.display_url = reverse('members:employee_edit', args=[emp.pk]) if link_staff else ''
             punch.is_identified = True
             continue
 
