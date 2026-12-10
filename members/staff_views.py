@@ -19,7 +19,6 @@ from members.enhanced_permissions import (
     JOB_ROLE_TO_RBAC_ROLE,
     _JOB_ROLE_PERMISSIONS,
     MATRIX_ACTIONS,
-    EXTENDED_FALLBACK,
 )
 from members.forms import EmployeeForm, StaffShiftForm
 from members.models import Employee, EmployeeInvite, Role, StaffShift
@@ -716,23 +715,13 @@ def access_control(request):
             role_obj = Role.objects.filter(name=rbac_role_name).first()
 
     if request.method == 'POST' and role_obj:
-        # Rebuild permissions JSON from checkboxes
+        # Every verb is stored explicitly: an omitted key would fall back to its
+        # parent (EXTENDED_FALLBACK) and grant what the page shows as unticked.
         new_perms = {}
-        base_actions = [a for a in _PERM_ACTIONS if a not in EXTENDED_FALLBACK]
-        ext_actions = [a for a in _PERM_ACTIONS if a in EXTENDED_FALLBACK]
         for model_name, _ in _PERM_MODELS:
-            model_perms = {}
-            for action in base_actions:
-                model_perms[action] = f'{model_name}__{action}' in request.POST
-            for action in ext_actions:
-                checked = f'{model_name}__{action}' in request.POST
-                parent = EXTENDED_FALLBACK[action]
-                # Unchecked extended verb + parent granted → omit key so
-                # has_model_permission inherits parent (AC shows every verb).
-                if not checked and model_perms.get(parent):
-                    continue
-                model_perms[action] = checked
-            new_perms[model_name] = model_perms
+            new_perms[model_name] = {
+                action: f'{model_name}__{action}' in request.POST for action in _PERM_ACTIONS
+            }
 
         # Guard: empty/all-deny POST (e.g. accidental Save with no boxes) used to
         # wipe desk roles and hide the whole sidebar for staff.
@@ -749,8 +738,15 @@ def access_control(request):
             )
             return redirect(f'{request.path}?role={selected_slug}')
 
-        role_obj.permissions = new_perms
+        before_perms = dict(role_obj.permissions or {})
+        shown_models = {m for m, _ in _PERM_MODELS}
+        saved_perms = {k: v for k, v in before_perms.items() if k not in shown_models}
+        saved_perms.update(new_perms)
+        role_obj.permissions = saved_perms
         role_obj.save(update_fields=['permissions'])
+        from members.audit_utils import log_audit
+        log_audit('Role', role_obj.pk, 'UPDATE', before_data=before_perms, after_data=saved_perms,
+                  request=request, reason=f'Access Control save: {rbac_role_name}')
         # Keep legacy PermissionMatrix in sync so leftover rows cannot
         # disagree with Access Control JSON (SSOT = Role.permissions).
         from members.models import PermissionMatrix

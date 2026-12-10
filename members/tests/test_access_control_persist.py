@@ -161,6 +161,77 @@ class AccessControlPersistTests(TestCase):
         role.refresh_from_db()
         self.assertTrue((role.permissions.get('MemberMembership') or {}).get('addon'))
 
+    def _bm_user(self):
+        from members.enhanced_permissions import assign_role_to_user
+        user = User.objects.create_user('ac_bm', 'bm@example.com', 'x', is_staff=True)
+        assign_role_to_user(user, 'Branch Manager')
+        return user
+
+    def test_unticked_verb_is_denied_even_when_edit_is_ticked(self):
+        """What the owner sees unticked must be denied — no silent fallback to Edit."""
+        from members.enhanced_permissions import has_model_permission
+        post = {
+            'role_slug': 'branch_manager',
+            'Member__view': 'on',
+            'MemberMembership__view': 'on',
+            'MemberMembership__change': 'on',
+            'MemberMembership__upgrade': 'on',
+            # freeze / addon / transfer left unticked
+        }
+        self.client.post(reverse('members:access_control'), post)
+        role = Role.objects.get(name='Branch Manager')
+        mm = role.permissions['MemberMembership']
+        self.assertIs(mm.get('freeze'), False)
+        self.assertIs(mm.get('addon'), False)
+
+        user = self._bm_user()
+        self.assertTrue(has_model_permission(user, 'MemberMembership', 'upgrade'))
+        self.assertFalse(has_model_permission(user, 'MemberMembership', 'freeze'))
+        self.assertFalse(has_model_permission(User.objects.get(pk=user.pk), 'MemberMembership', 'addon'))
+
+        for _ in range(2):
+            ensure_default_roles(assign_users=False)
+        role.refresh_from_db()
+        self.assertIs(role.permissions['MemberMembership'].get('freeze'), False)
+
+    def test_save_keeps_permission_blocks_not_shown_on_page(self):
+        role = Role.objects.get(name='Gym Owner')
+        self.assertIn('Role', role.permissions)
+        self.client.post(reverse('members:access_control'), {
+            'role_slug': 'gym_owner', 'Member__view': 'on',
+        })
+        role.refresh_from_db()
+        self.assertEqual(role.permissions.get('Role'), {'manage': True})
+        self.assertEqual(role.permissions.get('UserRole'), {'manage': True})
+
+    def test_access_control_save_is_audited_with_user(self):
+        from members.models import AuditLog
+        self.client.post(reverse('members:access_control'), {
+            'role_slug': 'receptionist', 'Member__view': 'on', 'Member__delete': 'on',
+        })
+        row = AuditLog.objects.filter(model_name='Role', changed_by=self.owner).latest('pk')
+        self.assertIn('Receptionist', row.reason)
+        self.assertTrue(row.after_data['Member']['delete'])
+
+    def test_member_plan_owner_untick_survives_ensure(self):
+        role = Role.objects.get(name='Staff') if Role.objects.filter(name='Staff').exists() else None
+        if role is None:
+            ensure_default_roles(assign_users=False)
+            role = Role.objects.get(name='Staff')
+        perms = copy.deepcopy(role.permissions or {})
+        plan = dict(perms.get('MemberPlan') or {})
+        plan['generate'] = False
+        plan['email'] = False
+        perms['MemberPlan'] = plan
+        role.permissions = perms
+        role.save(update_fields=['permissions'])
+
+        for _ in range(3):
+            ensure_default_roles(assign_users=False)
+        role.refresh_from_db()
+        self.assertIs(role.permissions['MemberPlan'].get('generate'), False)
+        self.assertIs(role.permissions['MemberPlan'].get('email'), False)
+
     def test_gym_configuration_untouched_by_ensure_default_roles(self):
         gym = GymProfileSettings.load()
         gym.allow_upgrade_membership = True

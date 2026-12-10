@@ -874,9 +874,6 @@ def ensure_member_plan_role_permissions() -> int:
         existing = perms.get('MemberPlan') or {}
         merged = dict(plan_perms)
         merged.update(existing)
-        for key, value in plan_perms.items():
-            if value and not existing.get(key):
-                merged[key] = True
         if existing == merged and 'MemberPlan' in perms:
             continue
         perms['MemberPlan'] = merged
