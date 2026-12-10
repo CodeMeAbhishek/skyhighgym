@@ -111,6 +111,24 @@ class DashboardPermissionVisibilityTests(TestCase):
                     problems.append(f'{page}: {link}')
         self.assertEqual(sorted(set(problems)), [])
 
+    def test_door_access_and_device_status_hidden_from_desk_staff(self):
+        from members.models import Device, PunchLog, Role
+
+        Device.objects.create(serial_number='SNOWN1', name='Main Entrance', is_active=True)
+        PunchLog.objects.create(device_sn='SNOWN1', pin='9000000001', punched_at=timezone.now())
+        Role.objects.create(name='DPV Attendance Desk', permissions={
+            'Member': {'view': True, 'change': True},
+            'AttendanceRecord': {'view': True, 'mark': True},
+        })
+        c = self._client('DPV Attendance Desk')
+        unmapped = reverse('members:unmapped_punches')
+        for page in (reverse('dashboard'), reverse('members:attendance'), '/members/attendance/live/'):
+            html = c.get(page).content.decode()
+            self.assertNotIn(f'href="{unmapped}"', html, page)
+            self.assertNotIn('aria-label="Device status"', html, page)
+        self.assertEqual(c.get(unmapped).status_code, 403)
+        self.assertEqual(c.post(reverse('members:sync_device_names')).status_code, 403)
+
     def test_member_view_only_role_member_list_has_no_forbidden_links(self):
         from members.models import Role
 

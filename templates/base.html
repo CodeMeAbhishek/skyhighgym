@@ -1536,9 +1536,12 @@
                             <i class="fas fa-user-clock"></i>
                             <span>Need follow-up <span class="shg-nav-sticker shg-nav-sticker--nudge" aria-hidden="true"><i class="fas fa-clock" aria-hidden="true"></i> Nudge</span></span>
                         </a>
+                        {% can_manage_gym_settings user as can_door_admin_nav %}
+                        {% if can_door_admin_nav %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'members:unmapped_punches' %}active{% endif %}" href="{% url 'members:unmapped_punches' %}">
                             <i class="fas fa-fingerprint"></i> <span>Unlinked check-ins</span>
                         </a>
+                        {% endif %}
                     </nav>
                 </div>
                 {% endif %}

@@ -25,6 +25,9 @@ logger = logging.getLogger(__name__)
 @require_http_methods(['GET', 'POST'])
 def unmapped_punches(request):
     """List punches with no member match; link via DeviceUserMapping (optional phone set)."""
+    from members.utils.owner_export import require_gym_settings_manager
+
+    require_gym_settings_manager(request.user)
     if not _can_view_attendance(request.user):
         raise PermissionDenied('You do not have permission to view punches.')
 
@@ -159,6 +162,9 @@ def unmapped_punches(request):
 @require_POST
 def sync_device_names(request):
     """Ask every active reader for its user list so unmapped PINs can be shown with the reader's names."""
+    from members.utils.owner_export import require_gym_settings_manager
+
+    require_gym_settings_manager(request.user)
     if not _can_mark_attendance(request.user):
         raise PermissionDenied('You do not have permission to perform this action.')
 

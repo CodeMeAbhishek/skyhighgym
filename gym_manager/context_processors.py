@@ -50,7 +50,11 @@ def header_profile(request):
     if not user or not user.is_authenticated:
         return {}
 
-    # Live punch status is visible to all signed-in desk staff (not Door access admin).
+    from members.utils.owner_export import can_manage_gym_settings
+
+    # Owner review 2026-12-04: device-status chips are owner / settings-manager only.
+    if not can_manage_gym_settings(user):
+        return {'header_devices': []}
     try:
         from datetime import timedelta
 

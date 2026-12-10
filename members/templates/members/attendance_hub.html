@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load members_extras %}
 
 {% block title %}Attendance | {{ gym.short_name }}{% endblock %}
 
@@ -128,7 +129,8 @@
             </p>
         </div>
         <div class="shg-page-header__actions">
-            {% if unmapped_punch_count %}
+            {% can_manage_gym_settings request.user as can_door_admin %}
+            {% if unmapped_punch_count and can_door_admin %}
             <a href="{% url 'members:unmapped_punches' %}" class="btn btn-sm btn-warning">
                 <i class="fas fa-fingerprint me-1" aria-hidden="true"></i>
                 Unmapped PINs ({{ unmapped_punch_count }})

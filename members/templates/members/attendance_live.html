@@ -86,6 +86,8 @@
                 <i class="fas fa-sync-alt me-1" aria-hidden="true"></i>Refresh
             </button>
             {% endif %}
+            {% can_manage_gym_settings request.user as can_door_admin %}
+            {% if can_door_admin %}
             <a href="{% url 'members:unmapped_punches' %}"
                class="btn btn-sm {% if unmapped_punch_count %}btn-warning{% else %}btn-outline-warning{% endif %}">
                 <i class="fas fa-fingerprint me-1" aria-hidden="true"></i>
@@ -95,6 +97,7 @@
                 Unmapped PINs
                 {% endif %}
             </a>
+            {% endif %}
         </div>
     </div>
 
