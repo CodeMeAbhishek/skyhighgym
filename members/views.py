@@ -1463,6 +1463,21 @@ def _build_dashboard_ops_overview(today, range_from, range_to, present_count):
     }
 
 
+def _dashboard_permissions(user) -> dict:
+    """Which dashboard sections this user may see (Access Control view rights)."""
+    perms = {
+        'dash_can_leads': has_model_permission(user, 'Lead', 'view'),
+        'dash_can_members': has_model_permission(user, 'Member', 'view'),
+        'dash_can_payments': has_model_permission(user, 'PaymentHistory', 'view'),
+        'dash_can_attendance': has_model_permission(user, 'AttendanceRecord', 'view'),
+    }
+    perms['dash_can_follow_ups'] = (
+        perms['dash_can_leads'] or perms['dash_can_members'] or perms['dash_can_payments']
+    )
+    perms['dash_has_any'] = any(perms.values())
+    return perms
+
+
 def _dashboard_follow_up_rows(request, today, range_from=None, range_to=None):
     """GymOwl Follow Ups block — shared unified queue builder, scoped to dashboard dates."""
     from django.core.paginator import Paginator
@@ -1492,7 +1507,14 @@ def _dashboard_follow_up_rows(request, today, range_from=None, range_to=None):
             dismissed_expired=set(request.session.get('fu_expired_done') or []),
             dismissed_balance_due=set(request.session.get('fu_balance_due_done') or []),
         )
+        perms = _dashboard_permissions(request.user)
+        kind_allowed = {
+            'crm': perms['dash_can_leads'],
+            'balance_due': perms['dash_can_payments'],
+        }
         for r in built:
+            if not kind_allowed.get(r['kind'], perms['dash_can_members']):
+                continue
             rows.append({
                 'kind': r['kind'],
                 'pk': r['pk'],
@@ -1570,6 +1592,7 @@ def dashboard(request):
         **punch_feed,
         **ops,
         **_dashboard_follow_up_rows(request, today, range_from, range_to),
+        **_dashboard_permissions(request.user),
         'is_admin': request.user.is_superuser,
         'is_staff': request.user.is_staff and not request.user.is_superuser,
         'member_search_q': search_q,

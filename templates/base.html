@@ -1386,7 +1386,12 @@
                         </a>
                         <a class="shg-profile-link" role="menuitem" href="{% url 'crm:settings' %}">Enquiry settings</a>
                         {% endif %}
+                        {% has_permission user 'Member' 'view' as hdr_can_members %}
+                        {% has_permission user 'PaymentHistory' 'view' as hdr_can_payments %}
+                        {% has_permission user 'MembershipPackage' 'view' as hdr_can_packages %}
+                        {% if hdr_can_members or hdr_can_payments or hdr_can_packages %}
                         <a class="shg-profile-link" role="menuitem" href="{% url 'members:membership_analytics' %}">Analytics</a>
+                        {% endif %}
                         <a class="shg-profile-link" role="menuitem" href="{% url 'user_profile' %}">My Profile</a>
                     </div>
                     {% if header_devices %}

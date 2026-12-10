@@ -105,6 +105,7 @@
             <i class="fas fa-sync-alt me-1"></i>Refresh
         </a>
         {% can_new_member_sale request.user as can_create_sale %}
+        {% if dash_can_members %}
         <form method="get" action="{% url 'members:member_list' %}" class="d-flex gap-1 mb-0" id="dashMemberSearchForm" role="search" aria-label="Search members">
             <div class="dash-member-search">
                 <label class="visually-hidden" for="dashMemberSearchInput">Search members</label>
@@ -122,6 +123,7 @@
                 <i class="fas fa-search" aria-hidden="true"></i> Search
             </button>
         </form>
+        {% endif %}
         {% if can_create_sale %}
         <a href="{% url 'members:member_add' %}" class="btn btn-sm btn-primary"><i class="fas fa-user-plus" aria-hidden="true"></i> New Sale</a>
         {% endif %}
@@ -132,6 +134,13 @@
     </div>
 </div>
 
+{% if not dash_has_any %}
+<div class="shg-empty mb-4" role="status">
+    <div class="shg-empty__icon" aria-hidden="true"><i class="fas fa-user-shield"></i></div>
+    <h2 class="shg-empty__title">Welcome, {{ request.user.first_name|default:request.user.username }}</h2>
+    <p class="shg-empty__body">Your login does not include member, enquiry, payment or attendance access. Ask the gym owner if you need more.</p>
+</div>
+{% else %}
 <form method="get" action="{% url 'dashboard' %}" class="d-flex flex-wrap align-items-end gap-2 mb-4">
     <div>
         <label class="form-label small mb-0" for="dashFrom">From</label>
@@ -147,6 +156,7 @@
     <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="fas fa-check" aria-hidden="true"></i> Apply</button>
 </form>
 
+{% if dash_can_follow_ups %}
 <div class="d-flex align-items-center justify-content-between mb-2">
     <h2 class="h5 mb-0">Follow Ups ( {{ fu_heading_count }} )</h2>
 </div>
@@ -165,11 +175,11 @@
                 <label class="visually-hidden" for="dash_fu_type">Follow-up type</label>
                 <select name="fu_type" id="dash_fu_type" class="form-select form-select-sm" onchange="this.form.submit()">
                     <option value="all" {% if fu_type == 'all' %}selected{% endif %}>Follow up Type</option>
-                    <option value="balance_due" {% if fu_type == 'balance_due' %}selected{% endif %}>Balance Due</option>
-                    <option value="membership renewal" {% if fu_type == 'membership renewal' %}selected{% endif %}>Membership Renewal</option>
-                    <option value="crm follow up" {% if fu_type == 'crm follow up' %}selected{% endif %}>CRM Follow Up</option>
-                    <option value="expired_membership" {% if fu_type == 'expired_membership' %}selected{% endif %}>Expired Membership</option>
-                    <option value="birthday" {% if fu_type == 'birthday' %}selected{% endif %}>Birthday</option>
+                    {% if dash_can_payments %}<option value="balance_due" {% if fu_type == 'balance_due' %}selected{% endif %}>Balance Due</option>{% endif %}
+                    {% if dash_can_members %}<option value="membership renewal" {% if fu_type == 'membership renewal' %}selected{% endif %}>Membership Renewal</option>{% endif %}
+                    {% if dash_can_leads %}<option value="crm follow up" {% if fu_type == 'crm follow up' %}selected{% endif %}>CRM Follow Up</option>{% endif %}
+                    {% if dash_can_members %}<option value="expired_membership" {% if fu_type == 'expired_membership' %}selected{% endif %}>Expired Membership</option>
+                    <option value="birthday" {% if fu_type == 'birthday' %}selected{% endif %}>Birthday</option>{% endif %}
                 </select>
                 <label class="visually-hidden" for="dash_fu_per_page">Rows per page</label>
                 <select name="fu_per_page" id="dash_fu_per_page" class="form-select form-select-sm" onchange="this.form.submit()">
@@ -197,7 +207,7 @@
                 {% for row in fu_rows %}
                 <tr>
                     <td>
-                        {% if row.member_id %}
+                        {% if row.member_id and dash_can_members %}
                         <a href="{% url 'members:member_detail' row.member_id %}">{{ row.name }}</a>
                         {% elif row.lead_id %}
                         <a href="{% url 'crm:lead_detail' row.lead_id %}">{{ row.name }}</a>
@@ -238,9 +248,9 @@
                                     </a>
                                 </li>
                                 {% endif %}
-                                <li><a class="dropdown-item" href="{% url 'members:incomplete_info_members' %}">Open dues list</a></li>
+                                {% if dash_can_members %}<li><a class="dropdown-item" href="{% url 'members:incomplete_info_members' %}">Open dues list</a></li>{% endif %}
                                 {% endif %}
-                                <li><a class="dropdown-item" href="{% url 'members:member_detail' row.member_id %}#notes">Followup Response</a></li>
+                                {% if dash_can_members %}<li><a class="dropdown-item" href="{% url 'members:member_detail' row.member_id %}#notes">Followup Response</a></li>{% endif %}
                                 <li>
                                     {% if row.kind == 'renewal' %}
                                     <form method="post" action="{% url 'members:dashboard_renewal_followup_done' row.member_id %}">
@@ -271,8 +281,8 @@
                             <h3 class="shg-empty__title">No follow-ups in this filter</h3>
                             <p class="shg-empty__body">Try another follow-up type, or open the renewal list to see who is ending soon.</p>
                             <div class="shg-empty__actions">
-                                <a href="{% url 'members:renewal_members' %}" class="btn btn-sm btn-warning"><i class="fas fa-sync-alt" aria-hidden="true"></i> Members due for renewal</a>
-                                <a href="{% url 'crm:follow_up_queue' %}" class="btn btn-sm btn-outline-secondary"><i class="fas fa-redo" aria-hidden="true"></i> CRM follow-up queue</a>
+                                {% if dash_can_members %}<a href="{% url 'members:renewal_members' %}" class="btn btn-sm btn-warning"><i class="fas fa-sync-alt" aria-hidden="true"></i> Members due for renewal</a>{% endif %}
+                                {% if dash_can_leads %}<a href="{% url 'crm:follow_up_queue' %}" class="btn btn-sm btn-outline-secondary"><i class="fas fa-redo" aria-hidden="true"></i> CRM follow-up queue</a>{% endif %}
                             </div>
                         </div>
                     </td>
@@ -300,9 +310,11 @@
     <div class="card-body text-muted">Follow ups hidden.</div>
     {% endif %}
 </div>
+{% endif %}
 
 <h2 class="h5 mb-3">Overview</h2>
 <div class="row g-2 mb-4">
+    {% if dash_can_members %}
     <div class="col-6 col-md-4 col-xl">
         <a href="{% url 'members:active_members' %}" class="text-decoration-none">
             <div class="card h-100 border-0 shadow-sm text-white" style="background:#5b8def">
@@ -314,6 +326,8 @@
             </div>
         </a>
     </div>
+    {% endif %}
+    {% if dash_can_leads %}
     <div class="col-6 col-md-4 col-xl">
         <a href="{% url 'crm:follow_up_queue' %}" class="text-decoration-none">
             <div class="card h-100 border-0 shadow-sm text-white" style="background:var(--accent-orange,#f39c12);color:#1a1a1a">
@@ -336,6 +350,8 @@
             </div>
         </a>
     </div>
+    {% endif %}
+    {% if dash_can_attendance %}
     <div class="col-6 col-md-4 col-xl">
         <a href="{% url 'members:attendance' %}" class="text-decoration-none">
             <div class="card h-100 border-0 shadow-sm text-white" style="background:var(--primary-dark,#2c3e50)">
@@ -347,6 +363,8 @@
             </div>
         </a>
     </div>
+    {% endif %}
+    {% if dash_can_members %}
     <div class="col-6 col-md-4 col-xl">
         <a href="{% url 'members:member_list' %}?birthday_today=true" class="text-decoration-none">
             <div class="card h-100 border-0 shadow-sm" style="background:var(--accent-orange,#f39c12);color:#1a1a1a">
@@ -358,7 +376,9 @@
             </div>
         </a>
     </div>
+    {% endif %}
 </div>
+{% if dash_can_payments %}
 <div class="row g-2 mb-4">
     <div class="col-6 col-md-4 col-xl">
         <a href="{% url 'members:report_sales' %}" class="text-decoration-none">
@@ -390,7 +410,7 @@
         </div>
     </div>
     <div class="col-6 col-md-4 col-xl">
-        <a href="{% url 'members:incomplete_info_members' %}" class="text-decoration-none">
+        {% if dash_can_members %}<a href="{% url 'members:incomplete_info_members' %}" class="text-decoration-none">{% endif %}
             <div class="card h-100 border-0 shadow-sm text-white" style="background:#7fbf4d">
                 <div class="card-body py-3">
                     <div class="fw-semibold mb-2">Balance Payment</div>
@@ -398,7 +418,7 @@
                     <div class="d-flex justify-content-between"><span>Due</span><strong>₹{{ sales_balance_due_amt }}</strong></div>
                 </div>
             </div>
-        </a>
+        {% if dash_can_members %}</a>{% endif %}
     </div>
     <div class="col-6 col-md-4 col-xl">
         <div class="card h-100 border-0 shadow-sm text-white" style="background:var(--primary-dark,#2c3e50)">
@@ -419,7 +439,10 @@
         </div>
     </div>
 </div>
+{% endif %}
+{% if dash_can_payments or dash_can_attendance %}
 <div class="row g-2 mb-4">
+    {% if dash_can_payments %}
     <div class="col-6 col-md-4 col-xl">
         <div class="card h-100 border-0 shadow-sm text-white" style="background:#3aa6a0">
             <div class="card-body py-3">
@@ -457,6 +480,8 @@
             </div>
         </div>
     </div>
+    {% endif %}
+    {% if dash_can_attendance %}
     <div class="col-6 col-md-4 col-xl">
         <div class="card h-100 border-0 shadow-sm text-white" style="background:#6fbf73">
             <div class="card-body py-3">
@@ -465,10 +490,14 @@
             </div>
         </div>
     </div>
+    {% endif %}
 </div>
+{% endif %}
 
+{% if dash_can_leads or dash_can_members %}
 <h2 class="h5 mb-3">Members Overview</h2>
 <div class="row g-3 mb-4">
+    {% if dash_can_leads %}
     <div class="col-md-5">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-header bg-white"><strong>Lead Types</strong></div>
@@ -487,6 +516,8 @@
             </div>
         </div>
     </div>
+    {% endif %}
+    {% if dash_can_members %}
     <div class="col-md-7">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-header bg-white"><strong>Members Counting by Trend</strong></div>
@@ -498,9 +529,11 @@
             </div>
         </div>
     </div>
+    {% endif %}
 </div>
+{% endif %}
 
-{% if today_punches is not None %}
+{% if today_punches is not None and dash_can_attendance %}
 <div class="row mb-4">
     <div class="col-12">
         <div class="card border-0 shadow-sm">
@@ -551,6 +584,7 @@
 </div>
 {% endif %}
 
+{% if dash_can_payments or dash_can_members %}
 <!-- Analytics Section Header -->
 <div class="d-sm-flex align-items-center justify-content-between mt-5 mb-4">
     <h1 class="h3 mb-0 text-gray-800">
@@ -559,6 +593,8 @@
     </h1>
 </div>
 
+{% endif %}
+{% if dash_can_payments %}
 <!-- Payment and Renewal Analysis Section -->
 <div class="row">
     <!-- Monthly Payments -->
@@ -665,6 +701,7 @@
         </div>
     </div>
 </div>
+{% endif %}
 
 {% if is_admin %}
 <!-- Income Analytics (Monthly Revenue Chart) -->
@@ -690,6 +727,7 @@
     </div>
 </div>
 {% endif %}
+{% if dash_can_members %}
 <!-- Renewal Analysis Section -->
 <div class="row">
     <!-- Renewal Distribution -->
@@ -810,6 +848,8 @@
         </div>
     </div>
 </div>
+{% endif %}
+{% endif %}
 
 <!-- System Settings Header -->
 {% can_owner_export request.user as can_export_backup %}
