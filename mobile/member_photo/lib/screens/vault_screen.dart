@@ -306,24 +306,39 @@ class _VaultListState extends State<_VaultList> with AutomaticKeepAliveClientMix
         if (!widget.hiddenMode)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Wrap(
-              spacing: 8,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FilterChip(
-                  label: const Text('₹1 invoice'),
-                  selected: _rs1,
-                  onSelected: (v) {
-                    setState(() => _rs1 = v);
-                    reload();
-                  },
+                Row(
+                  children: [
+                    Expanded(
+                      child: _FilterPill(
+                        label: '₹1 invoice',
+                        icon: Icons.currency_rupee,
+                        selected: _rs1,
+                        onTap: () {
+                          setState(() => _rs1 = !_rs1);
+                          reload();
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _FilterPill(
+                        label: 'UQ series',
+                        icon: Icons.tag,
+                        selected: _uq,
+                        onTap: () {
+                          setState(() => _uq = !_uq);
+                          reload();
+                        },
+                      ),
+                    ),
+                  ],
                 ),
-                FilterChip(
-                  label: const Text('UQ series'),
-                  selected: _uq,
-                  onSelected: (v) {
-                    setState(() => _uq = v);
-                    reload();
-                  },
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, left: 2),
+                  child: Text(_filterSummary, style: muted),
                 ),
               ],
             ),
@@ -376,9 +391,26 @@ class _VaultListState extends State<_VaultList> with AutomaticKeepAliveClientMix
         return _message(Icons.filter_alt_outlined, 'Pick a filter',
             'Turn on ₹1 invoice or UQ series, or search for a member.');
       }
-      return widget.hiddenMode
-          ? _message(Icons.visibility_outlined, 'Nothing hidden', 'Hidden members will be listed here.')
-          : _message(Icons.search_off, 'No matches', 'No visible members match these filters.');
+      if (widget.hiddenMode) {
+        return _message(Icons.visibility_outlined, 'Nothing hidden', 'Hidden members will be listed here.');
+      }
+      final searching = _search.text.trim().length >= 2;
+      if (searching && (_rs1 || _uq)) {
+        return _message(
+          Icons.search_off,
+          'Not in this filter',
+          'No member with a ₹1 invoice or UQ reg no matches "${_search.text.trim()}".',
+          actionLabel: 'Search all members',
+          onAction: () {
+            setState(() {
+              _rs1 = false;
+              _uq = false;
+            });
+            reload();
+          },
+        );
+      }
+      return _message(Icons.search_off, 'No matches', 'No visible member matches this search.');
     }
     return ListView.builder(
       itemCount: _rows.length + (_hasMore ? 1 : 0),
@@ -410,7 +442,14 @@ class _VaultListState extends State<_VaultList> with AutomaticKeepAliveClientMix
     );
   }
 
-  Widget _message(IconData icon, String title, String body) {
+  String get _filterSummary {
+    if (_rs1 && _uq) return 'Showing members with a ₹1 invoice or a UQ reg no';
+    if (_rs1) return 'Showing members with a ₹1 invoice';
+    if (_uq) return 'Showing members with a UQ reg no';
+    return 'Filters off: search any member by name, phone or reg no';
+  }
+
+  Widget _message(IconData icon, String title, String body, {String? actionLabel, VoidCallback? onAction}) {
     final theme = Theme.of(context);
     return ListView(
       children: [
@@ -427,7 +466,73 @@ class _VaultListState extends State<_VaultList> with AutomaticKeepAliveClientMix
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(color: const Color(0xFF64748B))),
         ),
+        if (actionLabel != null && onAction != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(48, 18, 48, 0),
+            child: OutlinedButton.icon(
+              onPressed: onAction,
+              icon: const Icon(Icons.manage_search),
+              label: Text(actionLabel),
+            ),
+          ),
       ],
+    );
+  }
+}
+
+/// Large on/off toggle: solid accent + tick when on, white + dark label when off.
+class _FilterPill extends StatelessWidget {
+  const _FilterPill({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final fg = selected ? scheme.onPrimary : const Color(0xFF2C3E50);
+    return Semantics(
+      button: true,
+      toggled: selected,
+      label: '$label filter',
+      child: Material(
+        color: selected ? scheme.primary : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: selected ? scheme.primary : const Color(0xFFCBD5E1), width: 1.5),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(selected ? Icons.check_circle : icon, size: 20, color: fg),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      label,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: fg, fontWeight: FontWeight.w600, fontSize: 15),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

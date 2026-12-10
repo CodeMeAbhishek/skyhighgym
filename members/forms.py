@@ -2857,7 +2857,7 @@ class EmployeeForm(forms.ModelForm):
             'shift1_in_time', 'shift1_out_time',
             'shift2_in_time', 'shift2_out_time',
             'photo', 'id_proof',
-            'is_active', 'notes',
+            'notes',
         ]
         widgets = {
             'name': forms.TextInput(attrs={'class': 'form-control'}),
@@ -2888,7 +2888,6 @@ class EmployeeForm(forms.ModelForm):
             'shift1_out_time': forms.TimeInput(attrs={'class': 'form-control', 'type': 'time'}),
             'shift2_in_time': forms.TimeInput(attrs={'class': 'form-control', 'type': 'time'}),
             'shift2_out_time': forms.TimeInput(attrs={'class': 'form-control', 'type': 'time'}),
-            'is_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
         }
 
@@ -2898,11 +2897,6 @@ class EmployeeForm(forms.ModelForm):
         if not self.instance or not self.instance.pk:
             self.fields['email'].required = True
             self.fields['phone'].required = True
-            # Default inactive — owner must Activate before login works.
-            self.fields['is_active'].initial = False
-            self.fields['is_active'].help_text = (
-                'Leave unchecked so the new login cannot sign in until you Activate them on Team.'
-            )
         if self.instance and self.instance.pk:
             self.fields['job_roles'].initial = self.instance.get_job_role_slugs()
         elif not self.is_bound:

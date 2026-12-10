@@ -37,6 +37,9 @@ def authenticate_staff(email_or_username: str, password: str, request=None):
 
     user = authenticate(request, username=username, password=password)
     if user is None:
+        from members.utils.employee_login import LOGIN_OFF_MESSAGE, login_turned_off
+        if login_turned_off(username, password):
+            return None, LOGIN_OFF_MESSAGE
         return None, 'Invalid email or password.'
     if not user.is_active:
         return None, 'This account is inactive.'

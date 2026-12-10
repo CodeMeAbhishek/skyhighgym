@@ -9,8 +9,10 @@ Android member-photo app (v1.1.1+4 and later).
 1. Sign in to the SHG member-photo app with an owner account (Ajay / Ankita) or a developer account.
 2. On the member search screen, tap the gym name in the top bar **5 times within 3 seconds**.
 3. First time on each account: create your own 4–6 digit vault PIN (entered twice). After that: enter your PIN.
-4. **Select** tab: filter chips **₹1 invoice** and **UQ series** (combined with OR; both on by default),
-   optional search. Tick members or use the top checkbox to select **all matching** (every page, not just
+4. **Select** tab: filter toggles **₹1 invoice** and **UQ series** (combined with OR; both on by default;
+   solid accent + tick when on, white when off; a summary line says what is shown), optional search.
+   A member outside both filters (e.g. Nayan) doesn't appear while a filter is on — the empty state offers
+   **Search all members**, which turns both filters off (app 1.1.2+5). Tick members or use the top checkbox to select **all matching** (every page, not just
    the loaded rows), then **Hide** and confirm.
 5. **Hidden** tab: hidden members with search; tick and **Unhide**.
 6. The vault locks when you tap the lock icon, leave the app, after 10 minutes, or when the server says it

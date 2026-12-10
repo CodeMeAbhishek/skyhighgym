@@ -7,6 +7,16 @@ from django.db import transaction
 
 from members.utils.phone import terminal_pin
 
+LOGIN_OFF_MESSAGE = (
+    'Your login is turned off. Ask the gym owner to use Activate login on the Staff page.'
+)
+
+
+def login_turned_off(username: str, password: str) -> bool:
+    """True when the credentials are right but the owner has not turned the login on."""
+    user = User.objects.filter(username=username, is_active=False).first()
+    return bool(user and user.check_password(password))
+
 
 def employee_password_from_phone(phone: str) -> str:
     """Canonical staff password = 10-digit mobile PIN."""
@@ -46,15 +56,14 @@ def ensure_employee_login(employee, *, requested_by=None) -> User:
             n += 1
 
     with transaction.atomic():
-        # Login follows staff Active flag — new staff stay locked out until
-        # the owner Activates them (Django rejects inactive users at login).
+        # Login starts off; the owner turns it on with Activate login on Team.
         user = User.objects.create_user(
             username=username,
             email=email,
             password=password,
             is_staff=True,
             is_superuser=False,
-            is_active=bool(getattr(employee, 'is_active', False)),
+            is_active=False,
             first_name=(employee.name or '').split(' ', 1)[0][:30],
         )
         try:

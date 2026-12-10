@@ -122,12 +122,12 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 - `discount` permission action on `PaymentHistory` — hides discount/coupon fields in wizard + renewal
 - **Add-on days (`MemberMembership.addon`) — owner only (2026-12-04):** True for **Gym Owner** and **Admin**; False for Branch Manager, Front Desk, Staff, etc. `ensure_membership_ops_permissions()` force-syncs the `addon` key (including True→False). Access Control UI still lists the column for manual overrides.
 - Access Control page at `/members/staff/access-control/` (button on employee list)
-- Staff login: email + 10-digit mobile password (`ensure_employee_login`); new staff default inactive until owner Activate; RBAC on activate
+- Staff login: email + 10-digit mobile password (`ensure_employee_login`); login (`User.is_active`) starts **off** until owner ⋮ → Activate login; RBAC on activate
 - **Access Levels** (`/members/roles/`) and **User Access** (`/members/user-roles/`) pages REMOVED from codebase (2026-12-01)
 - **RBAC fully tested** (2026-12-01) — Playwright browser automation, 103 screenshots, all 7 non-owner roles, zero security bypasses
 
 ## Employee protection rules (as of 2026-12-01)
-- Owner (is_superuser) + developer accounts: no Delete or Deactivate buttons in Staff page
+- Owner (is_superuser) + developer accounts: no Delete, Activate/Deactivate login or Essl buttons in Staff page
 - `emp.is_protected` annotation set in `employee_list()` via `is_developer_account()` check
 - Server-side guards in `employee_delete()` and `employee_toggle_active()` raise `PermissionDenied`
 
@@ -188,6 +188,7 @@ Top-right profile menu (settings managers / owners — staff without Lead.manage
 - Stored on Cloudinary under `sky-high-gym/members/photos/{REG}_{PK}`
 - 836 existing local photos bulk-uploaded via `py -3 manage.py upload_photos_cloudinary`
 - New photos uploaded at point-of-capture via `members/utils/member_photos.py`
+- **Instant refresh (2026-12-10):** `member_photo_display_url` puts `Member.photo_version` in the Cloudinary **path** (`/v<n>/`, `opts['version']`). Cloudinary's CDN ignores query strings, so never cache-bust with `?v=`. Mobile `_member_photo_payload` uses the same URL (no `?v=`)
 
 ## Navigation structure (as of 2026-12-05)
 ```
@@ -249,9 +250,12 @@ Parity notes numbered 01–53+ in `docs/audit/10_SCREEN_PARITY/`.
 - Existing local files display as fallback if no Cloudinary ID set yet (no bulk upload command exists for employees unlike members)
 
 ## Staff login (web SSOT)
-- Add/edit staff with email + phone → `ensure_employee_login` (password = 10-digit mobile); inactive until owner Activate
+- Add staff with email + phone → `ensure_employee_login` (password = 10-digit mobile). **Staff record active** (shows in trainer dropdowns at once); **login off** (`User.is_active=False`) until owner ⋮ → **Activate login** (2026-12-10). No Active checkbox on the staff form
+- ⋮ **Activate / Deactivate login** (`employee_toggle`) flips only `User.is_active` (+ revokes mobile tokens when off, runs `assign_role_for_employee` when on). Never touches `Employee.is_active` or Essl — Essl is only ⋮ Add to Essl / Block / UnBlock. Activate login also revives a legacy `Employee.is_active=False` row
+- Sign-in with correct password but login off → "Your login is turned off…" (`login_turned_off`, web + mobile)
+- ⋮ **Delete** (confirm modal) removes the staff row, its linked User, saved faces + roster rows for the PIN, and queues `DATA DELETE USERINFO` to every reader (`remove_employee_from_readers`). Skips readers when the PIN is also a member's `client_id` / phone
 - `employee_create_invite` URL aliases `employee_create_login` (no Resend email)
-- Edit staff syncs linked User email/password; activate runs `assign_role_for_employee`
+- Edit staff syncs linked User email/password
 - Old `/staff/accept-invite/` and `/resend-invite/` show retired message only
 
 ## GymProfileSettings flag wiring status (as of 2026-12-05)
@@ -293,12 +297,16 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 ## TextBee / SMS (as of 2026-12-08)
 - **Self-host API:** `https://sms.skyhighgym.fitness` (Cloudflare → Render TextBee Nest). SHG: `TEXTBEE_BASE_URL` + `TEXTBEE_API_KEY` (+ optional `TEXTBEE_DEVICE_ID`). Runbook: `textbee-firebase/SMS_GATEWAY_RUNBOOK.md`. UI: Setting → **SMS settings**
 - Code: `textbee.py`, `member_sms.py`, `member_notify.py`, `member_email.py`, `notify_gates.py`, `expiry_reminders.py`; `manage.py send_textbee_test`
-- Auto pack: new / renew / upgrade payment, thank-you (new join only), due **15/7/1**, birthday — **no add-on SMS**
+- Auto pack: new / renew / upgrade / balance payment, thank-you (new join only), due **15/7/1** (09:00 IST), birthday (09:00 IST) — **no add-on / freeze / transfer / expiry-day SMS**, **no invoice link** (share-link feature removed, migration 0089). Full list + client wording: `docs/WORKFLOWS_SMS_EMAIL_PUNCH.md` § What members receive
 - Config masters default **False**: `allow_sms` / `allow_email` / `allow_owner_email` / `allow_owner_login_email`
 - **Web schedule:** Supabase pg_cron `shg-expiry-reminders` (09:00 IST) → `cron_expiry_reminders` → `run_expiry_reminders_job()` (due SMS + birthday + 7-day member email + owner digest). Login on Render does **not** run desk WhatsApp/SMS dailies
 - **Desk/EXE only:** `maybe_run_member_sms_daily` / `maybe_run_whatsapp_daily` when `not IS_ON_RENDER`
 - **Gates (2026-12-08):** `SMS_LIVE=False`, `SMS_TEST_PHONES=` empty (gateway proven; no allowlist). Go-live = `SMS_LIVE=True` + Config Allow SMS + Gym Details notify events
 - Sale notify: `schedule_notify_after_sale`; logs `MemberNotifyLog` / `MemberSmsLog`
+- **Gate off = skipped, never queued:** while Allow SMS (or an event flag) is off, `send_member_sms` logs `skipped` (`sms_gate_off`) and nothing retries it later — turning SMS on does not flush old actions
+- **TextBee Redis (2026-12-10):** Render Key Value (free, same workspace as the TextBee API — "Abhishek's workspace"), internal `REDIS_URL=redis://red-…:6379`. Upstash removed (Bull's default idle polling burned ~260k commands/day → hit the 500k free cap → "Failed to add SMS to queue"). Repo `CodeMeAbhishek/skyhigh-textbee` `api/src/app.module.ts` slows Bull: `BULL_DRAIN_DELAY_SEC` 300, `BULL_GUARD_INTERVAL_MS` 60000, `BULL_STALLED_INTERVAL_MS` 300000, `BULL_RETRY_PROCESS_DELAY_MS` 30000
+- **Safety net:** free Key Value has no persistence; SMS rows live in Mongo first, and `RECOVERY_POLL_ENABLED=true` lets the phone claim messages still waiting after 30 min (on its 30-min heartbeat)
+- **Gateway phone (vivo):** set TextBee battery to Allow/Unrestricted + Autostart, or FCM pushes wait until the app wakes (test 2026-12-10 took ~6 min)
 - **Tests / agents:** never live-notify owners/members — `no-owner-notify-in-tests.mdc`; tests force `SMS_LIVE=False`
 
 
@@ -334,6 +342,11 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 - `Member.is_hidden`; `Member` / `PaymentHistory` / `MemberMembership` / `AttendanceRecord` / `PunchLog` declare `all_objects` first (default manager) and filtered `objects` second. UI/reports/mobile use `objects`; door, punch, numbering, uniqueness, jobs, maintenance commands and owner full backup (`include_hidden=True`) use `all_objects`
 - New code: never feed `all_objects` into a staff-visible list/report/export; URL lookups use `get_object_or_404(Model.objects, …)`
 - PIN recovery: `py -3 manage.py reset_vault_pin [--email <login email>]`. Note: `docs/audit/10_SCREEN_PARITY/57_hidden_member_vault.md`
+
+## Member photo app (Flutter, `mobile/member_photo`, as of 2026-12-10)
+- Version **1.1.2+5**; theme `lib/theme.dart` `ShgColors` mirrors `templates/base.html` (slate `#2C3E50` app bar, gym accent for tabs/chips/checkboxes)
+- `lib/widgets/shg_logo.dart` — gym logo (network) on login + search header, `assets/app_icon.png` fallback; the 5-tap vault gesture wraps logo + name
+- Vault filters (₹1 invoice / UQ) are `_FilterPill` toggles; empty result offers **Search all members** (filters off)
 
 ## Pending / known issues (as of 2026-12-01)
 - Supabase DB password should be rotated (exposed in a prior chat) — reset in Supabase dashboard then update `DATABASE_URL` in Render

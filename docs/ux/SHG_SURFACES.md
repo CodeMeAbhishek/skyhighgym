@@ -66,7 +66,8 @@ Pattern: **data-dense + drill-down** ops dashboard (tables, filters, KPIs). CTA 
 - Invoice face (shared `_invoice_document.html` + `shg_invoice.css`): Bill from/to, GST NO / SAC / Place of Supply, CGST·SGST; GymOWl-style **Discount** footer = (list−charged)+(tax%×list) without reducing Paid; bill no from monotonic FY `InvoiceSeries` (`PREFIX/YYYY-YY/N`, never reused on delete)
 - **Tax & Invoice** settings: Setting → `/members/tax-invoice-settings/` (`GymTaxSettings` singleton). Manages gym GSTIN / SAC / place of supply; `.env` seeds first load; blank GSTIN hides GST NO on bills
 - **Gym Details** settings: Setting → `/members/gym-details/` (`GymProfileSettings` singleton). Name / short name / branch / address / contact / logo / tagline; `.env` seeds first load; `brand_context()` prefers DB. GSTIN shown read-only with link to Tax & Invoice
-- Activate/Deactivate lists (packages, staff, group classes, coupons): deactivated rows stay visible with **Activate**; optional **Active only** filter — do not hide the row on deactivate
+- Activate/Deactivate lists (packages, group classes, coupons): deactivated rows stay visible with **Activate**; optional **Active only** filter — do not hide the row on deactivate
+- Staff list is different (2026-12-10): ⋮ **Activate login / Deactivate login** only switches sign-in (Login on / Login off badge, **Login on only** filter); the staff row itself stays active
 - Payment sub-logs: `PaymentAuditLog` survives payment delete (`SET_NULL` + `payment_ref`); invoice view writes Activity + Audit VIEW
 
 ### Membership convert (GP ↔ PP)

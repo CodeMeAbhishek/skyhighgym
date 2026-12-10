@@ -72,6 +72,29 @@ def block_employee_from_readers(employee: Employee) -> int:
     return _push_to_all_devices(_delete_cmd_body(pin), linked_log=None)
 
 
+def remove_employee_from_readers(employee: Employee) -> str:
+    """
+    Staff delete: DATA DELETE USERINFO on every reader and forget saved faces / roster rows.
+    A PIN that is also a gym member's door PIN is left alone so the member keeps access.
+    Returns a short note for the flash message.
+    """
+    from members.models import DeviceBioTemplate, DevicePinUser, Member
+
+    pin = employee_terminal_pin(employee)
+    if not pin:
+        return ''
+    from django.db.models import Q
+
+    if Member.all_objects.filter(Q(client_id=pin) | Q(phone__endswith=pin)).exists():
+        return ' Kept on Essl: this mobile number is also a gym member’s door PIN.'
+    DeviceBioTemplate.objects.filter(pin=pin).delete()
+    DevicePinUser.objects.filter(pin=pin).delete()
+    if not device_commands_live():
+        return ' Removed from Essl records (live push is off).'
+    queued = _push_to_all_devices(_delete_cmd_body(pin), linked_log=None)
+    return f' Removed from Essl ({queued} reader(s)).'
+
+
 def unblock_employee_on_readers(employee: Employee) -> int:
     """Restore name (+ saved face if any) on readers after a block."""
     return push_employee_to_readers(employee, include_biodata=True)

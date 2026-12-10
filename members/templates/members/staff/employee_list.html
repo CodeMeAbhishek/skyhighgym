@@ -67,7 +67,7 @@
                 <div class="col-6 col-md-3">
                     <div class="form-check mt-4">
                         <input class="form-check-input" type="checkbox" name="active" value="1" id="active_only" {% if active_only %}checked{% endif %}>
-                        <label class="form-check-label" for="active_only">Active only</label>
+                        <label class="form-check-label" for="active_only">Login on only</label>
                     </div>
                 </div>
                 <div class="col-12 col-md-2">
@@ -86,7 +86,6 @@
                     <th>Type</th>
                     <th>Contact</th>
                     <th>Activities</th>
-                    <th>Status</th>
                     <th>Login</th>
                     {% if can_manage %}<th class="text-end">Actions</th>{% endif %}
                 </tr>
@@ -98,6 +97,9 @@
                         {{ emp.name }}
                         {% if emp.is_device_blocked and not emp.is_protected %}
                         <span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-1" title="Blocked on Essl">Essl blocked</span>
+                        {% endif %}
+                        {% if not emp.is_active %}
+                        <span class="badge bg-secondary-subtle text-dark border ms-1" title="Hidden from trainer lists; Activate login restores">Inactive staff</span>
                         {% endif %}
                     </td>
                     <td>{{ emp.job_roles_display }}</td>
@@ -114,19 +116,14 @@
                     </td>
                     <td>{{ emp.activities|default:"—" }}</td>
                     <td>
-                        {% if emp.is_active %}
-                        <span class="badge bg-success emp-status-badge">Active</span>
-                        {% else %}
-                        <span class="badge bg-secondary emp-status-badge">Inactive</span>
-                        {% endif %}
-                    </td>
-                    <td>
                         {% if emp.user %}
-                        <span class="badge bg-primary" title="{{ emp.user.email }}">
-                            <i class="fas fa-user-check me-1"></i>Linked
-                        </span>
+                            {% if emp.user.is_active %}
+                            <span class="badge bg-success emp-login-badge" title="{{ emp.user.email }}"><i class="fas fa-user-check me-1" aria-hidden="true"></i>Login on</span>
+                            {% else %}
+                            <span class="badge bg-secondary emp-login-badge" title="{{ emp.user.email }}"><i class="fas fa-user-lock me-1" aria-hidden="true"></i>Login off</span>
+                            {% endif %}
                         {% else %}
-                        <span class="text-muted small">—</span>
+                        <span class="text-muted small">No login</span>
                         {% endif %}
                     </td>
                     {% if can_manage %}
@@ -152,16 +149,18 @@
                                 </li>
                                 {% endif %}
                                 {% if not emp.is_protected %}
+                                {% if emp.user %}
                                 <li>
                                     <form method="post" action="{% url 'members:employee_toggle' emp.pk %}" class="js-emp-toggle js-busy-skip">
                                         {% csrf_token %}
-                                        {% if emp.is_active %}
-                                        <button type="submit" class="dropdown-item-btn" data-active="1">Deactivate</button>
+                                        {% if emp.user.is_active %}
+                                        <button type="submit" class="dropdown-item-btn">Deactivate login</button>
                                         {% else %}
-                                        <button type="submit" class="dropdown-item-btn" data-active="0">Activate</button>
+                                        <button type="submit" class="dropdown-item-btn">Activate login</button>
                                         {% endif %}
                                     </form>
                                 </li>
+                                {% endif %}
                                 {% if can_delete %}
                                 <li>
                                     <button type="button" class="dropdown-item text-danger"
@@ -202,7 +201,7 @@
                     {% endif %}
                 </tr>
                 {% empty %}
-                <tr><td colspan="8" class="text-muted text-center py-4">No staff match these filters. Try clearing search or add a staff member.</td></tr>
+                <tr><td colspan="7" class="text-muted text-center py-4">No staff match these filters. Try clearing search or add a staff member.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
@@ -233,7 +232,13 @@
             </div>
             <div class="modal-body">
                 <p>Permanently delete <strong id="deleteEmpName"></strong>?</p>
-                <p class="text-muted small mb-0">This cannot be undone. Linked attendance records for this employee will also be removed.</p>
+                <p class="mb-2">This removes everything for this staff member:</p>
+                <ul class="small mb-2">
+                    <li>The staff record and their attendance / shift history</li>
+                    <li>Their login (they can no longer sign in on web or app)</li>
+                    <li>Their entry and saved face on both Essl readers</li>
+                </ul>
+                <p class="text-muted small mb-0">This cannot be undone. If their mobile number is also a gym member’s door PIN, the reader entry is kept for that member.</p>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -259,16 +264,14 @@ document.addEventListener('fetch:success', function (e) {
     var json = e.detail && e.detail.json;
     if (!json) return;
     var row = form.closest('tr');
-    var badge = row.querySelector('.emp-status-badge');
+    var badge = row.querySelector('.emp-login-badge');
     var btn = form.querySelector('button[type="submit"]');
-    if (json.is_active) {
-        badge.textContent = 'Active'; badge.className = 'badge bg-success emp-status-badge';
-        btn.dataset.active = '1';
-        btn.textContent = 'Deactivate';
+    if (json.login_active) {
+        if (badge) { badge.innerHTML = '<i class="fas fa-user-check me-1" aria-hidden="true"></i>Login on'; badge.className = 'badge bg-success emp-login-badge'; }
+        btn.textContent = 'Deactivate login';
     } else {
-        badge.textContent = 'Inactive'; badge.className = 'badge bg-secondary emp-status-badge';
-        btn.dataset.active = '0';
-        btn.textContent = 'Activate';
+        if (badge) { badge.innerHTML = '<i class="fas fa-user-lock me-1" aria-hidden="true"></i>Login off'; badge.className = 'badge bg-secondary emp-login-badge'; }
+        btn.textContent = 'Activate login';
     }
 });
 

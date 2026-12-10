@@ -97,7 +97,11 @@ def custom_login_view(request):
                         'Your account is not configured for access. Please contact your Gym Owner.',
                     )
             else:
-                messages.error(request, 'Invalid email or password.')
+                from members.utils.employee_login import LOGIN_OFF_MESSAGE, login_turned_off
+                if login_turned_off(username, password):
+                    messages.error(request, LOGIN_OFF_MESSAGE)
+                else:
+                    messages.error(request, 'Invalid email or password.')
     else:
         form = CustomLoginForm()
 

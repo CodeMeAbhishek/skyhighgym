@@ -27,7 +27,7 @@ from members.utils.client_messages import client_safe_error
 
 INVITE_FLOW_RETIRED_MESSAGE = (
     'Staff sign-in uses email and your 10-digit mobile number as the password. '
-    'Ask the gym owner to use Create login on your staff profile, then Activate '
+    'Ask the gym owner to use Create login on your staff profile, then Activate login '
     'when you should be able to sign in. Invite links are no longer used.'
 )
 
@@ -67,15 +67,14 @@ def employee_list(request):
     if not _can_view_employees(request.user):
         raise PermissionDenied('You do not have permission to view staff.')
 
-    # Default: show active + inactive so Deactivate flips the row to Activate.
-    # ?active=1 = active staff only. Legacy ?all=1 still means include inactive (all).
+    # ?active=1 = staff whose login is on. Legacy ?all=1 still means everyone.
     active_only = request.GET.get('active') == '1' and request.GET.get('all') != '1'
     job_role = (request.GET.get('role') or '').strip()
     search = (request.GET.get('search') or '').strip()
 
-    qs = Employee.objects.all().order_by('name')
+    qs = Employee.objects.select_related('user').order_by('name')
     if active_only:
-        qs = qs.filter(is_active=True)
+        qs = qs.filter(user__is_active=True)
     if job_role:
         qs = qs.filter(Employee.role_q(job_role))
     if search:
@@ -149,26 +148,23 @@ def employee_create(request):
     form = EmployeeForm(request.POST or None, request.FILES or None)
     if request.method == 'POST' and form.is_valid():
         try:
-            emp = form.save()
+            emp = form.save(commit=False)
+            emp.is_active = True
+            emp.save()
+            form.save_m2m()
             _upload_employee_media(request, emp)
 
-            # Auto-create login: email + password = mobile (owner hands credentials).
+            # Auto-create login: email + password = mobile. It stays off until Activate login.
             from members.utils.employee_login import (
                 employee_password_from_phone,
                 ensure_employee_login,
             )
             password = employee_password_from_phone(emp.phone)
-            user = ensure_employee_login(emp, requested_by=request.user)
-            if user.is_active:
-                login_state = 'Login is active.'
-            else:
-                login_state = (
-                    'Login is inactive until you Activate this staff member on Team.'
-                )
+            ensure_employee_login(emp, requested_by=request.user)
             messages.success(
                 request,
                 f'Added “{emp.name}”. Login email: {emp.email} · Password: {password} '
-                f'(hand these to staff — no email sent). {login_state} '
+                f'(no email sent). Login is off — use ⋮ → Activate login when they should sign in. '
                 f'Use ⋮ → Add to Essl when ready for the readers.',
             )
 
@@ -183,9 +179,8 @@ def employee_create(request):
             'form': form,
             'title': 'Add staff member',
             'login_hint': (
-                'Login is created automatically (email + mobile as password). '
-                'New staff start inactive — tick Active only when they should be able to sign in, '
-                'or Activate later from Team. No invite email is sent.'
+                'A login is created automatically (email + mobile number as password) but stays off. '
+                'Turn it on later from Staff → ⋮ → Activate login. No invite email is sent.'
             ),
         },
     )
@@ -245,65 +240,40 @@ def employee_toggle_active(request, pk):
     if not _can_manage_employees(request.user):
         raise PermissionDenied('You do not have permission to update staff.')
 
+    """Activate / Deactivate login only — staff record and Essl access are untouched."""
     employee = get_object_or_404(Employee, pk=pk)
     if _employee_is_protected(employee):
         raise PermissionDenied('Owner and developer accounts cannot be deactivated.')
-    employee.is_active = not employee.is_active
-    employee.save(update_fields=['is_active', 'updated_at'])
-    state = 'active' if employee.is_active else 'inactive'
+    is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
 
-    # Linked login follows staff active flag (Django rejects inactive users at login).
-    login_note = ''
-    if employee.user_id:
+    user = employee.user
+    if user is None:
+        msg = f'“{employee.name}” has no login yet. Create login first (needs email + mobile).'
+        if is_ajax:
+            return JsonResponse({'ok': False, 'msg': msg}, status=400)
+        messages.error(request, msg)
+        return redirect('members:employee_list')
+
+    user.is_active = not user.is_active
+    user.save(update_fields=['is_active'])
+    if user.is_active:
+        # Legacy rows from the old combined Deactivate: login on means staff on too.
+        if not employee.is_active:
+            employee.is_active = True
+            employee.save(update_fields=['is_active', 'updated_at'])
         try:
-            u = employee.user
-            if u.is_active != employee.is_active:
-                u.is_active = employee.is_active
-                u.save(update_fields=['is_active'])
-            if employee.is_active:
-                try:
-                    from members.enhanced_permissions import assign_role_for_employee
-                    assign_role_for_employee(employee)
-                except Exception:
-                    pass
-            login_note = (
-                ' Login enabled.' if employee.is_active else ' Login disabled.'
-            )
+            from members.enhanced_permissions import assign_role_for_employee
+            assign_role_for_employee(employee)
         except Exception:
-            login_note = ' (login flag not updated)'
+            pass
+        msg = f'Login turned on for “{employee.name}”. They can sign in with {user.email or user.username}.'
+    else:
+        from members.models import MobileStaffToken
+        MobileStaffToken.objects.filter(user=user, revoked_at__isnull=True).update(revoked_at=timezone.now())
+        msg = f'Login turned off for “{employee.name}”. Staff record and Essl access are unchanged.'
 
-    # Mirror member freeze/expiry: deactivate → Essl block; activate → restore.
-    device_note = ''
-    try:
-        from members.utils.employee_device_access import (
-            block_employee_from_readers,
-            unblock_employee_on_readers,
-        )
-        if employee.phone:
-            if employee.is_active:
-                queued = unblock_employee_on_readers(employee)
-                device_note = (
-                    f' Restored on readers'
-                    + (f' ({queued} cmd).' if queued else '.')
-                )
-            else:
-                queued = block_employee_from_readers(employee)
-                device_note = (
-                    f' Blocked on readers'
-                    + (f' ({queued} cmd).' if queued else '.')
-                )
-    except Exception as device_exc:  # noqa: BLE001
-        device_note = f' (Essl update skipped: {device_exc})'
-
-    employee.refresh_from_db()
-    msg = f'”{employee.name}” is now {state}.{login_note}{device_note}'
-    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-        return JsonResponse({
-            'ok': True,
-            'is_active': employee.is_active,
-            'is_device_blocked': bool(employee.is_device_blocked),
-            'msg': msg,
-        })
+    if is_ajax:
+        return JsonResponse({'ok': True, 'login_active': user.is_active, 'msg': msg})
     messages.success(request, msg)
     return redirect('members:employee_list')
 
@@ -318,15 +288,19 @@ def employee_delete(request, pk):
     if _employee_is_protected(employee):
         raise PermissionDenied('Owner and developer accounts cannot be deleted.')
     name = employee.name
-    # Remove from readers when deleting (best-effort).
+    from members.utils.employee_device_access import remove_employee_from_readers
     try:
-        from members.utils.employee_device_access import block_employee_from_readers
-        if employee.phone:
-            block_employee_from_readers(employee)
-    except Exception:
-        pass
+        reader_note = remove_employee_from_readers(employee)
+    except Exception as exc:  # noqa: BLE001
+        reader_note = f' Readers not updated ({client_safe_error(exc, action="remove from Essl")}).'
+
+    user = employee.user
     employee.delete()
-    messages.success(request, f'”{name}” has been permanently deleted.')
+    login_note = ''
+    if user is not None:
+        user.delete()
+        login_note = ' Login removed.'
+    messages.success(request, f'“{name}” has been permanently deleted.{login_note}{reader_note}')
     return redirect('members:employee_list')
 
 
@@ -360,7 +334,8 @@ def employee_create_login(request, pk):
         messages.success(
             request,
             f'Login created for {employee.name}. Email: {employee.email} · '
-            f'Password: {password} (hand to staff — no email sent).',
+            f'Password: {password} (no email sent). Login is off — use ⋮ → Activate login '
+            f'when they should sign in.',
         )
     except Exception as exc:  # noqa: BLE001
         messages.error(request, client_safe_error(exc, action='create this login'))
