@@ -95,6 +95,7 @@
             </a>
             {% endif %}
             {% can_new_member_sale request.user as can_add_member %}
+            {% can_renew_member_sale request.user as can_renew_sale %}
             {% if can_add_member %}
             <a href="{% url 'members:member_add' %}" class="btn btn-primary btn-sm" title="Add a new member">
                 <i class="fas fa-plus" aria-hidden="true"></i> Add New Member
@@ -402,7 +403,7 @@
                                         </a>
                                         {% endif %}
                                         {% endif %}
-                                        {% if page_type == 'renewal' or page_type == 'expired' %}
+                                        {% if can_renew_sale and page_type == 'renewal' or can_renew_sale and page_type == 'expired' %}
                                         <a href="{% url 'members:renew_member' member.pk %}" class="btn btn-sm btn-success" title="Renew membership" aria-label="Renew {{ member.name }}">
                                             <i class="fas fa-sync-alt" aria-hidden="true"></i> Renew
                                         </a>

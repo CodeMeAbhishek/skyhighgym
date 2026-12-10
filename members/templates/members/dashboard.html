@@ -880,7 +880,7 @@
 {% endif %}
 
 <!-- Add floating action button for adding new member -->
-{% has_permission request.user 'Member' 'add' as can_add_member_fab %}
+{% can_new_member_sale request.user as can_add_member_fab %}
 {% if can_add_member_fab %}
 <div class="position-fixed bottom-0 end-0 p-3" style="z-index: 5">
     <a href="{% url 'members:member_add' %}" class="btn btn-primary btn-lg rounded-circle shadow">
