@@ -50,11 +50,7 @@ def header_profile(request):
     if not user or not user.is_authenticated:
         return {}
 
-    from members.utils.owner_export import can_manage_gym_settings
-
-    # Owner review 2026-12-04: device-status chips are owner / settings-manager only.
-    if not can_manage_gym_settings(user):
-        return {'header_devices': []}
+    # Read-only status chips stay visible to all staff; Door access pages remain owner-only.
     try:
         from datetime import timedelta
 
