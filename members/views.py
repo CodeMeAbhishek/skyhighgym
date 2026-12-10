@@ -116,6 +116,7 @@ def _apply_member_photo_from_form(request, form, member):
 # Use FilterView for the list view
 class MemberListView(LoginRequiredMixin, FilterView):
     model = Member
+    queryset = Member.objects.all()
     template_name = 'members/member_list.html'
     context_object_name = 'members'
     paginate_by = 10
@@ -287,6 +288,7 @@ class MemberListView(LoginRequiredMixin, FilterView):
 
 class MemberDetailView(LoginRequiredMixin, DetailView):
     model = Member
+    queryset = Member.objects.all()
     template_name = 'members/member_detail.html'
     context_object_name = 'member'
     login_url = '/accounts/login/'  # Redirect to custom login page
@@ -661,8 +663,72 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
             or Decimal('0')
         )
         context['member_outstanding_dues'] = dues_total
+        context.update(_member_reg_identity_context(self.request, self.object))
         context.update(build_section_context(self.request, self.object, self.profile_section, context))
         return context
+
+
+def _member_reg_identity_context(request, member):
+    from members.forms_reg_reissue import MemberRegReissueForm
+    from members.models import MemberRegNoChangeLog
+    from members.utils.reg_no_reassign import can_change_member_reg_no
+    from members.utils.reg_no_series import REG_NO_SERIES_FORM_CHOICES, series_key_from_reg_no
+
+    series_key = series_key_from_reg_no(member.reg_no or '')
+    series_labels = dict(REG_NO_SERIES_FORM_CHOICES)
+    ctx = {
+        'member_reg_series_label': series_labels.get(series_key, series_key or '—'),
+        'can_change_member_reg_no': can_change_member_reg_no(request.user),
+        'reg_no_change_log': list(
+            MemberRegNoChangeLog.objects.filter(member=member)
+            .select_related('changed_by', 'payment')
+            .order_by('-changed_at')[:20]
+        ),
+        'reg_reissue_form': MemberRegReissueForm(),
+    }
+    if not ctx['can_change_member_reg_no']:
+        ctx['reg_reissue_form'] = None
+    return ctx
+
+
+@login_required
+@require_POST
+def member_reissue_reg_no(request, pk):
+    from django.core.exceptions import ValidationError
+
+    from members.forms_reg_reissue import MemberRegReissueForm
+    from members.utils.reg_no_reassign import can_change_member_reg_no, reissue_member_reg_no
+
+    if not can_change_member_reg_no(request.user):
+        raise PermissionDenied('You do not have permission to change registration numbers.')
+
+    member = get_object_or_404(Member.objects, pk=pk)
+    form = MemberRegReissueForm(request.POST)
+    referer = request.META.get('HTTP_REFERER') or reverse('members:member_detail', args=[pk])
+
+    if not form.is_valid():
+        messages.error(request, 'Could not reissue registration number. Check the form and try again.')
+        return redirect(referer)
+
+    try:
+        new_reg = reissue_member_reg_no(
+            member,
+            target_series=form.cleaned_data['reg_no_series'],
+            actor=request.user,
+            source='profile',
+            reason=form.cleaned_data.get('reason') or '',
+            request=request,
+        )
+    except ValidationError as exc:
+        messages.error(request, exc.messages[0] if getattr(exc, 'messages', None) else str(exc))
+        return redirect(referer)
+
+    messages.success(
+        request,
+        f'Registration number updated to {new_reg}. Door PIN (Client ID) is unchanged.',
+    )
+    return redirect(referer)
+
 
 def _apply_member_email_verification(request, member, *, previous_email=None):
     """Set email_verified flags from OTP session / email change."""
@@ -687,6 +753,7 @@ def _apply_member_email_verification(request, member, *, previous_email=None):
 
 class MemberUpdateView(LoginRequiredMixin, UpdateView):
     model = Member
+    queryset = Member.objects.all()
     form_class = MemberForm
     template_name = 'members/member_form.html'
     login_url = '/accounts/login/'  # Redirect to custom login page
@@ -997,6 +1064,7 @@ class MemberUpdateView(LoginRequiredMixin, UpdateView):
 
 class MemberDeleteView(LoginRequiredMixin, DeleteView):
     model = Member
+    queryset = Member.objects.all()
     template_name = 'members/member_confirm_delete.html'
     context_object_name = 'member'
     success_url = reverse_lazy('members:member_list')
@@ -1455,7 +1523,7 @@ def _dashboard_follow_up_rows(request, today, range_from=None, range_to=None):
 @require_POST
 def dashboard_renewal_followup_done(request, member_id):
     """GymOwl Follow Ups → Done for membership-renewal rows (session dismiss)."""
-    get_object_or_404(Member, pk=member_id)
+    get_object_or_404(Member.objects, pk=member_id)
     done = list(request.session.get('dash_renewal_fu_done') or [])
     if member_id not in done:
         done.append(member_id)
@@ -1591,7 +1659,7 @@ def send_single_reminder(request, pk):
     ):
         raise PermissionDenied("You do not have permission to send member reminders.")
 
-    member = get_object_or_404(Member, pk=pk)
+    member = get_object_or_404(Member.objects, pk=pk)
     recipient_email = (member.email or '').strip()
     admin_emails = get_admin_emails()
 
@@ -1691,7 +1759,7 @@ def send_whatsapp_reminder(request, pk):
     if not _whatsapp_staff_allowed(request.user):
         raise PermissionDenied('You do not have permission to send WhatsApp reminders.')
 
-    member = get_object_or_404(Member, pk=pk)
+    member = get_object_or_404(Member.objects, pk=pk)
     referer = request.META.get('HTTP_REFERER') or reverse('members:member_detail', args=[pk])
 
     if not whatsapp_api_ready():
@@ -1705,7 +1773,7 @@ def send_whatsapp_reminder(request, pk):
     membership = None
     membership_pk = request.POST.get('membership_pk') or request.GET.get('membership_pk')
     if membership_pk:
-        membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+        membership = get_object_or_404(MemberMembership.objects, pk=membership_pk, member=member)
 
     result = send_membership_reminder(member, membership=membership)
     if result.ok:
@@ -1740,7 +1808,7 @@ def send_whatsapp_birthday(request, pk):
     if not _whatsapp_staff_allowed(request.user):
         raise PermissionDenied('You do not have permission to send WhatsApp messages.')
 
-    member = get_object_or_404(Member, pk=pk)
+    member = get_object_or_404(Member.objects, pk=pk)
     referer = request.META.get('HTTP_REFERER') or reverse('members:member_list')
 
     if not whatsapp_api_ready():
@@ -1915,7 +1983,7 @@ def _payment_seed(payment):
 def edit_payment(request, pk, payment_pk):
     if not has_model_permission(request.user, 'PaymentHistory', 'change'):
         raise PermissionDenied("You do not have permission to edit payments.")
-    payment = get_object_or_404(PaymentHistory, pk=payment_pk, member_id=pk)
+    payment = get_object_or_404(PaymentHistory.objects, pk=payment_pk, member_id=pk)
     
     if request.method == 'POST':
         form = PaymentHistoryForm(request.POST, instance=payment, member=payment.member, is_adding=False, user=request.user)
@@ -2030,7 +2098,7 @@ def collect_member_dues(request, pk):
         pending_dues_qs,
     )
 
-    member = get_object_or_404(Member, pk=pk)
+    member = get_object_or_404(Member.objects, pk=pk)
 
     def _dues_next():
         next_url = (request.POST.get('next') or request.GET.get('next') or '').strip()
@@ -2241,7 +2309,7 @@ def collect_member_dues(request, pk):
 def add_payment(request, pk):
     if not has_model_permission(request.user, 'PaymentHistory', 'add'):
         raise PermissionDenied("You do not have permission to add payments.")
-    member = get_object_or_404(Member, pk=pk)
+    member = get_object_or_404(Member.objects, pk=pk)
     
     if request.method == 'POST':
         form = PaymentHistoryForm(request.POST, member=member, is_adding=True, user=request.user)
@@ -2392,8 +2460,8 @@ def delete_payment(request, pk, payment_pk):
     if not has_model_permission(request.user, 'PaymentHistory', 'delete'):
         raise PermissionDenied("You do not have permission to delete payments.")
     
-    member = get_object_or_404(Member, pk=pk)
-    payment = get_object_or_404(PaymentHistory, pk=payment_pk, member=member)
+    member = get_object_or_404(Member.objects, pk=pk)
+    payment = get_object_or_404(PaymentHistory.objects, pk=payment_pk, member=member)
     
     if request.method == 'POST':
         # Get all refunds linked to this payment
@@ -2470,7 +2538,7 @@ def delete_payment(request, pk, payment_pk):
 def add_refund(request, pk, payment_pk):
     if not has_model_permission(request.user, 'PaymentHistory', 'refund'):
         raise PermissionDenied("You do not have permission to refund payments.")
-    original = get_object_or_404(PaymentHistory, pk=payment_pk, member_id=pk)
+    original = get_object_or_404(PaymentHistory.objects, pk=payment_pk, member_id=pk)
     # All payments can now be refunded since we removed status field
 
     if request.method == 'POST':
@@ -2596,7 +2664,7 @@ def renew_member(request, pk):
     if not request:
         raise ValueError("The `request` object is missing. Ensure it is passed correctly.")
         
-    member = get_object_or_404(Member, pk=pk)
+    member = get_object_or_404(Member.objects, pk=pk)
     package_meta_json = _renewal_package_meta_json()
     today = timezone.now().date()
 
@@ -2614,6 +2682,8 @@ def renew_member(request, pk):
         elif getattr(form_obj, 'initial', None):
             selected_pkg = form_obj.initial.get('package')
         gp_qs = form_obj.fields['package'].queryset
+        from members.utils.reg_no_reassign import can_change_member_reg_no
+
         ctx = {
             'form': form_obj,
             'member': member,
@@ -2628,6 +2698,7 @@ def renew_member(request, pk):
             'gp_payment_field_names': renew_gp_payment_field_names(),
             'can_apply_discount': _can_apply_discount,
             'can_split': has_model_permission(request.user, 'PaymentHistory', 'split_payment'),
+            'can_change_member_reg_no': can_change_member_reg_no(request.user),
             'split_rows': [],
             'mode_extras_json': _mode_extras_json(),
         }
@@ -3030,7 +3101,19 @@ def renew_member(request, pk):
                                         )
                                     ],
                                 )
-                
+
+                from members.utils.reg_no_reassign import maybe_reissue_from_sale_form
+
+                _reissue_payment = locals().get('invoice_payment') or locals().get('pp_payment')
+                maybe_reissue_from_sale_form(
+                    member,
+                    cleaned_data=form.cleaned_data,
+                    actor=request.user,
+                    source='renew',
+                    payment=_reissue_payment,
+                    request=request,
+                )
+
                 # Expiry + payment-due schedules, then push to readers (no wait for manual push).
                 try:
                     from members.utils.device_access import sync_member_reader_after_sale
@@ -3548,6 +3631,7 @@ def download_excel_with_options(request):
                 include_payment_info_in_sheets=include_payment_info,
                 all_plans=True,
                 all_attendance=True,
+                include_hidden=True,
             )
             excel_buffer.seek(0)
         except Exception as e:
@@ -3588,8 +3672,8 @@ def edit_membership(request, pk, membership_pk):
     if not has_model_permission(request.user, 'MemberMembership', 'change'):
         raise PermissionDenied("You do not have permission to edit memberships.")
     
-    member = get_object_or_404(Member, pk=pk)
-    membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+    member = get_object_or_404(Member.objects, pk=pk)
+    membership = get_object_or_404(MemberMembership.objects, pk=membership_pk, member=member)
     
     if request.method == 'POST':
         form = EditMembershipForm(request.POST, instance=membership)
@@ -3772,8 +3856,8 @@ def convert_membership(request, pk, membership_pk):
     if not has_model_permission(request.user, 'MemberMembership', 'convert'):
         raise PermissionDenied("You do not have permission to convert memberships.")
     
-    member = get_object_or_404(Member, pk=pk)
-    membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+    member = get_object_or_404(Member.objects, pk=pk)
+    membership = get_object_or_404(MemberMembership.objects, pk=membership_pk, member=member)
     
     if request.method == 'POST':
         # Capture data before conversion
@@ -3862,8 +3946,8 @@ def transfer_membership(request, pk, membership_pk):
     if not gym_config_allows(request.user, 'allow_transfer_membership'):
         raise PermissionDenied("Membership transfers are disabled by your gym configuration.")
 
-    member = get_object_or_404(Member, pk=pk)
-    membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+    member = get_object_or_404(Member.objects, pk=pk)
+    membership = get_object_or_404(MemberMembership.objects, pk=membership_pk, member=member)
 
     # Check if already transferred
     if membership.transferred_to is not None:
@@ -4134,8 +4218,8 @@ def transfer_quick_add_member(request, pk, membership_pk):
             status=403,
         )
 
-    member = get_object_or_404(Member, pk=pk)
-    membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+    member = get_object_or_404(Member.objects, pk=pk)
+    membership = get_object_or_404(MemberMembership.objects, pk=membership_pk, member=member)
     if membership.transferred_to_id:
         return JsonResponse({'ok': False, 'error': 'This membership has already been transferred.'}, status=400)
 
@@ -4222,8 +4306,8 @@ def upgrade_membership(request, pk, membership_pk):
     )
     from members.utils.member_create import next_invoice_number
 
-    member = get_object_or_404(Member, pk=pk)
-    membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+    member = get_object_or_404(Member.objects, pk=pk)
+    membership = get_object_or_404(MemberMembership.objects, pk=membership_pk, member=member)
 
     if membership.transferred_to_id:
         messages.error(request, 'Transferred memberships cannot be upgraded.')
@@ -4352,6 +4436,18 @@ def upgrade_membership(request, pk, membership_pk):
             except Exception:
                 pass
 
+            from members.utils.reg_no_reassign import maybe_reissue_from_sale_form
+
+            maybe_reissue_from_sale_form(
+                member,
+                cleaned_data=form.cleaned_data,
+                actor=request.user,
+                source='upgrade',
+                payment=payment,
+                request=request,
+            )
+            member.refresh_from_db(fields=['reg_no'])
+
             log_audit(
                 model_name='MemberMembership',
                 object_id=membership.pk,
@@ -4437,6 +4533,8 @@ def upgrade_membership(request, pk, membership_pk):
         pkgs = [p for p in tab.get('packages') or [] if p.pk in allowed_ids]
         plan_tabs.append({**tab, 'packages': pkgs})
 
+    from members.utils.reg_no_reassign import can_change_member_reg_no
+
     return render(request, 'members/membership_upgrade_form.html', {
         'member': member,
         'membership': membership,
@@ -4445,6 +4543,7 @@ def upgrade_membership(request, pk, membership_pk):
         'paid_total': None,
         'can_apply_discount': has_model_permission(request.user, 'PaymentHistory', 'discount'),
         'can_split': has_model_permission(request.user, 'PaymentHistory', 'split_payment'),
+        'can_change_member_reg_no': can_change_member_reg_no(request.user),
         'package_meta_json': json.dumps(package_meta),
         'sale_copy': upgrade_sale_copy(),
         'plan_tabs': plan_tabs,
@@ -4465,8 +4564,8 @@ def addon_membership_days(request, pk, membership_pk):
     if not gym_config_allows(request.user, 'allow_addon_days'):
         raise PermissionDenied('Add-on days are disabled by your gym configuration.')
 
-    member = get_object_or_404(Member, pk=pk)
-    membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+    member = get_object_or_404(Member.objects, pk=pk)
+    membership = get_object_or_404(MemberMembership.objects, pk=membership_pk, member=member)
 
     if membership.transferred_to_id:
         messages.error(request, 'Transferred memberships cannot receive add-on days.')
@@ -4601,8 +4700,8 @@ def freeze_membership(request, pk, membership_pk):
     if not has_model_permission(request.user, 'MemberMembership', 'freeze'):
         raise PermissionDenied('You do not have permission to freeze memberships.')
 
-    member = get_object_or_404(Member, pk=pk)
-    membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+    member = get_object_or_404(Member.objects, pk=pk)
+    membership = get_object_or_404(MemberMembership.objects, pk=membership_pk, member=member)
     settings = MembershipSettings.load()
 
     from members.utils.gym_config import gym_config_allows
@@ -4723,8 +4822,8 @@ def unfreeze_membership(request, pk, membership_pk):
     if not has_model_permission(request.user, 'MemberMembership', 'freeze'):
         raise PermissionDenied('You do not have permission to unfreeze memberships.')
 
-    member = get_object_or_404(Member, pk=pk)
-    membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+    member = get_object_or_404(Member.objects, pk=pk)
+    membership = get_object_or_404(MemberMembership.objects, pk=membership_pk, member=member)
 
     if not membership.is_suspended and not membership.freeze_pending:
         messages.info(request, 'This membership is not frozen.')
@@ -5122,7 +5221,7 @@ def member_biometric(request, pk):
     if not has_model_permission(request.user, 'Member', 'view'):
         raise PermissionDenied('You do not have permission to view members.')
 
-    member = get_object_or_404(Member, pk=pk)
+    member = get_object_or_404(Member.objects, pk=pk)
     can_change = has_model_permission(request.user, 'Member', 'change') or request.user.is_superuser
 
     _action_labels = {
@@ -5241,8 +5340,8 @@ def delete_membership(request, pk, membership_pk):
     if not gym_config_allows(request.user, 'allow_delete_membership'):
         raise PermissionDenied("Membership deletion is disabled by your gym configuration.")
     
-    member = get_object_or_404(Member, pk=pk)
-    membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+    member = get_object_or_404(Member.objects, pk=pk)
+    membership = get_object_or_404(MemberMembership.objects, pk=membership_pk, member=member)
     
     if request.method == 'POST':
         # Get all related payment records linked to this membership
@@ -5606,8 +5705,8 @@ def member_id_card(request, pk, membership_pk):
     if not has_model_permission(request.user, 'Member', 'view'):
         raise PermissionDenied('You do not have permission to view ID cards.')
 
-    member = get_object_or_404(Member, pk=pk)
-    membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+    member = get_object_or_404(Member.objects, pk=pk)
+    membership = get_object_or_404(MemberMembership.objects, pk=membership_pk, member=member)
     ctx = _build_id_card_context(member, membership)
     ctx['auto_print'] = False
     log_activity(
@@ -5625,8 +5724,8 @@ def member_id_card_print(request, pk, membership_pk):
     if not has_model_permission(request.user, 'Member', 'view'):
         raise PermissionDenied('You do not have permission to print ID cards.')
 
-    member = get_object_or_404(Member, pk=pk)
-    membership = get_object_or_404(MemberMembership, pk=membership_pk, member=member)
+    member = get_object_or_404(Member.objects, pk=pk)
+    membership = get_object_or_404(MemberMembership.objects, pk=membership_pk, member=member)
     ctx = _build_id_card_context(member, membership)
     ctx['auto_print'] = True
     log_activity(
@@ -6264,7 +6363,7 @@ def send_invoice_email(request, pk, payment_pk):
         MEMBER_RULES_ATTACHMENT_NAME,
     )
 
-    payment = get_object_or_404(PaymentHistory, pk=payment_pk, member_id=pk)
+    payment = get_object_or_404(PaymentHistory.objects, pk=payment_pk, member_id=pk)
     member = payment.member
 
     if not member.email:
@@ -6403,7 +6502,7 @@ def send_invoice_whatsapp(request, pk, payment_pk):
     from members.utils.invoice_pdf import invoice_html_to_pdf
     from members.utils.whatsapp import send_invoice_whatsapp as send_wa_invoice, whatsapp_api_ready
 
-    payment = get_object_or_404(PaymentHistory, pk=payment_pk, member_id=pk)
+    payment = get_object_or_404(PaymentHistory.objects, pk=payment_pk, member_id=pk)
     member = payment.member
     redirect_to = reverse('members:generate_invoice', args=[pk, payment_pk])
     if _invoice_balance_mode(request) == 'current':
@@ -6505,7 +6604,7 @@ def _member_plan_generate_for_kind(request, pk, *, kind: str):
     if kind not in (MemberPlan.KIND_WORKOUT, MemberPlan.KIND_DIET):
         kind = MemberPlan.KIND_WORKOUT
 
-    member = get_object_or_404(Member, pk=pk)
+    member = get_object_or_404(Member.objects, pk=pk)
     can_generate = has_model_permission(request.user, 'MemberPlan', 'generate')
     # GymOWl Diet Plan.assign / workout assign maps to MemberPlan.change
     can_assign = has_model_permission(request.user, 'MemberPlan', 'change')
@@ -6656,7 +6755,7 @@ def member_plan_detail(request, pk, plan_pk):
     if not has_model_permission(request.user, 'MemberPlan', 'view'):
         raise PermissionDenied('You do not have permission to view member plans.')
 
-    member = get_object_or_404(Member, pk=pk)
+    member = get_object_or_404(Member.objects, pk=pk)
     plan = get_object_or_404(MemberPlan, pk=plan_pk, member_id=pk)
     health = plan.health_targets or {}
     gym = brand_context()
@@ -6719,7 +6818,7 @@ def member_plan_pdf(request, pk, plan_pk):
 
     from members.utils.plan_export import plan_pdf_filename
 
-    member = get_object_or_404(Member, pk=pk)
+    member = get_object_or_404(Member.objects, pk=pk)
     plan = get_object_or_404(MemberPlan, pk=plan_pk, member_id=pk)
     try:
         pdf_bytes = _render_plan_pdf_bytes(request, member, plan)
@@ -6766,7 +6865,7 @@ def member_plan_docx(request, pk, plan_pk):
     from members.utils.plan_export import build_plan_docx_bytes, plan_docx_filename
     from gym_manager.brand import brand_context
 
-    member = get_object_or_404(Member, pk=pk)
+    member = get_object_or_404(Member.objects, pk=pk)
     plan = get_object_or_404(MemberPlan, pk=plan_pk, member_id=pk)
     gym = brand_context()
     try:
@@ -6822,7 +6921,7 @@ def member_plan_email(request, pk, plan_pk):
     from members.utils.plan_export import plan_pdf_filename
     from gym_manager.brand import brand_context
 
-    member = get_object_or_404(Member, pk=pk)
+    member = get_object_or_404(Member.objects, pk=pk)
     plan = get_object_or_404(MemberPlan, pk=plan_pk, member_id=pk)
 
     if request.method != 'POST':

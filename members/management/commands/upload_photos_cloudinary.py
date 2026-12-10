@@ -42,7 +42,7 @@ class Command(BaseCommand):
             ))
             return
 
-        qs = Member.objects.exclude(photo='').exclude(photo=None)
+        qs = Member.all_objects.exclude(photo='').exclude(photo=None)
         if not force:
             qs = qs.filter(photo_cloudinary_id='')
 

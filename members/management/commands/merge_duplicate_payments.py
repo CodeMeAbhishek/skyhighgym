@@ -7,14 +7,14 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         # Find all duplicate payment records
-        duplicates = PaymentHistory.objects.values('member_id', 'payment_date').annotate(
+        duplicates = PaymentHistory.all_objects.values('member_id', 'payment_date').annotate(
             count=Count('id')
         ).filter(count__gt=1)
 
         total_merged = 0
         for duplicate in duplicates:
             # Get all payments for this member and date
-            payments = PaymentHistory.objects.filter(
+            payments = PaymentHistory.all_objects.filter(
                 member_id=duplicate['member_id'],
                 payment_date=duplicate['payment_date']
             ).order_by('id')

@@ -33,7 +33,7 @@ class Command(BaseCommand):
 
         ledger = ledger_counts()
         invs = list(
-            PaymentHistory.objects.exclude(invoice_number='')
+            PaymentHistory.all_objects.exclude(invoice_number='')
             .values_list('invoice_number', flat=True)
         )
         dup_inv = len(invs) - len(set(invs))

@@ -191,7 +191,7 @@ def create_member_from_cleaned_data(
 
         trainer = cleaned.get('trainer')
         if selected_program == 'GP':
-            MemberMembership.objects.create(
+            MemberMembership.all_objects.create(
                 member=member,
                 package=package if package and package.program_type == 'GP' else package,
                 membership_type='Gym',
@@ -218,7 +218,7 @@ def create_member_from_cleaned_data(
                     )
                 )
         else:
-            pp_membership = MemberMembership.objects.create(
+            pp_membership = MemberMembership.all_objects.create(
                 member=member,
                 package=package,
                 membership_type='Personal Programme',
@@ -266,7 +266,7 @@ def create_member_from_cleaned_data(
             )
             if not is_valid:
                 raise ValueError(error_message)
-            pp_membership = MemberMembership.objects.create(
+            pp_membership = MemberMembership.all_objects.create(
                 member=member,
                 package=pp_package,
                 membership_type='Personal Programme',
@@ -432,7 +432,7 @@ def create_member_from_cleaned_data(
     # auto_enroll_new_members is on (no wait for Biometric → Push to reader).
     _first_membership = member.memberships.order_by('-start_date', '-pk').first()
     _sale_payment = (
-        PaymentHistory.objects.filter(member=member, refers_to__isnull=True)
+        PaymentHistory.all_objects.filter(member=member, refers_to__isnull=True)
         .order_by('-pk')
         .first()
     )
@@ -468,7 +468,7 @@ def create_member_from_cleaned_data(
     )
 
     payment = (
-        PaymentHistory.objects.filter(member=member, refers_to__isnull=True)
+        PaymentHistory.all_objects.filter(member=member, refers_to__isnull=True)
         .order_by('-pk')
         .first()
     )

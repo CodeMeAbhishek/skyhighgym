@@ -100,12 +100,12 @@ def find_member_by_pin(pin: str) -> Optional[Member]:
         return mapping.member
 
     for candidate in phone_lookup_candidates(pin):
-        member = Member.objects.filter(client_id=candidate).first()
+        member = Member.all_objects.filter(client_id=candidate).first()
         if member:
             return member
 
     for candidate in phone_lookup_candidates(pin):
-        member = Member.objects.filter(phone=candidate).first()
+        member = Member.all_objects.filter(phone=candidate).first()
         if member:
             return member
     return None
@@ -133,7 +133,7 @@ def member_has_active_membership(member: Member, on_date) -> bool:
     or the profile shows “No active membership today” while an Active row exists.
     Readers / Unblock UI own door access badges.
     """
-    return MemberMembership.objects.filter(
+    return MemberMembership.all_objects.filter(
         member=member,
         start_date__lte=on_date,
         end_date__gte=on_date,
@@ -144,7 +144,7 @@ def member_has_active_membership(member: Member, on_date) -> bool:
 
 def member_has_frozen_membership(member: Member, on_date) -> bool:
     """True if a covering membership is frozen on on_date (entry paused)."""
-    return MemberMembership.objects.filter(
+    return MemberMembership.all_objects.filter(
         member=member,
         start_date__lte=on_date,
         end_date__gte=on_date,
@@ -164,7 +164,7 @@ def member_should_skip_expiry_block(member: Member, on_date, *, grace_days: int 
     from datetime import timedelta
 
     cutoff = on_date - timedelta(days=int(grace_days or 0))
-    return MemberMembership.objects.filter(
+    return MemberMembership.all_objects.filter(
         member=member,
         transferred_to__isnull=True,
         end_date__gte=cutoff,
@@ -240,7 +240,7 @@ def ingest_punch(
         if existing_by_source:
             punch = getattr(existing_by_source, 'punch_log', None)
             if punch is None:
-                punch = PunchLog.objects.filter(source_event_id=source_id).first()
+                punch = PunchLog.all_objects.filter(source_event_id=source_id).first()
             return _duplicate_result(punch)
 
     existing_by_hash = (
@@ -251,12 +251,12 @@ def ingest_punch(
     if existing_by_hash:
         punch = getattr(existing_by_hash, 'punch_log', None)
         if punch is None:
-            punch = PunchLog.objects.filter(
+            punch = PunchLog.all_objects.filter(
                 device_sn=sn, pin=pin_s, punched_at=when
             ).first()
         return _duplicate_result(punch)
 
-    existing = PunchLog.objects.filter(
+    existing = PunchLog.all_objects.filter(
         device_sn=sn,
         pin=pin_s,
         punched_at=when,
@@ -266,7 +266,7 @@ def ingest_punch(
 
     window_start = when - timedelta(seconds=DEDUP_SECONDS)
     near = (
-        PunchLog.objects.filter(
+        PunchLog.all_objects.filter(
             device_sn=sn,
             pin=pin_s,
             punched_at__gte=window_start,
@@ -307,12 +307,12 @@ def ingest_punch(
             raced = AttendanceIngestEvent.objects.filter(source_event_id=source_id).first()
         punch = None
         if raced:
-            punch = getattr(raced, 'punch_log', None) or PunchLog.objects.filter(
+            punch = getattr(raced, 'punch_log', None) or PunchLog.all_objects.filter(
                 device_sn=sn, pin=pin_s, punched_at=when
             ).first()
         return _duplicate_result(punch)
 
-    punch = PunchLog.objects.create(
+    punch = PunchLog.all_objects.create(
         device_sn=sn,
         pin=pin_s,
         punched_at=when,
@@ -328,7 +328,7 @@ def ingest_punch(
     if member:
         day = timezone.localtime(when, _app_tz()).date()
         membership_active = member_has_active_membership(member, day)
-        AttendanceRecord.objects.update_or_create(
+        AttendanceRecord.all_objects.update_or_create(
             member=member,
             date=day,
             defaults={
@@ -382,7 +382,7 @@ def link_punch_to_member(punch: PunchLog, member: Member) -> PunchLog:
         )
     day = timezone.localtime(punch.punched_at, _app_tz()).date()
     active = member_has_active_membership(member, day)
-    AttendanceRecord.objects.update_or_create(
+    AttendanceRecord.all_objects.update_or_create(
         member=member,
         date=day,
         defaults={

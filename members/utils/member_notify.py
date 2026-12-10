@@ -417,7 +417,7 @@ def _run_notify_after_sale_job(
     try:
         from members.models import Member, MemberMembership, PaymentHistory
 
-        member = Member.objects.filter(pk=member_id).first()
+        member = Member.all_objects.filter(pk=member_id).first()
         if not member:
             _record_notify(
                 channel='email',
@@ -430,11 +430,11 @@ def _run_notify_after_sale_job(
             )
             return
         membership = (
-            MemberMembership.objects.filter(pk=membership_id).first()
+            MemberMembership.all_objects.filter(pk=membership_id).first()
             if membership_id
             else None
         )
-        payment = PaymentHistory.objects.filter(pk=payment_id).first() if payment_id else None
+        payment = PaymentHistory.all_objects.filter(pk=payment_id).first() if payment_id else None
         notify_after_sale(
             member,
             kind=kind,
@@ -551,7 +551,7 @@ def run_due_sms(*, days_before: int | tuple[int, ...] | list[int] | None = None)
     for days in offsets:
         target = today + timedelta(days=days)
         qs = (
-            MemberMembership.objects.filter(end_date=target)
+            MemberMembership.all_objects.filter(end_date=target)
             .exclude(status=MemberMembership.STATUS_TRANSFERRED)
             .select_related('member', 'package')
         )
@@ -624,7 +624,7 @@ def run_birthday_sms() -> dict[str, int]:
     already = MemberSmsLog.objects.filter(
         kind=KIND_BIRTHDAY, ref_key=str(year)
     ).values_list('member_id', flat=True)
-    qs = Member.objects.filter(dob_q)
+    qs = Member.all_objects.filter(dob_q)
     if sms_ok:
         qs = qs.exclude(Q(phone__isnull=True) | Q(phone='')).exclude(pk__in=already)
 

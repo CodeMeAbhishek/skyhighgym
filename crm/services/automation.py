@@ -18,7 +18,7 @@ def pick_auto_assignee():
         return None
     open_filter = Q(status__is_final=False) | Q(converted_to_member__isnull=True)
     ranked = (
-        Lead.objects.filter(assigned_to__in=users)
+        Lead.all_objects.filter(assigned_to__in=users)
         .filter(open_filter)
         .exclude(status__name__iexact='Converted')
         .exclude(status__name__iexact='Lost')

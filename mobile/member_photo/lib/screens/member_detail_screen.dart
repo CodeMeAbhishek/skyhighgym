@@ -57,6 +57,13 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       });
     } on ApiException catch (e) {
       if (!mounted) return;
+      if (e.statusCode == 404) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Member not available.')),
+        );
+        Navigator.of(context).pop();
+        return;
+      }
       setState(() {
         _error = e.message;
         _loading = false;

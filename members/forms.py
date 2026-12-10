@@ -2,6 +2,8 @@ from datetime import date
 from decimal import Decimal
 
 from django import forms
+from members.utils.reg_no_series import REG_NO_SERIES_FORM_CHOICES
+
 from .models import (
     Member,
     PaymentHistory,
@@ -151,16 +153,7 @@ def payment_extra_fields(user=None):
 
 
 class MemberForm(forms.ModelForm):
-    # Registration number series selection
-    REG_NO_SERIES_CHOICES = [
-        ('NUM', 'Numeric Series (e.g., 1, 2, 3...)'),
-        ('A', 'A Series (e.g., A1, A2, A3...)'),
-        ('B', 'B Series (e.g., B1, B2, B3...)'),
-        ('C', 'C Series (e.g., C1, C2, C3...)'),
-        ('D', 'D Series (e.g., D1, D2, D3...)'),
-        ('E', 'E Series (e.g., E1, E2, E3...)'),
-        ('UQ', 'UQ Series (e.g., UQ-1, UQ-2, UQ-3...)'),
-    ]
+    REG_NO_SERIES_CHOICES = REG_NO_SERIES_FORM_CHOICES
     reg_no_series = forms.ChoiceField(
         label='Registration Number Series',
         choices=REG_NO_SERIES_CHOICES,
@@ -428,7 +421,7 @@ class MemberForm(forms.ModelForm):
         except ValueError as exc:
             raise forms.ValidationError(str(exc)) from exc
         if phone:
-            qs = Member.objects.filter(phone=phone)
+            qs = Member.all_objects.filter(phone=phone)
             if self.instance and self.instance.pk:
                 qs = qs.exclude(pk=self.instance.pk)
             if qs.exists():
@@ -1038,6 +1031,8 @@ class RenewalForm(forms.Form):
                 _attrs.pop('min', None)
             else:
                 _attrs['min'] = _today_str
+        from members.forms_reg_reissue import attach_reg_reissue_fields
+        attach_reg_reissue_fields(self, user=user)
 
     def clean(self):
         cleaned_data = super().clean()
@@ -1185,6 +1180,9 @@ class RenewalForm(forms.Form):
                 if floor_msg:
                     self.add_error('discount_amount', floor_msg)
 
+        from members.forms_reg_reissue import validate_reg_reissue
+        if self.user:
+            validate_reg_reissue(self, cleaned_data, user=self.user)
         return cleaned_data
 
 class MembershipRenewalForm(forms.Form):
@@ -1701,6 +1699,8 @@ class UpgradeMembershipForm(forms.Form):
                     (first.rack_rate or Decimal('0')) - (credit or Decimal('0')),
                 )
                 self.fields['amount_paid'].initial = due
+        from members.forms_reg_reissue import attach_reg_reissue_fields
+        attach_reg_reissue_fields(self, user=user)
 
     def clean_package(self):
         package = self.cleaned_data.get('package')
@@ -1756,6 +1756,9 @@ class UpgradeMembershipForm(forms.Form):
             )
             if floor_msg:
                 self.add_error('discount_amount', floor_msg)
+        from members.forms_reg_reissue import validate_reg_reissue
+        if self.user:
+            validate_reg_reissue(self, cleaned, user=self.user)
         return cleaned
 
 
@@ -1860,7 +1863,7 @@ class TransferQuickMemberForm(forms.Form):
             raise forms.ValidationError(str(exc) or 'Enter a valid mobile number.') from exc
         if not phone:
             raise forms.ValidationError('Mobile number is required.')
-        if Member.objects.filter(phone=phone).exists():
+        if Member.all_objects.filter(phone=phone).exists():
             raise forms.ValidationError(
                 'This phone is already used by another member. Search Transfer To instead.'
             )
@@ -2309,7 +2312,7 @@ class MemberRegistrationPersonalForm(forms.Form):
             raise forms.ValidationError(str(exc)) from exc
         if not phone:
             raise forms.ValidationError('Mobile number is required.')
-        if Member.objects.filter(phone=phone).exists():
+        if Member.all_objects.filter(phone=phone).exists():
             raise forms.ValidationError('This phone number is already used by another member.')
         return phone
 

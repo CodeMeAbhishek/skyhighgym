@@ -449,7 +449,7 @@ def sync_member_reader_after_sale(
     period = membership
     if period is None:
         period = (
-            MemberMembership.objects.filter(member=member)
+            MemberMembership.all_objects.filter(member=member)
             .order_by('-start_date', '-pk')
             .first()
         )

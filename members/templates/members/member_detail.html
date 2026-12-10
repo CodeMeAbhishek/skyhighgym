@@ -609,6 +609,7 @@
             <section class="card member-profile-main-card" aria-labelledby="profileSectionTitle">
                 <div class="card-body">
                     {% include 'members/profile/_header.html' %}
+                    {% include 'members/_member_reg_identity.html' %}
                     {% if profile_section == 'memberships' %}
                         {% include 'members/_member_detail_memberships_pane.html' %}
                     {% elif profile_section == 'follow-ups' %}

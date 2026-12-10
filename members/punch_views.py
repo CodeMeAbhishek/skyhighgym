@@ -34,13 +34,13 @@ def unmapped_punches(request):
         if not can_mark:
             raise PermissionDenied('You do not have permission to map punches.')
         punch_id = request.POST.get('punch_id')
-        punch = get_object_or_404(PunchLog, pk=punch_id, member__isnull=True)
+        punch = get_object_or_404(PunchLog.objects, pk=punch_id, member__isnull=True)
         action = (request.POST.get('action') or '').strip()
         device = upsert_device_from_sn(punch.device_sn) if punch.device_sn else None
 
         if action == 'link_member':
             member_id = request.POST.get('member_id')
-            member = get_object_or_404(Member, pk=member_id)
+            member = get_object_or_404(Member.objects, pk=member_id)
             try:
                 pin = terminal_pin(punch.pin) or str(punch.pin).strip()
             except ValueError:
@@ -61,7 +61,7 @@ def unmapped_punches(request):
             )
         elif action == 'set_phone_and_link':
             member_id = request.POST.get('member_id')
-            member = get_object_or_404(Member, pk=member_id)
+            member = get_object_or_404(Member.objects, pk=member_id)
             try:
                 phone = normalize_member_phone(request.POST.get('phone') or punch.pin)
             except ValueError as exc:
@@ -70,7 +70,7 @@ def unmapped_punches(request):
             if not phone:
                 messages.error(request, 'Phone is required.')
                 return redirect('members:unmapped_punches')
-            clash = Member.objects.filter(phone=phone).exclude(pk=member.pk).first()
+            clash = Member.all_objects.filter(phone=phone).exclude(pk=member.pk).first()
             if clash:
                 messages.error(
                     request,

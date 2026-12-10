@@ -34,7 +34,7 @@ class Command(BaseCommand):
 
         live = device_commands_live()
         members_qs = (
-            Member.objects.filter(is_device_blocked=False, phone__isnull=False)
+            Member.all_objects.filter(is_device_blocked=False, phone__isnull=False)
             .exclude(phone='')
         )
 

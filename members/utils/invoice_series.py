@@ -52,7 +52,7 @@ def _seed_from_existing_payments(fy: str) -> int:
     latest = 0
     pattern = re.compile(rf'^[^/\s]+/{re.escape(fy)}/(\d+)$')
     qs = (
-        PaymentHistory.objects.exclude(invoice_number='')
+        PaymentHistory.all_objects.exclude(invoice_number='')
         .exclude(invoice_number__isnull=True)
         .values_list('invoice_number', flat=True)
     )
@@ -127,7 +127,7 @@ def allocate_invoice_number(
         number = int(series.next_number)
         series.next_number = number + 1
         candidate = format_fy_invoice_number(series.prefix, fy, number)
-        if not PaymentHistory.objects.filter(invoice_number=candidate).exists():
+        if not PaymentHistory.all_objects.filter(invoice_number=candidate).exists():
             series.save(update_fields=['prefix', 'next_number', 'updated_at'])
             return candidate
         # Collision: bump and continue under the same row lock.

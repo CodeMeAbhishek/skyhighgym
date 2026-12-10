@@ -28,7 +28,7 @@ def _next_reg_no() -> str:
     from django.db.models import IntegerField
     from django.db.models.functions import Cast
 
-    numeric = Member.objects.filter(reg_no__regex=r'^[0-9]+$')
+    numeric = Member.all_objects.filter(reg_no__regex=r'^[0-9]+$')
     if numeric.exists():
         highest = (
             numeric.annotate(n=Cast('reg_no', IntegerField()))
@@ -38,7 +38,7 @@ def _next_reg_no() -> str:
         n = int(highest.reg_no) + 1
     else:
         n = 1
-    while Member.objects.filter(reg_no=str(n)).exists():
+    while Member.all_objects.filter(reg_no=str(n)).exists():
         n += 1
     return str(n)
 
@@ -75,7 +75,7 @@ class Command(BaseCommand):
         from django.db.models.functions import TruncDate
 
         ranked = list(
-            PunchLog.objects.filter(punched_at__gte=punched_since)
+            PunchLog.all_objects.filter(punched_at__gte=punched_since)
             .exclude(pin='')
             .values('pin')
             .annotate(
@@ -102,7 +102,7 @@ class Command(BaseCommand):
                 phone_e164 = normalize_member_phone(pin)
             except ValueError:
                 continue
-            member = Member.objects.filter(phone=phone_e164).first()
+            member = Member.all_objects.filter(phone=phone_e164).first()
             if member:
                 if not (member.name or '').strip() or member.name.startswith('Member '):
                     # keep Pratik / human names; refresh generic labels
@@ -112,7 +112,7 @@ class Command(BaseCommand):
                 updated += 1
             else:
                 name = f'Member {pin[-4:]}'
-                member = Member.objects.create(
+                member = Member.all_objects.create(
                     reg_no=_next_reg_no(),
                     name=name,
                     phone=phone_e164,
@@ -126,7 +126,7 @@ class Command(BaseCommand):
             )
 
             # Ensure a covering GP membership so attendance desk lists them
-            has_cover = MemberMembership.objects.filter(
+            has_cover = MemberMembership.all_objects.filter(
                 member=member,
                 membership_type='Gym',
                 program_type='GP',
@@ -135,7 +135,7 @@ class Command(BaseCommand):
                 transferred_to__isnull=True,
             ).exists()
             if not has_cover:
-                MemberMembership.objects.create(
+                MemberMembership.all_objects.create(
                     member=member,
                     membership_type='Gym',
                     plan='Monthly',
@@ -146,11 +146,11 @@ class Command(BaseCommand):
                 )
 
             # Link punches
-            PunchLog.objects.filter(pin=pin).update(member=member)
+            PunchLog.all_objects.filter(pin=pin).update(member=member)
 
             present_days = set()
             start_dt = timezone.make_aware(datetime.combine(window_start, time.min))
-            for dt in PunchLog.objects.filter(
+            for dt in PunchLog.all_objects.filter(
                 member=member,
                 punched_at__gte=start_dt,
             ).values_list('punched_at', flat=True):
@@ -161,7 +161,7 @@ class Command(BaseCommand):
             d = window_start
             while d <= today:
                 if d in present_days:
-                    AttendanceRecord.objects.update_or_create(
+                    AttendanceRecord.all_objects.update_or_create(
                         member=member,
                         date=d,
                         defaults={
@@ -171,7 +171,7 @@ class Command(BaseCommand):
                         },
                     )
                 else:
-                    AttendanceRecord.objects.update_or_create(
+                    AttendanceRecord.all_objects.update_or_create(
                         member=member,
                         date=d,
                         defaults={

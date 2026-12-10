@@ -105,10 +105,10 @@ def ledger_counts() -> dict[str, int]:
     from crm.models import Lead, LeadFollowUp
 
     return {
-        'members': Member.objects.count(),
-        'payments': PaymentHistory.objects.count(),
+        'members': Member.all_objects.count(),
+        'payments': PaymentHistory.all_objects.count(),
         'packages': MembershipPackage.objects.count(),
-        'leads': Lead.objects.count(),
+        'leads': Lead.all_objects.count(),
         'follow_ups': LeadFollowUp.objects.count(),
         'users': User.objects.count(),
     }

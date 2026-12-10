@@ -175,7 +175,7 @@ class Command(BaseCommand):
                     stats['skipped'] += 1
                     continue
                 try:
-                    mm = MemberMembership.objects.select_related('member').get(pk=mm_pk)
+                    mm = MemberMembership.all_objects.select_related('member').get(pk=mm_pk)
                 except MemberMembership.DoesNotExist:
                     stats['skipped'] += 1
                     continue
@@ -256,7 +256,7 @@ class Command(BaseCommand):
                     stats['skipped'] += 1
                     continue
                 try:
-                    pay = PaymentHistory.objects.get(pk=pay_pk)
+                    pay = PaymentHistory.all_objects.get(pk=pay_pk)
                 except PaymentHistory.DoesNotExist:
                     stats['skipped'] += 1
                     continue

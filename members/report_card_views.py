@@ -95,6 +95,7 @@ def report_card_list(request):
 
     qs = (
         MemberReportCard.objects.select_related('member', 'created_by')
+        .exclude(member__is_hidden=True)
         .filter(recorded_on__gte=date_from, recorded_on__lte=date_to)
         .order_by('-recorded_on', '-pk')
     )
@@ -141,7 +142,7 @@ def member_report_card_list(request, pk):
     if not _can_view(request.user):
         raise PermissionDenied('You do not have permission to view report cards.')
 
-    member = get_object_or_404(Member, pk=pk)
+    member = get_object_or_404(Member.objects, pk=pk)
     qs = (
         MemberReportCard.objects.filter(member=member)
         .select_related('created_by')
@@ -179,7 +180,7 @@ def report_card_add(request, pk=None):
     if not _can_add(request.user):
         raise PermissionDenied('You do not have permission to add report cards.')
 
-    member_fixed = get_object_or_404(Member, pk=pk) if pk else None
+    member_fixed = get_object_or_404(Member.objects, pk=pk) if pk else None
     form = MemberReportCardForm(
         request.POST or None,
         member_fixed=member_fixed,
@@ -212,7 +213,7 @@ def report_card_edit(request, card_pk):
     if not _can_change(request.user):
         raise PermissionDenied('You do not have permission to edit report cards.')
 
-    card = get_object_or_404(MemberReportCard.objects.select_related('member'), pk=card_pk)
+    card = get_object_or_404(MemberReportCard.objects.select_related('member').exclude(member__is_hidden=True), pk=card_pk)
     form = MemberReportCardForm(
         request.POST or None,
         instance=card,
@@ -245,7 +246,7 @@ def report_card_detail(request, card_pk):
     if not _can_view(request.user):
         raise PermissionDenied('You do not have permission to view report cards.')
 
-    card = get_object_or_404(MemberReportCard.objects.select_related('member', 'created_by'), pk=card_pk)
+    card = get_object_or_404(MemberReportCard.objects.select_related('member', 'created_by').exclude(member__is_hidden=True), pk=card_pk)
     previous = card.previous_card()
     return render(
         request,
@@ -268,7 +269,7 @@ def report_card_delete(request, card_pk):
     if not _can_delete(request.user):
         raise PermissionDenied('You do not have permission to delete report cards.')
 
-    card = get_object_or_404(MemberReportCard.objects.select_related('member'), pk=card_pk)
+    card = get_object_or_404(MemberReportCard.objects.select_related('member').exclude(member__is_hidden=True), pk=card_pk)
     member_id = card.member_id
     if request.method == 'POST':
         member_name = card.member.name

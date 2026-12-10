@@ -334,7 +334,7 @@ def is_renewal_invoice(member, payment) -> bool:
     from members.models import PaymentHistory
 
     return (
-        PaymentHistory.objects.filter(member=member, refers_to__isnull=True)
+        PaymentHistory.all_objects.filter(member=member, refers_to__isnull=True)
         .exclude(pk=payment.pk)
         .exists()
     )

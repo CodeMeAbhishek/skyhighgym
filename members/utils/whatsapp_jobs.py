@@ -96,7 +96,7 @@ def run_expiry_reminders(*, gym_only: bool = False) -> dict[str, int]:
     today = timezone.localdate()
     # Memberships that could fall in any catch-up window (end_date from today-2 .. today+30)
     qs = (
-        MemberMembership.objects.filter(
+        MemberMembership.all_objects.filter(
             end_date__gte=today - timedelta(days=2),
             end_date__lte=today + timedelta(days=30),
         )
@@ -172,7 +172,7 @@ def run_birthday_wishes() -> dict[str, int]:
         dob_q = dob_q | Q(dob__month=2, dob__day=29)
 
     qs = (
-        Member.objects.filter(dob_q)
+        Member.all_objects.filter(dob_q)
         .exclude(Q(phone__isnull=True) | Q(phone=''))
         .exclude(whatsapp_birthdays__year=year)
     )

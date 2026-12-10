@@ -19,7 +19,7 @@ def get_active_memberships_for_referral(member):
     """
     today = timezone.now().date()
     return list(
-        MemberMembership.objects.filter(
+        MemberMembership.all_objects.filter(
             member=member,
             program_type__in=['GP', 'PP'],
             start_date__lte=today,
@@ -45,7 +45,7 @@ def referred_member_qualifies_for_bonus(referred_member) -> tuple[bool, str]:
     Returns (qualifies, detail_note).
     """
     memberships = list(
-        MemberMembership.objects.filter(
+        MemberMembership.all_objects.filter(
             member=referred_member,
             program_type__in=['GP', 'PP'],
             transferred_to__isnull=True,

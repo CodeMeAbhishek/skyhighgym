@@ -157,7 +157,7 @@ class Command(BaseCommand):
         return cursor.fetchone() is not None
 
     def _get_member(self, reg_no, name, phone):
-        member, created = Member.objects.get_or_create(reg_no=str(reg_no))
+        member, created = Member.all_objects.get_or_create(reg_no=str(reg_no))
         if name and (not member.name or member.name != name):
             member.name = name
         if phone and (not member.phone or member.phone != phone):
@@ -238,7 +238,7 @@ class Command(BaseCommand):
                 },
             )
 
-            membership = MemberMembership.objects.create(
+            membership = MemberMembership.all_objects.create(
                 member=member,
                 membership_type="Gym",
                 plan=plan_value,
@@ -262,7 +262,7 @@ class Command(BaseCommand):
                         "rem_amount_raw": rem_raw,
                     },
                 )
-                PaymentHistory.objects.create(
+                PaymentHistory.all_objects.create(
                     member=member,
                     period=membership if pay_dt else None,
                     payment_date=pay_dt,
@@ -300,7 +300,7 @@ class Command(BaseCommand):
                 },
             )
 
-            MemberMembership.objects.create(
+            MemberMembership.all_objects.create(
                 member=member,
                 membership_type="Gym",
                 plan=plan_value,

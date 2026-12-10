@@ -183,6 +183,7 @@ def class_detail(request, pk):
     )
     roster = (
         obj.bookings.exclude(status=ClassBooking.STATUS_CANCELLED)
+        .exclude(member__is_hidden=True)
         .select_related('member')
         .order_by('status', 'booked_at')
     )
@@ -300,6 +301,7 @@ def booking_list(request):
         raise PermissionDenied
     qs = (
         ClassBooking.objects.exclude(status=ClassBooking.STATUS_CANCELLED)
+        .exclude(member__is_hidden=True)
         .select_related('member', 'group_class', 'group_class__instructor')
         .order_by('group_class__session_date', 'group_class__start_time')
     )

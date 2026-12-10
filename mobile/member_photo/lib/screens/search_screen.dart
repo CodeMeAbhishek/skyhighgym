@@ -8,6 +8,7 @@ import '../session.dart';
 import '../widgets/member_photo_image.dart';
 import 'account_screen.dart';
 import 'member_detail_screen.dart';
+import 'vault_pin_screen.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key, required this.session});
@@ -32,6 +33,7 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
   int _page = 0;
   bool _hasMore = true;
   int _total = 0;
+  final List<DateTime> _titleTaps = [];
 
   @override
   void initState() {
@@ -152,15 +154,36 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
     }
   }
 
+  void _onTitleTap() {
+    final now = DateTime.now();
+    _titleTaps
+      ..add(now)
+      ..removeWhere((t) => now.difference(t) > const Duration(seconds: 3));
+    if (_titleTaps.length < 5) return;
+    _titleTaps.clear();
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => VaultPinScreen(session: widget.session)))
+        .then((_) {
+      if (mounted) _load(reset: true, q: _controller.text.trim());
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final brand = widget.session.brand;
     final theme = Theme.of(context);
     final q = _controller.text.trim();
+    final titleText = Text(brand.gymShortName.isNotEmpty ? brand.gymShortName : 'SHG');
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(brand.gymShortName.isNotEmpty ? brand.gymShortName : 'SHG'),
+        title: widget.session.canOpenVault
+            ? GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _onTitleTap,
+                child: titleText,
+              )
+            : titleText,
         actions: [
           IconButton(
             tooltip: 'Account',

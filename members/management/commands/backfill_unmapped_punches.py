@@ -53,7 +53,7 @@ class Command(BaseCommand):
 
         # --- Step 1: resolve each unique PIN to a member (one lookup per PIN) ---
         unmapped_pins = (
-            PunchLog.objects.filter(member__isnull=True)
+            PunchLog.all_objects.filter(member__isnull=True)
             .values('pin')
             .annotate(c=Count('id'))
             .order_by('-c')
@@ -76,7 +76,7 @@ class Command(BaseCommand):
                 unknown_pins.append((pin, count))
 
         fixable_punches_total = sum(
-            PunchLog.objects.filter(member__isnull=True, pin=p).count()
+            PunchLog.all_objects.filter(member__isnull=True, pin=p).count()
             for p in pin_to_member
         ) if pin_to_member else 0
 
@@ -97,7 +97,7 @@ class Command(BaseCommand):
 
         # --- Step 2: load all affected punches in one query ---
         punches = list(
-            PunchLog.objects.filter(
+            PunchLog.all_objects.filter(
                 member__isnull=True,
                 pin__in=pin_to_member.keys(),
             ).select_related('ingest_event')
@@ -109,7 +109,7 @@ class Command(BaseCommand):
             # 2a. Bulk-update PunchLog.member
             for p in punches:
                 p.member = pin_to_member[p.pin]
-            PunchLog.objects.bulk_update(punches, ['member'])
+            PunchLog.all_objects.bulk_update(punches, ['member'])
             self.stdout.write(f'  PunchLog.member updated ({len(punches)} rows)')
 
             # 2b. Bulk-update AttendanceIngestEvent where linked
@@ -140,7 +140,7 @@ class Command(BaseCommand):
             # Prefetch memberships for affected members to avoid N+1
             member_ids = {p.member_id for p in punches}
             memberships = list(
-                MemberMembership.objects.filter(member_id__in=member_ids)
+                MemberMembership.all_objects.filter(member_id__in=member_ids)
             )
             memberships_by_member: dict[int, list] = defaultdict(list)
             for m in memberships:
@@ -150,7 +150,7 @@ class Command(BaseCommand):
             for (member_id, day), punch in record_key.items():
                 active = _has_active_membership(member_id, day, memberships_by_member)
                 note = _attendance_note(punch.punched_at, punch.verify_type, expired=not active)
-                _, created = AttendanceRecord.objects.update_or_create(
+                _, created = AttendanceRecord.all_objects.update_or_create(
                     member_id=member_id,
                     date=day,
                     defaults={

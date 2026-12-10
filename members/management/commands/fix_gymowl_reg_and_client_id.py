@@ -44,7 +44,7 @@ class Command(BaseCommand):
         skip_maps = bool(options['skip_device_maps'])
 
         gym_members = list(
-            Member.objects.filter(reg_no__iregex=r'^GYM[0-9]+$').order_by('id')
+            Member.all_objects.filter(reg_no__iregex=r'^GYM[0-9]+$').order_by('id')
         )
         gym_members.sort(key=lambda m: (_gym_suffix(m.reg_no), m.pk))
         self.stdout.write(f'GYM-style reg_no members: {len(gym_members)}')
@@ -60,14 +60,14 @@ class Command(BaseCommand):
 
             if gym_members and not dry:
                 for m in gym_members:
-                    Member.objects.filter(pk=m.pk).update(reg_no=f'__TMP{m.pk}')
+                    Member.all_objects.filter(pk=m.pk).update(reg_no=f'__TMP{m.pk}')
 
             n = 1
             for m in gym_members:
                 while True:
                     candidate = format_reg_no('A', n)
                     taken = (
-                        Member.objects.filter(reg_no__iexact=candidate)
+                        Member.all_objects.filter(reg_no__iexact=candidate)
                         .exclude(pk=m.pk)
                         .exists()
                     )
@@ -83,7 +83,7 @@ class Command(BaseCommand):
                 if dry and remapped < 5:
                     self.stdout.write(f'  would remap {old} → {candidate} (pk={m.pk})')
                 elif not dry:
-                    Member.objects.filter(pk=m.pk).update(reg_no=candidate)
+                    Member.all_objects.filter(pk=m.pk).update(reg_no=candidate)
                     m.reg_no = candidate
                 remapped += 1
                 n += 1
@@ -100,7 +100,7 @@ class Command(BaseCommand):
             elif remapped and dry:
                 self.stdout.write(f'  would set RegNoSeries A.next_number ≥ {max_a + 1}')
 
-            for m in Member.objects.iterator():
+            for m in Member.all_objects.iterator():
                 pin = _phone_client_id(m.phone)
                 if not pin:
                     if m.phone:
@@ -113,7 +113,7 @@ class Command(BaseCommand):
                             f'  would set client_id={pin} for pk={m.pk} reg={m.reg_no}'
                         )
                     elif not dry:
-                        Member.objects.filter(pk=m.pk).update(client_id=pin)
+                        Member.all_objects.filter(pk=m.pk).update(client_id=pin)
                         m.client_id = pin
 
                 if skip_maps:

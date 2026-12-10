@@ -11,6 +11,31 @@ from django.db.models.functions import Cast, Length, Substr
 
 VALID_SERIES = frozenset({'A', 'B', 'C', 'D', 'E', 'NUM', 'UQ'})
 
+# Admission, reissue, transfer quick-add (not the directory filter list).
+REG_NO_SERIES_FORM_CHOICES = [
+    ('NUM', 'Numeric Series (e.g., 1, 2, 3...)'),
+    ('A', 'A Series (e.g., A1, A2, A3...)'),
+    ('B', 'B Series (e.g., B1, B2, B3...)'),
+    ('C', 'C Series (e.g., C1, C2, C3...)'),
+    ('D', 'D Series (e.g., D1, D2, D3...)'),
+    ('E', 'E Series (e.g., E1, E2, E3...)'),
+    ('UQ', 'UQ Series (e.g., UQ-1, UQ-2, UQ-3...)'),
+]
+
+
+def series_key_from_reg_no(reg_no: Optional[str]) -> str:
+    """Derive series key from an existing registration number."""
+    raw = (reg_no or '').strip().upper()
+    if not raw:
+        return ''
+    if raw.isdigit():
+        return 'NUM'
+    if raw.startswith('UQ'):
+        return 'UQ'
+    if len(raw) >= 2 and raw[0] in 'ABCDE' and raw[1:].isdigit():
+        return raw[0]
+    return 'OTHER'
+
 
 def normalize_reg_series(raw: Optional[str]) -> str:
     text = (raw or 'A').strip().upper()
@@ -35,7 +60,7 @@ def _seed_from_existing_members(series_key: str) -> int:
     from members.models import Member
 
     if series_key == 'NUM':
-        qs = Member.objects.filter(reg_no__regex=r'^[0-9]+$')
+        qs = Member.all_objects.filter(reg_no__regex=r'^[0-9]+$')
         if not qs.exists():
             return 0
         highest = qs.annotate(num_value=Cast('reg_no', IntegerField())).order_by('-num_value').first()
@@ -46,7 +71,7 @@ def _seed_from_existing_members(series_key: str) -> int:
 
     if series_key == 'UQ':
         latest = 0
-        for raw in Member.objects.filter(reg_no__iregex=r'^UQ-?[0-9]+$').values_list('reg_no', flat=True):
+        for raw in Member.all_objects.filter(reg_no__iregex=r'^UQ-?[0-9]+$').values_list('reg_no', flat=True):
             num_str = str(raw or '').replace('UQ-', '').replace('UQ', '')
             try:
                 latest = max(latest, int(num_str))
@@ -56,7 +81,7 @@ def _seed_from_existing_members(series_key: str) -> int:
 
     # Letter series A1, B12, …
     prefix = series_key
-    qs = Member.objects.filter(reg_no__regex=rf'^{re.escape(prefix)}[0-9]+$')
+    qs = Member.all_objects.filter(reg_no__regex=rf'^{re.escape(prefix)}[0-9]+$')
     if not qs.exists():
         return 0
     highest = qs.annotate(
@@ -93,7 +118,7 @@ def allocate_reg_no(selected_series: Optional[str] = None) -> str:
         number = int(series.next_number)
         series.next_number = number + 1
         candidate = format_reg_no(key, number)
-        if not Member.objects.filter(reg_no__iexact=candidate).exists():
+        if not Member.all_objects.filter(reg_no__iexact=candidate).exists():
             series.save(update_fields=['next_number', 'updated_at'])
             return candidate
 
@@ -104,7 +129,7 @@ def allocate_reg_no(selected_series: Optional[str] = None) -> str:
     stamp = datetime.now().strftime('%m%d%H%M%S')
     suffix = random.randint(10, 99)
     fallback = format_reg_no(key, int(f'{stamp}{suffix}'[-8:]))
-    while Member.objects.filter(reg_no__iexact=fallback).exists():
+    while Member.all_objects.filter(reg_no__iexact=fallback).exists():
         suffix = random.randint(10, 99)
         fallback = format_reg_no(key, int(f'{stamp}{suffix}'[-8:]))
     series.save(update_fields=['next_number', 'updated_at'])

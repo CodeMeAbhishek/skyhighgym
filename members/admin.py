@@ -63,8 +63,19 @@ class StaffRestrictedAdmin(admin.ModelAdmin):
             return getattr(self, 'staff_can_add', False)
         return super().has_add_permission(request)
 
+class VisibleMembersAdminMixin:
+    """Admin lists use the vault-filtered manager (hidden members stay out of /admin/)."""
+
+    def get_queryset(self, request):
+        qs = self.model.objects.all()
+        ordering = self.get_ordering(request)
+        if ordering:
+            qs = qs.order_by(*ordering)
+        return qs
+
+
 @admin.register(Member)
-class MemberAdmin(StaffRestrictedAdmin):
+class MemberAdmin(VisibleMembersAdminMixin, StaffRestrictedAdmin):
     list_display = ('reg_no', 'name', 'phone', 'email', 'gender', 'aadhaar_number', 'referred_by')
     list_filter = ('gender', 'memberships__membership_type', 'memberships__program_type', 'memberships__start_date', 'memberships__end_date')
     search_fields = ('reg_no', 'name', 'phone', 'email', 'aadhaar_number')
@@ -151,7 +162,7 @@ class AttendanceIngestEventAdmin(admin.ModelAdmin):
 
 
 @admin.register(AttendanceRecord)
-class AttendanceRecordAdmin(admin.ModelAdmin):
+class AttendanceRecordAdmin(VisibleMembersAdminMixin, admin.ModelAdmin):
     list_display = ('date', 'member', 'status', 'marked_by', 'marked_at')
     list_filter = ('status', 'date')
     search_fields = ('member__name', 'member__reg_no', 'notes')
@@ -161,7 +172,7 @@ class AttendanceRecordAdmin(admin.ModelAdmin):
 
 
 @admin.register(PunchLog)
-class PunchLogAdmin(admin.ModelAdmin):
+class PunchLogAdmin(VisibleMembersAdminMixin, admin.ModelAdmin):
     list_display = (
         'punched_at',
         'pin',
@@ -199,7 +210,7 @@ class MemberReferralRewardAdmin(admin.ModelAdmin):
 
 
 @admin.register(PaymentHistory)
-class PaymentHistoryAdmin(StaffRestrictedAdmin):
+class PaymentHistoryAdmin(VisibleMembersAdminMixin, StaffRestrictedAdmin):
     list_display = ('member', 'payment_date', 'payment_type', 'amount', 'rem_amount', 'created_by')
     list_filter = ('payment_date', 'payment_type')
     search_fields = ('member__name', 'invoice_number', 'created_by__username')
@@ -210,7 +221,7 @@ class PaymentHistoryAdmin(StaffRestrictedAdmin):
     staff_can_add = True
 
 @admin.register(MemberMembership)
-class MemberMembershipAdmin(StaffRestrictedAdmin):
+class MemberMembershipAdmin(VisibleMembersAdminMixin, StaffRestrictedAdmin):
     list_display = ('member', 'membership_type', 'plan', 'start_date', 'end_date')
     list_filter = ('membership_type', 'plan', 'start_date', 'end_date')
     search_fields = ('member__name', 'membership_type', 'plan')

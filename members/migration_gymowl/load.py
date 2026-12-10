@@ -280,7 +280,7 @@ def import_run(run_dir: Path, *, dry_run: bool = True) -> dict:
             )
             member.save()
             if member.reg_no != reg:
-                Member.objects.filter(pk=member.pk).update(reg_no=reg)
+                Member.all_objects.filter(pk=member.pk).update(reg_no=reg)
                 member.reg_no = reg
 
             if pin:
@@ -347,7 +347,7 @@ def import_run(run_dir: Path, *, dry_run: bool = True) -> dict:
             note = f"GymOWl membership {mid}".strip()
             if addon:
                 note = f'{note}\nAdd-on days (imported): {addon}'.strip()
-            mm = MemberMembership.objects.create(
+            mm = MemberMembership.all_objects.create(
                 member_id=member_pk,
                 package_id=pkg_pk,
                 membership_type=mtype,
@@ -361,7 +361,7 @@ def import_run(run_dir: Path, *, dry_run: bool = True) -> dict:
             )
             # Enrich member email/dob/gender from membership row when blank
             try:
-                member_obj = Member.objects.get(pk=member_pk)
+                member_obj = Member.all_objects.get(pk=member_pk)
                 m_fields = []
                 email = (row.get('email') or '').strip()
                 if email and not (member_obj.email or '').strip():
@@ -454,7 +454,7 @@ def import_run(run_dir: Path, *, dry_run: bool = True) -> dict:
             if inv:
                 # Preserve invoice number if save cleared/replaced it
                 if pay.invoice_number != inv:
-                    PaymentHistory.objects.filter(pk=pay.pk).update(invoice_number=inv)
+                    PaymentHistory.all_objects.filter(pk=pay.pk).update(invoice_number=inv)
                     pay.invoice_number = inv
                 idmap.payments_by_invoice[inv] = pay.pk
             gid = (row.get('gymowl_payment_id') or inv or str(pay.pk)).strip()
@@ -481,8 +481,8 @@ def import_run(run_dir: Path, *, dry_run: bool = True) -> dict:
             if eid and str(eid) in idmap.leads:
                 counts['skipped'] += 1
                 continue
-            if eid and Lead.objects.filter(gymowl_enquiry_id=eid).exists():
-                existing = Lead.objects.filter(gymowl_enquiry_id=eid).first()
+            if eid and Lead.all_objects.filter(gymowl_enquiry_id=eid).exists():
+                existing = Lead.all_objects.filter(gymowl_enquiry_id=eid).first()
                 idmap.leads[str(eid)] = existing.pk
                 phone = (row.get('phone') or '').strip()
                 if phone:
@@ -524,7 +524,7 @@ def import_run(run_dir: Path, *, dry_run: bool = True) -> dict:
                     datetime.combine(enq_date, datetime.min.time()),
                     timezone.get_current_timezone(),
                 )
-                Lead.objects.filter(pk=lead.pk).update(created_at=aware)
+                Lead.all_objects.filter(pk=lead.pk).update(created_at=aware)
             if eid:
                 idmap.leads[str(eid)] = lead.pk
                 idmap.record_join(kind='enquiry', gymowl=str(eid), shg=lead.pk, via='enquiry_id')
@@ -548,7 +548,7 @@ def import_run(run_dir: Path, *, dry_run: bool = True) -> dict:
             if phone and phone in idmap.leads_by_phone:
                 lead_pk = idmap.leads_by_phone[phone]
             if lead_pk is None and phone:
-                existing = Lead.objects.filter(phone=phone).order_by('-gymowl_enquiry_id', '-id').first()
+                existing = Lead.all_objects.filter(phone=phone).order_by('-gymowl_enquiry_id', '-id').first()
                 if existing:
                     lead_pk = existing.pk
                     idmap.leads_by_phone[phone] = lead_pk
@@ -557,7 +557,7 @@ def import_run(run_dir: Path, *, dry_run: bool = True) -> dict:
                 if not source or not status_new:
                     idmap.quarantine_row(entity='followup', reason='no_lead_meta', row=row)
                     continue
-                lead = Lead.objects.create(
+                lead = Lead.all_objects.create(
                     first_name=first[:50] or 'Unknown',
                     last_name=last[:50],
                     phone=phone[:15] if phone else '',

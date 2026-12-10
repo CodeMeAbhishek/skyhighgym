@@ -14,6 +14,7 @@ from .views import (
     send_whatsapp_birthday,
     trigger_email_backup,
     renew_member,
+    member_reissue_reg_no,
     add_payment,
     collect_member_dues,
     edit_payment,
@@ -240,6 +241,7 @@ urlpatterns = [
     path('<int:pk>/whatsapp/reminder/', send_whatsapp_reminder, name='send_whatsapp_reminder'),
     path('<int:pk>/whatsapp/birthday/', send_whatsapp_birthday, name='send_whatsapp_birthday'),
     path('trigger-backup/', trigger_email_backup, name='trigger_email_backup'),
+    path('<int:pk>/reissue-reg-no/', member_reissue_reg_no, name='member_reissue_reg_no'),
     path('<int:pk>/renew/', renew_member, name='renew_member'),
     # Old Resale URL kept as alias — same as Renew (one sale form).
     path('<int:pk>/resale/', renew_member, name='resale_member'),

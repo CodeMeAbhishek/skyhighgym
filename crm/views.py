@@ -40,6 +40,7 @@ from members.enhanced_permissions import (
 class LeadListView(LoginRequiredMixin, LeadPermissionMixin, ListView):
     """List view for leads with filtering and search"""
     model = Lead
+    queryset = Lead.objects.all()
     template_name = 'crm/lead_list.html'
     context_object_name = 'leads'
     paginate_by = 20
@@ -211,6 +212,7 @@ class LeadListView(LoginRequiredMixin, LeadPermissionMixin, ListView):
 class LeadDetailView(LoginRequiredMixin, LeadPermissionMixin, DetailView):
     """Detail view for individual leads"""
     model = Lead
+    queryset = Lead.objects.all()
     template_name = 'crm/lead_detail.html'
     context_object_name = 'lead'
     
@@ -239,6 +241,7 @@ class LeadCreateView(LoginRequiredMixin, LeadPermissionMixin, CreateView):
     lead_permission = 'add'
     """Create new lead"""
     model = Lead
+    queryset = Lead.objects.all()
     form_class = LeadForm
     template_name = 'crm/lead_form.html'
     
@@ -296,6 +299,7 @@ class LeadUpdateView(LoginRequiredMixin, LeadPermissionMixin, UpdateView):
     lead_permission = 'change'
     """Update existing lead"""
     model = Lead
+    queryset = Lead.objects.all()
     form_class = LeadForm
     template_name = 'crm/lead_form.html'
     
@@ -368,6 +372,7 @@ class LeadDeleteView(LoginRequiredMixin, LeadPermissionMixin, DeleteView):
     lead_permission = 'delete'
     """Delete lead"""
     model = Lead
+    queryset = Lead.objects.all()
     template_name = 'crm/lead_confirm_delete.html'
 
     def dispatch(self, request, *args, **kwargs):
@@ -498,7 +503,7 @@ def lead_dashboard(request):
 def add_interaction(request, lead_id):
     require_lead_permission(request.user, 'change')
     """Add interaction to a lead"""
-    lead = get_object_or_404(Lead, pk=lead_id)
+    lead = get_object_or_404(Lead.objects, pk=lead_id)
     
     if request.method == 'POST':
         form = LeadInteractionForm(request.POST)
@@ -553,7 +558,7 @@ def add_interaction(request, lead_id):
 def add_task(request, lead_id):
     require_lead_permission(request.user, 'change')
     """Add task to a lead"""
-    lead = get_object_or_404(Lead, pk=lead_id)
+    lead = get_object_or_404(Lead.objects, pk=lead_id)
     
     if request.method == 'POST':
         form = LeadTaskForm(request.POST)
@@ -610,7 +615,7 @@ def add_task(request, lead_id):
 def add_follow_up(request, lead_id):
     require_lead_permission(request.user, 'schedule_followup')
     """Schedule follow-up for a lead"""
-    lead = get_object_or_404(Lead, pk=lead_id)
+    lead = get_object_or_404(Lead.objects, pk=lead_id)
     
     if request.method == 'POST':
         form = LeadFollowUpForm(request.POST)
@@ -662,7 +667,7 @@ def add_follow_up(request, lead_id):
 def add_note(request, lead_id):
     require_lead_permission(request.user, 'change')
     """Add note to a lead"""
-    lead = get_object_or_404(Lead, pk=lead_id)
+    lead = get_object_or_404(Lead.objects, pk=lead_id)
     
     if request.method == 'POST':
         form = CRMNoteForm(request.POST)
@@ -760,7 +765,7 @@ def convert_lead(request, lead_id):
     """Confirm conversion, then open member registration with lead pre-fill."""
     require_lead_permission(request.user, 'sale')
     from django.core.exceptions import PermissionDenied
-    lead = get_object_or_404(Lead, pk=lead_id)
+    lead = get_object_or_404(Lead.objects, pk=lead_id)
     matched_member = _member_matching_lead_phone(lead)
 
     if lead.converted_to_member and not request.GET.get('force_fresh'):
@@ -822,7 +827,7 @@ def lead_resale(request, lead_id):
             raise PermissionDenied('You do not have permission to renew members.')
         raise PermissionDenied('You do not have permission to add membership periods.')
 
-    lead = get_object_or_404(Lead, pk=lead_id)
+    lead = get_object_or_404(Lead.objects, pk=lead_id)
     member = _member_matching_lead_phone(lead)
     if not member:
         messages.warning(
@@ -980,7 +985,7 @@ def complete_follow_up(request, follow_up_id):
 def set_lead_status(request, pk):
     """Quick status change from enquiry list (GymOwl row-menu parity)."""
     require_lead_permission(request.user, 'change')
-    lead = get_object_or_404(Lead, pk=pk)
+    lead = get_object_or_404(Lead.objects, pk=pk)
     status_id = request.POST.get('status_id')
     status = get_object_or_404(LeadStatus, pk=status_id)
     before = {'status_id': lead.status_id, 'status_name': lead.status.name}
@@ -1436,7 +1441,7 @@ def lead_edit_modal(request, pk):
     GET → HTML form fragment; POST → save and redirect back to next/list.
     """
     require_lead_permission(request.user, 'change')
-    lead = get_object_or_404(Lead, pk=pk)
+    lead = get_object_or_404(Lead.objects, pk=pk)
     next_url = (request.POST.get('next') or request.GET.get('next') or reverse('crm:lead_list')).strip()
     if not next_url.startswith('/'):
         next_url = reverse('crm:lead_list')
@@ -1795,7 +1800,7 @@ def trial_management(request):
 def trial_confirm(request, pk):
     """Toggle trial_confirmed for a booked trial lead (prospect enquiry — not a member)."""
     require_lead_permission(request.user, 'change')
-    lead = get_object_or_404(Lead, pk=pk, trial_booked=True)
+    lead = get_object_or_404(Lead.objects, pk=pk, trial_booked=True)
     action = (request.POST.get('action') or 'confirm').strip().lower()
     before = {'trial_confirmed': lead.trial_confirmed}
     if action == 'unconfirm':

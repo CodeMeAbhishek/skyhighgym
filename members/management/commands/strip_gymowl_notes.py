@@ -37,7 +37,7 @@ class Command(BaseCommand):
         pay_changed = mem_changed = 0
 
         with transaction.atomic():
-            for pay in PaymentHistory.objects.exclude(notes='').exclude(notes__isnull=True).iterator():
+            for pay in PaymentHistory.all_objects.exclude(notes='').exclude(notes__isnull=True).iterator():
                 if not _needs_strip(pay.notes):
                     continue
                 cleaned = strip_gymowl_audit_notes(pay.notes)
@@ -48,7 +48,7 @@ class Command(BaseCommand):
                     pay.notes = cleaned
                     pay.save(update_fields=['notes'])
 
-            for mm in MemberMembership.objects.exclude(notes='').exclude(notes__isnull=True).iterator():
+            for mm in MemberMembership.all_objects.exclude(notes='').exclude(notes__isnull=True).iterator():
                 if not _needs_strip(mm.notes):
                     continue
                 cleaned = strip_gymowl_audit_notes(mm.notes)

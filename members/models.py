@@ -3,7 +3,31 @@ from django.utils import timezone # Import timezone for default dates
 from datetime import date, timedelta # Import date and timedelta for status calculation
 from dateutil.relativedelta import relativedelta # Import relativedelta for accurate month addition
 
+
+class VisibleMemberManager(models.Manager):
+    """Member.objects — excludes owner-hidden members (vault)."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(is_hidden=False)
+
+
+class VisibleMemberChildManager(models.Manager):
+    """<child>.objects — excludes rows that belong to owner-hidden members."""
+
+    def get_queryset(self):
+        return super().get_queryset().exclude(member__is_hidden=True)
+
+
+# Manager order matters: ``all_objects`` is declared first so it is the default
+# manager. Reverse relations (member.payments), form uniqueness checks, FK
+# traversal and door/punch logic keep seeing hidden members; UI, reports and
+# the mobile API go through ``objects`` and never do.
+
+
 class PaymentHistory(models.Model):
+    all_objects = models.Manager()
+    objects = VisibleMemberChildManager()
+
     PAYMENT_TYPE_CHOICES = [
         ('GYM', 'Gym'),
         ('PP', 'Personal Programme'),
@@ -208,7 +232,7 @@ class PaymentHistory(models.Model):
             and self.payment_type in ('GYM', 'PP')
         ):
             mtype = 'Gym' if self.payment_type == 'GYM' else 'Personal Programme'
-            match = (MemberMembership.objects
+            match = (MemberMembership.all_objects
                      .filter(member_id=self.member_id,
                              membership_type=mtype,
                              start_date__lte=self.payment_date,
@@ -455,6 +479,22 @@ class Member(models.Model):
         default=0,
         help_text='Bumps on each photo upload/clear so clients can bust image caches.',
     )
+    is_hidden = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text='Owner vault: hidden from all lists, reports, exports and the mobile app.',
+    )
+    hidden_at = models.DateTimeField(null=True, blank=True)
+    hidden_by = models.ForeignKey(
+        'auth.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='+',
+    )
+
+    all_objects = models.Manager()
+    objects = VisibleMemberManager()
 
     def sync_name_from_parts(self):
         """Keep canonical name in sync with first/last when those are set."""
@@ -862,6 +902,9 @@ class MembershipPackage(models.Model):
 class MemberMembership(models.Model):
     """Subscription / membership period ledger (historic rows are never deleted on renew)."""
 
+    all_objects = models.Manager()
+    objects = VisibleMemberChildManager()
+
     PLAN_CHOICES = [
         ('1 Day', '1 Day'),
         ('Monthly', 'Monthly'),
@@ -1207,7 +1250,7 @@ class MemberMembership(models.Model):
         
         if is_update:
             try:
-                old_instance = MemberMembership.objects.get(pk=self.pk)
+                old_instance = MemberMembership.all_objects.get(pk=self.pk)
                 before_data = {
                     'member_id': old_instance.member_id,
                     'membership_type': old_instance.membership_type,
@@ -1774,6 +1817,10 @@ class GymProfileSettings(models.Model):
     )
     # ── Referral ────────────────────────────────────────────────────────────────
     allow_referral = models.BooleanField(default=False, help_text='Allow refer-by-member flow.')
+    # ── Owner member vault (mobile app only; never shown on web) ────────────────
+    vault_pin_hash = models.CharField(max_length=128, blank=True, default='')
+    vault_failed_attempts = models.PositiveSmallIntegerField(default=0)
+    vault_locked_until = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def save(self, *args, **kwargs):
@@ -2111,6 +2158,87 @@ class RegNoSeries(models.Model):
         return f'{self.key} (next={self.next_number})'
 
 
+class MemberRegNoChangeLog(models.Model):
+    """Audit trail when a member's gym registration number is reissued."""
+
+    SOURCE_PROFILE = 'profile'
+    SOURCE_RENEW = 'renew'
+    SOURCE_UPGRADE = 'upgrade'
+    SOURCE_CHOICES = [
+        (SOURCE_PROFILE, 'Profile'),
+        (SOURCE_RENEW, 'Renew / resale'),
+        (SOURCE_UPGRADE, 'Upgrade'),
+    ]
+
+    member = models.ForeignKey(
+        'Member',
+        on_delete=models.CASCADE,
+        related_name='reg_no_changes',
+    )
+    old_reg_no = models.CharField(max_length=20)
+    new_reg_no = models.CharField(max_length=20)
+    target_series = models.CharField(max_length=16)
+    source = models.CharField(max_length=16, choices=SOURCE_CHOICES)
+    payment = models.ForeignKey(
+        'PaymentHistory',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='reg_no_reissues',
+    )
+    changed_by = models.ForeignKey(
+        'auth.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='member_reg_no_changes',
+    )
+    changed_at = models.DateTimeField(auto_now_add=True)
+    reason = models.CharField(max_length=255, blank=True, default='')
+
+    class Meta:
+        ordering = ['-changed_at', '-pk']
+        indexes = [
+            models.Index(fields=['member', '-changed_at'], name='mem_regchg_member_dt'),
+        ]
+
+    def __str__(self):
+        return f'{self.old_reg_no} → {self.new_reg_no} ({self.member_id})'
+
+
+class MemberVisibilityLog(models.Model):
+    """Owner vault hide / unhide trail (read only through the mobile vault)."""
+
+    ACTION_HIDE = 'hide'
+    ACTION_UNHIDE = 'unhide'
+    ACTION_CHOICES = [
+        (ACTION_HIDE, 'Hidden'),
+        (ACTION_UNHIDE, 'Unhidden'),
+    ]
+
+    member = models.ForeignKey(
+        'Member',
+        on_delete=models.CASCADE,
+        related_name='visibility_logs',
+    )
+    action = models.CharField(max_length=8, choices=ACTION_CHOICES)
+    filter_used = models.CharField(max_length=64, blank=True, default='')
+    changed_by = models.ForeignKey(
+        'auth.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='+',
+    )
+    changed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-changed_at', '-pk']
+
+    def __str__(self):
+        return f'{self.action} {self.member_id} @ {self.changed_at}'
+
+
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 
@@ -2396,6 +2524,7 @@ class MobileStaffToken(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     last_used_at = models.DateTimeField(null=True, blank=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
+    vault_unlocked_until = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ['-created_at']
@@ -3656,6 +3785,9 @@ class AttendanceIngestEvent(models.Model):
 class AttendanceRecord(models.Model):
     """One Present/Absent mark per member per calendar day (no check-in/out times)."""
 
+    all_objects = models.Manager()
+    objects = VisibleMemberChildManager()
+
     STATUS_PRESENT = 'present'
     STATUS_ABSENT = 'absent'
     STATUS_CHOICES = [
@@ -3709,6 +3841,9 @@ class AttendanceRecord(models.Model):
 
 class PunchLog(models.Model):
     """Operational punch projection from eSSL/ZKTeco ATTLOG (via Fly → desk ingest)."""
+
+    all_objects = models.Manager()
+    objects = VisibleMemberChildManager()
 
     device_sn = models.CharField(max_length=64, blank=True, default='', db_index=True)
     pin = models.CharField(max_length=32, db_index=True, help_text='Device user ID / PIN from ATTLOG')

@@ -194,7 +194,7 @@ def _members_by_pin(pins: list[str]) -> dict:
         candidates = {c for pin in missing for c in phone_lookup_candidates(pin)}
         by_client = {
             (m.client_id or '').strip(): m
-            for m in Member.objects.filter(client_id__in=candidates)
+            for m in Member.all_objects.filter(client_id__in=candidates)
             if (m.client_id or '').strip()
         }
         for pin in missing:

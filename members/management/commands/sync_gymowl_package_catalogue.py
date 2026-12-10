@@ -105,7 +105,7 @@ class Command(BaseCommand):
 
         # Retag memberships onto catalogue packages before deactivating/deleting extras.
         moved = 0
-        for mm in MemberMembership.objects.select_related('package').iterator():
+        for mm in MemberMembership.all_objects.select_related('package').iterator():
             if mm.package_id and mm.package.duration_unit == MembershipPackage.UNIT_DAYS:
                 continue
             months = _months(mm.start_date, mm.end_date)

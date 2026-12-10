@@ -274,7 +274,7 @@ def build_reconcile_plan(pending_rows: Iterable[PendingRow]) -> ReconcilePlan:
     plan = ReconcilePlan()
 
     rem_qs = (
-        PaymentHistory.objects.filter(rem_amount__gt=0)
+        PaymentHistory.all_objects.filter(rem_amount__gt=0)
         .select_related('member')
         .order_by('pk')
     )
@@ -285,7 +285,7 @@ def build_reconcile_plan(pending_rows: Iterable[PendingRow]) -> ReconcilePlan:
     # Index all payments with invoice numbers for matching (not only rem>0 —
     # GymOWl pending may already be partially wrong on SHG rem).
     all_invoiced = list(
-        PaymentHistory.objects.exclude(invoice_number='')
+        PaymentHistory.all_objects.exclude(invoice_number='')
         .select_related('member')
         .order_by('pk')
     )
@@ -427,7 +427,7 @@ def apply_reconcile_plan(
             if action.payment_id is None:
                 continue
             pay = (
-                PaymentHistory.objects.select_related('member')
+                PaymentHistory.all_objects.select_related('member')
                 .filter(pk=action.payment_id)
                 .first()
             )

@@ -490,7 +490,7 @@ def _require(user, action):
 def member_note_add(request, pk):
     from members.models import Member, MemberNote
     _require(request.user, 'change')
-    member = get_object_or_404(Member, pk=pk)
+    member = get_object_or_404(Member.objects, pk=pk)
     remark = (request.POST.get('remark') or '').strip()
     if not remark:
         messages.error(request, 'Write a remark before saving the note.')
@@ -505,7 +505,7 @@ def member_note_add(request, pk):
 def member_followup_add(request, pk):
     from members.models import Member, MemberFollowUp
     _require(request.user, 'change')
-    member = get_object_or_404(Member, pk=pk)
+    member = get_object_or_404(Member.objects, pk=pk)
     form = MemberFollowUpForm(request.POST, member=member)
     if form.is_valid():
         data = form.cleaned_data
@@ -542,7 +542,7 @@ def member_followup_done(request, pk, fu_pk):
 def member_document_upload(request, pk):
     from members.models import Member, MemberDocument
     _require(request.user, 'change')
-    member = get_object_or_404(Member, pk=pk)
+    member = get_object_or_404(Member.objects, pk=pk)
     doc_type = (request.POST.get('doc_type') or '').strip()
     uploaded = request.FILES.get('file')
     valid_types = dict(MemberDocument.TYPE_CHOICES)

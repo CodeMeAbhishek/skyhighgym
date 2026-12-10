@@ -622,7 +622,7 @@ _PERM_MODELS = [
 # Actions shown per module (column headers)
 _PERM_ACTIONS = [
     'view', 'add', 'change', 'delete', 'export', 'audit',
-    'renew', 'edit_profile', 'refund', 'invoice', 'discount', 'split_payment',
+    'renew', 'edit_profile', 'change_reg_no', 'refund', 'invoice', 'discount', 'split_payment',
     'collect_dues', 'upgrade', 'transfer', 'freeze', 'addon',
     'convert', 'generate', 'email', 'bulk_email', 'manage',
     'sale', 'schedule_followup', 'followup_done', 'followup_response',
@@ -633,7 +633,7 @@ _PERM_ACTIONS = [
 _ACTION_LABELS = {
     'view': 'View', 'add': 'Add', 'change': 'Edit', 'delete': 'Delete',
     'export': 'Export', 'audit': 'Audit', 'renew': 'Renew',
-    'edit_profile': 'Edit Profile', 'refund': 'Refund', 'invoice': 'Invoice',
+    'edit_profile': 'Edit Profile', 'change_reg_no': 'Change Reg No', 'refund': 'Refund', 'invoice': 'Invoice',
     'discount': 'Discount', 'split_payment': 'Split Payment',
     'collect_dues': 'Collect Dues',
     'upgrade': 'Upgrade', 'transfer': 'Transfer', 'freeze': 'Freeze', 'addon': 'Add-on Days',

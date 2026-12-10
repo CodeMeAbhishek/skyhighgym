@@ -1,7 +1,7 @@
 """URL routes for staff member-photo mobile API (/api/mobile/)."""
 from django.urls import path
 
-from members import mobile_api
+from members import mobile_api, mobile_vault_api
 
 app_name = 'mobile_api'
 
@@ -12,4 +12,12 @@ urlpatterns = [
     path('members/search/', mobile_api.mobile_member_search, name='member_search'),
     path('members/<int:pk>/', mobile_api.mobile_member_detail, name='member_detail'),
     path('members/<int:pk>/photo/', mobile_api.mobile_member_photo_upload, name='member_photo'),
+    path('vault/status/', mobile_vault_api.vault_status, name='vault_status'),
+    path('vault/set-pin/', mobile_vault_api.vault_set_pin, name='vault_set_pin'),
+    path('vault/unlock/', mobile_vault_api.vault_unlock, name='vault_unlock'),
+    path('vault/lock/', mobile_vault_api.vault_lock, name='vault_lock'),
+    path('vault/candidates/', mobile_vault_api.vault_candidates, name='vault_candidates'),
+    path('vault/hidden/', mobile_vault_api.vault_hidden, name='vault_hidden'),
+    path('vault/hide/', mobile_vault_api.vault_hide, name='vault_hide'),
+    path('vault/unhide/', mobile_vault_api.vault_unhide, name='vault_unhide'),
 ]

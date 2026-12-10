@@ -43,6 +43,7 @@ class StaffUser {
   final String jobRole;
   final bool canViewMembers;
   final bool canEditMemberPhoto;
+  final bool canOpenVault;
 
   const StaffUser({
     required this.id,
@@ -53,6 +54,7 @@ class StaffUser {
     required this.jobRole,
     required this.canViewMembers,
     required this.canEditMemberPhoto,
+    this.canOpenVault = false,
   });
 
   factory StaffUser.fromJson(Map<String, dynamic> json) {
@@ -65,6 +67,7 @@ class StaffUser {
       jobRole: (json['job_role'] as String?) ?? '',
       canViewMembers: json['can_view_members'] == true,
       canEditMemberPhoto: json['can_edit_member_photo'] == true,
+      canOpenVault: json['can_open_vault'] == true,
     );
   }
 }
@@ -151,6 +154,73 @@ class MemberPage {
     required this.total,
     required this.hasMore,
     required this.q,
+  });
+}
+
+class VaultStatus {
+  final bool pinSet;
+  final bool unlocked;
+  final DateTime? lockedUntil;
+  final int hiddenCount;
+
+  const VaultStatus({
+    required this.pinSet,
+    required this.unlocked,
+    this.lockedUntil,
+    this.hiddenCount = 0,
+  });
+
+  factory VaultStatus.fromJson(Map<String, dynamic> json) {
+    final raw = json['locked_until'] as String?;
+    return VaultStatus(
+      pinSet: json['pin_set'] == true,
+      unlocked: json['unlocked'] == true,
+      lockedUntil: raw == null ? null : DateTime.tryParse(raw)?.toLocal(),
+      hiddenCount: (json['hidden_count'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class VaultMember {
+  final int id;
+  final String name;
+  final String regNo;
+  final String phone;
+  final String series;
+  final int rs1Invoices;
+
+  const VaultMember({
+    required this.id,
+    required this.name,
+    required this.regNo,
+    required this.phone,
+    required this.series,
+    required this.rs1Invoices,
+  });
+
+  factory VaultMember.fromJson(Map<String, dynamic> json) {
+    return VaultMember(
+      id: json['id'] as int,
+      name: (json['name'] as String?) ?? '',
+      regNo: (json['reg_no'] as String?) ?? '',
+      phone: (json['phone'] as String?) ?? '',
+      series: (json['series'] as String?) ?? '',
+      rs1Invoices: (json['rs1_invoices'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class VaultPage {
+  final List<VaultMember> results;
+  final int page;
+  final int total;
+  final bool hasMore;
+
+  const VaultPage({
+    required this.results,
+    required this.page,
+    required this.total,
+    required this.hasMore,
   });
 }
 

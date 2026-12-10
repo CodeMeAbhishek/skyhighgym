@@ -61,7 +61,7 @@ def _candidates(payment: PaymentHistory, by_invoice) -> list[MemberMembership]:
     starts = _extract_starts(by_invoice.get(payment.invoice_number or '', []))
     if not starts:
         return []
-    found = MemberMembership.objects.filter(
+    found = MemberMembership.all_objects.filter(
         member_id=payment.member_id,
         start_date__in=starts,
     ).select_related('package')
@@ -80,7 +80,7 @@ def _score(payment: PaymentHistory, period: MemberMembership, taken: bool) -> in
             score += 10
         elif abs(billed - price) < Decimal('0.01'):
             score += 6
-    if not PaymentHistory.objects.filter(period_id=period.pk).exists():
+    if not PaymentHistory.all_objects.filter(period_id=period.pk).exists():
         score += 5
     if (period.program_type == 'PP') == (payment.payment_type == 'PP'):
         score += 2
@@ -115,7 +115,7 @@ class Command(BaseCommand):
             self._fix_existing(by_invoice, dry)
 
         unattached = list(
-            PaymentHistory.objects.filter(period__isnull=True).select_related('member')
+            PaymentHistory.all_objects.filter(period__isnull=True).select_related('member')
         )
         self.stdout.write(f'unattached payments: {len(unattached)}')
 
@@ -165,8 +165,8 @@ class Command(BaseCommand):
 
         if dry:
             for pk, period_pk in list(chosen.items())[:20]:
-                pay = PaymentHistory.objects.get(pk=pk)
-                period = MemberMembership.objects.get(pk=period_pk)
+                pay = PaymentHistory.all_objects.get(pk=pk)
+                period = MemberMembership.all_objects.get(pk=period_pk)
                 self.stdout.write(
                     f'  {pay.invoice_number} {pay.member.name} ₹{pay.amount} → {period.start_date} '
                     f'{period.package.name if period.package else "—"}'
@@ -177,8 +177,8 @@ class Command(BaseCommand):
         lines_linked = 0
         with transaction.atomic():
             for payment_pk, period_pk in chosen.items():
-                PaymentHistory.objects.filter(pk=payment_pk).update(period_id=period_pk)
-                period = MemberMembership.objects.select_related('package').get(pk=period_pk)
+                PaymentHistory.all_objects.filter(pk=payment_pk).update(period_id=period_pk)
+                period = MemberMembership.all_objects.select_related('package').get(pk=period_pk)
                 # Keep invoice lines pointing at the same period so the printed
                 # invoice shows the plan dates instead of a blank line.
                 for line in PaymentInvoiceLine.objects.filter(
@@ -207,7 +207,7 @@ class Command(BaseCommand):
             )
         )
         self.stdout.write(
-            f'remaining unattached: {PaymentHistory.objects.filter(period__isnull=True).count()}'
+            f'remaining unattached: {PaymentHistory.all_objects.filter(period__isnull=True).count()}'
         )
 
     def _fix_existing(self, by_invoice, dry: bool) -> None:
@@ -215,7 +215,7 @@ class Command(BaseCommand):
         moved = 0
         skipped: list[tuple[PaymentHistory, object]] = []
         for payment in (
-            PaymentHistory.objects.filter(period__isnull=False)
+            PaymentHistory.all_objects.filter(period__isnull=False)
             .exclude(invoice_number='')
             .select_related('member', 'period')
             .order_by('pk')
@@ -224,7 +224,7 @@ class Command(BaseCommand):
             if not starts or payment.period.start_date in starts:
                 continue
             target_list = list(
-                MemberMembership.objects.filter(
+                MemberMembership.all_objects.filter(
                     member_id=payment.member_id, start_date__in=starts
                 )
             )
@@ -236,14 +236,14 @@ class Command(BaseCommand):
             target = min(
                 target_list,
                 key=lambda mm: (
-                    PaymentHistory.objects.filter(period_id=mm.pk)
+                    PaymentHistory.all_objects.filter(period_id=mm.pk)
                     .exclude(pk=payment.pk)
                     .count(),
                     mm.pk,
                 ),
             )
             if not dry:
-                PaymentHistory.objects.filter(pk=payment.pk).update(period=target)
+                PaymentHistory.all_objects.filter(pk=payment.pk).update(period=target)
                 PaymentInvoiceLine.objects.filter(
                     payment_id=payment.pk, period_id=payment.period_id
                 ).update(period=target)

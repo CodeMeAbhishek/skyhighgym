@@ -44,7 +44,7 @@ def reconcile_blocked_on_readers(*, dry_run: bool = False, limit: int = RECONCIL
         if not live:
             queued_commands += len(devices)
             continue
-        member = Member.objects.filter(pk=member_id).first()
+        member = Member.all_objects.filter(pk=member_id).first()
         log = DeviceCommandLog.objects.create(
             member=member,
             action=DeviceCommandLog.ACTION_BLOCK,
@@ -98,7 +98,7 @@ def reconcile_missing_on_readers(*, dry_run: bool = False, limit: int = RECONCIL
     queued_commands = 0
 
     candidates = (
-        Member.objects.filter(is_device_blocked=False)
+        Member.all_objects.filter(is_device_blocked=False)
         .exclude(phone__isnull=True)
         .exclude(phone='')
         .order_by('pk')

@@ -352,7 +352,7 @@ class Command(BaseCommand):
                 stats["skipped"] += 1
                 continue
 
-            member, created = Member.objects.get_or_create(
+            member, created = Member.all_objects.get_or_create(
                 reg_no=r["reg_no"],
                 defaults={
                     "name": r["name"],
@@ -401,7 +401,7 @@ class Command(BaseCommand):
                 continue
 
             # Avoid duplicate memberships on re-run for same start/end/type
-            membership, m_created = MemberMembership.objects.get_or_create(
+            membership, m_created = MemberMembership.all_objects.get_or_create(
                 member=member,
                 membership_type="Gym",
                 program_type="GP",
@@ -420,7 +420,7 @@ class Command(BaseCommand):
                 membership.save(update_fields=["notes", "plan"])
 
             if r["amount"] is not None:
-                existing_pay = PaymentHistory.objects.filter(
+                existing_pay = PaymentHistory.all_objects.filter(
                     member=member,
                     period=membership,
                     payment_date=r["start"],
@@ -428,7 +428,7 @@ class Command(BaseCommand):
                     payment_type="GYM",
                 ).first()
                 if not existing_pay:
-                    PaymentHistory.objects.create(
+                    PaymentHistory.all_objects.create(
                         member=member,
                         period=membership,
                         payment_date=r["start"],

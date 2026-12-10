@@ -29,7 +29,7 @@ def delete_lead_when_member_deleted(sender, instance: Member, **kwargs):
     permanently "converted" lead whose member has been removed.
     """
     try:
-        Lead.objects.filter(converted_to_member_id=instance.pk).delete()
+        Lead.all_objects.filter(converted_to_member_id=instance.pk).delete()
     except Exception:
         # Fail-safe: never block delete operations
         pass

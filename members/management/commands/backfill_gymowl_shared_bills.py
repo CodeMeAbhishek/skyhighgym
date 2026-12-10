@@ -115,17 +115,17 @@ class Command(BaseCommand):
         sales = _rows(SALES)
         memberships = _rows(MEMBERSHIPS)
         members = {}
-        for member in Member.objects.all():
+        for member in Member.all_objects.all():
             if member.phone:
                 members.setdefault(member.phone, member)
 
         periods = defaultdict(list)
-        for mm in MemberMembership.objects.select_related('member'):
+        for mm in MemberMembership.all_objects.select_related('member'):
             if mm.member.phone and mm.start_date:
                 periods[mm.member.phone].append(mm)
 
         pays = defaultdict(list)
-        for pay in PaymentHistory.objects.select_related('member'):
+        for pay in PaymentHistory.all_objects.select_related('member'):
             if pay.member.phone:
                 pays[pay.member.phone].append(pay)
         used = defaultdict(set)
@@ -259,9 +259,9 @@ class Command(BaseCommand):
     def _unique_invoice(self, bill: str) -> str:
         if not bill:
             return ''
-        if not PaymentHistory.objects.filter(invoice_number=bill).exists():
+        if not PaymentHistory.all_objects.filter(invoice_number=bill).exists():
             return bill
         number = 2
-        while PaymentHistory.objects.filter(invoice_number=f'{bill}#{number}').exists():
+        while PaymentHistory.all_objects.filter(invoice_number=f'{bill}#{number}').exists():
             number += 1
         return f'{bill}#{number}'

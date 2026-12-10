@@ -38,6 +38,12 @@ def _can_view_members(user) -> bool:
     return has_model_permission(user, 'Member', 'view')
 
 
+def can_open_vault(user) -> bool:
+    from members.mobile_vault_api import can_open_vault as _can_open_vault
+
+    return _can_open_vault(user)
+
+
 def _can_edit_member_photo(user) -> bool:
     if not (
         has_model_permission(user, 'Member', 'change')
@@ -139,6 +145,7 @@ def mobile_login(request):
             'job_role': (emp.job_role if emp else '') or '',
             'can_view_members': _can_view_members(user),
             'can_edit_member_photo': _can_edit_member_photo(user),
+            'can_open_vault': can_open_vault(user),
         },
         'brand': _brand_payload(),
     })
@@ -174,6 +181,7 @@ def mobile_me(request):
             'job_role': (emp.job_role if emp else '') or '',
             'can_view_members': _can_view_members(user),
             'can_edit_member_photo': _can_edit_member_photo(user),
+            'can_open_vault': can_open_vault(user),
         },
         'brand': _brand_payload(),
         'photos_enabled': bool(member_photos_enabled() and cloudinary_configured()),
@@ -267,7 +275,7 @@ def mobile_member_photo_upload(request, pk: int):
             status=503,
         )
 
-    member = get_object_or_404(Member, pk=pk)
+    member = get_object_or_404(Member.objects, pk=pk)
     uploaded = request.FILES.get('photo')
     if not uploaded:
         return JsonResponse({'ok': False, 'error': 'Missing photo file (field name: photo).'}, status=400)

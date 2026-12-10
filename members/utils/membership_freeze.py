@@ -198,7 +198,7 @@ def process_due_freezes(today=None) -> dict:
     activated = 0
     ended = 0
 
-    pending = MemberMembership.objects.filter(
+    pending = MemberMembership.all_objects.filter(
         freeze_pending=True,
         is_suspended=False,
         suspension_start_date__lte=today,
@@ -217,7 +217,7 @@ def process_due_freezes(today=None) -> dict:
                 ev.status = MembershipFreezeEvent.STATUS_ACTIVE
                 ev.save(update_fields=['status'])
 
-    due = MemberMembership.objects.filter(
+    due = MemberMembership.all_objects.filter(
         is_suspended=True,
         suspension_end_date__isnull=False,
         suspension_end_date__lte=today,

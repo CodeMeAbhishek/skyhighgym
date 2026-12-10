@@ -1,0 +1,36 @@
+{% if can_change_member_reg_no %}
+<div class="wizard-section" id="regReissueSection">
+  <h3 class="wizard-section-title">Registration number</h3>
+  <p class="wizard-section-hint mb-2">
+    Current: <strong>{{ member.reg_no }}</strong>.
+    Leave unchecked to keep the same Reg No on this transaction.
+  </p>
+  <div class="form-check mb-2">
+    {{ form.reissue_reg_no }}
+    <label class="form-check-label" for="{{ form.reissue_reg_no.id_for_label }}">{{ form.reissue_reg_no.label }}</label>
+    {% if form.reissue_reg_no.help_text %}<div class="form-text">{{ form.reissue_reg_no.help_text }}</div>{% endif %}
+    {% if form.reissue_reg_no.errors %}<div class="field-error">{{ form.reissue_reg_no.errors }}</div>{% endif %}
+  </div>
+  <div class="row g-2 js-reg-reissue-series" hidden>
+    <div class="col-md-6">
+      <label class="form-label" for="{{ form.reg_no_series.id_for_label }}">{{ form.reg_no_series.label }}</label>
+      {{ form.reg_no_series }}
+      {% if form.reg_no_series.errors %}<div class="field-error">{{ form.reg_no_series.errors }}</div>{% endif %}
+    </div>
+    <div class="col-md-6">
+      <label class="form-label" for="{{ form.reissue_reg_reason.id_for_label }}">{{ form.reissue_reg_reason.label }}</label>
+      {{ form.reissue_reg_reason }}
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var cb = document.getElementById('id_reissue_reg_no');
+  var wrap = document.querySelector('#regReissueSection .js-reg-reissue-series');
+  if (!cb || !wrap) return;
+  function sync() { wrap.hidden = !cb.checked; }
+  cb.addEventListener('change', sync);
+  sync();
+})();
+</script>
+{% endif %}

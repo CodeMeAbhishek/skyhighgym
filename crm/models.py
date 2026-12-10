@@ -33,8 +33,18 @@ class LeadStatus(models.Model):
         return self.name
 
 
+class VisibleLeadManager(models.Manager):
+    """Lead.objects — leads converted into an owner-hidden member stay out of CRM screens."""
+
+    def get_queryset(self):
+        return super().get_queryset().exclude(converted_to_member__is_hidden=True)
+
+
 class Lead(models.Model):
     """Main lead model"""
+    all_objects = models.Manager()
+    objects = VisibleLeadManager()
+
     PRIORITY_CHOICES = [
         ('LOW', 'Low'),
         ('MEDIUM', 'Medium'),

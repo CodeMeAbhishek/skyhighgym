@@ -83,7 +83,7 @@ class Command(BaseCommand):
             raise CommandError(f'Missing extract file: {path}')
 
         by_phone = {}
-        for member in Member.objects.all().only(
+        for member in Member.all_objects.all().only(
             'id', 'phone', 'address', 'email', 'dob', 'gender',
             'emergency_contact_name', 'emergency_contact_number',
             'marital_status', 'anniversary_date', 'firm_name', 'firm_address',

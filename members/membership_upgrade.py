@@ -19,7 +19,7 @@ def _q(amount) -> Decimal:
 
 def period_paid_total(membership: MemberMembership) -> Decimal:
     """Net positive payments on this period (excludes FREEZE and negative/refund rows)."""
-    qs = PaymentHistory.objects.filter(period=membership).exclude(payment_type='FREEZE')
+    qs = PaymentHistory.all_objects.filter(period=membership).exclude(payment_type='FREEZE')
     paid = ZERO
     for p in qs.only('amount', 'rem_amount'):
         amt = _q(p.amount)

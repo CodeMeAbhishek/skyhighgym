@@ -1,5 +1,7 @@
 """Owner Access Control edits must survive migrate / ensure_default_roles."""
 
+import copy
+
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
@@ -8,10 +10,11 @@ from members.enhanced_permissions import (
     _GYMOWL_SYNCED_JOB_ROLES,
     _JOB_ROLE_PERMISSIONS,
     ensure_default_roles,
+    ensure_membership_ops_permissions,
     force_sync_job_role_permissions,
     seed_job_role_roles,
 )
-from members.models import Role
+from members.models import GymProfileSettings, Role
 
 
 User = get_user_model()
@@ -93,3 +96,84 @@ class AccessControlPersistTests(TestCase):
         # Explicit GymOWl desk restore still works when requested.
         force_sync_job_role_permissions(_GYMOWL_SYNCED_JOB_ROLES)
         self.assertIn('Receptionist', _GYMOWL_SYNCED_JOB_ROLES)
+
+    def test_triple_ensure_default_roles_like_three_deploys(self):
+        """Simulate three migrate/deploy cycles without wiping owner matrix edits."""
+        cases = {
+            'Gym Owner': {
+                'Member': {'delete': False},  # preset True — owner turns off
+                'PaymentHistory': {'refund': False},
+            },
+            'Branch Manager': {
+                'Member': {'delete': True, 'renew': False, 'change_reg_no': True},
+                'MemberMembership': {'upgrade': False, 'addon': True},
+            },
+            'Sales Consultant': {
+                'Lead': {'manage': True},
+                'MemberMembership': {'upgrade': True},
+            },
+            'Personal Trainer': {
+                'MemberReportCard': {'change': False},
+            },
+        }
+        snapshots_before = {}
+        for role_name, patches in cases.items():
+            role = Role.objects.get(name=role_name)
+            perms = copy.deepcopy(role.permissions or {})
+            for model, actions in patches.items():
+                block = dict(perms.get(model) or {})
+                block.update(actions)
+                perms[model] = block
+            role.permissions = perms
+            role.save(update_fields=['permissions'])
+            snapshots_before[role_name] = copy.deepcopy(perms)
+
+        for _ in range(3):
+            ensure_default_roles(assign_users=False)
+            force_sync_job_role_permissions()
+
+        for role_name, expected in snapshots_before.items():
+            role = Role.objects.get(name=role_name)
+            live = role.permissions or {}
+            for model, actions in expected.items():
+                if model not in live:
+                    self.fail(f'{role_name} lost model block {model} after deploy simulation')
+                for action, value in actions.items():
+                    self.assertEqual(
+                        (live.get(model) or {}).get(action),
+                        value,
+                        f'{role_name} {model}.{action} changed after deploy simulation',
+                    )
+
+    def test_owner_addon_override_survives_membership_ops_ensure(self):
+        role = Role.objects.get(name='Branch Manager')
+        perms = dict(role.permissions or {})
+        mm = dict(perms.get('MemberMembership') or {})
+        mm['addon'] = True
+        perms['MemberMembership'] = mm
+        role.permissions = perms
+        role.save(update_fields=['permissions'])
+
+        for _ in range(3):
+            ensure_membership_ops_permissions()
+            ensure_default_roles(assign_users=False)
+
+        role.refresh_from_db()
+        self.assertTrue((role.permissions.get('MemberMembership') or {}).get('addon'))
+
+    def test_gym_configuration_untouched_by_ensure_default_roles(self):
+        gym = GymProfileSettings.load()
+        gym.allow_upgrade_membership = True
+        gym.allow_edit_member_profile = False
+        gym.allow_referral = True
+        gym.attendance_followup_days = 19
+        gym.save()
+
+        for _ in range(3):
+            ensure_default_roles(assign_users=False)
+
+        gym.refresh_from_db()
+        self.assertTrue(gym.allow_upgrade_membership)
+        self.assertFalse(gym.allow_edit_member_profile)
+        self.assertTrue(gym.allow_referral)
+        self.assertEqual(gym.attendance_followup_days, 19)

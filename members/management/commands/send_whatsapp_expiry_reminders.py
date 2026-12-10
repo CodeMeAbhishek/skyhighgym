@@ -68,7 +68,7 @@ class Command(BaseCommand):
             from members.utils.whatsapp_jobs import stage_for_days_left
 
             today = timezone.localdate()
-            qs = MemberMembership.objects.filter(
+            qs = MemberMembership.all_objects.filter(
                 end_date__gte=today - timedelta(days=2),
                 end_date__lte=today + timedelta(days=30),
             ).select_related('member')

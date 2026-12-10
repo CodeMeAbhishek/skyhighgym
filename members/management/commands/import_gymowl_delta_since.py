@@ -168,7 +168,7 @@ class Command(BaseCommand):
         if not invoice:
             return invoice
         existing = (
-            PaymentHistory.objects.filter(invoice_number=invoice)
+            PaymentHistory.all_objects.filter(invoice_number=invoice)
             .select_related('member')
             .first()
         )
@@ -184,7 +184,7 @@ class Command(BaseCommand):
         if invoice.endswith('/218') or '#G' in invoice:
             # Prefer suffix for notoriously reused low numbers
             n = 2
-            while PaymentHistory.objects.filter(invoice_number=f'{invoice}#{n}').exists():
+            while PaymentHistory.all_objects.filter(invoice_number=f'{invoice}#{n}').exists():
                 n += 1
             return f'{invoice}#{n}'
 
@@ -212,7 +212,7 @@ class Command(BaseCommand):
         if not pays:
             return {'skipped': True, 'reason': 'no_payments_since', 'name': name, 'phone': phone}
 
-        member = Member.objects.filter(phone=phone).first()
+        member = Member.all_objects.filter(phone=phone).first()
         created_member = False
         if not member:
             first, last = _split_name(name)
@@ -237,7 +237,7 @@ class Command(BaseCommand):
             )
             member.save()
             if member.reg_no != reg:
-                Member.objects.filter(pk=member.pk).update(reg_no=reg)
+                Member.all_objects.filter(pk=member.pk).update(reg_no=reg)
                 member.reg_no = reg
             ensure_member_device_mapping(
                 member,
@@ -253,7 +253,7 @@ class Command(BaseCommand):
             if not invoice:
                 continue
             # Already present for this member
-            existing_same = PaymentHistory.objects.filter(
+            existing_same = PaymentHistory.all_objects.filter(
                 invoice_number=invoice,
                 member=member,
             ).first()
@@ -262,11 +262,11 @@ class Command(BaseCommand):
                 continue
 
             invoice = self._free_invoice_if_needed(invoice, phone)
-            if PaymentHistory.objects.filter(invoice_number=invoice).exists():
+            if PaymentHistory.all_objects.filter(invoice_number=invoice).exists():
                 # still taken after free attempt
                 n = 2
                 base = invoice
-                while PaymentHistory.objects.filter(invoice_number=f'{base}#{n}').exists():
+                while PaymentHistory.all_objects.filter(invoice_number=f'{base}#{n}').exists():
                     n += 1
                 invoice = f'{base}#{n}'
 
@@ -290,14 +290,14 @@ class Command(BaseCommand):
             cgst, sgst = _gst_halves(paid)
 
             # Expire overlapping active gym periods ending after new start
-            MemberMembership.objects.filter(
+            MemberMembership.all_objects.filter(
                 member=member,
                 membership_type='Gym',
                 status=MemberMembership.STATUS_ACTIVE,
                 end_date__gte=start,
             ).exclude(start_date=start, end_date=end).update(status=MemberMembership.STATUS_EXPIRED)
 
-            period = MemberMembership.objects.create(
+            period = MemberMembership.all_objects.create(
                 member=member,
                 package=pkg,
                 membership_type='Gym',

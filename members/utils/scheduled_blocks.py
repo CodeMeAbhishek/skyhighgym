@@ -103,7 +103,7 @@ def member_has_overdue_payment_due(member, *, as_of: datetime.date | None = None
     from members.models import PaymentHistory
 
     as_of = as_of or timezone.localdate()
-    return PaymentHistory.objects.filter(
+    return PaymentHistory.all_objects.filter(
         member=member,
         rem_amount__gt=0,
         rem_amount_due_date__isnull=False,
@@ -120,7 +120,7 @@ def _member_has_active_membership(member) -> bool:
     from members.models import MemberMembership
 
     latest = (
-        MemberMembership.objects.filter(member=member)
+        MemberMembership.all_objects.filter(member=member)
         .order_by('-start_date', '-pk')
         .first()
     )
@@ -331,7 +331,7 @@ def execute_pending_scheduled_blocks(*, dry_run: bool = False) -> dict:
             continue
 
         latest = (
-            MemberMembership.objects.filter(member=member)
+            MemberMembership.all_objects.filter(member=member)
             .order_by('-start_date', '-pk')
             .first()
         )

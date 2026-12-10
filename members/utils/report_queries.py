@@ -639,6 +639,7 @@ def message_send_log_rows(
     if include_sms:
         sms_qs = (
             MemberSmsLog.objects.filter(sent_at__gte=start_dt, sent_at__lte=end_dt)
+            .exclude(member__is_hidden=True)
             .select_related('member')
             .order_by('-sent_at')
         )
@@ -680,6 +681,7 @@ def message_send_log_rows(
     if include_wa_reminder:
         rem_qs = (
             WhatsAppReminderLog.objects.filter(sent_at__gte=start_dt, sent_at__lte=end_dt)
+            .exclude(member__is_hidden=True)
             .select_related('member', 'membership')
             .order_by('-sent_at')
         )
@@ -711,6 +713,7 @@ def message_send_log_rows(
     if include_wa_birthday:
         bday_qs = (
             WhatsAppBirthdayLog.objects.filter(sent_at__gte=start_dt, sent_at__lte=end_dt)
+            .exclude(member__is_hidden=True)
             .select_related('member')
             .order_by('-sent_at')
         )
@@ -853,6 +856,8 @@ def referral_report_rows(
 
     reward_qs = (
         MemberReferralReward.objects.filter(applied_at__gte=start_dt, applied_at__lte=end_dt)
+        .exclude(referred_member__is_hidden=True)
+        .exclude(referrer__is_hidden=True)
         .select_related('referred_member', 'referrer')
         .order_by('-applied_at')
     )

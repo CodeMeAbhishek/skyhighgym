@@ -122,7 +122,7 @@ class Command(BaseCommand):
         results = []
         with transaction.atomic():
             # Free GymOWl bill 304 if a local promo currently owns it.
-            collide = PaymentHistory.objects.filter(invoice_number='SHGF/2026-27/304').select_related('member').first()
+            collide = PaymentHistory.all_objects.filter(invoice_number='SHGF/2026-27/304').select_related('member').first()
             if collide and (collide.member.phone or '').endswith('9904369369'):
                 new_inv = allocate_invoice_number()
                 old = collide.invoice_number
@@ -163,8 +163,8 @@ class Command(BaseCommand):
         phone = normalize_member_phone(mobile)
         if not phone:
             raise CommandError(f'No phone for {name}')
-        if Member.objects.filter(phone=phone).exists():
-            existing = Member.objects.get(phone=phone)
+        if Member.all_objects.filter(phone=phone).exists():
+            existing = Member.all_objects.get(phone=phone)
             return {
                 'skipped': True,
                 'reason': 'phone_exists',
@@ -194,7 +194,7 @@ class Command(BaseCommand):
             invoice = (payments[0].get('invoice_no') or '').strip()
         if not invoice:
             raise CommandError(f'No invoice for {name}')
-        if PaymentHistory.objects.filter(invoice_number=invoice).exists():
+        if PaymentHistory.all_objects.filter(invoice_number=invoice).exists():
             raise CommandError(f'Invoice {invoice} still taken — cannot import {name}')
 
         paid = _money(pending.get('paid') if pending.get('paid') is not None else (payments[0].get('paid') if payments else 0))
@@ -222,7 +222,7 @@ class Command(BaseCommand):
         )
         member.save()
         if member.reg_no != reg:
-            Member.objects.filter(pk=member.pk).update(reg_no=reg)
+            Member.all_objects.filter(pk=member.pk).update(reg_no=reg)
             member.reg_no = reg
 
         ensure_member_device_mapping(
@@ -231,7 +231,7 @@ class Command(BaseCommand):
             source=DeviceUserMapping.SOURCE_MIGRATION,
         )
 
-        period = MemberMembership.objects.create(
+        period = MemberMembership.all_objects.create(
             member=member,
             package=pkg,
             membership_type='Gym',

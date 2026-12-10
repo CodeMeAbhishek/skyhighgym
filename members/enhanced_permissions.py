@@ -353,6 +353,7 @@ def create_default_roles():
                 'Member': {
                     'view': True, 'add': True, 'change': True, 'delete': True, 'export': True,
                     'audit': True, 'renew': True, 'edit_profile': True, 'bulk_email': True,
+                    'change_reg_no': True,
                 },
                 'PaymentHistory': {
                     'view': True, 'add': True, 'change': True, 'delete': True, 'export': True,
@@ -403,6 +404,7 @@ def create_default_roles():
                 'Member': {
                     'view': True, 'add': True, 'change': True, 'delete': False, 'export': True,
                     'audit': False, 'renew': True, 'edit_profile': True, 'bulk_email': True,
+                    'change_reg_no': False,
                 },
                 'PaymentHistory': {
                     'view': True, 'add': True, 'change': True, 'delete': False, 'export': True,
@@ -884,6 +886,35 @@ def ensure_member_plan_role_permissions() -> int:
     return updated
 
 
+def ensure_member_change_reg_no_role_permissions() -> int:
+    """Add Member.change_reg_no when missing; never overwrite owner Access Control."""
+    desired = {
+        'Admin': True,
+        'Staff': False,
+    }
+    for role_name, perms in _JOB_ROLE_PERMISSIONS.items():
+        member_preset = perms.get('Member') or {}
+        if 'change_reg_no' not in member_preset:
+            continue
+        desired[role_name] = bool(member_preset.get('change_reg_no'))
+
+    updated = 0
+    for role_name, allow in desired.items():
+        role = Role.objects.filter(name=role_name).first()
+        if not role:
+            continue
+        perms = dict(role.permissions or {})
+        member_perms = dict(perms.get('Member') or {})
+        if 'change_reg_no' in member_perms:
+            continue
+        member_perms['change_reg_no'] = allow
+        perms['Member'] = member_perms
+        role.permissions = perms
+        role.save(update_fields=['permissions'])
+        updated += 1
+    return updated
+
+
 def ensure_member_bulk_email_role_permissions() -> int:
     """Patch Admin/Staff/Viewer Member.bulk_email if the key is missing."""
     desired = {
@@ -972,7 +1003,7 @@ _N = False
 
 _JOB_ROLE_PERMISSIONS = {
     'Gym Owner': {
-        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'audit': _F, 'renew': _F, 'edit_profile': _F, 'bulk_email': _F},
+        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'audit': _F, 'renew': _F, 'edit_profile': _F, 'bulk_email': _F, 'change_reg_no': _F},
         'PaymentHistory':  {'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'audit': _F, 'refund': _F, 'invoice': _F, 'discount': _F, 'split_payment': _F, 'collect_dues': _F},
         'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'export': _F, 'audit': _F, 'convert': _F, 'upgrade': _F, 'transfer': _F, 'freeze': _F, 'addon': _F},
         'MembershipPackage':{'view': _F, 'add': _F, 'change': _F, 'delete': _F},
@@ -990,7 +1021,7 @@ _JOB_ROLE_PERMISSIONS = {
         'UserRole':        {'manage': _F},
     },
     'Branch Manager': {
-        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'renew': _F, 'edit_profile': _F, 'bulk_email': _F},
+        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'renew': _F, 'edit_profile': _F, 'bulk_email': _F, 'change_reg_no': _N},
         'PaymentHistory':  {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'refund': _F, 'invoice': _F, 'discount': _F, 'split_payment': _F, 'collect_dues': _F},
         'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'convert': _F, 'upgrade': _F, 'transfer': _F, 'freeze': _F, 'addon': _N},
         'MembershipPackage':{'view': _F, 'add': _F, 'change': _F, 'delete': _N},
@@ -1006,7 +1037,7 @@ _JOB_ROLE_PERMISSIONS = {
         'ActivityLog':     {'view': _F},
     },
     'Front Desk': {
-        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'renew': _F, 'edit_profile': _F, 'bulk_email': _N},
+        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'renew': _F, 'edit_profile': _F, 'bulk_email': _N, 'change_reg_no': _N},
         'PaymentHistory':  {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _F, 'audit': _N, 'refund': _N, 'invoice': _F, 'discount': _N, 'split_payment': _F, 'collect_dues': _F},
         'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _N, 'audit': _N, 'convert': _N, 'upgrade': _F, 'transfer': _F, 'freeze': _F, 'addon': _N},
         'MembershipPackage':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
@@ -1021,7 +1052,7 @@ _JOB_ROLE_PERMISSIONS = {
     # SHG Receptionist desk preset ∪ GymOWl Receptionist (`members`).
     # Keep SHG renew/payments/leads; GymOWl only added members view.
     'Receptionist': {
-        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _F, 'edit_profile': _N, 'bulk_email': _N},
+        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _F, 'edit_profile': _N, 'bulk_email': _N, 'change_reg_no': _N},
         'PaymentHistory':  {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'refund': _N, 'invoice': _F, 'discount': _N, 'split_payment': _F, 'collect_dues': _F},
         'MemberMembership':{'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'convert': _N, 'upgrade': _N, 'transfer': _N, 'freeze': _N, 'addon': _N},
         'MembershipPackage':{'view': _N, 'add': _N, 'change': _N, 'delete': _N},
@@ -1036,7 +1067,7 @@ _JOB_ROLE_PERMISSIONS = {
     # pay balance, enquiry/follow-up verbs, packages, diet assign, workout card,
     # reports/export. No addon/freeze/transfer/employees/expenses.
     'Sales Consultant': {
-        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'renew': _F, 'edit_profile': _N, 'bulk_email': _N},
+        'Member':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'renew': _F, 'edit_profile': _N, 'bulk_email': _N, 'change_reg_no': _N},
         'PaymentHistory':  {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _F, 'audit': _N, 'refund': _N, 'invoice': _F, 'discount': _N, 'split_payment': _F, 'collect_dues': _F},
         'MemberMembership':{'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _F, 'audit': _N, 'convert': _N, 'upgrade': _F, 'transfer': _N, 'freeze': _N, 'addon': _N},
         'MembershipPackage':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
@@ -1053,14 +1084,14 @@ _JOB_ROLE_PERMISSIONS = {
         'Expense':         {'view': _N, 'add': _N, 'change': _N, 'delete': _N},
     },
     'Diet Consultant': {
-        'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N},
+        'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N, 'change_reg_no': _N},
         'MemberReportCard':{'view': _F, 'add': _F, 'change': _F, 'delete': _N},
         'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
     },
     # SHG Personal Trainer ∪ GymOWl Personal trainer (`attendance report`).
     # Keep SHG member view + report card + shifts; GymOWl only added attendance.
     'Personal Trainer': {
-        'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N},
+        'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N, 'change_reg_no': _N},
         'MemberReportCard':{'view': _F, 'add': _F, 'change': _F, 'delete': _N},
         'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'StaffShift':      {'view': _F, 'add': _N, 'change': _N},
@@ -1068,7 +1099,7 @@ _JOB_ROLE_PERMISSIONS = {
         'Expense':         {'view': _N, 'add': _N, 'change': _N, 'delete': _N},
     },
     'General Trainer': {
-        'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N},
+        'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N, 'change_reg_no': _N},
         'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'StaffShift':      {'view': _F, 'add': _N, 'change': _N},
     },
@@ -1127,11 +1158,8 @@ def ensure_payment_sale_permissions() -> int:
 
 def ensure_membership_ops_permissions() -> int:
     """
-    Backfill upgrade / transfer / freeze on MemberMembership when missing.
-    Existing explicit True/False for those keys are left alone.
-
-    Add-on days is owner-only: force-sync ``addon`` from presets (Gym Owner /
-    Admin True; everyone else False), including flipping stale True → False.
+    Backfill upgrade / transfer / freeze / addon on MemberMembership when missing.
+    Existing explicit True/False (owner Access Control) are never overwritten.
     """
     desired = {
         'Admin': {'upgrade': True, 'transfer': True, 'freeze': True, 'addon': True},
@@ -1157,15 +1185,10 @@ def ensure_membership_ops_permissions() -> int:
         mm = dict(perms.get('MemberMembership') or {})
         changed = False
         for key, value in grant.items():
-            if key == 'addon':
-                # Owner-only: always match preset.
-                if mm.get('addon') is not value:
-                    mm['addon'] = value
-                    changed = True
+            if key in mm:
                 continue
-            if key not in mm and value:
-                mm[key] = True
-                changed = True
+            mm[key] = value
+            changed = True
         if not changed:
             continue
         perms['MemberMembership'] = mm
@@ -1304,6 +1327,7 @@ def ensure_default_roles(*, assign_users: bool = True) -> dict:
     ensure_coupon_role_permissions()
     ensure_membership_package_role_permissions()
     ensure_member_bulk_email_role_permissions()
+    ensure_member_change_reg_no_role_permissions()
     ensure_lead_role_permissions()
     ensure_payment_sale_permissions()
     ensure_membership_ops_permissions()

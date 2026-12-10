@@ -217,19 +217,19 @@ def get_member_list_annotations():
     
     # Any-type membership logic (independent of GP/PP and Gym/PP types)
     # Exclude transferred memberships from current/future
-    any_current_or_future_qs = MemberMembership.objects.filter(
+    any_current_or_future_qs = MemberMembership.all_objects.filter(
         member=OuterRef('pk'),
         end_date__gte=today,
         transferred_to__isnull=True
     )
     
-    any_past_qs = MemberMembership.objects.filter(
+    any_past_qs = MemberMembership.all_objects.filter(
         member=OuterRef('pk'),
     ).filter(
         Q(end_date__lt=today) | Q(transferred_to__isnull=False)
     )
     
-    latest_past_end_any = MemberMembership.objects.filter(
+    latest_past_end_any = MemberMembership.all_objects.filter(
         member=OuterRef('pk'),
     ).filter(
         Q(end_date__lt=today) | Q(transferred_to__isnull=False)
@@ -237,13 +237,13 @@ def get_member_list_annotations():
     
     
     # Nearest expiring date: get the earliest end_date that is >= today
-    nearest_expiring_date = MemberMembership.objects.filter(
+    nearest_expiring_date = MemberMembership.all_objects.filter(
         member=OuterRef('pk'),
         end_date__gte=today
     ).order_by('end_date').values('end_date')[:1]
 
     # Most recent membership plan (by end_date) for Plan A–Z / Z–A sorting
-    latest_plan = MemberMembership.objects.filter(
+    latest_plan = MemberMembership.all_objects.filter(
         member=OuterRef('pk'),
     ).order_by('-end_date').values('plan')[:1]
     

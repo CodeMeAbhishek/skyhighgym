@@ -13,7 +13,7 @@ def pending_dues_qs(member, *, payment_id: int | None = None):
     from members.models import PaymentHistory
 
     qs = (
-        PaymentHistory.objects.filter(
+        PaymentHistory.all_objects.filter(
             member=member,
             rem_amount__gt=0,
             refers_to__isnull=True,

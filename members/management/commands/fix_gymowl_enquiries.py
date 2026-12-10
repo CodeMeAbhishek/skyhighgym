@@ -47,7 +47,7 @@ class Command(BaseCommand):
             raise CommandError(f'No exports/ under {root}')
 
         # Fake leads from prior followups.xlsx import
-        fake_qs = Lead.objects.filter(
+        fake_qs = Lead.all_objects.filter(
             Q(lead_type='Imported')
             | Q(notes__icontains='membership will be expired')
             | Q(notes__icontains='Birthday Wish')
@@ -56,7 +56,7 @@ class Command(BaseCommand):
         ).filter(gymowl_enquiry_id__isnull=True)
 
         # Also catch remaining New/Walk-in batch with no gymowl id (legacy import)
-        orphan_new = Lead.objects.filter(
+        orphan_new = Lead.all_objects.filter(
             gymowl_enquiry_id__isnull=True,
             status__name='New',
             source__name='Walk-in',
@@ -92,7 +92,7 @@ class Command(BaseCommand):
 
         with transaction.atomic():
             # Cascade deletes follow-ups / notes / tasks via FK
-            deleted, detail = Lead.objects.filter(pk__in=delete_ids).delete()
+            deleted, detail = Lead.all_objects.filter(pk__in=delete_ids).delete()
             self.stdout.write(f'Deleted lead graph: {deleted} rows ({detail})')
 
             norm_dir = root / 'normalized'
@@ -119,7 +119,7 @@ class Command(BaseCommand):
             skipped = 0
             for row in enquiries:
                 eid = row.get('gymowl_enquiry_id')
-                if eid and Lead.objects.filter(gymowl_enquiry_id=eid).exists():
+                if eid and Lead.all_objects.filter(gymowl_enquiry_id=eid).exists():
                     skipped += 1
                     continue
                 name = (row.get('name') or 'Enquiry').strip() or 'Enquiry'
@@ -151,7 +151,7 @@ class Command(BaseCommand):
                         datetime.combine(enq_date, datetime.min.time()),
                         timezone.get_current_timezone(),
                     )
-                    Lead.objects.filter(pk=lead.pk).update(created_at=aware)
+                    Lead.all_objects.filter(pk=lead.pk).update(created_at=aware)
                 if eid:
                     idmap.leads[str(eid)] = lead.pk
                     idmap.record_join(
@@ -163,13 +163,13 @@ class Command(BaseCommand):
 
             idmap.save(root)
 
-        open_db = Lead.objects.filter(
+        open_db = Lead.all_objects.filter(
             converted_to_member__isnull=True, status__is_final=False
         ).count()
-        closed_db = Lead.objects.filter(
+        closed_db = Lead.all_objects.filter(
             Q(converted_to_member__isnull=False) | Q(status__is_final=True)
         ).count()
         self.stdout.write(self.style.SUCCESS(
             f'Imported {created} enquiries (skipped {skipped}). '
-            f'DB now open={open_db} closed={closed_db} total={Lead.objects.count()}'
+            f'DB now open={open_db} closed={closed_db} total={Lead.all_objects.count()}'
         ))

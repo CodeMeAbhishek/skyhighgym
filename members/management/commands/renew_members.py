@@ -25,7 +25,7 @@ class Command(BaseCommand):
         """Fix UQ sequence by ensuring there are no gaps and next number will be unique"""
         # Get all UQ members
         self.stdout.write("Fixing UQ sequence numbering...")
-        uq_members = Member.objects.filter(reg_no__startswith='UQ-').order_by('reg_no')
+        uq_members = Member.all_objects.filter(reg_no__startswith='UQ-').order_by('reg_no')
         
         if not uq_members.exists():
             self.stdout.write("No UQ members found - no fix needed")
@@ -92,7 +92,7 @@ class Command(BaseCommand):
                     self.stdout.write(self.style.SUCCESS(f"Deleted {renewal_count} existing renewal records"))
                     
                     # Step 2: Reset renewal counts for all members
-                    updated_members = Member.objects.all().update(renewal_count=0)
+                    updated_members = Member.all_objects.all().update(renewal_count=0)
                     self.stdout.write(self.style.SUCCESS(f"Reset renewal count to 0 for {updated_members} members"))
             else:
                 renewal_count = MembershipRenewal.objects.all().count()

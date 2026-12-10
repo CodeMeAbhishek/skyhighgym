@@ -48,12 +48,12 @@ class Command(BaseCommand):
 
         # Same buggy "latest" pick the old sweep used
         latest_id = (
-            MemberMembership.objects.filter(member_id=OuterRef('pk'))
+            MemberMembership.all_objects.filter(member_id=OuterRef('pk'))
             .order_by('-start_date', '-pk')
             .values('pk')[:1]
         )
         qs = (
-            Member.objects.filter(is_device_blocked=True)
+            Member.all_objects.filter(is_device_blocked=True)
             .annotate(buggy_latest_id=Subquery(latest_id))
             .order_by('pk')
         )
@@ -67,7 +67,7 @@ class Command(BaseCommand):
                 continue
             latest = None
             if member.buggy_latest_id:
-                latest = MemberMembership.objects.filter(pk=member.buggy_latest_id).first()
+                latest = MemberMembership.all_objects.filter(pk=member.buggy_latest_id).first()
             if latest is None:
                 continue
             if latest.status == MemberMembership.STATUS_ACTIVE:
@@ -76,7 +76,7 @@ class Command(BaseCommand):
             if latest.status == MemberMembership.STATUS_FROZEN:
                 continue
             live = (
-                MemberMembership.objects.filter(
+                MemberMembership.all_objects.filter(
                     member=member,
                     transferred_to__isnull=True,
                     end_date__gte=today,

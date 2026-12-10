@@ -1,0 +1,82 @@
+{# Read-only gym identity + optional reissue (series → next number only). #}
+<div class="card border-0 shadow-sm mb-3" id="memberRegIdentity">
+  <div class="card-body">
+    <h2 class="h6 fw-semibold mb-3">Registration identity</h2>
+    <div class="row g-3 mb-3">
+      <div class="col-sm-4">
+        <div class="text-muted small">Registration number</div>
+        <div class="fw-semibold">{{ member.reg_no }}</div>
+      </div>
+      <div class="col-sm-4">
+        <div class="text-muted small">Series</div>
+        <div class="fw-semibold">{{ member_reg_series_label|default:"—" }}</div>
+      </div>
+      <div class="col-sm-4">
+        <div class="text-muted small">Client ID / door PIN</div>
+        <div class="fw-semibold font-monospace">{{ member.client_id|default:"—" }}</div>
+        <div class="form-text">Unchanged when registration is reissued.</div>
+      </div>
+    </div>
+
+    {% if can_change_member_reg_no %}
+    <details class="mb-3">
+      <summary class="btn btn-sm btn-outline-primary">Issue new registration number</summary>
+      <form method="post" action="{% url 'members:member_reissue_reg_no' member.pk %}" class="mt-3 js-busy-on-submit">
+        {% csrf_token %}
+        <p class="small text-muted mb-2">
+          Pick a target series only — the system assigns the next number. Manual entry is not allowed.
+        </p>
+        {% if reg_reissue_form.non_field_errors %}
+        <div class="alert alert-danger py-2">{{ reg_reissue_form.non_field_errors }}</div>
+        {% endif %}
+        <div class="row g-2 align-items-end">
+          <div class="col-md-5">
+            <label class="form-label" for="{{ reg_reissue_form.reg_no_series.id_for_label }}">{{ reg_reissue_form.reg_no_series.label }}</label>
+            {{ reg_reissue_form.reg_no_series }}
+            {% if reg_reissue_form.reg_no_series.errors %}<div class="text-danger small">{{ reg_reissue_form.reg_no_series.errors }}</div>{% endif %}
+          </div>
+          <div class="col-md-5">
+            <label class="form-label" for="{{ reg_reissue_form.reason.id_for_label }}">{{ reg_reissue_form.reason.label }}</label>
+            {{ reg_reissue_form.reason }}
+          </div>
+          <div class="col-md-2">
+            <button type="submit" class="btn btn-primary w-100">Reissue</button>
+          </div>
+        </div>
+      </form>
+    </details>
+    {% endif %}
+
+    {% if reg_no_change_log %}
+    <h3 class="h6 text-muted mb-2">Registration history</h3>
+    <div class="table-responsive">
+      <table class="table table-sm table-striped mb-0">
+        <thead>
+          <tr>
+            <th>When</th>
+            <th>From</th>
+            <th>To</th>
+            <th>Series</th>
+            <th>Via</th>
+            <th>By</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in reg_no_change_log %}
+          <tr>
+            <td>{{ row.changed_at|date:"d-m-Y H:i" }}</td>
+            <td>{{ row.old_reg_no }}</td>
+            <td>{{ row.new_reg_no }}</td>
+            <td>{{ row.target_series }}</td>
+            <td>{{ row.get_source_display }}</td>
+            <td>{% if row.changed_by %}{{ row.changed_by.get_full_name|default:row.changed_by.username }}{% else %}—{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% elif can_change_member_reg_no %}
+    <p class="small text-muted mb-0">No registration changes logged yet.</p>
+    {% endif %}
+  </div>
+</div>

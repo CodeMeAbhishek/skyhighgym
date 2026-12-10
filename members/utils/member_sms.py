@@ -230,7 +230,7 @@ def message_body_for_sms_log(log, *, persist: bool = False) -> str:
 
     if ref.isdigit():
         payment = (
-            PaymentHistory.objects.filter(pk=int(ref))
+            PaymentHistory.all_objects.filter(pk=int(ref))
             .select_related('period', 'member')
             .first()
         )
@@ -240,7 +240,7 @@ def message_body_for_sms_log(log, *, persist: bool = False) -> str:
         pay_part = ref.split(':', 1)[1].strip()
         if pay_part.isdigit():
             payment = (
-                PaymentHistory.objects.filter(pk=int(pay_part))
+                PaymentHistory.all_objects.filter(pk=int(pay_part))
                 .select_related('period', 'member')
                 .first()
             )
@@ -250,7 +250,7 @@ def message_body_for_sms_log(log, *, persist: bool = False) -> str:
         parts = ref.split(':')
         if len(parts) >= 2 and parts[1].isdigit():
             membership = (
-                MemberMembership.objects.filter(pk=int(parts[1]))
+                MemberMembership.all_objects.filter(pk=int(parts[1]))
                 .select_related('member', 'package')
                 .first()
             )

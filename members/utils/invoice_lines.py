@@ -147,7 +147,7 @@ def ensure_single_line_for_payment(payment) -> None:
         from members.models import PaymentHistory
 
         newer_sale = (
-            PaymentHistory.objects.filter(
+            PaymentHistory.all_objects.filter(
                 period_id=period.pk,
                 pk__gt=payment.pk,
                 refers_to__isnull=True,

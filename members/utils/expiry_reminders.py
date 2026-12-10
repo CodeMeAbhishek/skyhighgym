@@ -84,7 +84,7 @@ def run_expiry_reminders_job(*, write: WriteFn | None = None) -> dict[str, Any]:
         )
     else:
         memberships = (
-            MemberMembership.objects.filter(end_date=target_expiry_date)
+            MemberMembership.all_objects.filter(end_date=target_expiry_date)
             .exclude(status=MemberMembership.STATUS_TRANSFERRED)
             .select_related('member', 'package')
         )

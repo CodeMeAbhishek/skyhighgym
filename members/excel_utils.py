@@ -229,7 +229,13 @@ def _member_export_row(member):
 
 def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, renewal_ids=None,
                         all_pps=False, pp_ids=None, all_payments=False, payment_ids=None,
-                        include_payment_info_in_sheets=False, all_plans=False, all_attendance=False):
+                        include_payment_info_in_sheets=False, all_plans=False, all_attendance=False,
+                        include_hidden=False):
+    # include_hidden: owner full backup only; every other export omits vault-hidden members.
+    _members = Member.all_objects if include_hidden else Member.objects
+    _memberships = MemberMembership.all_objects if include_hidden else MemberMembership.objects
+    _payments = PaymentHistory.all_objects if include_hidden else PaymentHistory.objects
+    _attendance = AttendanceRecord.all_objects if include_hidden else AttendanceRecord.objects
     wb = Workbook()
     if 'Sheet' in wb.sheetnames:
         wb.remove(wb['Sheet'])
@@ -262,7 +268,7 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
 
     # ---- Members (grouped by REG series to keep existing UX) ----
     if all_members:
-        qs = Member.objects.all().prefetch_related('memberships', 'payments').select_related('referred_by')
+        qs = _members.all().prefetch_related('memberships', 'payments').select_related('referred_by')
         # Initialize series lists for all supported series
         series_dict = {
             'NUM': [],  # Numeric series
@@ -350,6 +356,8 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
             "referred_by_reg_no",
             "photo_cloudinary_id",
         ]
+        if include_hidden:
+            member_db_headers.append("is_hidden")
         member_db_rows = []
         for m in sorted(qs, key=lambda x: x.pk or 0):
             member_db_rows.append([
@@ -382,7 +390,7 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
                 m.referred_by_id or '',
                 m.referred_by.reg_no if m.referred_by_id else '',
                 (m.photo_cloudinary_id or '').strip(),
-            ])
+            ] + (['Yes' if m.is_hidden else 'No'] if include_hidden else []))
         _populate_sheet(ws, member_db_headers, member_db_rows, date_cols=[10, 12, 20])
 
         # Membership packages catalogue (needed before memberships for restore)
@@ -526,7 +534,7 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
 
         # Structural Memberships table
         memberships = (
-            MemberMembership.objects
+            _memberships
             .select_related(
                 'member',
                 'package',
@@ -664,7 +672,7 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
 
     # ---- Renewals (list of gym membership periods) ----
     if all_renewals:
-        rqs = (MemberMembership.objects
+        rqs = (_memberships
                .filter(membership_type='Gym')
                .select_related('member')
                .order_by('member__reg_no', '-start_date'))
@@ -692,7 +700,7 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
 
     # ---- Personal Programme periods ----
     if all_pps:
-        pqs = (MemberMembership.objects
+        pqs = (_memberships
                .filter(program_type='PP')
                .select_related('member')
                .order_by('member__reg_no', '-start_date'))
@@ -713,7 +721,7 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
                 duration = _infer_duration_label(pp.start_date, pp.end_date, pp.plan)
                 row = [pp.member.reg_no, pp.member.name, duration, start, end, pp.get_status()]
                 if include_payment_info_in_sheets:
-                    pay = PaymentHistory.objects.filter(member=pp.member, payment_date=pp.start_date, payment_type='PP').first()
+                    pay = _payments.filter(member=pp.member, payment_date=pp.start_date, payment_type='PP').first()
                     row += [
                         _safe_number(pay.amount) if pay and pay.amount is not None else 'N/A',
                         _safe_number(pay.rem_amount) if pay and pay.rem_amount is not None else 'N/A',
@@ -725,7 +733,7 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
     # ---- Payments ----
     if all_payments:
         pqs = (
-            PaymentHistory.objects.all()
+            _payments.all()
             .select_related('member', 'period', 'period__package', 'coupon', 'created_by')
             .order_by('member__reg_no', '-payment_date')
         )
@@ -830,7 +838,7 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
             "notes",
         ]
         pay_rows = []
-        for p in PaymentHistory.objects.select_related('member', 'coupon', 'created_by').order_by('pk'):
+        for p in _payments.select_related('member', 'coupon', 'created_by').order_by('pk'):
             pay_rows.append([
                 p.pk,
                 p.member_id,
@@ -915,7 +923,7 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
             _populate_sheet(ws, line_headers, line_rows, date_cols=[14, 15])
 
     # ---- Transfers ----
-    transfers = MemberMembership.objects.filter(transferred_to__isnull=False)
+    transfers = _memberships.filter(transferred_to__isnull=False)
     if transfers.exists():
         ws = wb.create_sheet(title="Transfers")
         headers = [
@@ -1184,7 +1192,7 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
 
     if all_attendance or all_members:
         att_qs = (
-            AttendanceRecord.objects
+            _attendance
             .select_related('member', 'marked_by')
             .order_by('-date', 'member__name')
         )
@@ -1241,6 +1249,7 @@ def email_excel_backup():
         include_payment_info_in_sheets=True,
         all_plans=True,
         all_attendance=True,
+        include_hidden=True,
     )
     excel_buffer.seek(0)
 

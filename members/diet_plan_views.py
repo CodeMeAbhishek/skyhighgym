@@ -38,6 +38,7 @@ def diet_plan_hub(request):
         MemberPlan.objects.filter(
             kind__in=[MemberPlan.KIND_DIET, MemberPlan.KIND_COMBINED],
         )
+        .exclude(member__is_hidden=True)
         .select_related('member', 'created_by')
         .order_by('-created_at')[:15]
     )

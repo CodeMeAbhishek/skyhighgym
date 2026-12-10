@@ -54,7 +54,7 @@ class Command(BaseCommand):
         today = timezone.localdate()
 
         # Members not already blocked, with a phone
-        candidates = Member.objects.filter(
+        candidates = Member.all_objects.filter(
             is_device_blocked=False,
             phone__isnull=False,
         ).exclude(phone='')
@@ -70,10 +70,10 @@ class Command(BaseCommand):
                 continue
 
             # Refresh statuses so edited past end_dates become EXPIRED before the skip check
-            for mm in MemberMembership.objects.filter(member=member).iterator():
+            for mm in MemberMembership.all_objects.filter(member=member).iterator():
                 mm.refresh_status(save=True)
 
-            if not MemberMembership.objects.filter(member=member).exists():
+            if not MemberMembership.all_objects.filter(member=member).exists():
                 skipped_no_membership += 1
                 continue
 

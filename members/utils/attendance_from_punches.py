@@ -15,7 +15,7 @@ from members.utils.punch_ingest import _app_tz, _attendance_note
 
 def _memberships_by_member(member_ids: Iterable[int]) -> dict[int, list]:
     out: dict[int, list] = defaultdict(list)
-    for m in MemberMembership.objects.filter(member_id__in=list(member_ids)):
+    for m in MemberMembership.all_objects.filter(member_id__in=list(member_ids)):
         out[m.member_id].append(m)
     return out
 
@@ -51,7 +51,7 @@ def sync_present_from_punches(
     today = timezone.localdate()
     window_start = today - timedelta(days=days)
 
-    qs = PunchLog.objects.filter(punched_at__gte=start, member_id__isnull=False)
+    qs = PunchLog.all_objects.filter(punched_at__gte=start, member_id__isnull=False)
     if member_ids is not None:
         ids = list(member_ids)
         qs = qs.filter(member_id__in=ids)
@@ -84,7 +84,7 @@ def sync_present_from_punches(
 
     mid_list = list({mid for mid, _ in latest_by_key})
     existing = set(
-        AttendanceRecord.objects.filter(
+        AttendanceRecord.all_objects.filter(
             member_id__in=mid_list,
             date__gte=window_start,
             date__lte=today,
@@ -128,7 +128,7 @@ def sync_present_from_punches(
     for i in range(0, len(to_create), batch_size):
         chunk = to_create[i : i + batch_size]
         with transaction.atomic():
-            AttendanceRecord.objects.bulk_create(chunk, ignore_conflicts=True)
+            AttendanceRecord.all_objects.bulk_create(chunk, ignore_conflicts=True)
         created += len(chunk)
 
     return {

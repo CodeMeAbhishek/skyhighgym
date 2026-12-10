@@ -256,6 +256,7 @@ def friendly_permissions(permissions):
         'convert': 'Convert membership type',
         'renew': 'Renew memberships',
         'edit_profile': 'Edit member profiles',
+        'change_reg_no': 'Change registration number',
         'generate': 'Generate AI plans',
         'email': 'Email plan PDF',
         'bulk_email': 'Send bulk BCC email',

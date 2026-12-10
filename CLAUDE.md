@@ -329,5 +329,11 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 ## Payment Subtotal / discount (unchanged)
 - Sale UIs keep GymOWl-style **Subtotal reverse**: typing Subtotal back-calculates Discount (`list − reverse`). Partial pay still fills `rem_amount` = payable − paid. A 2026-12-04 attempt to invert that was **reverted**.
 
+## Hidden member vault (as of 2026-12-10)
+- Owner-only, **mobile app only** (5 taps on the search-screen title + vault PIN). No web route/UI. API `/api/mobile/vault/*` (`members/mobile_vault_api.py`) → plain 404 for staff/developer/anonymous
+- `Member.is_hidden`; `Member` / `PaymentHistory` / `MemberMembership` / `AttendanceRecord` / `PunchLog` declare `all_objects` first (default manager) and filtered `objects` second. UI/reports/mobile use `objects`; door, punch, numbering, uniqueness, jobs, maintenance commands and owner full backup (`include_hidden=True`) use `all_objects`
+- New code: never feed `all_objects` into a staff-visible list/report/export; URL lookups use `get_object_or_404(Model.objects, …)`
+- PIN recovery: `py -3 manage.py reset_vault_pin`. Note: `docs/audit/10_SCREEN_PARITY/57_hidden_member_vault.md`
+
 ## Pending / known issues (as of 2026-12-01)
 - Supabase DB password should be rotated (exposed in a prior chat) — reset in Supabase dashboard then update `DATABASE_URL` in Render

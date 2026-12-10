@@ -125,6 +125,15 @@ class RenewFormShellTests(TestCase):
             reg_no='RS1', name='Shell Person', phone='+919811100099',
         )
 
+    def test_renew_and_resale_show_reg_reissue_for_owner(self):
+        for url_name in ('members:renew_member', 'members:resale_member'):
+            url = reverse(url_name, args=[self.member.pk])
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 200, url_name)
+            self.assertContains(resp, 'regReissueSection', msg_prefix=url_name)
+            self.assertContains(resp, 'id_reissue_reg_no', msg_prefix=url_name)
+            self.assertTrue(resp.context.get('can_change_member_reg_no'), url_name)
+
     def test_renew_page_uses_wizard_shell_and_sale_calculator(self):
         url = reverse('members:renew_member', args=[self.member.pk])
         resp = self.client.get(url)

@@ -11,7 +11,7 @@ class Command(BaseCommand):
         for model in [PaymentAuditLog, PaymentHistory, MemberMembership, ActivityLog, AuditLog]:
             count, _ = model.objects.all().delete()
             deleted[model.__name__] = count
-        count, _ = Member.objects.all().delete()
+        count, _ = Member.all_objects.all().delete()
         deleted['Member'] = count
 
         self.stdout.write(self.style.SUCCESS('Deleted member-related data:'))

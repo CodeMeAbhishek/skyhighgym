@@ -7,18 +7,18 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         # Delete all leads except the original one (kaju katli)
-        original_lead = Lead.objects.filter(first_name='kaju', last_name='katli').first()
+        original_lead = Lead.all_objects.filter(first_name='kaju', last_name='katli').first()
         
         if original_lead:
             # Keep the original lead, delete all others
-            leads_to_delete = Lead.objects.exclude(pk=original_lead.pk)
+            leads_to_delete = Lead.all_objects.exclude(pk=original_lead.pk)
             deleted_count = leads_to_delete.count()
             leads_to_delete.delete()
             self.stdout.write(f'Deleted {deleted_count} sample leads')
         else:
             # If no original lead found, delete all leads
-            deleted_count = Lead.objects.count()
-            Lead.objects.all().delete()
+            deleted_count = Lead.all_objects.count()
+            Lead.all_objects.all().delete()
             self.stdout.write(f'Deleted {deleted_count} leads')
 
         # Delete sample lead sources (keep the original ones if they exist)

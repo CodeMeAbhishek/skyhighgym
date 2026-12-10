@@ -25,6 +25,7 @@ class SessionController extends ChangeNotifier {
 
   ApiClient get api => _api;
   bool get isLoggedIn => user != null;
+  bool get canOpenVault => user?.canOpenVault == true;
 
   Future<void> bootstrap() async {
     ready = false;

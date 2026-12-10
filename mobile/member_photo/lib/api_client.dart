@@ -171,6 +171,124 @@ class ApiClient {
     );
   }
 
+  // ── Owner vault (/api/mobile/vault/) ──────────────────────────────────────
+
+  Map<String, dynamic> _vaultCheck(http.Response resp, String fallback) {
+    final data = _decode(resp);
+    if (resp.statusCode != 200 || data['ok'] != true) {
+      throw ApiException(
+        (data['error'] as String?) ?? fallback,
+        statusCode: resp.statusCode,
+      );
+    }
+    return data;
+  }
+
+  Future<VaultStatus> vaultStatus() async {
+    final resp = await _http.get(_uri('/vault/status/'), headers: _headers());
+    return VaultStatus.fromJson(_vaultCheck(resp, 'Not available.'));
+  }
+
+  Future<VaultStatus> vaultSetPin(String pin, {String? currentPin}) async {
+    final resp = await _http.post(
+      _uri('/vault/set-pin/'),
+      headers: _headers(jsonBody: true),
+      body: jsonEncode({
+        'pin': pin,
+        'current_pin': ?currentPin,
+      }),
+    );
+    return VaultStatus.fromJson(_vaultCheck(resp, 'Could not save PIN.'));
+  }
+
+  Future<VaultStatus> vaultUnlock(String pin) async {
+    final resp = await _http.post(
+      _uri('/vault/unlock/'),
+      headers: _headers(jsonBody: true),
+      body: jsonEncode({'pin': pin}),
+    );
+    return VaultStatus.fromJson(_vaultCheck(resp, 'Wrong PIN.'));
+  }
+
+  Future<void> vaultLock() async {
+    try {
+      await _http.post(_uri('/vault/lock/'), headers: _headers());
+    } catch (_) {
+      // best effort
+    }
+  }
+
+  Future<VaultPage> _vaultPage(String path, Map<String, String> query) async {
+    final resp = await _http.get(_uri(path, query), headers: _headers());
+    final data = _vaultCheck(resp, 'Could not load members.');
+    final list = (data['results'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(VaultMember.fromJson)
+        .toList();
+    return VaultPage(
+      results: list,
+      page: (data['page'] as num?)?.toInt() ?? 1,
+      total: (data['total'] as num?)?.toInt() ?? list.length,
+      hasMore: data['has_more'] == true,
+    );
+  }
+
+  Future<VaultPage> vaultCandidates({
+    required bool rs1,
+    required bool uq,
+    String q = '',
+    int page = 1,
+  }) {
+    return _vaultPage('/vault/candidates/', {
+      'rs1': rs1 ? '1' : '0',
+      'uq': uq ? '1' : '0',
+      'q': q,
+      'page': '$page',
+      'page_size': '100',
+    });
+  }
+
+  Future<VaultPage> vaultHidden({String q = '', int page = 1}) {
+    return _vaultPage('/vault/hidden/', {
+      'q': q,
+      'page': '$page',
+      'page_size': '100',
+    });
+  }
+
+  Future<int> vaultHide({
+    List<int>? ids,
+    bool selectAll = false,
+    bool rs1 = false,
+    bool uq = false,
+    String q = '',
+  }) async {
+    final resp = await _http.post(
+      _uri('/vault/hide/'),
+      headers: _headers(jsonBody: true),
+      body: jsonEncode(selectAll
+          ? {'select_all': true, 'rs1': rs1, 'uq': uq, 'q': q}
+          : {'ids': ids ?? const <int>[]}),
+    );
+    final data = _vaultCheck(resp, 'Could not hide members.');
+    return (data['hidden'] as num?)?.toInt() ?? 0;
+  }
+
+  Future<int> vaultUnhide({
+    List<int>? ids,
+    bool selectAll = false,
+    String q = '',
+  }) async {
+    final resp = await _http.post(
+      _uri('/vault/unhide/'),
+      headers: _headers(jsonBody: true),
+      body: jsonEncode(
+          selectAll ? {'select_all': true, 'q': q} : {'ids': ids ?? const <int>[]}),
+    );
+    final data = _vaultCheck(resp, 'Could not unhide members.');
+    return (data['unhidden'] as num?)?.toInt() ?? 0;
+  }
+
   Map<String, dynamic> _decode(http.Response resp) {
     try {
       final decoded = jsonDecode(resp.body);
