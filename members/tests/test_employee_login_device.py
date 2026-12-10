@@ -267,6 +267,70 @@ class EmployeeDeviceAccessTests(TestCase):
         self.assertFalse(DeviceCommandQueue.objects.filter(device=dev).exists())
         self.assertContains(resp, 'also a gym member')
 
+    def test_staff_changes_are_audited(self):
+        from members.models import AuditLog
+
+        def last():
+            return AuditLog.objects.filter(model_name='Employee').order_by('-pk').first()
+
+        self.client.post(
+            reverse('members:employee_edit', args=[self.staff.pk]),
+            {
+                'name': 'Floor Staff',
+                'phone': '9700001111',
+                'email': 'floor@skyhigh.test',
+                'job_roles': [Employee.JOB_BRANCH_MANAGER],
+                'employee_type': Employee.EMPLOYEE_TYPE_FULL_TIME,
+                'activities': '',
+                'notes': '',
+            },
+        )
+        row = last()
+        self.assertEqual(row.action, 'UPDATE')
+        self.assertEqual(row.object_id, str(self.staff.pk))
+        self.assertEqual(row.changed_by, self.admin)
+        self.assertEqual(row.after_data['job_roles'], [Employee.JOB_BRANCH_MANAGER])
+        self.assertNotEqual(row.before_data['job_roles'], row.after_data['job_roles'])
+
+        ensure_employee_login(self.staff)
+        self.client.post(reverse('members:employee_toggle', args=[self.staff.pk]))
+        row = last()
+        self.assertFalse(row.before_data['login_active'])
+        self.assertTrue(row.after_data['login_active'])
+
+        self.client.post(reverse('members:employee_device_action', args=[self.staff.pk]), {'action': 'BLOCK'})
+        row = last()
+        self.assertTrue(row.after_data['is_device_blocked'])
+        self.assertIn('Essl', row.reason)
+
+        pk = self.staff.pk
+        self.client.post(reverse('members:employee_delete', args=[pk]))
+        row = last()
+        self.assertEqual(row.action, 'DELETE')
+        self.assertEqual(row.object_id, str(pk))
+        self.assertEqual(row.before_data['name'], 'Floor Staff')
+        self.assertIsNone(row.after_data)
+
+    def test_staff_create_is_audited(self):
+        from members.models import AuditLog
+
+        self.client.post(
+            reverse('members:employee_add'),
+            {
+                'name': 'Audit New',
+                'phone': '9700003333',
+                'email': 'auditnew@skyhigh.test',
+                'job_roles': [Employee.JOB_FRONT_DESK],
+                'employee_type': Employee.EMPLOYEE_TYPE_FULL_TIME,
+                'activities': '',
+                'notes': '',
+            },
+        )
+        emp = Employee.objects.get(email='auditnew@skyhigh.test')
+        row = AuditLog.objects.filter(model_name='Employee', object_id=str(emp.pk), action='CREATE').get()
+        self.assertEqual(row.after_data['job_roles'], [Employee.JOB_FRONT_DESK])
+        self.assertFalse(row.after_data['login_active'])
+
     def test_owner_cannot_be_blocked_via_ui(self):
         resp = self.client.post(
             reverse('members:employee_device_action', args=[self.owner.pk]),

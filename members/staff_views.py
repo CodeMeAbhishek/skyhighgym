@@ -126,6 +126,27 @@ def _employee_is_protected(employee: Employee) -> bool:
     return bool(u and (u.is_superuser or is_developer_account(u)))
 
 
+def _employee_snapshot(emp: Employee) -> dict:
+    user = emp.user
+    return {
+        'name': emp.name,
+        'phone': emp.phone,
+        'email': emp.email,
+        'job_roles': emp.get_job_role_slugs(),
+        'employee_type': emp.employee_type,
+        'activities': emp.activities,
+        'is_active': emp.is_active,
+        'login_active': bool(user and user.is_active),
+        'is_device_blocked': bool(emp.is_device_blocked),
+    }
+
+
+def _audit_employee(request, emp_pk, action, before=None, after=None, reason=''):
+    from members.audit_utils import log_audit
+    log_audit('Employee', emp_pk, action, before_data=before, after_data=after,
+              request=request, reason=reason)
+
+
 def _upload_employee_media(request, emp):
     # Upload photo and/or ID proof to Cloudinary if new files were provided.
     from members.utils.employee_photos import save_employee_photo, save_employee_proof
@@ -161,6 +182,8 @@ def employee_create(request):
             )
             password = employee_password_from_phone(emp.phone)
             ensure_employee_login(emp, requested_by=request.user)
+            emp.refresh_from_db()
+            _audit_employee(request, emp.pk, 'CREATE', after=_employee_snapshot(emp), reason='Add staff')
             messages.success(
                 request,
                 f'Added “{emp.name}”. Login email: {emp.email} · Password: {password} '
@@ -195,6 +218,7 @@ def employee_edit(request, pk):
     from members.utils.employee_photos import employee_photo_display_url, employee_proof_display_url
 
     employee = get_object_or_404(Employee, pk=pk)
+    before = _employee_snapshot(employee)
     form = EmployeeForm(request.POST or None, request.FILES or None, instance=employee)
 
     def _edit_context(extra_emp=None):
@@ -226,6 +250,9 @@ def employee_edit(request, pk):
                     assign_role_for_employee(emp)
                 except Exception:
                     pass
+            emp.refresh_from_db()
+            _audit_employee(request, emp.pk, 'UPDATE', before=before, after=_employee_snapshot(emp),
+                            reason='Edit staff')
             messages.success(request, f'Updated “{emp.name}”.')
             return redirect('members:employee_list')
         except Exception as exc:  # noqa: BLE001
@@ -254,6 +281,7 @@ def employee_toggle_active(request, pk):
         messages.error(request, msg)
         return redirect('members:employee_list')
 
+    before = _employee_snapshot(employee)
     user.is_active = not user.is_active
     user.save(update_fields=['is_active'])
     if user.is_active:
@@ -271,6 +299,8 @@ def employee_toggle_active(request, pk):
         from members.models import MobileStaffToken
         MobileStaffToken.objects.filter(user=user, revoked_at__isnull=True).update(revoked_at=timezone.now())
         msg = f'Login turned off for “{employee.name}”. Staff record and Essl access are unchanged.'
+    _audit_employee(request, employee.pk, 'UPDATE', before=before, after=_employee_snapshot(employee),
+                    reason='Activate login' if user.is_active else 'Deactivate login')
 
     if is_ajax:
         return JsonResponse({'ok': True, 'login_active': user.is_active, 'msg': msg})
@@ -288,6 +318,8 @@ def employee_delete(request, pk):
     if _employee_is_protected(employee):
         raise PermissionDenied('Owner and developer accounts cannot be deleted.')
     name = employee.name
+    emp_pk = employee.pk
+    before = _employee_snapshot(employee)
     from members.utils.employee_device_access import remove_employee_from_readers
     try:
         reader_note = remove_employee_from_readers(employee)
@@ -300,6 +332,7 @@ def employee_delete(request, pk):
     if user is not None:
         user.delete()
         login_note = ' Login removed.'
+    _audit_employee(request, emp_pk, 'DELETE', before=before, reason=f'Delete staff.{reader_note}')
     messages.success(request, f'“{name}” has been permanently deleted.{login_note}{reader_note}')
     return redirect('members:employee_list')
 
@@ -330,7 +363,11 @@ def employee_create_login(request, pk):
             ensure_employee_login,
         )
         password = employee_password_from_phone(employee.phone)
+        before = _employee_snapshot(employee)
         ensure_employee_login(employee, requested_by=request.user)
+        employee.refresh_from_db()
+        _audit_employee(request, employee.pk, 'UPDATE', before=before, after=_employee_snapshot(employee),
+                        reason='Create login')
         messages.success(
             request,
             f'Login created for {employee.name}. Email: {employee.email} · '
@@ -354,6 +391,7 @@ def employee_device_action(request, pk):
         raise PermissionDenied('Owner accounts cannot be blocked or removed from Essl here.')
 
     action = (request.POST.get('action') or '').strip().upper()
+    before = _employee_snapshot(employee)
     try:
         from members.utils.employee_device_access import (
             block_employee_from_readers,
@@ -383,6 +421,10 @@ def employee_device_action(request, pk):
             )
         else:
             messages.error(request, 'Unknown device action.')
+            return redirect('members:employee_list')
+        employee.refresh_from_db()
+        _audit_employee(request, employee.pk, 'UPDATE', before=before, after=_employee_snapshot(employee),
+                        reason=f'Essl {action.lower()}')
     except Exception as exc:  # noqa: BLE001
         messages.error(request, client_safe_error(exc, action='update Essl access'))
     return redirect('members:employee_list')
