@@ -77,3 +77,26 @@ class DashboardPermissionVisibilityTests(TestCase):
                 if c.get(link).status_code == 403:
                     problems.append(f'{role}: {link}')
         self.assertEqual(problems, [])
+
+    def test_member_view_only_role_member_list_has_no_forbidden_links(self):
+        from members.models import Role
+
+        Role.objects.create(name='DPV Members Only', permissions={
+            'Member': {'view': True},
+            'Lead': {'view': False, 'add': False},
+            'PaymentHistory': {'view': False},
+            'AttendanceRecord': {'view': False},
+        })
+        c = self._client('DPV Members Only')
+        problems = []
+        for page in ('members:member_list', 'members:renewal_members', 'members:expired_members',
+                     'members:incomplete_info_members'):
+            resp = c.get(reverse(page))
+            self.assertEqual(resp.status_code, 200, page)
+            html = resp.content.decode().replace('&amp;', '&')
+            for link in sorted(set(re.findall(r'href="(/[^"#]*)', html))):
+                if link.startswith(('/static', '/media')) or re.search(r'logout|send|delete', link):
+                    continue
+                if c.get(link).status_code == 403:
+                    problems.append(f'{page}: {link}')
+        self.assertEqual(sorted(set(problems)), [])

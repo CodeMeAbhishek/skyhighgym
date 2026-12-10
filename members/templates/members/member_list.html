@@ -110,11 +110,17 @@
         <a href="{% url 'members:renewal_members' %}" class="btn btn-sm {% if page_type == 'renewal' %}btn-warning{% else %}btn-outline-warning{% endif %}"><i class="fas fa-sync-alt" aria-hidden="true"></i> Renewal</a>
         <a href="{% url 'members:expired_members' %}" class="btn btn-sm {% if page_type == 'expired' %}btn-secondary{% else %}btn-outline-secondary{% endif %}"><i class="fas fa-history" aria-hidden="true"></i> Past / Expired</a>
         <a href="{% url 'members:incomplete_info_members' %}" class="btn btn-sm {% if page_type == 'outstanding' %}btn-danger{% else %}btn-outline-danger{% endif %}"><i class="fas fa-rupee-sign" aria-hidden="true"></i> Dues</a>
+        {% has_permission request.user 'AttendanceRecord' 'view' as can_view_attendance %}
+        {% has_permission request.user 'PaymentHistory' 'view' as can_view_sales %}
+        {% if can_view_attendance %}
         <a href="{% url 'members:attendance' %}" class="btn btn-sm btn-outline-info"><i class="fas fa-clipboard-check" aria-hidden="true"></i> Today's Attendance</a>
+        {% endif %}
         <a href="{% url 'members:member_list' %}?birthday_today=true" class="btn btn-sm {% if request.GET.birthday_today %}btn-danger{% else %}btn-outline-danger{% endif %}">
             <i class="fas fa-birthday-cake" aria-hidden="true"></i> Birthday
         </a>
+        {% if can_view_sales or request.user.is_superuser %}
         <a href="{% url 'members:report_sales' %}" class="btn btn-sm btn-outline-primary"><i class="fas fa-file-excel" aria-hidden="true"></i> Sales / Export hub</a>
+        {% endif %}
     </nav>
 
     <div class="card mb-4 shg-filter-toolbar">
@@ -268,6 +274,7 @@
                         {% has_permission request.user 'PaymentHistory' 'collect_dues' as can_collect_dues %}
                         {% has_permission request.user 'Member' 'change' as can_edit_member %}
                         {% has_permission request.user 'Member' 'delete' as can_delete_member %}
+                        {% has_permission request.user 'Lead' 'add' as can_add_lead %}
                         {% for member in members %}
                             <tr>                                <td>
                                     <div class="d-flex align-items-center gap-2">
@@ -462,7 +469,9 @@
                                                 <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
                                             </button>
                                             <ul class="dropdown-menu dropdown-menu-end shg-actions-menu">
+                                                {% if can_add_lead %}
                                                 <li><a class="dropdown-item" href="{% url 'crm:inquiry_intake' %}?phone={{ member.phone|urlencode }}&amp;first_name={{ member.name|urlencode }}">Schedule Followup (CRM)</a></li>
+                                                {% endif %}
                                                 <li><a class="dropdown-item" href="{% url 'members:member_detail' member.pk %}#notes">Add Note</a></li>
                                                 {% if can_delete_member %}
                                                 <li><hr class="dropdown-divider"></li>
@@ -572,11 +581,13 @@
                 </div>
             {% else %}
                 <h2 class="shg-empty__title">No members yet</h2>
-                <p class="shg-empty__body">Add a member to get started, or import from your sales / export hub.</p>
+                <p class="shg-empty__body">{% if can_add_member %}Add a member to get started, or import from your sales / export hub.{% else %}Members will show here once the desk adds them.{% endif %}</p>
                 <div class="shg-empty__actions">
+                    {% if can_add_member %}
                     <a href="{% url 'members:member_add' %}" class="btn btn-primary">
                         <i class="fas fa-plus" aria-hidden="true"></i> Add New Member
                     </a>
+                    {% endif %}
                     <a href="{% url 'members:member_list' %}" class="btn btn-outline-primary"><i class="fas fa-users" aria-hidden="true"></i> Show all members</a>
                 </div>
             {% endif %}
