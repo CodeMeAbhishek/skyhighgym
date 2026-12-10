@@ -19,7 +19,6 @@ from members.enhanced_permissions import (
 from members.models import (
     AttendanceRecord,
     Employee,
-    GymProfileSettings,
     Member,
     MemberMembership,
     MemberVisibilityLog,
@@ -28,6 +27,7 @@ from members.models import (
     PunchLog,
     Role,
     UserRole,
+    VaultPin,
 )
 
 User = get_user_model()
@@ -102,18 +102,24 @@ class MemberVaultTests(TestCase):
         Member.all_objects.filter(pk__in=[m.pk for m in members]).update(is_hidden=True, hidden_at=timezone.now())
 
     # ── access ─────────────────────────────────────────────────────────────────
-    def test_vault_404_for_staff_developer_and_anonymous(self):
-        for tok in (None, 'bogus', self._token(self.staff), self._token(self.developer)):
+    def test_vault_404_for_staff_and_anonymous(self):
+        for tok in (None, 'bogus', self._token(self.staff)):
             for name in ('vault_status', 'vault_candidates', 'vault_hidden'):
                 self.assertEqual(self._api('get', name, tok).status_code, 404, (tok, name))
             for name in ('vault_set_pin', 'vault_unlock', 'vault_hide', 'vault_unhide', 'vault_lock'):
                 self.assertEqual(self._api('post', name, tok, {'pin': '1234', 'ids': [self.uq.pk]}).status_code, 404)
         self.assertFalse(Member.all_objects.filter(is_hidden=True).exists())
 
-    def test_can_open_vault_flag_only_for_owner(self):
-        for user, expected in ((self.owner, True), (self.staff, False), (self.developer, False)):
+    def test_can_open_vault_flag_owner_and_developer(self):
+        for user, expected in ((self.owner, True), (self.developer, True), (self.staff, False)):
             r = Client().get(reverse('mobile_api:me'), HTTP_AUTHORIZATION=f'Bearer {self._token(user)}')
             self.assertEqual(r.json()['user']['can_open_vault'], expected, user.username)
+
+    def test_developer_can_unlock_and_hide(self):
+        tok = self._token(self.developer)
+        self.assertEqual(self._api('post', 'vault_set_pin', tok, {'pin': '8642'}).status_code, 200)
+        r = self._api('post', 'vault_hide', tok, {'ids': [self.uq.pk]})
+        self.assertEqual(r.json()['hidden'], 1)
 
     def test_no_web_vault_route(self):
         for name in ('members:vault', 'members:vault_home', 'members:member_vault', 'vault'):
@@ -141,13 +147,31 @@ class MemberVaultTests(TestCase):
         # Correct PIN refused while locked out.
         self.assertEqual(self._api('post', 'vault_unlock', tok, {'pin': '2468'}).status_code, 429)
 
-        gym = GymProfileSettings.load()
-        gym.vault_locked_until = timezone.now() - timedelta(seconds=1)
-        gym.save()
+        VaultPin.objects.filter(user=self.owner).update(locked_until=timezone.now() - timedelta(seconds=1))
         r = self._api('post', 'vault_unlock', tok, {'pin': '2468'})
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.json()['unlocked'])
         self.assertEqual(self._api('get', 'vault_candidates', tok).status_code, 200)
+
+    def test_each_account_has_own_pin_and_lockout(self):
+        owner_tok = self._token(self.owner)
+        dev_tok = self._token(self.developer)
+        self.assertEqual(self._api('post', 'vault_set_pin', owner_tok, {'pin': '2468'}).status_code, 200)
+        # Developer has no PIN yet even though the owner set one.
+        self.assertFalse(self._api('get', 'vault_status', dev_tok).json()['pin_set'])
+        self.assertEqual(self._api('post', 'vault_unlock', dev_tok, {'pin': '2468'}).status_code, 409)
+        # Developer creates their own PIN without knowing the owner's.
+        self.assertEqual(self._api('post', 'vault_set_pin', dev_tok, {'pin': '1357'}).status_code, 200)
+        self._api('post', 'vault_lock', owner_tok)
+        self._api('post', 'vault_lock', dev_tok)
+        self.assertEqual(self._api('post', 'vault_unlock', owner_tok, {'pin': '1357'}).status_code, 403)
+        self.assertEqual(self._api('post', 'vault_unlock', dev_tok, {'pin': '2468'}).status_code, 403)
+
+        # Developer locks out; owner is unaffected.
+        for _ in range(4):
+            self._api('post', 'vault_unlock', dev_tok, {'pin': '0000'})
+        self.assertEqual(self._api('post', 'vault_unlock', dev_tok, {'pin': '1357'}).status_code, 429)
+        self.assertEqual(self._api('post', 'vault_unlock', owner_tok, {'pin': '2468'}).status_code, 200)
 
     # ── filters / hide / unhide ────────────────────────────────────────────────
     def test_candidates_or_filters(self):
@@ -297,10 +321,17 @@ class MemberVaultTests(TestCase):
         from django.core.management import call_command
 
         tok = self._unlocked_owner()
-        call_command('reset_vault_pin', stdout=StringIO())
-        self.assertEqual(GymProfileSettings.load().vault_pin_hash, '')
+        dev_tok = self._token(self.developer)
+        self._api('post', 'vault_set_pin', dev_tok, {'pin': '1357'})
+
+        call_command('reset_vault_pin', '--email', 'vault_owner@example.com', stdout=StringIO())
+        self.assertFalse(VaultPin.objects.filter(user=self.owner).exists())
         self.assertEqual(self._api('get', 'vault_candidates', tok).status_code, 403)
         self.assertFalse(self._api('get', 'vault_status', tok).json()['pin_set'])
+        self.assertEqual(self._api('get', 'vault_candidates', dev_tok).status_code, 200)
+
+        call_command('reset_vault_pin', stdout=StringIO())
+        self.assertFalse(VaultPin.objects.exists())
 
     def test_no_real_notifications(self):
         tok = self._unlocked_owner()

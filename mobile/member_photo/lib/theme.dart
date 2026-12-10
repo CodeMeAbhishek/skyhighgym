@@ -17,6 +17,18 @@ Color parseHexColor(String hex, {Color fallback = const Color(0xFFF97316)}) {
   }
 }
 
+/// Web desk palette (templates/base.html :root) — header is slate, gym accent for actions.
+class ShgColors {
+  static const primaryDark = Color(0xFF2C3E50);
+  static const primaryLight = Color(0xFF34495E);
+  static const textLight = Color(0xFFECF0F1);
+  static const textDark = Color(0xFF2C3E50);
+  static const bgLight = Color(0xFFF8F9FA);
+  static const bgHover = Color(0xFFF1F5F9);
+  static const success = Color(0xFF27AE60);
+  static const danger = Color(0xFFE74C3C);
+}
+
 ThemeData buildShgTheme(BrandInfo brand, {bool reduceMotion = false}) {
   final accent = parseHexColor(brand.accentColor);
   final onAccent = parseHexColor(
@@ -26,22 +38,37 @@ ThemeData buildShgTheme(BrandInfo brand, {bool reduceMotion = false}) {
   final scheme = ColorScheme.light(
     primary: accent,
     onPrimary: onAccent,
-    secondary: accent.withValues(alpha: 0.85),
-    onSecondary: onAccent,
-    surface: const Color(0xFFF8FAFC),
-    onSurface: const Color(0xFF0F172A),
-    error: const Color(0xFFDC2626),
+    secondary: ShgColors.primaryLight,
+    onSecondary: ShgColors.textLight,
+    surface: ShgColors.bgLight,
+    onSurface: ShgColors.textDark,
+    error: ShgColors.danger,
   );
 
   final base = ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    scaffoldBackgroundColor: const Color(0xFFF1F5F9),
-    appBarTheme: AppBarTheme(
-      backgroundColor: accent,
-      foregroundColor: onAccent,
+    scaffoldBackgroundColor: ShgColors.bgHover,
+    appBarTheme: const AppBarTheme(
+      backgroundColor: ShgColors.primaryDark,
+      foregroundColor: ShgColors.textLight,
       elevation: 0,
       centerTitle: false,
+    ),
+    tabBarTheme: TabBarThemeData(
+      labelColor: ShgColors.textLight,
+      unselectedLabelColor: ShgColors.textLight.withValues(alpha: 0.7),
+      indicatorColor: accent,
+    ),
+    chipTheme: ChipThemeData(
+      selectedColor: accent.withValues(alpha: 0.16),
+      checkmarkColor: accent,
+      side: const BorderSide(color: Color(0xFFCBD5E1)),
+    ),
+    checkboxTheme: CheckboxThemeData(
+      fillColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? accent : null,
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -84,8 +111,8 @@ ThemeData buildShgTheme(BrandInfo brand, {bool reduceMotion = false}) {
   );
 
   final textTheme = GoogleFonts.barlowTextTheme(base.textTheme).apply(
-    bodyColor: const Color(0xFF0F172A),
-    displayColor: const Color(0xFF0F172A),
+    bodyColor: ShgColors.textDark,
+    displayColor: ShgColors.textDark,
   );
 
   return base.copyWith(

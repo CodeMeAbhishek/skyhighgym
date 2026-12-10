@@ -144,7 +144,7 @@ class _VaultPinScreenState extends State<VaultPinScreen> {
                         const SizedBox(height: 8),
                         Text(
                           _settingPin
-                              ? 'Choose 4 to 6 digits. This PIN is separate from your login password.'
+                              ? 'Choose 4 to 6 digits. This PIN is only for your account and separate from your login password.'
                               : 'The vault locks again after 10 minutes or when you leave the app.',
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodyMedium?.copyWith(color: const Color(0xFF64748B)),

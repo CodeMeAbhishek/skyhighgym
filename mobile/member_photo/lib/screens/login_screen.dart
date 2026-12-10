@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../session.dart';
+import '../widgets/shg_logo.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.session});
@@ -50,6 +51,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Center(child: ShgLogo(brand: brand, height: 64)),
+                    const SizedBox(height: 20),
                     Text(
                       brand.gymName,
                       textAlign: TextAlign.center,

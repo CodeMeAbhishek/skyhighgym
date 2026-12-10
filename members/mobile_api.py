@@ -60,11 +60,6 @@ def _member_photo_payload(member: Member) -> dict:
 
     url = member_photo_display_url(member, width=400) or ''
     version = int(getattr(member, 'photo_version', 0) or 0)
-    # Same Cloudinary public_id is overwritten on re-upload; bust client/CDN caches.
-    if url and member.has_photo:
-        bust = version if version > 0 else 1
-        sep = '&' if '?' in url else '?'
-        url = f'{url}{sep}v={bust}'
     return {
         'photo_url': url,
         'has_photo': bool(member.has_photo),

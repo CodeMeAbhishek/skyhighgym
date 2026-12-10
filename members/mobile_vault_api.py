@@ -1,8 +1,8 @@
 """
 Owner member vault — mobile app only (/api/mobile/vault/).
 
-Owners (not developer accounts) open it from the APK with 5 taps on the app bar
-title plus a separate PIN. Every endpoint raises a plain 404 for anyone else so
+Owners and developer accounts open it from the APK with 5 taps on the app bar
+title plus their own vault PIN (one per account, own lockout). Every endpoint raises a plain 404 for anyone else so
 the vault is indistinguishable from a missing route. There is no web UI.
 """
 from __future__ import annotations
@@ -23,11 +23,11 @@ from django.views.decorators.http import require_GET, require_POST
 
 from members.mobile_auth import user_from_bearer
 from members.models import (
-    GymProfileSettings,
     Member,
     MemberVisibilityLog,
     MobileStaffToken,
     PaymentHistory,
+    VaultPin,
 )
 
 VAULT_UNLOCK_MINUTES = 10
@@ -38,13 +38,11 @@ RS1_AMOUNT = Decimal('1.00')
 
 
 def can_open_vault(user) -> bool:
+    """Gym owners and MacWin developer accounts (same set as owner exports)."""
     if not user or not getattr(user, 'is_authenticated', False):
         return False
-    from gym_manager.brand import is_developer_account
     from members.utils.owner_export import is_gym_owner_exporter
 
-    if is_developer_account(user):
-        return False
     return is_gym_owner_exporter(user)
 
 
@@ -207,15 +205,19 @@ def _target_ids(body: dict, base_qs) -> tuple[list[int], str]:
     return ids, _filter_label(rs1=rs1, uq=uq, select_all=select_all)
 
 
+def _user_pin(user):
+    return VaultPin.objects.filter(user=user).first()
+
+
 def _status_payload(request) -> dict:
-    gym = GymProfileSettings.load()
+    vp = _user_pin(request.user)
     now = timezone.now()
     token = request.mobile_token
-    locked_until = gym.vault_locked_until if gym.vault_locked_until and gym.vault_locked_until > now else None
+    locked_until = vp.locked_until if vp and vp.locked_until and vp.locked_until > now else None
     unlocked = bool(token.vault_unlocked_until and token.vault_unlocked_until > now)
     return {
         'ok': True,
-        'pin_set': bool(gym.vault_pin_hash),
+        'pin_set': bool(vp and vp.pin_hash),
         'locked_until': _iso(locked_until),
         'unlocked': unlocked,
         'unlocked_until': _iso(token.vault_unlocked_until) if unlocked else None,
@@ -228,33 +230,35 @@ def _unlock_token(token, now):
     MobileStaffToken.objects.filter(pk=token.pk).update(vault_unlocked_until=token.vault_unlocked_until)
 
 
-def _check_pin_with_lockout(pin: str):
-    """Return (ok, error_response). Wrong PINs count towards the shared lockout."""
+def _check_pin_with_lockout(user, pin: str):
+    """Return (ok, error_response). Wrong PINs lock only this account."""
     now = timezone.now()
     with transaction.atomic():
-        gym = GymProfileSettings.objects.select_for_update().get(pk=GymProfileSettings.load().pk)
-        if gym.vault_locked_until and gym.vault_locked_until > now:
+        vp = VaultPin.objects.select_for_update().filter(user=user).first()
+        if vp is None:
+            return False, JsonResponse({'ok': False, 'error': 'Set a vault PIN first.', 'pin_set': False}, status=409)
+        if vp.locked_until and vp.locked_until > now:
             return False, JsonResponse(
-                {'ok': False, 'error': 'Too many wrong PINs. Try again later.', 'locked_until': _iso(gym.vault_locked_until)},
+                {'ok': False, 'error': 'Too many wrong PINs. Try again later.', 'locked_until': _iso(vp.locked_until)},
                 status=429,
             )
-        if gym.vault_pin_hash and check_password(pin or '', gym.vault_pin_hash):
-            gym.vault_failed_attempts = 0
-            gym.vault_locked_until = None
-            gym.save(update_fields=['vault_failed_attempts', 'vault_locked_until', 'updated_at'])
+        if check_password(pin or '', vp.pin_hash):
+            vp.failed_attempts = 0
+            vp.locked_until = None
+            vp.save(update_fields=['failed_attempts', 'locked_until', 'updated_at'])
             return True, None
-        attempts = int(gym.vault_failed_attempts or 0) + 1
+        attempts = int(vp.failed_attempts or 0) + 1
         payload = {'ok': False, 'error': 'Wrong PIN.'}
         status = 403
         if attempts >= VAULT_MAX_ATTEMPTS:
-            gym.vault_failed_attempts = 0
-            gym.vault_locked_until = now + timedelta(minutes=VAULT_LOCKOUT_MINUTES)
-            payload = {'ok': False, 'error': 'Too many wrong PINs. Try again later.', 'locked_until': _iso(gym.vault_locked_until)}
+            vp.failed_attempts = 0
+            vp.locked_until = now + timedelta(minutes=VAULT_LOCKOUT_MINUTES)
+            payload = {'ok': False, 'error': 'Too many wrong PINs. Try again later.', 'locked_until': _iso(vp.locked_until)}
             status = 429
         else:
-            gym.vault_failed_attempts = attempts
+            vp.failed_attempts = attempts
             payload['attempts_left'] = VAULT_MAX_ATTEMPTS - attempts
-        gym.save(update_fields=['vault_failed_attempts', 'vault_locked_until', 'updated_at'])
+        vp.save(update_fields=['failed_attempts', 'locked_until', 'updated_at'])
         return False, JsonResponse(payload, status=status)
 
 
@@ -273,16 +277,13 @@ def vault_set_pin(request):
     new_pin = str(body.get('pin') or '').strip()
     if not _PIN_RE.match(new_pin):
         return JsonResponse({'ok': False, 'error': 'PIN must be 4 to 6 digits.'}, status=400)
-    gym = GymProfileSettings.load()
-    if gym.vault_pin_hash:
-        ok, err = _check_pin_with_lockout(str(body.get('current_pin') or '').strip())
+    if _user_pin(request.user):
+        ok, err = _check_pin_with_lockout(request.user, str(body.get('current_pin') or '').strip())
         if not ok:
             return err
-    GymProfileSettings.objects.filter(pk=gym.pk).update(
-        vault_pin_hash=make_password(new_pin),
-        vault_failed_attempts=0,
-        vault_locked_until=None,
-        updated_at=timezone.now(),
+    VaultPin.objects.update_or_create(
+        user=request.user,
+        defaults={'pin_hash': make_password(new_pin), 'failed_attempts': 0, 'locked_until': None},
     )
     _unlock_token(request.mobile_token, timezone.now())
     return JsonResponse(_status_payload(request))
@@ -292,10 +293,7 @@ def vault_set_pin(request):
 @require_POST
 @_vault_owner
 def vault_unlock(request):
-    gym = GymProfileSettings.load()
-    if not gym.vault_pin_hash:
-        return JsonResponse({'ok': False, 'error': 'Set a vault PIN first.', 'pin_set': False}, status=409)
-    ok, err = _check_pin_with_lockout(str(_body(request).get('pin') or '').strip())
+    ok, err = _check_pin_with_lockout(request.user, str(_body(request).get('pin') or '').strip())
     if not ok:
         return err
     _unlock_token(request.mobile_token, timezone.now())

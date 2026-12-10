@@ -6,6 +6,7 @@ import '../api_client.dart';
 import '../models.dart';
 import '../session.dart';
 import '../widgets/member_photo_image.dart';
+import '../widgets/shg_logo.dart';
 import 'account_screen.dart';
 import 'member_detail_screen.dart';
 import 'vault_pin_screen.dart';
@@ -173,7 +174,19 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
     final brand = widget.session.brand;
     final theme = Theme.of(context);
     final q = _controller.text.trim();
-    final titleText = Text(brand.gymShortName.isNotEmpty ? brand.gymShortName : 'SHG');
+    final titleText = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ShgLogo(brand: brand),
+        const SizedBox(width: 10),
+        Flexible(
+          child: Text(
+            brand.gymShortName.isNotEmpty ? brand.gymShortName : 'SHG',
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
 
     return Scaffold(
       appBar: AppBar(

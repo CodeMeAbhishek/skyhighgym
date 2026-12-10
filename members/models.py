@@ -1817,10 +1817,6 @@ class GymProfileSettings(models.Model):
     )
     # ── Referral ────────────────────────────────────────────────────────────────
     allow_referral = models.BooleanField(default=False, help_text='Allow refer-by-member flow.')
-    # ── Owner member vault (mobile app only; never shown on web) ────────────────
-    vault_pin_hash = models.CharField(max_length=128, blank=True, default='')
-    vault_failed_attempts = models.PositiveSmallIntegerField(default=0)
-    vault_locked_until = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def save(self, *args, **kwargs):
@@ -2237,6 +2233,24 @@ class MemberVisibilityLog(models.Model):
 
     def __str__(self):
         return f'{self.action} {self.member_id} @ {self.changed_at}'
+
+
+class VaultPin(models.Model):
+    """Per-account mobile vault PIN and wrong-PIN lockout (owners + developer accounts)."""
+
+    user = models.OneToOneField(
+        'auth.User',
+        on_delete=models.CASCADE,
+        related_name='vault_pin',
+    )
+    pin_hash = models.CharField(max_length=128)
+    failed_attempts = models.PositiveSmallIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f'Vault PIN for user {self.user_id}'
 
 
 from django.db.models.signals import pre_delete

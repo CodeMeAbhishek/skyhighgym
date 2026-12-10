@@ -1,14 +1,14 @@
-# 57 — Hidden member vault (owner-only, mobile app entry)
+# 57 — Hidden member vault (owners + developer accounts, mobile app entry)
 
 GBWhatsApp-style "hidden space": owners hide selected members from the whole
 software. There is **no web entry point**. The vault opens only inside the
-Android member-photo app (v1.1.0+3 and later).
+Android member-photo app (v1.1.1+4 and later).
 
 ## Owner how-to (phone)
 
-1. Sign in to the SHG member-photo app with an owner account (Ajay / Ankita).
+1. Sign in to the SHG member-photo app with an owner account (Ajay / Ankita) or a developer account.
 2. On the member search screen, tap the gym name in the top bar **5 times within 3 seconds**.
-3. First time: create a 4–6 digit vault PIN (entered twice). After that: enter the PIN.
+3. First time on each account: create your own 4–6 digit vault PIN (entered twice). After that: enter your PIN.
 4. **Select** tab: filter chips **₹1 invoice** and **UQ series** (combined with OR; both on by default),
    optional search. Tick members or use the top checkbox to select **all matching** (every page, not just
    the loaded rows), then **Hide** and confirm.
@@ -20,11 +20,11 @@ Android member-photo app (v1.1.0+3 and later).
 
 | Rule | Detail |
 |------|--------|
-| Who | `is_gym_owner_exporter(user)` **and not** a developer account (macwin*) |
-| PIN | `GymProfileSettings.vault_pin_hash` (`make_password`); separate from login password |
-| Lockout | 5 wrong PINs → 15 min lock (shared counter on the gym row, survives re-login) |
+| Who | `is_gym_owner_exporter(user)`: gym owners + MacWin developer accounts |
+| PIN | One per account: `VaultPin` (OneToOne `auth.User`, `make_password`); separate from login password |
+| Lockout | 5 wrong PINs → 15 min lock for that account only (`VaultPin.failed_attempts` / `locked_until`, survives re-login) |
 | Unlock | Per mobile token: `MobileStaffToken.vault_unlocked_until` (10 min, slides on each vault call) |
-| Stealth | Every `/api/mobile/vault/*` call raises a plain 404 for anonymous, staff and developer tokens |
+| Stealth | Every `/api/mobile/vault/*` call raises a plain 404 for anonymous and staff tokens |
 | Audit | `MemberVisibilityLog` (hide/unhide, filter used, who, when); not in staff ActivityLog |
 | Filters | ₹1 invoice = any `PaymentHistory.amount == 1.00`; UQ = `reg_no` starts with `UQ` |
 
@@ -60,7 +60,7 @@ device reconcile, ADMS roster matching, member SMS/email reminders, reg no + inv
   (`status`, `set-pin`, `unlock`, `lock`, `candidates`, `hidden`, `hide`, `unhide`).
 - Flutter: `search_screen.dart` (5-tap title), `vault_pin_screen.dart`, `vault_screen.dart`,
   `member_detail_screen.dart` (404 handling), `api_client.dart`, `models.dart`, `session.dart`.
-- Migration: `0091_member_hidden_vault`.
+- Migrations: `0091_member_hidden_vault`, `0092_vault_pin_per_user` (per-account PIN; drops the old shared gym PIN fields).
 
 ### Paths that intentionally use `all_objects`
 
@@ -81,11 +81,12 @@ emailed backup) — adds an `is_hidden` column to **Members DB**; any other call
 ## PIN recovery
 
 ```
-py -3 manage.py reset_vault_pin
+py -3 manage.py reset_vault_pin --email owner@example.com   # one account
+py -3 manage.py reset_vault_pin                             # every account
 ```
 
-Clears the PIN and lockout and locks any open vault. The next owner to open the vault on the phone is
-asked to create a new PIN. Hidden members stay hidden.
+Clears that account's PIN and lockout and locks its open vault; its next vault open on the phone asks for
+a new PIN. Other accounts keep their PINs. Hidden members stay hidden.
 
 ## Tests
 
@@ -95,6 +96,6 @@ punch still matches, reg / invoice / phone not reused, no outbound mail, `reset_
 
 ## Rollout
 
-1. Deploy web (Render runs `migrate` → 0091).
-2. Install the new APK (`mobile/member_photo/build/app/outputs/flutter-apk/app-release.apk`, v1.1.0+3)
+1. Deploy web (Render runs `migrate` → 0091, 0092).
+2. Install the new APK (`mobile/member_photo/build/app/outputs/flutter-apk/app-release.apk`, v1.1.1+4)
    on the owners' phones. Older APKs keep working but cannot open the vault.

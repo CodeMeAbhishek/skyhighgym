@@ -113,6 +113,11 @@ def member_photo_display_url(member, width: int = 400, *, square: bool = False) 
             'quality': 'auto',
             'fetch_format': 'auto',
         }
+        # Re-uploads overwrite the same public_id; the CDN ignores query strings,
+        # so only a path version (/v<n>/) serves the new image right away.
+        version = int(getattr(member, 'photo_version', 0) or 0)
+        if version > 0:
+            opts['version'] = version
         if square:
             opts.update({'height': width, 'crop': 'fill', 'gravity': 'auto'})
         else:

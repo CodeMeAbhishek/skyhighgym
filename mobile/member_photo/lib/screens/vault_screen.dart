@@ -59,7 +59,6 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final onAccent = Theme.of(context).colorScheme.onPrimary;
     return DefaultTabController(
       length: 2,
       child: Scaffold(
@@ -72,11 +71,8 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
               onPressed: _lockAndClose,
             ),
           ],
-          bottom: TabBar(
-            labelColor: onAccent,
-            unselectedLabelColor: onAccent.withValues(alpha: 0.7),
-            indicatorColor: onAccent,
-            tabs: const [Tab(text: 'Select'), Tab(text: 'Hidden')],
+          bottom: const TabBar(
+            tabs: [Tab(text: 'Select'), Tab(text: 'Hidden')],
           ),
         ),
         body: TabBarView(
