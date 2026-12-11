@@ -1,4 +1,4 @@
-﻿# Skyhigh Gym — Claude Code Rules
+# Skyhigh Gym — Claude Code Rules
 
 ## Project
 Django gym management system. Dual deploy:
