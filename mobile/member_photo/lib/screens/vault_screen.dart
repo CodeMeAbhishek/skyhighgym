@@ -119,8 +119,8 @@ class _VaultList extends StatefulWidget {
 class _VaultListState extends State<_VaultList> with AutomaticKeepAliveClientMixin {
   final _search = TextEditingController();
   Timer? _debounce;
-  bool _rs1 = true;
-  bool _uq = true;
+  bool _rs1 = false;
+  bool _uq = false;
   List<VaultMember> _rows = [];
   int _total = 0;
   int _page = 0;

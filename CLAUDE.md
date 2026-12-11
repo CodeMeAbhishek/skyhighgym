@@ -1,4 +1,4 @@
-# Skyhigh Gym — Claude Code Rules
+﻿# Skyhigh Gym — Claude Code Rules
 
 ## Project
 Django gym management system. Dual deploy:
@@ -347,9 +347,9 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 - PIN recovery: `py -3 manage.py reset_vault_pin [--email <login email>]`. Note: `docs/audit/10_SCREEN_PARITY/57_hidden_member_vault.md`
 
 ## Member photo app (Flutter, `mobile/member_photo`, as of 2026-12-10)
-- Version **1.1.2+5**; theme `lib/theme.dart` `ShgColors` mirrors `templates/base.html` (slate `#2C3E50` app bar, gym accent for tabs/chips/checkboxes)
+- Version **1.1.3+6**; theme `lib/theme.dart` `ShgColors` mirrors `templates/base.html` (slate `#2C3E50` app bar, gym accent for tabs/chips/checkboxes)
 - `lib/widgets/shg_logo.dart` — gym logo (network) on login + search header, `assets/app_icon.png` fallback; the 5-tap vault gesture wraps logo + name
-- Vault filters (₹1 invoice / UQ) are `_FilterPill` toggles; empty result offers **Search all members** (filters off)
+- Vault filters (₹1 invoice / UQ) are `_FilterPill` toggles, **off by default** (vault opens on all visible members); empty result offers **Search all members** (filters off)
 
 ## Pending / known issues (as of 2026-12-01)
 - Supabase DB password should be rotated (exposed in a prior chat) — reset in Supabase dashboard then update `DATABASE_URL` in Render
