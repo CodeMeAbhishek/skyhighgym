@@ -1681,7 +1681,7 @@
                 {% endif %}
 
                 {# —— Setting —— only if at least one child would show #}
-                {% if can_gym_settings or can_view_crm or can_view_audit %}
+                {% if can_gym_settings or can_view_audit %}
                 <button type="button"
                         class="nav-link nav-group-toggle {% if request.resolver_match.view_name == 'members:device_list' or request.resolver_match.view_name == 'members:sms_settings' or request.resolver_match.view_name == 'members:gym_details_settings' or request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' or request.resolver_match.view_name == 'crm:settings' or request.resolver_match.view_name == 'members:audit_dashboard' or request.resolver_match.view_name == 'members:audit_log' or request.resolver_match.view_name == 'members:activity_log' or request.resolver_match.view_name == 'members:security_settings' or request.resolver_match.view_name == 'members:membership_settings' or request.resolver_match.view_name == 'members:tax_invoice_settings' %}active{% endif %}"
                         data-bs-toggle="collapse"
@@ -1704,7 +1704,7 @@
                             <i class="fas fa-info-circle"></i> <span>Gym Details</span>
                         </a>
                         {% endif %}
-                        {% if can_view_crm %}
+                        {% if can_view_crm and can_gym_settings %}
                         <a class="nav-link {% if request.resolver_match.view_name == 'crm:dashboard' or request.resolver_match.view_name == 'crm:analytics' %}active{% endif %}" href="{% url 'crm:dashboard' %}">
                             <i class="fas fa-chart-pie"></i> <span>Enquiry analytics</span>
                         </a>

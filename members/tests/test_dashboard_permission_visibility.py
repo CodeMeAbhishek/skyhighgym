@@ -129,6 +129,22 @@ class DashboardPermissionVisibilityTests(TestCase):
         self.assertEqual(c.get(unmapped).status_code, 403)
         self.assertEqual(c.post(reverse('members:sync_device_names')).status_code, 403)
 
+    def test_enquiry_analytics_and_setting_section_hidden_from_desk_staff(self):
+        from members.models import Role
+
+        Role.objects.create(name='DPV Enquiry Desk', permissions={
+            'Member': {'view': True},
+            'Lead': {'view': True, 'add': True, 'change': True},
+        })
+        c = self._client('DPV Enquiry Desk')
+        html = c.get(reverse('dashboard')).content.decode()
+        self.assertNotIn(f'href="{reverse("crm:dashboard")}"', html)
+        self.assertNotIn('<span>Setting</span>', html)
+        self.assertEqual(c.get(reverse('crm:dashboard')).status_code, 403)
+        self.assertEqual(c.get(reverse('crm:analytics')).status_code, 403)
+        intake = c.get(reverse('crm:inquiry_intake')).content.decode()
+        self.assertNotIn(f'href="{reverse("crm:dashboard")}"', intake)
+
     def test_member_view_only_role_member_list_has_no_forbidden_links(self):
         from members.models import Role
 

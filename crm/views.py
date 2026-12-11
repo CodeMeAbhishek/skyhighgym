@@ -424,6 +424,9 @@ class LeadDeleteView(LoginRequiredMixin, LeadPermissionMixin, DeleteView):
 @login_required
 def lead_dashboard(request):
     """CRM Dashboard with analytics and overview"""
+    from members.utils.owner_export import require_gym_settings_manager
+
+    require_gym_settings_manager(request.user)
     require_lead_permission(request.user, 'view')
     today = timezone.now().date()
     week_ago = today - timedelta(days=7)
@@ -1030,6 +1033,9 @@ def crm_settings(request):
 
 @login_required
 def lead_analytics(request):
+    from members.utils.owner_export import require_gym_settings_manager
+
+    require_gym_settings_manager(request.user)
     require_lead_permission(request.user, 'view')
     """Lead analytics and reporting"""
     # Date range filters
