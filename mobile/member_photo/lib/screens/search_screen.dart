@@ -9,6 +9,7 @@ import '../widgets/member_photo_image.dart';
 import '../widgets/shg_logo.dart';
 import 'account_screen.dart';
 import 'member_detail_screen.dart';
+import 'staff_list_screen.dart';
 import 'vault_pin_screen.dart';
 
 class SearchScreen extends StatefulWidget {
@@ -188,30 +189,7 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
       ],
     );
 
-    return Scaffold(
-      appBar: AppBar(
-        title: widget.session.canOpenVault
-            ? GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _onTitleTap,
-                child: titleText,
-              )
-            : titleText,
-        actions: [
-          IconButton(
-            tooltip: 'Account',
-            icon: const Icon(Icons.person_outline),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => AccountScreen(session: widget.session),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-      body: Column(
+    final membersPane = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
@@ -260,8 +238,51 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
             ),
           ),
         ],
-      ),
     );
+
+    final showStaff = widget.session.isLoggedIn;
+    final scaffold = Scaffold(
+      appBar: AppBar(
+        title: widget.session.canOpenVault
+            ? GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _onTitleTap,
+                child: titleText,
+              )
+            : titleText,
+        actions: [
+          IconButton(
+            tooltip: 'Account',
+            icon: const Icon(Icons.person_outline),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => AccountScreen(session: widget.session),
+                ),
+              );
+            },
+          ),
+        ],
+        bottom: showStaff
+            ? const TabBar(
+                tabs: [
+                  Tab(text: 'Members'),
+                  Tab(text: 'Staff'),
+                ],
+              )
+            : null,
+      ),
+      body: showStaff
+          ? TabBarView(
+              children: [
+                membersPane,
+                StaffListPane(session: widget.session),
+              ],
+            )
+          : membersPane,
+    );
+    if (!showStaff) return scaffold;
+    return DefaultTabController(length: 2, child: scaffold);
   }
 
   Widget _buildBody(ThemeData theme, String q) {

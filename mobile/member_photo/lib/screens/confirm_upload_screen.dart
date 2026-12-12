@@ -12,11 +12,15 @@ class ConfirmUploadScreen extends StatefulWidget {
     required this.session,
     required this.member,
     required this.imageFile,
+    this.staffId,
+    this.personName,
   });
 
   final SessionController session;
   final MemberCard member;
   final File imageFile;
+  final int? staffId;
+  final String? personName;
 
   @override
   State<ConfirmUploadScreen> createState() => _ConfirmUploadScreenState();
@@ -32,10 +36,15 @@ class _ConfirmUploadScreenState extends State<ConfirmUploadScreen> {
       _error = null;
     });
     try {
-      final result = await widget.session.api.uploadPhoto(
-        widget.member.id,
-        widget.imageFile.path,
-      );
+      final result = widget.staffId != null
+          ? await widget.session.api.uploadStaffPhoto(
+              widget.staffId!,
+              widget.imageFile.path,
+            )
+          : await widget.session.api.uploadPhoto(
+              widget.member.id,
+              widget.imageFile.path,
+            );
       if (!mounted) return;
       await showDialog<void>(
         context: context,
@@ -105,7 +114,7 @@ class _ConfirmUploadScreenState extends State<ConfirmUploadScreen> {
               ),
               const SizedBox(height: 16),
               Text(
-                'Upload for ${widget.member.name}?',
+                'Upload for ${widget.personName ?? widget.member.name}?',
                 style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 6),

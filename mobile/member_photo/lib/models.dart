@@ -43,6 +43,8 @@ class StaffUser {
   final String jobRole;
   final bool canViewMembers;
   final bool canEditMemberPhoto;
+  final bool canViewStaff;
+  final bool canEditStaffPhoto;
   final bool canOpenVault;
 
   const StaffUser({
@@ -54,6 +56,8 @@ class StaffUser {
     required this.jobRole,
     required this.canViewMembers,
     required this.canEditMemberPhoto,
+    this.canViewStaff = false,
+    this.canEditStaffPhoto = false,
     this.canOpenVault = false,
   });
 
@@ -67,9 +71,87 @@ class StaffUser {
       jobRole: (json['job_role'] as String?) ?? '',
       canViewMembers: json['can_view_members'] == true,
       canEditMemberPhoto: json['can_edit_member_photo'] == true,
+      canViewStaff: json['can_view_staff'] == true,
+      canEditStaffPhoto: json['can_edit_staff_photo'] == true,
       canOpenVault: json['can_open_vault'] == true,
     );
   }
+}
+
+class StaffCard {
+  final int id;
+  final String name;
+  final String phone;
+  final String email;
+  final String role;
+  final String status;
+  final String photoUrl;
+  final bool hasPhoto;
+  final int photoVersion;
+
+  const StaffCard({
+    required this.id,
+    required this.name,
+    required this.phone,
+    required this.email,
+    required this.role,
+    required this.status,
+    required this.photoUrl,
+    required this.hasPhoto,
+    this.photoVersion = 0,
+  });
+
+  factory StaffCard.fromJson(Map<String, dynamic> json) {
+    return StaffCard(
+      id: json['id'] as int,
+      name: (json['name'] as String?) ?? '',
+      phone: (json['phone'] as String?) ?? '',
+      email: (json['email'] as String?) ?? '',
+      role: (json['role'] as String?) ?? '',
+      status: (json['status'] as String?) ?? '',
+      photoUrl: (json['photo_url'] as String?) ?? '',
+      hasPhoto: json['has_photo'] == true,
+      photoVersion: (json['photo_version'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  StaffCard copyWith({
+    String? photoUrl,
+    bool? hasPhoto,
+    int? photoVersion,
+  }) {
+    return StaffCard(
+      id: id,
+      name: name,
+      phone: phone,
+      email: email,
+      role: role,
+      status: status,
+      photoUrl: photoUrl ?? this.photoUrl,
+      hasPhoto: hasPhoto ?? this.hasPhoto,
+      photoVersion: photoVersion ?? this.photoVersion,
+    );
+  }
+
+  String get photoCacheKey => 'staff_${id}_v$photoVersion';
+}
+
+class StaffPage {
+  final List<StaffCard> results;
+  final int page;
+  final int pageSize;
+  final int total;
+  final bool hasMore;
+  final String q;
+
+  const StaffPage({
+    required this.results,
+    required this.page,
+    required this.pageSize,
+    required this.total,
+    required this.hasMore,
+    required this.q,
+  });
 }
 
 class MemberCard {

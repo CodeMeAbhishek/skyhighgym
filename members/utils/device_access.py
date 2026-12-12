@@ -232,6 +232,67 @@ def push_member_userpic(
     return queued
 
 
+def employee_userpic_jpeg_bytes(employee) -> bytes | None:
+    """Download Cloudinary (or legacy) staff photo and shrink for USERPIC."""
+    import logging
+    from io import BytesIO
+    from urllib.request import Request, urlopen
+
+    from PIL import Image, ImageOps
+
+    from members.utils.employee_photos import employee_photo_display_url
+
+    url = employee_photo_display_url(employee, width=400)
+    if not url:
+        return None
+    try:
+        with urlopen(Request(url, headers={'User-Agent': 'SHG-USERPIC/1'}), timeout=20) as resp:
+            raw = resp.read()
+        img = ImageOps.exif_transpose(Image.open(BytesIO(raw)))
+        return _jpeg_under_limit(img)
+    except Exception:
+        logging.getLogger(__name__).exception(
+            'USERPIC jpeg build failed employee=%s', getattr(employee, 'pk', None)
+        )
+        return None
+
+
+def push_employee_userpic(
+    employee,
+    linked_log: DeviceCommandLog | None = None,
+    *,
+    devices=None,
+) -> int:
+    """
+    Queue the staff profile photo as USERPIC to active readers.
+    Staff door PIN is the 10-digit mobile. Returns queue rows.
+    """
+    from members.models import Device, GymProfileSettings
+    from members.utils.employee_device_access import employee_terminal_pin
+
+    if not device_commands_live():
+        return 0
+    gym = GymProfileSettings.load()
+    if not gym.allow_push_fingerprint:
+        return 0
+    pin = employee_terminal_pin(employee)
+    has_photo = bool((getattr(employee, 'photo_cloudinary_id', None) or '').strip()) or bool(
+        getattr(employee, 'photo', None)
+    )
+    if not pin or not has_photo:
+        return 0
+    jpeg = employee_userpic_jpeg_bytes(employee)
+    if not jpeg:
+        return 0
+    body = _userpic_cmd_body(pin, jpeg)
+    targets = list(devices) if devices is not None else list(Device.objects.filter(is_active=True))
+    queued = 0
+    for device in targets:
+        queue_raw_command(device, body, linked_log)
+        queued += 1
+    return queued
+
+
 def clear_member_userpic(pin: str, linked_log: DeviceCommandLog | None = None) -> int:
     """Queue DATA DELETE USERPIC for a PIN on all active readers."""
     from members.models import Device

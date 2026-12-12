@@ -21,7 +21,7 @@ from members.mobile_auth import (
     employee_for_user,
     mobile_login_required,
 )
-from members.models import Member, MemberMembership, MobileStaffToken
+from members.models import Employee, Member, MemberMembership, MobileStaffToken
 
 
 def _json_body(request) -> dict:
@@ -42,6 +42,15 @@ def can_open_vault(user) -> bool:
     from members.mobile_vault_api import can_open_vault as _can_open_vault
 
     return _can_open_vault(user)
+
+
+def _can_view_staff(user) -> bool:
+    # Any signed-in photo-app user can see staff names for photo upload.
+    return bool(user and user.is_authenticated)
+
+
+def _can_edit_staff_photo(user) -> bool:
+    return bool(user and user.is_authenticated)
 
 
 def _can_edit_member_photo(user) -> bool:
@@ -102,6 +111,22 @@ def _serialize_member_card(member: Member) -> dict:
     return base
 
 
+def _user_payload(user, emp) -> dict:
+    return {
+        'id': user.pk,
+        'email': user.email or '',
+        'username': user.username,
+        'name': (emp.name if emp else '') or user.get_full_name() or user.username,
+        'is_superuser': bool(user.is_superuser),
+        'job_role': (emp.job_role if emp else '') or '',
+        'can_view_members': _can_view_members(user),
+        'can_edit_member_photo': _can_edit_member_photo(user),
+        'can_view_staff': _can_view_staff(user),
+        'can_edit_staff_photo': _can_edit_staff_photo(user),
+        'can_open_vault': can_open_vault(user),
+    }
+
+
 def _brand_payload() -> dict:
     from gym_manager.brand import gym_accent_color, gym_accent_text_color, gym_name, gym_short_name
     from members.utils.gym_logo import gym_logo_display_url
@@ -131,17 +156,7 @@ def mobile_login(request):
     return JsonResponse({
         'ok': True,
         'token': token.key,
-        'user': {
-            'id': user.pk,
-            'email': user.email or '',
-            'username': user.username,
-            'name': (emp.name if emp else '') or user.get_full_name() or user.username,
-            'is_superuser': bool(user.is_superuser),
-            'job_role': (emp.job_role if emp else '') or '',
-            'can_view_members': _can_view_members(user),
-            'can_edit_member_photo': _can_edit_member_photo(user),
-            'can_open_vault': can_open_vault(user),
-        },
+        'user': _user_payload(user, emp),
         'brand': _brand_payload(),
     })
 
@@ -167,17 +182,7 @@ def mobile_me(request):
 
     return JsonResponse({
         'ok': True,
-        'user': {
-            'id': user.pk,
-            'email': user.email or '',
-            'username': user.username,
-            'name': (emp.name if emp else '') or user.get_full_name() or user.username,
-            'is_superuser': bool(user.is_superuser),
-            'job_role': (emp.job_role if emp else '') or '',
-            'can_view_members': _can_view_members(user),
-            'can_edit_member_photo': _can_edit_member_photo(user),
-            'can_open_vault': can_open_vault(user),
-        },
+        'user': _user_payload(user, emp),
         'brand': _brand_payload(),
         'photos_enabled': bool(member_photos_enabled() and cloudinary_configured()),
     })
@@ -329,4 +334,160 @@ def mobile_member_photo_upload(request, pk: int):
             'at either door for biometric access. The phone photo only updates their '
             'profile photo and the small picture shown when they check in.'
         ),
+    })
+
+
+def _staff_photo_payload(employee: Employee) -> dict:
+    from members.utils.employee_photos import employee_photo_display_url
+
+    url = employee_photo_display_url(employee, width=400) or ''
+    has_photo = bool((employee.photo_cloudinary_id or '').strip() or employee.photo)
+    version = 0
+    if employee.updated_at:
+        version = int(employee.updated_at.timestamp())
+    return {
+        'photo_url': url,
+        'has_photo': has_photo,
+        'photo_version': version,
+    }
+
+
+def _serialize_staff_card(employee: Employee) -> dict:
+    base = {
+        'id': employee.pk,
+        'kind': 'staff',
+        'name': employee.name or '',
+        'phone': employee.phone or '',
+        'email': employee.email or '',
+        'role': employee.job_roles_display or '',
+        'status': 'Active' if employee.is_active else 'Inactive',
+    }
+    base.update(_staff_photo_payload(employee))
+    return base
+
+
+def _page_args(request):
+    try:
+        page = max(int(request.GET.get('page') or 1), 1)
+    except (TypeError, ValueError):
+        page = 1
+    try:
+        page_size = min(max(int(request.GET.get('page_size') or request.GET.get('limit') or 25), 1), 50)
+    except (TypeError, ValueError):
+        page_size = 25
+    return page, page_size
+
+
+@csrf_exempt
+@require_GET
+@mobile_login_required
+def mobile_staff_search(request):
+    """List staff names for photo upload, or search by name, phone, or email."""
+    if not _can_view_staff(request.user):
+        return JsonResponse({'ok': False, 'error': 'You do not have permission to view staff.'}, status=403)
+
+    from django.db.models import Q
+
+    q = (request.GET.get('q') or request.GET.get('search') or '').strip()
+    page, page_size = _page_args(request)
+    qs = Employee.objects.all().order_by('name', 'pk')
+    if q:
+        digits = ''.join(ch for ch in q if ch.isdigit())
+        match = Q(name__icontains=q) | Q(email__icontains=q) | Q(phone__icontains=q)
+        if digits:
+            match |= Q(phone__icontains=digits)
+        qs = qs.filter(match)
+
+    total = qs.count()
+    offset = (page - 1) * page_size
+    rows = list(qs[offset: offset + page_size])
+    results = [_serialize_staff_card(emp) for emp in rows]
+    return JsonResponse({
+        'ok': True,
+        'results': results,
+        'q': q,
+        'page': page,
+        'page_size': page_size,
+        'total': total,
+        'has_more': offset + len(results) < total,
+    })
+
+
+@csrf_exempt
+@require_GET
+@mobile_login_required
+def mobile_staff_detail(request, pk: int):
+    if not _can_view_staff(request.user):
+        return JsonResponse({'ok': False, 'error': 'You do not have permission to view staff.'}, status=403)
+    employee = get_object_or_404(Employee.objects, pk=pk)
+    return JsonResponse({'ok': True, 'staff': _serialize_staff_card(employee)})
+
+
+@csrf_exempt
+@require_http_methods(['POST'])
+@mobile_login_required
+def mobile_staff_photo_upload(request, pk: int):
+    if not _can_edit_staff_photo(request.user):
+        return JsonResponse(
+            {'ok': False, 'error': 'You do not have permission to update staff photos.'},
+            status=403,
+        )
+
+    from members.utils.employee_photos import save_employee_photo
+    from members.utils.member_photos import cloudinary_configured, member_photos_enabled
+
+    if not member_photos_enabled() or not cloudinary_configured():
+        return JsonResponse(
+            {'ok': False, 'error': 'Photos are not enabled on this server.'},
+            status=503,
+        )
+
+    employee = get_object_or_404(Employee.objects, pk=pk)
+    uploaded = request.FILES.get('photo')
+    if not uploaded:
+        return JsonResponse({'ok': False, 'error': 'Missing photo file (field name: photo).'}, status=400)
+
+    ok, message = save_employee_photo(employee, uploaded)
+    if not ok:
+        return JsonResponse({'ok': False, 'error': message or 'Photo upload failed.'}, status=400)
+
+    employee.refresh_from_db()
+    userpic_queued = 0
+    userpic_message = ''
+    try:
+        from members.models import GymProfileSettings
+        from members.utils.device_access import push_employee_userpic
+
+        gym = GymProfileSettings.load()
+        if gym.allow_push_fingerprint:
+            userpic_queued = int(push_employee_userpic(employee) or 0)
+            if userpic_queued:
+                userpic_message = (
+                    'Staff photo saved. The small picture on the door check-in '
+                    'screen will update when the readers next sync (usually within a minute).'
+                )
+            else:
+                userpic_message = (
+                    'Staff photo saved. Could not send the door check-in picture '
+                    '(readers offline or push is off).'
+                )
+        else:
+            userpic_message = 'Staff photo saved. Door check-in picture was not sent (door push is off).'
+    except Exception:
+        userpic_message = 'Staff photo saved. Could not update the door check-in picture.'
+
+    photo_payload = _staff_photo_payload(employee)
+    return JsonResponse({
+        'ok': True,
+        'photo_url': photo_payload['photo_url'],
+        'has_photo': photo_payload['has_photo'],
+        'photo_version': photo_payload['photo_version'],
+        'userpic_queued': userpic_queued,
+        'message': userpic_message or 'Staff photo saved.',
+        'face_unlock_note': (
+            'This does not enroll face unlock. The staff member still needs one face scan '
+            'at either door for biometric access. The phone photo only updates their '
+            'profile photo and the small picture shown when they check in.'
+        ),
+        'staff': _serialize_staff_card(employee),
     })

@@ -17,7 +17,9 @@ final CacheManager memberPhotoCacheManager = CacheManager(
 class MemberPhotoImage extends StatelessWidget {
   const MemberPhotoImage({
     super.key,
-    required this.member,
+    this.member,
+    this.photoUrl,
+    this.cacheKey,
     required this.width,
     required this.height,
     this.fit = BoxFit.cover,
@@ -25,7 +27,9 @@ class MemberPhotoImage extends StatelessWidget {
     this.error,
   });
 
-  final MemberCard member;
+  final MemberCard? member;
+  final String? photoUrl;
+  final String? cacheKey;
   final double width;
   final double height;
   final BoxFit fit;
@@ -42,6 +46,32 @@ class MemberPhotoImage extends StatelessWidget {
         cacheManager: memberPhotoCacheManager,
       );
     } catch (_) {}
+  }
+
+  static Future<void> evictUrl(String url, String cacheKey) async {
+    if (url.isEmpty) return;
+    try {
+      await CachedNetworkImage.evictFromCache(
+        url,
+        cacheKey: cacheKey,
+        cacheManager: memberPhotoCacheManager,
+      );
+    } catch (_) {}
+  }
+
+  static Future<void> evictStaleStaff(List<StaffCard> previous, List<StaffCard> next) async {
+    if (previous.isEmpty) return;
+    final prevById = {for (final s in previous) s.id: s};
+    final tasks = <Future<void>>[];
+    for (final nu in next) {
+      final old = prevById[nu.id];
+      if (old != null && old.photoCacheKey != nu.photoCacheKey) {
+        tasks.add(evictUrl(old.photoUrl, old.photoCacheKey));
+      }
+    }
+    if (tasks.isNotEmpty) {
+      await Future.wait(tasks);
+    }
   }
 
   static Future<void> evictStale(List<MemberCard> previous, List<MemberCard> next) async {
@@ -61,14 +91,15 @@ class MemberPhotoImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final url = member.photoUrl;
+    final url = photoUrl ?? member?.photoUrl ?? '';
+    final key = cacheKey ?? member?.photoCacheKey ?? url;
     if (url.isEmpty) {
       return SizedBox(width: width, height: height, child: error ?? const SizedBox.shrink());
     }
     return CachedNetworkImage(
-      key: ValueKey<String>(member.photoCacheKey),
+      key: ValueKey<String>(key),
       imageUrl: url,
-      cacheKey: member.photoCacheKey,
+      cacheKey: key,
       cacheManager: memberPhotoCacheManager,
       width: width,
       height: height,

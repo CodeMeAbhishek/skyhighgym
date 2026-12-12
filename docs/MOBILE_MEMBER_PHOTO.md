@@ -48,6 +48,9 @@ Mounted at `/api/mobile/` on the web app (Render):
 | GET | `/api/mobile/members/search/?q=&page=&page_size=` | Bearer + `Member.view` (empty/short `q` = paginated directory) |
 | GET | `/api/mobile/members/<id>/` | Bearer + `Member.view` |
 | POST | `/api/mobile/members/<id>/photo/` | Bearer + edit-profile RBAC; multipart field `photo` |
+| GET | `/api/mobile/staff/search/?q=&page=&page_size=` | Bearer; any signed-in photo-app user; staff names for photo upload |
+| GET | `/api/mobile/staff/<id>/` | Bearer; any signed-in photo-app user |
+| POST | `/api/mobile/staff/<id>/photo/` | Bearer; any signed-in photo-app user; multipart field `photo` |
 
 Permissions match web edit profile:
 

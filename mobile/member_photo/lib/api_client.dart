@@ -171,6 +171,104 @@ class ApiClient {
     );
   }
 
+  Future<StaffPage> listStaff({
+    String q = '',
+    int page = 1,
+    int pageSize = 25,
+  }) async {
+    final resp = await _http.get(
+      _uri('/staff/search/', {
+        'q': q,
+        'page': '$page',
+        'page_size': '$pageSize',
+      }),
+      headers: _headers(),
+    );
+    final data = _decode(resp);
+    if (resp.statusCode == 404) {
+      throw ApiException(
+        'Staff list is not available on this server yet.',
+        statusCode: 404,
+      );
+    }
+    if (resp.statusCode != 200 || data['ok'] != true) {
+      throw ApiException(
+        (data['error'] as String?) ?? 'Could not load staff.',
+        statusCode: resp.statusCode,
+      );
+    }
+    final list = (data['results'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(StaffCard.fromJson)
+        .toList();
+    return StaffPage(
+      results: list,
+      page: (data['page'] as num?)?.toInt() ?? page,
+      pageSize: (data['page_size'] as num?)?.toInt() ?? pageSize,
+      total: (data['total'] as num?)?.toInt() ?? list.length,
+      hasMore: data['has_more'] == true,
+      q: (data['q'] as String?) ?? q,
+    );
+  }
+
+  Future<StaffCard> staffDetail(int id) async {
+    final resp = await _http.get(
+      _uri('/staff/$id/'),
+      headers: _headers(),
+    );
+    final data = _decode(resp);
+    if (resp.statusCode != 200 || data['ok'] != true) {
+      throw ApiException(
+        (data['error'] as String?) ?? 'Could not load staff.',
+        statusCode: resp.statusCode,
+      );
+    }
+    return StaffCard.fromJson(data['staff'] as Map<String, dynamic>);
+  }
+
+  Future<PhotoUploadResult> uploadStaffPhoto(int staffId, String filePath) async {
+    final req = http.MultipartRequest(
+      'POST',
+      _uri('/staff/$staffId/photo/'),
+    );
+    if (_token != null && _token!.isNotEmpty) {
+      req.headers['Authorization'] = 'Bearer $_token';
+    }
+    req.headers['Accept'] = 'application/json';
+    req.files.add(
+      await http.MultipartFile.fromPath(
+        'photo',
+        filePath,
+        contentType: MediaType('image', 'jpeg'),
+      ),
+    );
+    final streamed = await _http.send(req);
+    final body = await streamed.stream.bytesToString();
+    Map<String, dynamic> data;
+    try {
+      data = jsonDecode(body) as Map<String, dynamic>;
+    } catch (_) {
+      throw ApiException(
+        'Unexpected server response (${streamed.statusCode}).',
+        statusCode: streamed.statusCode,
+      );
+    }
+    if (streamed.statusCode != 200 || data['ok'] != true) {
+      throw ApiException(
+        (data['error'] as String?) ?? 'Photo upload failed.',
+        statusCode: streamed.statusCode,
+      );
+    }
+    return PhotoUploadResult(
+      ok: true,
+      photoUrl: (data['photo_url'] as String?) ?? '',
+      photoVersion: (data['photo_version'] as num?)?.toInt() ?? 0,
+      userpicQueued: (data['userpic_queued'] as num?)?.toInt() ?? 0,
+      message: (data['message'] as String?) ?? 'Photo saved.',
+      faceUnlockNote: (data['face_unlock_note'] as String?) ?? '',
+    );
+  }
+
   // ── Owner vault (/api/mobile/vault/) ──────────────────────────────────────
 
   Map<String, dynamic> _vaultCheck(http.Response resp, String fallback) {
