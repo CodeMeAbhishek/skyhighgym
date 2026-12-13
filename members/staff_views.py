@@ -9,7 +9,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Q
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
@@ -22,6 +22,7 @@ from members.enhanced_permissions import (
 )
 from members.forms import EmployeeForm, StaffShiftForm
 from members.models import Employee, EmployeeInvite, Role, StaffShift
+from members.utils.employee_attendance import attendance_workbook, build_attendance_rows
 from members.utils.client_messages import client_safe_error
 
 INVITE_FLOW_RETIRED_MESSAGE = (
@@ -429,36 +430,113 @@ def employee_device_action(request, pk):
     return redirect('members:employee_list')
 
 
+def _parse_attendance_dates(request):
+    date_from = (request.GET.get('from') or '').strip()
+    date_to = (request.GET.get('to') or '').strip()
+    today = timezone.localdate()
+    if not date_from and not date_to:
+        date_from = (today - timedelta(days=13)).isoformat()
+        date_to = today.isoformat()
+    parsed_from = None
+    parsed_to = None
+    try:
+        if date_from:
+            parsed_from = date.fromisoformat(date_from)
+    except ValueError:
+        date_from = ''
+    try:
+        if date_to:
+            parsed_to = date.fromisoformat(date_to)
+    except ValueError:
+        date_to = ''
+    return date_from, date_to, parsed_from, parsed_to
+
+
+def _attendance_filters(request):
+    date_from, date_to, parsed_from, parsed_to = _parse_attendance_dates(request)
+    return {
+        'date_from': date_from,
+        'date_to': date_to,
+        'parsed_from': parsed_from,
+        'parsed_to': parsed_to,
+        'employee_id': (request.GET.get('employee') or '').strip(),
+        'emp_type': (request.GET.get('type') or '').strip(),
+        'query': (request.GET.get('q') or '').strip(),
+    }
+
+
+def _xlsx_response(content: bytes, filename: str) -> HttpResponse:
+    response = HttpResponse(
+        content,
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return response
+
+
+@login_required
+@require_http_methods(['GET'])
+def staff_attendance_single(request):
+    if not _can_view_shifts(request.user):
+        raise PermissionDenied('You do not have permission to view staff shifts.')
+    filters = _attendance_filters(request)
+    employee_id = filters['employee_id']
+    if not employee_id.isdigit():
+        messages.error(request, 'Choose one staff member to download single attendance.')
+        return redirect('members:staff_shift_list')
+    rows = build_attendance_rows(
+        date_from=filters['parsed_from'],
+        date_to=filters['parsed_to'],
+        employee_id=employee_id,
+        emp_type=filters['emp_type'],
+        query=filters['query'],
+    )
+    employee = Employee.objects.filter(pk=int(employee_id)).first()
+    slug = (employee.name if employee else 'staff').replace(' ', '-')
+    filename = f'employee-attendance-{slug}-{filters["date_from"]}-{filters["date_to"]}.xlsx'
+    return _xlsx_response(attendance_workbook(rows), filename)
+
+
+@login_required
+@require_http_methods(['GET'])
+def staff_attendance_multiple(request):
+    if not _can_view_shifts(request.user):
+        raise PermissionDenied('You do not have permission to view staff shifts.')
+    filters = _attendance_filters(request)
+    raw_ids = request.GET.getlist('employees')
+    employee_ids = [int(value) for value in raw_ids if str(value).isdigit()]
+    rows = build_attendance_rows(
+        date_from=filters['parsed_from'],
+        date_to=filters['parsed_to'],
+        employee_id='' if employee_ids else filters['employee_id'],
+        emp_type=filters['emp_type'],
+        query=filters['query'],
+        employee_ids=employee_ids or None,
+    )
+    filename = f'employee-attendance-multiple-{filters["date_from"]}-{filters["date_to"]}.xlsx'
+    return _xlsx_response(attendance_workbook(rows), filename)
+
+
 @login_required
 @require_http_methods(['GET'])
 def staff_shift_list(request):
     if not _can_view_shifts(request.user):
         raise PermissionDenied('You do not have permission to view staff shifts.')
 
-    date_from = (request.GET.get('from') or '').strip()
-    date_to = (request.GET.get('to') or '').strip()
-    employee_id = (request.GET.get('employee') or '').strip()
-    emp_type = (request.GET.get('type') or '').strip()
+    filters = _attendance_filters(request)
+    date_from = filters['date_from']
+    date_to = filters['date_to']
+    employee_id = filters['employee_id']
+    emp_type = filters['emp_type']
+    query = filters['query']
 
     qs = StaffShift.objects.select_related('employee', 'recorded_by').order_by(
         '-work_date', '-start_time'
     )
-    today = timezone.now().date()
-    if not date_from and not date_to:
-        date_from = (today - timedelta(days=13)).isoformat()
-        date_to = today.isoformat()
-
-    try:
-        if date_from:
-            qs = qs.filter(work_date__gte=date.fromisoformat(date_from))
-    except ValueError:
-        date_from = ''
-    try:
-        if date_to:
-            qs = qs.filter(work_date__lte=date.fromisoformat(date_to))
-    except ValueError:
-        date_to = ''
-
+    if filters['parsed_from']:
+        qs = qs.filter(work_date__gte=filters['parsed_from'])
+    if filters['parsed_to']:
+        qs = qs.filter(work_date__lte=filters['parsed_to'])
     if employee_id.isdigit():
         qs = qs.filter(employee_id=int(employee_id))
     if emp_type in (
@@ -466,20 +544,25 @@ def staff_shift_list(request):
         Employee.EMPLOYEE_TYPE_SHIFT_TIME,
     ):
         qs = qs.filter(employee__employee_type=emp_type)
+    if query:
+        qs = qs.filter(employee__name__icontains=query)
 
-    # Analytics for the filtered range (before pagination)
-    shift_rows = list(qs[:2000])  # bound for safety
-    total_minutes = 0
-    full_time_logs = 0
-    shift_time_logs = 0
-    for row in shift_rows:
-        mins = row.duration_minutes
-        if mins:
-            total_minutes += mins
-        if row.employee_id and row.employee.employee_type == Employee.EMPLOYEE_TYPE_FULL_TIME:
-            full_time_logs += 1
-        elif row.employee_id:
-            shift_time_logs += 1
+    attendance_rows = build_attendance_rows(
+        date_from=filters['parsed_from'],
+        date_to=filters['parsed_to'],
+        employee_id=employee_id,
+        emp_type=emp_type,
+        query=query,
+    )
+    total_minutes = sum(row['minutes'] for row in attendance_rows)
+    full_time_logs = sum(
+        1 for row in attendance_rows
+        if row['employee_type'] == Employee.EMPLOYEE_TYPE_FULL_TIME
+    )
+    shift_time_logs = sum(
+        1 for row in attendance_rows
+        if row['employee_type'] == Employee.EMPLOYEE_TYPE_SHIFT_TIME
+    )
 
     staff_counts = {
         'full_time': Employee.objects.filter(
@@ -490,24 +573,29 @@ def staff_shift_list(request):
         ).count(),
     }
 
-    paginator = Paginator(qs, 50)
+    paginator = Paginator(attendance_rows, 50)
     page_obj = paginator.get_page(request.GET.get('page'))
+    shift_page = Paginator(qs, 50).get_page(request.GET.get('shift_page'))
 
     return render(
         request,
         'members/staff/shift_list.html',
         {
             'page_obj': page_obj,
+            'shift_page': shift_page,
             'date_from': date_from,
             'date_to': date_to,
             'employee_id': employee_id,
             'emp_type': emp_type,
+            'query': query,
             'employees': Employee.objects.filter(is_active=True).order_by('name'),
             'can_manage': _can_manage_shifts(request.user),
             'analytics_total_hours': round(total_minutes / 60.0, 1) if total_minutes else 0,
             'analytics_full_time_logs': full_time_logs,
             'analytics_shift_time_logs': shift_time_logs,
+            'analytics_log_count': len(attendance_rows),
             'staff_counts': staff_counts,
+            'attendance_query': request.GET.urlencode(),
         },
     )
 

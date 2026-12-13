@@ -118,6 +118,8 @@ from .staff_views import (
     staff_shift_list,
     staff_shift_create,
     staff_shift_edit,
+    staff_attendance_single,
+    staff_attendance_multiple,
 )
 from .workout_card_views import workout_card_hub
 from .diet_plan_views import diet_plan_hub
@@ -212,6 +214,9 @@ urlpatterns = [
     path('staff/<int:pk>/resend-invite/', employee_resend_invite, name='employee_resend_invite'),
     path('staff/accept-invite/<str:token>/', employee_accept_invite, name='employee_accept_invite'),
     path('staff/shifts/', staff_shift_list, name='staff_shift_list'),
+    path('staff/attendance/', staff_shift_list, name='staff_attendance'),
+    path('staff/attendance/single/', staff_attendance_single, name='staff_attendance_single'),
+    path('staff/attendance/multiple/', staff_attendance_multiple, name='staff_attendance_multiple'),
     path('staff/shifts/add/', staff_shift_create, name='staff_shift_add'),
     path('staff/shifts/<int:pk>/edit/', staff_shift_edit, name='staff_shift_edit'),
     path('<int:pk>/', MemberDetailView.as_view(), name='member_detail'),
