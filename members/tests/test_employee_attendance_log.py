@@ -93,6 +93,11 @@ class EmployeeAttendanceLogTests(TestCase):
         self.assertNotContains(resp, '9924593159')
         self.assertContains(resp, 'No employee attendance in this range.')
 
+    def test_search_box_is_marked_for_live_results(self):
+        resp = self.client.get(reverse('members:staff_shift_list'), self._range())
+        self.assertContains(resp, 'id="att-results"')
+        self.assertContains(resp, 'data-live-search="1"')
+
     def test_search_filters_by_name(self):
         params = self._range()
         params['q'] = 'Yash'

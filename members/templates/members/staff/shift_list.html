@@ -42,6 +42,7 @@
         {% endif %}
     </div>
 
+    <div id="att-results" aria-live="polite">
     <div class="row g-2 mb-3">
         <div class="col-6 col-md-3">
             <div class="card shadow-sm h-100">
@@ -107,7 +108,7 @@
                 </div>
                 <div class="col-12 col-md-2">
                     <label class="form-label" for="q">Search</label>
-                    <input type="search" class="form-control" id="q" name="q" value="{{ query }}" placeholder="Name or mobile">
+                    <input type="search" class="form-control" id="q" name="q" value="{{ query }}" placeholder="Name or mobile" autocomplete="off" data-live-search="1">
                 </div>
                 <div class="col-6 col-md-1">
                     <button type="submit" class="btn btn-primary w-100">Apply</button>
@@ -220,6 +221,7 @@
             </table>
         </div>
     </div>
+    </div>
 </div>
 {% endblock %}
 
@@ -240,6 +242,38 @@
     var data = new URLSearchParams(new FormData(form));
     data.delete('employee');
     multiple.href = multiple.href.split('?')[0] + '?' + data.toString();
+  });
+
+  var search = document.getElementById('q');
+  var results = document.getElementById('att-results');
+  if (!search || !results) return;
+  var timer = null;
+  var controller = null;
+  function refreshResults() {
+    var query = params();
+    var url = window.location.pathname + '?' + query;
+    if (controller) controller.abort();
+    controller = new AbortController();
+    results.setAttribute('aria-busy', 'true');
+    fetch(url, { signal: controller.signal, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (res) { return res.text(); })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        var next = doc.getElementById('att-results');
+        if (!next) return;
+        results.innerHTML = next.innerHTML;
+        history.replaceState(null, '', url);
+      })
+      .catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+      })
+      .finally(function () {
+        results.removeAttribute('aria-busy');
+      });
+  }
+  search.addEventListener('input', function () {
+    clearTimeout(timer);
+    timer = setTimeout(refreshResults, 250);
   });
 })();
 </script>
