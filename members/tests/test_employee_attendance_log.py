@@ -119,6 +119,16 @@ class EmployeeAttendanceLogTests(TestCase):
         resp = self.client.get(reverse('members:staff_attendance_single'), self._range())
         self.assertEqual(resp.status_code, 302)
 
+    def test_total_hours_excludes_break_between_shifts(self):
+        self._punch(self.sachin, time(8, 50), '9924593159')
+        self._punch(self.sachin, time(10, 5), '9924593159')
+        self._punch(self.sachin, time(16, 10), '9924593159')
+        self._punch(self.sachin, time(18, 30), '9924593159')
+        self._punch(self.sachin, time(21, 5), '9924593159')
+        resp = self.client.get(reverse('members:staff_shift_list'), self._range())
+        self.assertContains(resp, '8 hours 10 Minutes')
+        self.assertNotContains(resp, '14 hours 15 Minutes')
+
     def test_download_multiple_attendance(self):
         params = self._range()
         params['employees'] = [str(self.sachin.pk), str(self.yash.pk)]

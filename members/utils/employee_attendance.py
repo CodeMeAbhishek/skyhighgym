@@ -46,12 +46,31 @@ def shift_label(employee: Employee) -> str:
     return employee.get_employee_type_display()
 
 
-def _hours_label(start, end) -> str:
-    if not start or not end or end <= start:
+# A gap this long is the break between shifts, not time spent at the gym.
+_SHIFT_BREAK = timedelta(hours=3)
+
+
+def _hours_label(minutes: int) -> str:
+    if minutes <= 0:
         return ''
-    minutes = int((end - start).total_seconds() // 60)
     hours, mins = divmod(minutes, 60)
     return f'{hours} hours {mins} Minutes'
+
+
+def _worked_minutes(times) -> int:
+    ordered = sorted(times)
+    if len(ordered) < 2:
+        return 0
+    total = 0
+    session_start = ordered[0]
+    previous = ordered[0]
+    for current in ordered[1:]:
+        if current - previous >= _SHIFT_BREAK:
+            total += int((previous - session_start).total_seconds() // 60)
+            session_start = current
+        previous = current
+    total += int((previous - session_start).total_seconds() // 60)
+    return total
 
 
 def _stamp(value) -> str:
@@ -134,6 +153,7 @@ def build_attendance_rows(
         first = min(times)
         last = max(times)
         has_out = last > first
+        minutes = _worked_minutes(times) if has_out else 0
         pin = employee_terminal_pin(employee) or ''
         rows.append({
             'employee_id': emp_pk,
@@ -142,10 +162,10 @@ def build_attendance_rows(
             'shift': shift_label(employee),
             'in_time': _stamp(first),
             'out_time': _stamp(last) if has_out else '',
-            'total_hours': _hours_label(first, last) if has_out else '',
+            'total_hours': _hours_label(minutes) if has_out else '',
             'date': local_day.strftime('%d-%m-%Y'),
             'work_date': local_day,
-            'minutes': int((last - first).total_seconds() // 60) if has_out else 0,
+            'minutes': minutes,
             'employee_type': employee.employee_type,
         })
     rows.sort(key=lambda row: (row['work_date'], row['name']), reverse=True)
