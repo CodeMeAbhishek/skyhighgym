@@ -2008,6 +2008,64 @@ class DeviceCommandQueue(models.Model):
         return f'DeviceCmd {self.device.serial_number} #{self.cmd_id} [{self.status}]'
 
 
+class PendingSaleDeviceSync(models.Model):
+    """
+    Transactional outbox for post-sale reader ENROLL/UNBLOCK.
+
+    Written in the same DB transaction as the sale so door sync cannot be lost
+    if the process dies after commit. Processed on_commit (happy path) and by
+    hourly cron_block_expired (retry). USERPIC is intentionally not on this path.
+    """
+
+    STATUS_PENDING = 'pending'
+    STATUS_DONE = 'done'
+    STATUS_SKIPPED = 'skipped'
+    STATUS_FAILED = 'failed'
+    STATUS_CHOICES = [
+        (STATUS_PENDING, 'Pending'),
+        (STATUS_DONE, 'Done'),
+        (STATUS_SKIPPED, 'Skipped'),
+        (STATUS_FAILED, 'Failed'),
+    ]
+
+    ENROLL_NEW = 'new'
+    ENROLL_RENEWAL = 'renewal'
+    ENROLL_TRANSFER = 'transfer'
+    ENROLL_MODE_CHOICES = [
+        (ENROLL_NEW, 'New member'),
+        (ENROLL_RENEWAL, 'Renewal / upgrade'),
+        (ENROLL_TRANSFER, 'Transfer'),
+    ]
+
+    member = models.ForeignKey(Member, on_delete=models.CASCADE, related_name='pending_sale_device_syncs')
+    membership_id = models.PositiveIntegerField(null=True, blank=True)
+    payment_id = models.PositiveIntegerField(null=True, blank=True)
+    enroll_mode = models.CharField(max_length=16, choices=ENROLL_MODE_CHOICES, default=ENROLL_RENEWAL)
+    detail = models.CharField(max_length=255, blank=True, default='')
+    requested_by = models.ForeignKey(
+        'auth.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='pending_sale_device_syncs',
+    )
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    last_error = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    processed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['created_at', 'pk']
+        indexes = [
+            models.Index(fields=['status', 'created_at'], name='members_psds_st_cr_idx'),
+        ]
+
+    def __str__(self):
+        return f'SaleDeviceSync member={self.member_id} [{self.status}] {self.enroll_mode}'
+
+
 class ScheduledDeviceBlock(models.Model):
     """
     Pre-scheduled BLOCK for membership expiry or unpaid remaining balance.

@@ -5,8 +5,6 @@ copy active members (name + saved face) onto any door that is missing them.
 
 from __future__ import annotations
 
-from datetime import date
-
 from django.utils import timezone
 
 # Keep queues short: getrequest serves ~1 command/s when busy.
@@ -69,8 +67,18 @@ def reconcile_missing_on_readers(*, dry_run: bool = False, limit: int = RECONCIL
     """
     Active (not blocked) members present on one reader's roster but missing from
     another get USERINFO + saved BIODATA on the missing reader only.
+
+    Also: members on *no* reader who have a sale outbox row (pending/done) get
+    ENROLL to all active doors — safety net when the first post-sale push failed.
     """
-    from members.models import Device, DeviceCommandLog, DevicePinUser, GymProfileSettings, Member
+    from members.models import (
+        Device,
+        DeviceCommandLog,
+        DevicePinUser,
+        GymProfileSettings,
+        Member,
+        PendingSaleDeviceSync,
+    )
     from members.utils.device_access import device_commands_live, push_member_access
     from members.utils.punch_ingest import member_has_active_membership
 
@@ -79,7 +87,7 @@ def reconcile_missing_on_readers(*, dry_run: bool = False, limit: int = RECONCIL
         return {'skipped_config': True, 'queued_members': 0, 'queued_commands': 0, 'dry_run': dry_run}
 
     devices = list(Device.objects.filter(is_active=True).order_by('serial_number'))
-    if len(devices) < 2:
+    if not devices:
         return {'skipped_config': False, 'queued_members': 0, 'queued_commands': 0, 'dry_run': dry_run}
 
     pins_by_sn = {
@@ -88,9 +96,7 @@ def reconcile_missing_on_readers(*, dry_run: bool = False, limit: int = RECONCIL
         )
         for d in devices
     }
-    # Need at least one non-empty roster to compare.
-    if not any(pins_by_sn.values()):
-        return {'skipped_config': False, 'queued_members': 0, 'queued_commands': 0, 'dry_run': dry_run}
+    roster_known = any(pins_by_sn.values())
 
     today = timezone.localdate()
     live = device_commands_live() and not dry_run
@@ -111,25 +117,45 @@ def reconcile_missing_on_readers(*, dry_run: bool = False, limit: int = RECONCIL
             continue
         present_on = [sn for sn, pins in pins_by_sn.items() if pin in pins]
         if not present_on:
-            continue
-        missing_devices = [d for d in devices if pin not in pins_by_sn[d.serial_number]]
-        if not missing_devices:
-            continue
+            # Zero-reader: only when a sale outbox exists (avoid enrolling entire gym).
+            has_sale_sync = PendingSaleDeviceSync.objects.filter(
+                member=member,
+                status__in=[
+                    PendingSaleDeviceSync.STATUS_PENDING,
+                    PendingSaleDeviceSync.STATUS_DONE,
+                ],
+            ).exists()
+            if not has_sale_sync:
+                continue
+            missing_devices = list(devices)
+            zero_reader = True
+        else:
+            # Cross-door fill needs at least two doors and a known roster.
+            if not roster_known or len(devices) < 2:
+                continue
+            missing_devices = [d for d in devices if pin not in pins_by_sn[d.serial_number]]
+            if not missing_devices:
+                continue
+            zero_reader = False
         if not member_has_active_membership(member, today):
             continue
 
         queued_members += 1
         if not live:
-            # USERINFO + up to N biodata cmds per missing device (count USERINFO only for dry estimate)
             queued_commands += len(missing_devices)
             continue
 
+        detail = (
+            'auto: reconcile active member missing from all readers (sale sync)'
+            if zero_reader
+            else 'auto: reconcile active member missing from a reader'
+        )
         log = DeviceCommandLog.objects.create(
             member=member,
             action=DeviceCommandLog.ACTION_ENROLL,
             status=DeviceCommandLog.STATUS_QUEUED,
             device_user_id=pin,
-            detail='auto: reconcile active member missing from a reader',
+            detail=detail,
         )
         queued_commands += push_member_access(
             pin, member.name, log, devices=missing_devices, include_biodata=True,

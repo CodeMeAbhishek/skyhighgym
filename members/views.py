@@ -3139,9 +3139,9 @@ def renew_member(request, pk):
                     request=request,
                 )
 
-                # Expiry + payment-due schedules, then push to readers (no wait for manual push).
+                # Expiry + payment-due schedules, then durable push (no Cloudinary wait on Save).
                 try:
-                    from members.utils.device_access import sync_member_reader_after_sale
+                    from members.utils.device_access import schedule_reader_sync_after_sale
 
                     _new_period = locals().get('new_gp_period') or locals().get('new_pp_period')
                     _due_payments = []
@@ -3156,7 +3156,7 @@ def renew_member(request, pk):
                             sync_payment_due_device_access(_pay, requested_by=request.user)
                         except Exception:
                             pass
-                    sync_member_reader_after_sale(
+                    schedule_reader_sync_after_sale(
                         member,
                         membership=_new_period,
                         payment=_primary_pay,
@@ -4501,9 +4501,9 @@ def upgrade_membership(request, pk, membership_pk):
                 request=request,
             )
             try:
-                from members.utils.device_access import sync_member_reader_after_sale
+                from members.utils.device_access import schedule_reader_sync_after_sale
 
-                sync_member_reader_after_sale(
+                schedule_reader_sync_after_sale(
                     member,
                     membership=membership,
                     payment=payment,

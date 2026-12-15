@@ -437,9 +437,9 @@ def create_member_from_cleaned_data(
         .first()
     )
     try:
-        from members.utils.device_access import sync_member_reader_after_sale
+        from members.utils.device_access import schedule_reader_sync_after_sale
 
-        sync_member_reader_after_sale(
+        schedule_reader_sync_after_sale(
             member,
             membership=_first_membership,
             payment=_sale_payment,

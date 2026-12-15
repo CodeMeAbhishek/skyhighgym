@@ -364,6 +364,7 @@ def queue_device_command(
     action: str,
     requested_by=None,
     detail: str = '',
+    include_userpic: bool = True,
 ) -> DeviceCommandLog:
     """
     Apply software-layer device state, write a DeviceCommandLog, and (when
@@ -371,6 +372,9 @@ def queue_device_command(
     so the device picks it up on its next getrequest poll.
 
     Supported actions: BLOCK, UNBLOCK, ENROLL, DELETE
+
+    include_userpic: when False, skip Cloudinary download + USERPIC queue
+    (sale hot path — portrait is cosmetic; face unlock uses BIODATA).
     """
     from members.utils.device_mapping import ensure_member_device_mapping
 
@@ -450,10 +454,12 @@ def queue_device_command(
         if push_access:
             push_member_access(pin, member.name, log, include_biodata=include_biodata)
             # Profile portrait for the verify-screen circle (Display User Photo must be ON).
-            try:
-                push_member_userpic(member, log)
-            except Exception:
-                pass
+            # Sale path passes include_userpic=False so Cloudinary I/O does not block Save.
+            if include_userpic:
+                try:
+                    push_member_userpic(member, log)
+                except Exception:
+                    pass
         elif cmd_body:
             _push_to_all_devices(cmd_body, log)
 
@@ -488,6 +494,8 @@ def sync_member_reader_after_sale(
     requested_by=None,
     detail: str = '',
     enroll_mode: str = 'renewal',
+    include_userpic: bool = True,
+    schedule_blocks: bool = True,
 ) -> DeviceCommandLog | None:
     """
     After a new-member / resale invoice: schedule expiry & payment-due blocks, then
@@ -497,6 +505,9 @@ def sync_member_reader_after_sale(
       - 'new'      → respects auto_enroll_new_members
       - 'renewal'  → respects auto_enroll_on_renewal (also used for upgrade/resale)
       - 'transfer' → respects auto_enroll_on_transfer
+
+    include_userpic: False on sale outbox path (no Cloudinary wait).
+    schedule_blocks: False when blocks were already written with the outbox row.
     """
     from members.models import DeviceCommandLog, GymProfileSettings, MemberMembership
     from members.utils.scheduled_blocks import (
@@ -514,17 +525,18 @@ def sync_member_reader_after_sale(
             .order_by('-start_date', '-pk')
             .first()
         )
-    if period is not None:
-        try:
-            schedule_block_for_membership(period)
-        except Exception:
-            pass
+    if schedule_blocks:
+        if period is not None:
+            try:
+                schedule_block_for_membership(period)
+            except Exception:
+                pass
 
-    if payment is not None:
-        try:
-            sync_payment_due_device_access(payment, requested_by=requested_by)
-        except Exception:
-            pass
+        if payment is not None:
+            try:
+                sync_payment_due_device_access(payment, requested_by=requested_by)
+            except Exception:
+                pass
 
     if not gym.allow_push_fingerprint:
         return None
@@ -560,4 +572,178 @@ def sync_member_reader_after_sale(
         action=action,
         requested_by=requested_by,
         detail=detail or f'auto: {enroll_mode} sale — push to reader',
+        include_userpic=include_userpic,
     )
+
+
+_PENDING_SYNC_MAX_ATTEMPTS = 10
+
+
+def _running_tests() -> bool:
+    import os
+    import sys
+
+    if os.environ.get('DJANGO_TEST', '').strip().lower() in ('1', 'true', 'yes', 'on'):
+        return True
+    return any(arg == 'test' or arg.endswith('test') for arg in sys.argv)
+
+
+def _sale_sync_schedule_blocks(pending) -> None:
+    """Cheap expiry / payment-due schedules (same txn as sale when possible)."""
+    from members.models import MemberMembership, PaymentHistory
+    from members.utils.scheduled_blocks import (
+        schedule_block_for_membership,
+        sync_payment_due_device_access,
+    )
+
+    period = None
+    if pending.membership_id:
+        period = MemberMembership.all_objects.filter(pk=pending.membership_id).first()
+    if period is None:
+        period = (
+            MemberMembership.all_objects.filter(member_id=pending.member_id)
+            .order_by('-start_date', '-pk')
+            .first()
+        )
+    if period is not None:
+        try:
+            schedule_block_for_membership(period)
+        except Exception:
+            pass
+
+    payment = None
+    if pending.payment_id:
+        payment = PaymentHistory.all_objects.filter(pk=pending.payment_id).first()
+    if payment is not None:
+        try:
+            sync_payment_due_device_access(payment, requested_by=pending.requested_by)
+        except Exception:
+            pass
+
+
+def process_pending_sale_device_sync(pending_id: int) -> str:
+    """
+    Process one outbox row: ENROLL/UNBLOCK without USERPIC.
+    Returns final status string (done / skipped / failed / pending).
+    """
+    from django.utils import timezone
+
+    from members.models import MemberMembership, PaymentHistory, PendingSaleDeviceSync
+
+    pending = PendingSaleDeviceSync.objects.filter(pk=pending_id).first()
+    if pending is None:
+        return 'missing'
+    if pending.status != PendingSaleDeviceSync.STATUS_PENDING:
+        return pending.status
+
+    pending.attempts = int(pending.attempts or 0) + 1
+    pending.save(update_fields=['attempts', 'updated_at'])
+
+    try:
+        member = pending.member
+        membership = None
+        if pending.membership_id:
+            membership = MemberMembership.all_objects.filter(pk=pending.membership_id).first()
+        payment = None
+        if pending.payment_id:
+            payment = PaymentHistory.all_objects.filter(pk=pending.payment_id).first()
+
+        log = sync_member_reader_after_sale(
+            member,
+            membership=membership,
+            payment=payment,
+            requested_by=pending.requested_by,
+            detail=pending.detail or f'auto: {pending.enroll_mode} sale — push to reader',
+            enroll_mode=pending.enroll_mode,
+            include_userpic=False,
+            schedule_blocks=False,
+        )
+        pending.status = (
+            PendingSaleDeviceSync.STATUS_DONE
+            if log is not None
+            else PendingSaleDeviceSync.STATUS_SKIPPED
+        )
+        pending.last_error = ''
+        pending.processed_at = timezone.now()
+        pending.save(update_fields=['status', 'last_error', 'processed_at', 'updated_at'])
+        return pending.status
+    except Exception as exc:
+        pending.last_error = str(exc)[:2000]
+        if pending.attempts >= _PENDING_SYNC_MAX_ATTEMPTS:
+            pending.status = PendingSaleDeviceSync.STATUS_FAILED
+            pending.processed_at = timezone.now()
+            pending.save(update_fields=['status', 'last_error', 'processed_at', 'updated_at'])
+            return PendingSaleDeviceSync.STATUS_FAILED
+        pending.save(update_fields=['last_error', 'updated_at'])
+        return PendingSaleDeviceSync.STATUS_PENDING
+
+
+def process_pending_sale_device_syncs(*, limit: int = 50) -> dict:
+    """Cron/relay: drain pending outbox rows (idempotent ENROLL)."""
+    from members.models import PendingSaleDeviceSync
+
+    ids = list(
+        PendingSaleDeviceSync.objects.filter(status=PendingSaleDeviceSync.STATUS_PENDING)
+        .order_by('created_at', 'pk')
+        .values_list('pk', flat=True)[:limit]
+    )
+    counts = {'pending': 0, 'done': 0, 'skipped': 0, 'failed': 0, 'missing': 0}
+    for pk in ids:
+        status = process_pending_sale_device_sync(pk)
+        counts[status] = counts.get(status, 0) + 1
+    return {'processed': len(ids), **counts}
+
+
+def schedule_reader_sync_after_sale(
+    member: Member,
+    *,
+    membership=None,
+    payment=None,
+    requested_by=None,
+    detail: str = '',
+    enroll_mode: str = 'renewal',
+):
+    """
+    Durable sale→reader sync: outbox row + cheap block schedules in the sale txn,
+    then on_commit ENROLL/UNBLOCK without Cloudinary USERPIC.
+
+    Prefer this from create / renew / upgrade. Not a daemon thread — outbox + cron
+    guarantee the push is not lost.
+    """
+    from django.db import transaction
+
+    from members.models import PendingSaleDeviceSync
+
+    member_id = getattr(member, 'pk', None)
+    if not member_id:
+        return None
+
+    pending = PendingSaleDeviceSync.objects.create(
+        member=member,
+        membership_id=getattr(membership, 'pk', None),
+        payment_id=getattr(payment, 'pk', None),
+        enroll_mode=enroll_mode or PendingSaleDeviceSync.ENROLL_RENEWAL,
+        detail=(detail or '')[:255],
+        requested_by=requested_by if getattr(requested_by, 'is_authenticated', False) else None,
+        status=PendingSaleDeviceSync.STATUS_PENDING,
+    )
+    try:
+        _sale_sync_schedule_blocks(pending)
+    except Exception:
+        pass
+
+    pending_id = pending.pk
+
+    def _run():
+        process_pending_sale_device_sync(pending_id)
+
+    # Tests: process immediately (TestCase never commits, so on_commit would not run).
+    if _running_tests():
+        _run()
+        return pending
+
+    if transaction.get_connection().in_atomic_block:
+        transaction.on_commit(_run)
+    else:
+        _run()
+    return pending

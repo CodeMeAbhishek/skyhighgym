@@ -429,13 +429,18 @@ def cron_block_expired(request, token):
             except Exception:
                 pass
 
+    from members.utils.device_access import process_pending_sale_device_syncs
     from members.utils.device_reconcile import reconcile_device_access
+
+    # Sale outbox relay: ENROLL/UNBLOCK that missed on_commit (crash after commit).
+    sale_sync = process_pending_sale_device_syncs(limit=50)
     reconcile = reconcile_device_access(dry_run=False)
 
     return JsonResponse({
         'ok': True,
         'scheduled_executed': sched['executed'],
         'sweep_blocked': blocked,
+        'sale_device_sync': sale_sync,
         'reconcile_blocked': reconcile['blocked'],
         'reconcile_missing': reconcile['missing'],
     })
