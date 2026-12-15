@@ -294,14 +294,9 @@ document.addEventListener('DOMContentLoaded', function() {
         startDateInput.addEventListener('change', updateEndDate);
     }
     
-    // Initial setup
+    // Initial setup — do NOT recalculate end date on load; preserve the
+    // stored / desk-edited value. Recalc only when plan / start / months change.
     toggleMonthsDuration();
-    updateEndDate();
-    
-    // Recalculate after a short delay
-    setTimeout(function() {
-        updateEndDate();
-    }, 100);
 });
 </script>
 {% endblock %}

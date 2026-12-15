@@ -1308,8 +1308,15 @@ class EditMembershipForm(forms.ModelForm):
         fields = ['plan', 'start_date', 'end_date', 'assigned_trainer', 'notes']
         widgets = {
             'plan': forms.Select(attrs={'class': 'form-select', 'id': 'id_plan'}),
-            'start_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date', 'id': 'id_start_date'}),
-            'end_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date', 'id': 'id_end_date'}),
+            # HTML5 type=date requires Y-m-d; app DATE_FORMAT is d-m-Y.
+            'start_date': forms.DateInput(
+                format='%Y-%m-%d',
+                attrs={'class': 'form-control', 'type': 'date', 'id': 'id_start_date'},
+            ),
+            'end_date': forms.DateInput(
+                format='%Y-%m-%d',
+                attrs={'class': 'form-control', 'type': 'date', 'id': 'id_end_date'},
+            ),
             'assigned_trainer': forms.Select(attrs={'class': 'form-select', 'id': 'id_assigned_trainer'}),
             'notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
         }
@@ -1325,6 +1332,8 @@ class EditMembershipForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         # Set plan choices
         self.fields['plan'].choices = MemberMembership.PLAN_CHOICES
+        self.fields['start_date'].input_formats = ['%Y-%m-%d', '%d-%m-%Y', '%d/%m/%Y']
+        self.fields['end_date'].input_formats = ['%Y-%m-%d', '%d-%m-%Y', '%d/%m/%Y']
         self.fields['assigned_trainer'].queryset = Employee.objects.filter(
             is_active=True,
         ).filter(Employee.trainer_q()).order_by('name')
@@ -1352,17 +1361,18 @@ class EditMembershipForm(forms.ModelForm):
                 self.fields['transaction_id'].initial = payment.transaction_id
     
     def clean(self):
-        from dateutil.relativedelta import relativedelta
-        from datetime import timedelta
-        
         cleaned_data = super().clean()
         start_date = cleaned_data.get('start_date')
         end_date = cleaned_data.get('end_date')
         plan = cleaned_data.get('plan')
         months_duration = cleaned_data.get('months_duration')
         
-        # Auto-calculate end_date based on plan and start_date
-        if start_date and plan:
+        # Only fill a missing end_date from plan duration. Never overwrite a
+        # desk-entered end date (e.g. Custom plan shortened to a specific day).
+        if start_date and plan and not end_date:
+            from datetime import timedelta
+            from dateutil.relativedelta import relativedelta
+
             if plan == '1 Day':
                 calculated_end_date = start_date + timedelta(days=1)
             elif plan == 'Monthly':
@@ -1372,15 +1382,11 @@ class EditMembershipForm(forms.ModelForm):
             elif plan == 'Annual':
                 calculated_end_date = start_date + relativedelta(months=12)
             elif plan == 'Custom':
-                months = months_duration or 1
-                calculated_end_date = start_date + relativedelta(months=months)
+                calculated_end_date = start_date + relativedelta(months=months_duration or 1)
             else:
-                calculated_end_date = start_date + relativedelta(months=1)  # Default to monthly
-            
-            # Use calculated end_date if end_date is not provided or if it's different
-            if not end_date or end_date != calculated_end_date:
-                cleaned_data['end_date'] = calculated_end_date
-                end_date = calculated_end_date
+                calculated_end_date = start_date + relativedelta(months=1)
+            cleaned_data['end_date'] = calculated_end_date
+            end_date = calculated_end_date
         
         # Validate date range
         if start_date and end_date:
