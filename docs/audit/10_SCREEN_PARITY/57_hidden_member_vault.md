@@ -2,18 +2,18 @@
 
 GBWhatsApp-style "hidden space": owners hide selected members from the whole
 software. There is **no web entry point**. The vault opens only inside the
-Android member-photo app (v1.1.1+4 and later).
+Android member-photo app (v1.1.1+4 and later; vault list-all default from v1.1.5+8).
 
 ## Owner how-to (phone)
 
 1. Sign in to the SHG member-photo app with an owner account (Ajay / Ankita) or a developer account.
 2. On the member search screen, tap the gym name in the top bar **5 times within 3 seconds**.
 3. First time on each account: create your own 4–6 digit vault PIN (entered twice). After that: enter your PIN.
-4. **Select** tab: filter toggles **₹1 invoice** and **UQ series** (combined with OR; both on by default;
-   solid accent + tick when on, white when off; a summary line says what is shown), optional search.
-   A member outside both filters (e.g. Nayan) doesn't appear while a filter is on — the empty state offers
-   **Search all members**, which turns both filters off (app 1.1.2+5). Tick members or use the top checkbox to select **all matching** (every page, not just
-   the loaded rows), then **Hide** and confirm.
+4. **Select** tab: opens listing **all visible members** (filters off by default). Optional toggles
+   **₹1 invoice** and **UQ series** (combined with OR; solid accent + tick when on), optional search.
+   While a filter is on, members outside it are hidden — empty state offers **Show all members** /
+   **Search all members** (turns filters off). Tick members or use the top checkbox to select **all matching**
+   (every page, not just the loaded rows), then **Hide** and confirm.
 5. **Hidden** tab: hidden members with search; tick and **Unhide**.
 6. The vault locks when you tap the lock icon, leave the app, after 10 minutes, or when the server says it
    is locked. Staff phones never react to the taps (`can_open_vault` is false for them).
@@ -99,5 +99,6 @@ punch still matches, reg / invoice / phone not reused, no outbound mail, `reset_
 ## Rollout
 
 1. Deploy web (Render runs `migrate` → 0091, 0092).
-2. Install the new APK (`mobile/member_photo/build/app/outputs/flutter-apk/app-release.apk`, v1.1.1+4)
-   on the owners' phones. Older APKs keep working but cannot open the vault.
+2. Install the new APK (`mobile/member_photo/build/app/outputs/flutter-apk/app-release.apk`, v1.1.5+8)
+   on the owners' phones. Older APKs keep working but cannot open the vault (pre-1.1.1) or still require a
+   filter/search before listing (pre-1.1.5).

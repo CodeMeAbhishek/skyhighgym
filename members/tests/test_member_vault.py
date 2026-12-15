@@ -177,6 +177,11 @@ class MemberVaultTests(TestCase):
     def test_candidates_or_filters(self):
         tok = self._unlocked_owner()
         ids = lambda r: {row['id'] for row in r.json()['results']}
+        # No filter → all visible members (vault UI default).
+        self.assertEqual(
+            ids(self._api('get', 'vault_candidates', tok)),
+            {self.uq.pk, self.rs1.pk, self.plain.pk},
+        )
         self.assertEqual(ids(self._api('get', 'vault_candidates', tok, uq='1')), {self.uq.pk})
         r = self._api('get', 'vault_candidates', tok, rs1='1')
         self.assertEqual(ids(r), {self.rs1.pk})

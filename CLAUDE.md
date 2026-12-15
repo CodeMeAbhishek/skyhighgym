@@ -198,7 +198,7 @@ Sidebar:
   Business Setting
     Team
       Employees          → /members/staff/
-      Employee Attendance → /members/staff/attendance/
+      Employee Attendance → /members/staff/attendance/  (StaffShift.view only — not Employee.view; sheet downloads owner+OTP only, hidden from desk UI)
     Payments, Expense Management, ...
   Setting
     Door access          → /members/devices/ (readers + door automation)
@@ -290,7 +290,7 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 - Helpers in `members/utils/coupons.py`: `get_usable_coupon`, `compute_discount`, `apply_coupon_to_cleaned` (and discount-only / revert)
 - Sale paths (add payment, renew, upgrade, registration) stamp `discount_amount` + coupon fields via helpers — not ad-hoc form math
 - Without `PaymentHistory.discount` permission, coupon/discount inputs are stripped; money fields reapplied after ModelForm `_post_clean` (otherwise `_post_clean` rewrote stamped amounts)
-- Catalog CRUD + OTP export still owner-gated; Coupon Export column in Access Control matrix is cosmetic vs OTP export SSOT
+- Catalog CRUD + OTP export still owner-gated; **Export is not an Access Control column** (removed) — sheet/CSV/Excel downloads are owner + developer + OTP only (`is_gym_owner_exporter` / `gate_owner_otp_file_export`); Access Control save forces `export: False` on desk roles
 - Tests: `members/tests/test_coupons.py`
 
 ## Workflows map (SMS / email / punches)
@@ -316,6 +316,7 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 ## Dates (as of 2026-12-04)
 - App-wide display: `DATE_FORMAT` / `SHORT_DATE_FORMAT` = `d-m-Y` in `gym_manager/settings.py` (DD-MM-YYYY)
 - Templates and Python display helpers normalized to `d-m-Y` / `d-m-Y H:i`
+- Membership end dates are inclusive (2026-12-12): `MembershipPackage.compute_end_date` and plan fallbacks use `members.utils.membership_dates` — last valid day is one day before the same date next period (start 15 Jan, 1 month → end 14 Feb). Imported stored end dates are not rewritten. On 2026-12-12, 19 SHG-sold memberships that still used the old same-date end were moved one day earlier (invoice line + pending expiry block + AuditLog). Sale form JS subtracts the same day. Write-up: `docs/MEMBERSHIP_END_DATE.md`.
 
 ## Membership Remark column (as of 2026-12-04)
 - Full history stays in `MemberMembership.notes` (including every add/remove/import add-on line)
@@ -347,9 +348,9 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 - PIN recovery: `py -3 manage.py reset_vault_pin [--email <login email>]`. Note: `docs/audit/10_SCREEN_PARITY/57_hidden_member_vault.md`
 
 ## Member photo app (Flutter, `mobile/member_photo`, as of 2026-12-10)
-- Version **1.1.3+6**; theme `lib/theme.dart` `ShgColors` mirrors `templates/base.html` (slate `#2C3E50` app bar, gym accent for tabs/chips/checkboxes)
+- Version **1.1.5+8**; theme `lib/theme.dart` `ShgColors` mirrors `templates/base.html` (slate `#2C3E50` app bar, gym accent for tabs/chips/checkboxes)
 - `lib/widgets/shg_logo.dart` — gym logo (network) on login + search header, `assets/app_icon.png` fallback; the 5-tap vault gesture wraps logo + name
-- Vault filters (₹1 invoice / UQ) are `_FilterPill` toggles, **off by default** (vault opens on all visible members); empty result offers **Search all members** (filters off)
+- Vault Select tab lists **all visible members** with filters **off by default**; ₹1 invoice / UQ `_FilterPill` toggles only narrow the list; empty filtered result offers **Show all members** / **Search all members**
 
 ## Pending / known issues (as of 2026-12-01)
 - Supabase DB password should be rotated (exposed in a prior chat) — reset in Supabase dashboard then update `DATABASE_URL` in Render

@@ -1625,7 +1625,7 @@
                             <i class="fas fa-id-badge"></i> <span>Employees</span>
                         </a>
                         {% endif %}
-                        {% if can_view_shifts or can_view_staff or user.is_superuser %}
+                        {% if can_view_shifts or user.is_superuser %}
                         <a class="nav-link {% if 'staff_shift' in request.resolver_match.view_name %}active{% endif %}" href="{% url 'members:staff_shift_list' %}">
                             <i class="fas fa-clock"></i> <span>Employee Attendance</span>
                         </a>

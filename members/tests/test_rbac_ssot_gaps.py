@@ -88,6 +88,36 @@ class RbacSsotGapTests(TestCase):
         self.assertEqual(self.client.get(reverse('members:staff_shift_list')).status_code, 200)
         self.assertEqual(self.client.get(reverse('members:employee_list')).status_code, 403)
 
+    def test_employee_view_does_not_unlock_attendance_without_staffshift(self):
+        """Access Control: StaffShift.view off must hide Employee Attendance even with Employee.view."""
+        UserRole.objects.filter(user=self.user).delete()
+        role = Role.objects.get(name='Branch Manager')
+        perms = dict(role.permissions or {})
+        emp = dict(perms.get('Employee') or {})
+        emp['view'] = True
+        perms['Employee'] = emp
+        shifts = dict(perms.get('StaffShift') or {})
+        shifts['view'] = False
+        shifts['add'] = False
+        shifts['change'] = False
+        perms['StaffShift'] = shifts
+        role.permissions = perms
+        role.save(update_fields=['permissions'])
+        UserRole.objects.create(user=self.user, role=role, is_active=True)
+        if hasattr(self.user, '_vfg_perm_cache'):
+            del self.user._vfg_perm_cache
+
+        self.assertTrue(has_model_permission(self.user, 'Employee', 'view'))
+        self.assertFalse(has_model_permission(self.user, 'StaffShift', 'view'))
+        self.assertEqual(self.client.get(reverse('members:employee_list')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('members:staff_shift_list')).status_code, 403)
+        page = self.client.get(reverse('members:employee_list'))
+        self.assertNotContains(page, 'Employee Attendance')
+        self.assertEqual(
+            self.client.get(reverse('members:staff_attendance_single')).status_code,
+            403,
+        )
+
     def test_ensure_default_roles_does_not_readd_staff(self):
         """Generic Staff must not OR-union with job roles (leaks freeze/discount)."""
         from members.enhanced_permissions import ensure_default_roles

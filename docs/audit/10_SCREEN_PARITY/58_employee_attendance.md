@@ -67,8 +67,8 @@ SHG `/members/staff/shifts/` and `/members/staff/attendance/` now list door punc
 |-----|--------|
 | Employee attendance not showing | Closed. Default last 14 days showed 68 log rows, including 12-12-2026 punches. |
 | Date filter | Closed. 01-12-2026 to 13-12-2026 showed 62 rows. Staff + search for Sachin in that range showed 11 rows. A range with no punches shows “No employee attendance in this range.” |
-| Download single attendance | Closed. Sachin Pathare, 01-11-2026 to 30-11-2026, downloaded an xlsx containing only that staff member. |
-| Download multiple attendance | Closed. Sachin Pathare and Yash Patel for November downloaded 39 data rows for those two names only. |
+| Download single attendance | Closed for owners (OTP). Desk staff must not see download buttons; URL returns 403. |
+| Download multiple attendance | Same owner + OTP gate as other sheet exports. |
 | Search | Closed. Search `Yash` kept Yash Patel rows and hid Sachin Pathare’s mobile. |
 | Documented attendance URL | Closed. `/members/staff/attendance/` returns the same screen. |
 
@@ -77,5 +77,17 @@ Record shift still opens and Cancel returns to the list. Clear returns to the de
 Tests: `members.tests.test_employee_attendance_log`, `test_phase5_staff`, `test_employee_type_shifts`, and `test_rbac_ssot_gaps` passed.
 
 After the first local pass, the extra staff dropdown, checkbox list, and per-row Download buttons were removed. Single download uses the Staff filter. Multiple download exports everyone matching the current dates, shift, and search.
+
+### Follow-up (2026-12-13) — owner export + StaffShift SSOT
+
+- Download buttons use `can_owner_export` / `gate_owner_otp_file_export` (same as sales reports).
+- Access Control no longer has an **Export** column; save forces `export: False`.
+- Page + sidebar: **StaffShift.view** only (Employee.view no longer unlocks attendance).
+
+### Follow-up (2026-12-15) — GymOWl session rows
+
+- List + Excel downloads emit **one row per worked session** (split when consecutive punches are ≥3 hours apart), matching GymOWl’s morning/evening layout.
+- In/Out/Total Hours are per session only (no more first-punch→last-punch day collapse).
+- Hours still come only from SHG `PunchLog`; missing reader history is not invented from GymOWl exports.
 
 This change is committed for deploy with the employee attendance release.

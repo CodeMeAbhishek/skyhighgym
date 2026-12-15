@@ -45,19 +45,19 @@ def _can_manage_employees(user) -> bool:
 
 
 def _can_view_shifts(user) -> bool:
+    """Employee Attendance page — StaffShift.view only (Access Control SSOT)."""
     return (
         user.is_superuser
         or has_model_permission(user, 'StaffShift', 'view')
-        or has_model_permission(user, 'Employee', 'view')
     )
 
 
 def _can_manage_shifts(user) -> bool:
+    """Record / edit manual shifts — StaffShift add/change only."""
     return (
         user.is_superuser
         or has_model_permission(user, 'StaffShift', 'add')
         or has_model_permission(user, 'StaffShift', 'change')
-        or has_model_permission(user, 'Employee', 'change')
     )
 
 
@@ -479,6 +479,11 @@ def _xlsx_response(content: bytes, filename: str) -> HttpResponse:
 def staff_attendance_single(request):
     if not _can_view_shifts(request.user):
         raise PermissionDenied('You do not have permission to view staff shifts.')
+    from members.utils.owner_export import gate_owner_otp_file_export
+
+    gated = gate_owner_otp_file_export(request)
+    if gated is not None:
+        return gated
     filters = _attendance_filters(request)
     employee_id = filters['employee_id']
     if not employee_id.isdigit():
@@ -502,6 +507,11 @@ def staff_attendance_single(request):
 def staff_attendance_multiple(request):
     if not _can_view_shifts(request.user):
         raise PermissionDenied('You do not have permission to view staff shifts.')
+    from members.utils.owner_export import gate_owner_otp_file_export
+
+    gated = gate_owner_otp_file_export(request)
+    if gated is not None:
+        return gated
     filters = _attendance_filters(request)
     raw_ids = request.GET.getlist('employees')
     employee_ids = [int(value) for value in raw_ids if str(value).isdigit()]
@@ -723,9 +733,10 @@ _PERM_MODELS = [
     ('ActivityLog',        'Activity Log'),
 ]
 
-# Actions shown per module (column headers)
+# Actions shown per module (column headers).
+# Sheet/CSV/Excel downloads are owner+developer + OTP only — never an Access Control tick.
 _PERM_ACTIONS = [
-    'view', 'add', 'change', 'delete', 'export', 'audit',
+    'view', 'add', 'change', 'delete', 'audit',
     'renew', 'edit_profile', 'change_reg_no', 'refund', 'invoice', 'discount', 'split_payment',
     'collect_dues', 'upgrade', 'transfer', 'freeze', 'addon',
     'convert', 'generate', 'email', 'bulk_email', 'manage',
@@ -736,7 +747,7 @@ _PERM_ACTIONS = [
 # Human-readable labels for action columns
 _ACTION_LABELS = {
     'view': 'View', 'add': 'Add', 'change': 'Edit', 'delete': 'Delete',
-    'export': 'Export', 'audit': 'Audit', 'renew': 'Renew',
+    'audit': 'Audit', 'renew': 'Renew',
     'edit_profile': 'Edit Profile', 'change_reg_no': 'Change Reg No', 'refund': 'Refund', 'invoice': 'Invoice',
     'discount': 'Discount', 'split_payment': 'Split Payment',
     'collect_dues': 'Collect Dues',
@@ -810,6 +821,8 @@ def access_control(request):
             new_perms[model_name] = {
                 action: f'{model_name}__{action}' in request.POST for action in _PERM_ACTIONS
             }
+            # Exports are never staff-grantable; clear leftover Export ticks from older saves.
+            new_perms[model_name]['export'] = False
 
         # Guard: empty/all-deny POST (e.g. accidental Save with no boxes) used to
         # wipe desk roles and hide the whole sidebar for staff.
@@ -846,7 +859,7 @@ def access_control(request):
             matrix.can_add = bool(model_perms.get('add'))
             matrix.can_change = bool(model_perms.get('change') or model_perms.get('manage'))
             matrix.can_delete = bool(model_perms.get('delete'))
-            matrix.can_export = bool(model_perms.get('export'))
+            matrix.can_export = False
             matrix.can_audit = bool(model_perms.get('audit'))
             matrix.save()
         messages.success(request, f'Permissions for "{rbac_role_name}" saved.')

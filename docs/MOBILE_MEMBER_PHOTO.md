@@ -1,6 +1,10 @@
 # Staff Member Photo APK
 
+Current release: **1.1.5+8** (`mobile/member_photo/build/app/outputs/flutter-apk/app-release.apk`).
+
 Android app for desk staff: search members on `https://app.skyhighgym.fitness`, capture or pick a photo, save it as the Cloudinary **profile photo**, and queue **USERPIC** (verify-screen portrait) to both door readers.
+
+Owner vault (5 taps on the search title): Select tab lists **all visible members** with ₹1 / UQ filters off by default; filters only narrow. Details: `docs/audit/10_SCREEN_PARITY/57_hidden_member_vault.md`.
 
 ## What it does / does not do
 

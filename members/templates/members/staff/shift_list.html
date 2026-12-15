@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load members_extras %}
 
 {% block title %}Employee Attendance | {{ gym.short_name }}{% endblock %}
 
@@ -116,6 +117,8 @@
                 <div class="col-6 col-md-1">
                     <a href="{% url 'members:staff_shift_list' %}" class="btn btn-outline-secondary w-100">Clear</a>
                 </div>
+                {% can_owner_export request.user as can_export_attendance %}
+                {% if can_export_attendance %}
                 <div class="col-12 d-flex flex-wrap gap-2 staff-att-actions">
                     <a class="btn btn-outline-primary" id="download-single" href="{% url 'members:staff_attendance_single' %}?from={{ date_from }}&amp;to={{ date_to }}&amp;employee={{ employee_id }}&amp;type={{ emp_type }}&amp;q={{ query }}">
                         <i class="fas fa-download me-1" aria-hidden="true"></i>Download single attendance
@@ -124,6 +127,7 @@
                         <i class="fas fa-download me-1" aria-hidden="true"></i>Download multiple attendance
                     </a>
                 </div>
+                {% endif %}
             </form>
         </div>
     </div>

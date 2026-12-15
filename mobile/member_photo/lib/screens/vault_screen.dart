@@ -147,22 +147,10 @@ class _VaultListState extends State<_VaultList> with AutomaticKeepAliveClientMix
     super.dispose();
   }
 
-  bool get _filtersOff => !widget.hiddenMode && !_rs1 && !_uq;
-
   Future<void> reload() => _load(reset: true);
 
   Future<void> _load({required bool reset}) async {
-    if (_filtersOff && _search.text.trim().length < 2) {
-      setState(() {
-        _rows = [];
-        _total = 0;
-        _hasMore = false;
-        _picked.clear();
-        _allMatching = false;
-        _error = null;
-      });
-      return;
-    }
+    // Filters off = list all visible members (API: no rs1/uq filter). Search still optional.
     setState(() {
       _loading = true;
       _error = null;
@@ -387,10 +375,6 @@ class _VaultListState extends State<_VaultList> with AutomaticKeepAliveClientMix
       return _message(Icons.error_outline, 'Could not load', _error!);
     }
     if (!_loading && _rows.isEmpty) {
-      if (_filtersOff) {
-        return _message(Icons.filter_alt_outlined, 'Pick a filter',
-            'Turn on ₹1 invoice or UQ series, or search for a member.');
-      }
       if (widget.hiddenMode) {
         return _message(Icons.visibility_outlined, 'Nothing hidden', 'Hidden members will be listed here.');
       }
@@ -410,7 +394,25 @@ class _VaultListState extends State<_VaultList> with AutomaticKeepAliveClientMix
           },
         );
       }
-      return _message(Icons.search_off, 'No matches', 'No visible member matches this search.');
+      if (searching) {
+        return _message(Icons.search_off, 'No matches', 'No visible member matches this search.');
+      }
+      if (_rs1 || _uq) {
+        return _message(
+          Icons.filter_alt_outlined,
+          'Nothing in this filter',
+          'No visible member has a ₹1 invoice or UQ reg no.',
+          actionLabel: 'Show all members',
+          onAction: () {
+            setState(() {
+              _rs1 = false;
+              _uq = false;
+            });
+            reload();
+          },
+        );
+      }
+      return _message(Icons.people_outline, 'No members yet', 'Visible members will be listed here.');
     }
     return ListView.builder(
       itemCount: _rows.length + (_hasMore ? 1 : 0),
@@ -446,7 +448,7 @@ class _VaultListState extends State<_VaultList> with AutomaticKeepAliveClientMix
     if (_rs1 && _uq) return 'Showing members with a ₹1 invoice or a UQ reg no';
     if (_rs1) return 'Showing members with a ₹1 invoice';
     if (_uq) return 'Showing members with a UQ reg no';
-    return 'Filters off: search any member by name, phone or reg no';
+    return 'Showing all visible members';
   }
 
   Widget _message(IconData icon, String title, String body, {String? actionLabel, VoidCallback? onAction}) {

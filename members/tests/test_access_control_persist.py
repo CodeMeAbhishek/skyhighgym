@@ -28,6 +28,39 @@ class AccessControlPersistTests(TestCase):
         self.client = Client()
         self.client.force_login(self.owner)
 
+    def test_access_control_has_no_export_column_and_clears_export_ticks(self):
+        """Sheet downloads are owner/OTP only — Export is not staff-grantable in Access Control."""
+        from members.staff_views import _ACTION_LABELS, _PERM_ACTIONS
+
+        self.assertNotIn('export', _PERM_ACTIONS)
+        self.assertNotIn('export', _ACTION_LABELS)
+
+        role = Role.objects.get(name='Branch Manager')
+        perms = dict(role.permissions or {})
+        pay = dict(perms.get('PaymentHistory') or {})
+        pay['view'] = True
+        pay['export'] = True
+        perms['PaymentHistory'] = pay
+        role.permissions = perms
+        role.save(update_fields=['permissions'])
+
+        url = reverse('members:access_control')
+        page = self.client.get(url, {'role': 'branch_manager'})
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, 'PaymentHistory__export')
+        self.assertNotContains(page, '>Export<')
+
+        post = {
+            'role_slug': 'branch_manager',
+            'PaymentHistory__view': 'on',
+            'Member__view': 'on',
+            'StaffShift__view': 'on',
+        }
+        resp = self.client.post(url, post)
+        self.assertEqual(resp.status_code, 302)
+        role.refresh_from_db()
+        self.assertFalse((role.permissions.get('PaymentHistory') or {}).get('export'))
+
     def test_owner_branch_manager_ticks_survive_ensure_default_roles(self):
         role = Role.objects.get(name='Branch Manager')
         # Owner turns on Member.delete (preset is False) and turns off refund (preset True).

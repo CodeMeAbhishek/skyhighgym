@@ -57,20 +57,31 @@ def _hours_label(minutes: int) -> str:
     return f'{hours} hours {mins} Minutes'
 
 
-def _worked_minutes(times) -> int:
+def _sessions(times) -> list[tuple]:
+    """Split punches into worked sessions wherever consecutive punches are ≥3h apart.
+
+    Returns list of (session_start, session_end, minutes). A single-punch session has
+    start == end and minutes 0.
+    """
     ordered = sorted(times)
-    if len(ordered) < 2:
-        return 0
-    total = 0
+    if not ordered:
+        return []
+    out: list[tuple] = []
     session_start = ordered[0]
     previous = ordered[0]
     for current in ordered[1:]:
         if current - previous >= _SHIFT_BREAK:
-            total += int((previous - session_start).total_seconds() // 60)
+            minutes = int((previous - session_start).total_seconds() // 60)
+            out.append((session_start, previous, minutes))
             session_start = current
         previous = current
-    total += int((previous - session_start).total_seconds() // 60)
-    return total
+    minutes = int((previous - session_start).total_seconds() // 60)
+    out.append((session_start, previous, minutes))
+    return out
+
+
+def _worked_minutes(times) -> int:
+    return sum(minutes for start, end, minutes in _sessions(times) if end > start)
 
 
 def _stamp(value) -> str:
@@ -150,25 +161,30 @@ def build_attendance_rows(
     for (emp_pk, local_day), items in grouped.items():
         employee = items[0][0]
         times = [item[1].punched_at for item in items]
-        first = min(times)
-        last = max(times)
-        has_out = last > first
-        minutes = _worked_minutes(times) if has_out else 0
         pin = employee_terminal_pin(employee) or ''
-        rows.append({
-            'employee_id': emp_pk,
-            'name': employee.name,
-            'mobile': pin,
-            'shift': shift_label(employee),
-            'in_time': _stamp(first),
-            'out_time': _stamp(last) if has_out else '',
-            'total_hours': _hours_label(minutes) if has_out else '',
-            'date': local_day.strftime('%d-%m-%Y'),
-            'work_date': local_day,
-            'minutes': minutes,
-            'employee_type': employee.employee_type,
-        })
-    rows.sort(key=lambda row: (row['work_date'], row['name']), reverse=True)
+        date_label = local_day.strftime('%d-%m-%Y')
+        shift = shift_label(employee)
+        for session_start, session_end, minutes in _sessions(times):
+            has_out = session_end > session_start
+            rows.append({
+                'employee_id': emp_pk,
+                'name': employee.name,
+                'mobile': pin,
+                'shift': shift,
+                'in_time': _stamp(session_start),
+                'out_time': _stamp(session_end) if has_out else '',
+                'total_hours': _hours_label(minutes) if has_out else '',
+                'date': date_label,
+                'work_date': local_day,
+                'session_start': session_start,
+                'minutes': minutes if has_out else 0,
+                'employee_type': employee.employee_type,
+            })
+    # Newest day first; within a day later session (evening) above morning — GymOWl-style.
+    rows.sort(
+        key=lambda row: (row['work_date'], row['name'], row['session_start']),
+        reverse=True,
+    )
     return rows
 
 

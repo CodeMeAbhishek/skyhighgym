@@ -105,9 +105,20 @@ class EmployeeAttendanceLogTests(TestCase):
         self.assertContains(resp, '8866292376')
         self.assertNotContains(resp, '9924593159')
 
+    def _authorize_owner_export(self):
+        session = self.client.session
+        session['report_export_authorized'] = True
+        session['report_export_auth_time'] = timezone.now().isoformat()
+        session.save()
+
     def test_download_single_attendance(self):
         params = self._range()
         params['employee'] = str(self.sachin.pk)
+        denied = self.client.get(reverse('members:staff_attendance_single'), params)
+        self.assertEqual(denied.status_code, 302)
+        self.assertIn('/reports/export-otp/', denied.url)
+
+        self._authorize_owner_export()
         resp = self.client.get(reverse('members:staff_attendance_single'), params)
         self.assertEqual(resp.status_code, 200)
         self.assertIn(
@@ -121,22 +132,57 @@ class EmployeeAttendanceLogTests(TestCase):
         self.assertNotIn('Yash Patel', joined)
 
     def test_download_single_requires_one_staff(self):
+        self._authorize_owner_export()
         resp = self.client.get(reverse('members:staff_attendance_single'), self._range())
         self.assertEqual(resp.status_code, 302)
+        self.assertIn('/members/staff/shifts/', resp.url)
 
     def test_total_hours_excludes_break_between_shifts(self):
+        """GymOWl-style: one row per session; midday ≥3h gap is not counted as work."""
         self._punch(self.sachin, time(8, 50), '9924593159')
         self._punch(self.sachin, time(10, 5), '9924593159')
         self._punch(self.sachin, time(16, 10), '9924593159')
         self._punch(self.sachin, time(18, 30), '9924593159')
         self._punch(self.sachin, time(21, 5), '9924593159')
         resp = self.client.get(reverse('members:staff_shift_list'), self._range())
-        self.assertContains(resp, '8 hours 10 Minutes')
+        # Morning 06:50–10:05 = 3h15m; evening 16:10–21:05 = 4h55m (not one 8h10m day row).
+        self.assertContains(resp, '3 hours 15 Minutes')
+        self.assertContains(resp, '4 hours 55 Minutes')
+        self.assertNotContains(resp, '8 hours 10 Minutes')
         self.assertNotContains(resp, '14 hours 15 Minutes')
+
+    def test_split_shift_day_emits_two_session_rows(self):
+        from members.utils.employee_attendance import build_attendance_rows
+
+        self._punch(self.sachin, time(8, 50), '9924593159')
+        self._punch(self.sachin, time(10, 5), '9924593159')
+        self._punch(self.sachin, time(16, 10), '9924593159')
+        self._punch(self.sachin, time(18, 30), '9924593159')
+        self._punch(self.sachin, time(21, 5), '9924593159')
+        rows = [
+            r for r in build_attendance_rows(
+                date_from=self.day, date_to=self.day, employee_id=str(self.sachin.pk),
+            )
+            if r['employee_id'] == self.sachin.pk
+        ]
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]['date'], rows[1]['date'])
+        self.assertNotEqual(rows[0]['in_time'], rows[1]['in_time'])
+        self.assertNotEqual(rows[0]['out_time'], rows[1]['out_time'])
+        # Newest session first within the day (evening above morning).
+        self.assertIn('04:10', rows[0]['in_time'])
+        self.assertIn('06:50', rows[1]['in_time'])
+        self.assertEqual(rows[0]['total_hours'], '4 hours 55 Minutes')
+        self.assertEqual(rows[1]['total_hours'], '3 hours 15 Minutes')
 
     def test_download_multiple_attendance(self):
         params = self._range()
         params['employees'] = [str(self.sachin.pk), str(self.yash.pk)]
+        denied = self.client.get(reverse('members:staff_attendance_multiple'), params)
+        self.assertEqual(denied.status_code, 302)
+        self.assertIn('/reports/export-otp/', denied.url)
+
+        self._authorize_owner_export()
         resp = self.client.get(reverse('members:staff_attendance_multiple'), params)
         self.assertEqual(resp.status_code, 200)
         wb = load_workbook(BytesIO(resp.content))
@@ -145,3 +191,43 @@ class EmployeeAttendanceLogTests(TestCase):
         self.assertIn('Sachin Pathare', joined)
         self.assertIn('Yash Patel', joined)
         self.assertIn('Name', joined)
+
+    def test_desk_staff_cannot_see_or_download_attendance_export(self):
+        from members.enhanced_permissions import (
+            _JOB_ROLE_PERMISSIONS,
+            assign_role_for_employee,
+            force_sync_job_role_permissions,
+            seed_job_role_roles,
+        )
+
+        seed_job_role_roles()
+        force_sync_job_role_permissions(tuple(_JOB_ROLE_PERMISSIONS.keys()))
+        staff = User.objects.create_user(
+            'att_desk', email='att_desk@example.com', password='pass', is_staff=True,
+        )
+        emp = Employee.objects.create(
+            name='Desk Att',
+            phone='+919911122233',
+            email='att_desk@example.com',
+            job_roles=[Employee.JOB_BRANCH_MANAGER],
+            user=staff,
+            is_active=True,
+        )
+        assign_role_for_employee(emp)
+        self.client.force_login(staff)
+
+        page = self.client.get(reverse('members:staff_shift_list'), self._range())
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, 'Download single attendance')
+        self.assertNotContains(page, 'Download multiple attendance')
+
+        params = self._range()
+        params['employee'] = str(self.sachin.pk)
+        self.assertEqual(
+            self.client.get(reverse('members:staff_attendance_single'), params).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(reverse('members:staff_attendance_multiple'), self._range()).status_code,
+            403,
+        )

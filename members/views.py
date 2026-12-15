@@ -6837,8 +6837,8 @@ def _render_plan_pdf_bytes(request, member, plan) -> bytes:
 
 @login_required
 def member_plan_pdf(request, pk, plan_pk):
-    """Download plan as PDF."""
-    if not has_model_permission(request.user, 'MemberPlan', 'export'):
+    """Download plan as PDF (desk may share with member — not an Excel/report export)."""
+    if not has_model_permission(request.user, 'MemberPlan', 'view'):
         raise PermissionDenied('You do not have permission to download member plans.')
 
     from members.utils.plan_export import plan_pdf_filename
@@ -6883,8 +6883,8 @@ def member_plan_pdf(request, pk, plan_pk):
 
 @login_required
 def member_plan_docx(request, pk, plan_pk):
-    """Download plan as Word (.docx)."""
-    if not has_model_permission(request.user, 'MemberPlan', 'export'):
+    """Download plan as Word (.docx) — same gate as PDF (MemberPlan.view)."""
+    if not has_model_permission(request.user, 'MemberPlan', 'view'):
         raise PermissionDenied('You do not have permission to download member plans.')
 
     from members.utils.plan_export import build_plan_docx_bytes, plan_docx_filename

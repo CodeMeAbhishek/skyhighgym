@@ -83,8 +83,8 @@
                     <span>{{ p.created_at|date:"d-m-Y H:i" }} — {{ p.get_kind_display }}{% if p.calories %} · {{ p.calories }} kcal{% endif %}{% if p.emailed_at %} · emailed{% endif %}</span>
                     <span class="d-flex gap-1">
                         <a href="{% url 'members:member_plan_detail' member.pk p.pk %}" class="btn btn-sm btn-outline-primary"><i class="fas fa-folder-open" aria-hidden="true"></i> Open</a>
-                        {% has_permission request.user 'MemberPlan' 'export' as can_export_plan_list %}
-                        {% if can_export_plan_list %}
+                        {% has_permission request.user 'MemberPlan' 'view' as can_view_plan_list_files %}
+                        {% if can_view_plan_list_files %}
                         <a href="{% url 'members:member_plan_pdf' member.pk p.pk %}"
                            class="btn btn-sm btn-outline-dark js-busy-on-download"
                            data-loading-text="Preparing PDF…"><i class="fas fa-file-pdf" aria-hidden="true"></i> PDF</a>

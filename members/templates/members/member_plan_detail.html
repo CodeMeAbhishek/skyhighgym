@@ -35,8 +35,8 @@
         {% endif %}
     </div>
     <div class="d-flex gap-2 flex-wrap">
-        {% has_permission request.user 'MemberPlan' 'export' as can_export_plan %}
-        {% if can_export_plan %}
+        {% has_permission request.user 'MemberPlan' 'view' as can_view_plan_files %}
+        {% if can_view_plan_files %}
         <a href="{% url 'members:member_plan_pdf' member.pk plan.pk %}"
            class="btn btn-outline-dark js-busy-on-download"
            data-loading-text="Preparing PDF…"
