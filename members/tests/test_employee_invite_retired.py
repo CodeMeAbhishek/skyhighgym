@@ -154,3 +154,35 @@ class EmployeeInviteRetiredTests(TestCase):
         emp.refresh_from_db()
         self.assertTrue(emp.user.check_password('9911223344'))
         self.assertFalse(emp.user.check_password('9900001111'))
+
+    def test_edit_owner_phone_does_not_change_owner_password(self):
+        owner = User.objects.create_superuser(
+            'owner_login', 'owner.login@skyhigh.test', 'OwnerSecret99'
+        )
+        emp = Employee.objects.create(
+            name='Gym Owner',
+            phone='+919900003333',
+            email='owner.login@skyhigh.test',
+            job_role=Employee.JOB_GYM_OWNER,
+            is_active=True,
+            user=owner,
+        )
+        resp = self.client.post(
+            reverse('members:employee_edit', args=[emp.pk]),
+            {
+                'name': 'Gym Owner',
+                'phone': '9900004444',
+                'email': 'owner.login@skyhigh.test',
+                'job_roles': [Employee.JOB_GYM_OWNER],
+                'employee_type': Employee.EMPLOYEE_TYPE_FULL_TIME,
+                'activities': '',
+                'notes': '',
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        owner.refresh_from_db()
+        emp.refresh_from_db()
+        self.assertEqual(emp.phone[-10:], '9900004444')
+        self.assertTrue(owner.check_password('OwnerSecret99'))
+        self.assertFalse(owner.check_password('9900004444'))
+        self.assertFalse(owner.check_password('9900003333'))

@@ -2869,7 +2869,7 @@ class EmployeeForm(forms.ModelForm):
             'name': forms.TextInput(attrs={'class': 'form-control'}),
             'phone': forms.TextInput(attrs={
                 'class': 'form-control',
-                'placeholder': '10-digit mobile (also used as login password)',
+                'placeholder': '10-digit mobile (staff login password)',
                 'inputmode': 'tel',
             }),
             'email': forms.EmailInput(attrs={

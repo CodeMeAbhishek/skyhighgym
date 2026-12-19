@@ -102,17 +102,43 @@ def ensure_employee_login(employee, *, requested_by=None) -> User:
     return user
 
 
+def employee_login_keeps_own_password(employee) -> bool:
+    """Owner and developer logins keep the password they set. Staff use the mobile PIN."""
+    user = getattr(employee, 'user', None)
+    if user is None:
+        return False
+    if getattr(user, 'is_superuser', False):
+        return True
+    try:
+        from members.models import Employee
+        if employee.has_job_role(Employee.JOB_GYM_OWNER):
+            return True
+    except Exception:
+        pass
+    try:
+        from gym_manager.brand import is_developer_account
+        return bool(is_developer_account(user))
+    except Exception:
+        return False
+
+
 def sync_employee_user_credentials(employee) -> None:
-    """Keep linked User email/password in sync after staff profile edits."""
+    """Keep linked User email in sync after staff profile edits.
+
+    Staff passwords stay equal to the 10-digit mobile. Owner and developer
+    passwords are left unchanged.
+    """
     if not employee.user_id:
         return
     user = employee.user
     email = (employee.email or '').strip().lower()
-    password = employee_password_from_phone(employee.phone)
     update_fields = []
     if email and '@' in email and user.email.lower() != email:
         user.email = email
         update_fields.append('email')
-    user.set_password(password)
-    update_fields.append('password')
-    user.save(update_fields=update_fields)
+    if not employee_login_keeps_own_password(employee):
+        password = employee_password_from_phone(employee.phone)
+        user.set_password(password)
+        update_fields.append('password')
+    if update_fields:
+        user.save(update_fields=update_fields)
