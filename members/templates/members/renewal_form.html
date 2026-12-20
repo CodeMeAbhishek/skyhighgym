@@ -166,7 +166,7 @@
               {% for pkg in tab.packages %}
               <tr class="js-plan-row" data-package-id="{{ pkg.pk }}" data-rate="{{ pkg.rack_rate }}" data-base-rate="{{ pkg.base_rate }}" data-program="{{ pkg.program_type }}" data-category="{{ pkg.category }}">
                 <td>
-                  <input type="radio" name="sale_plan_radio" class="form-check-input js-plan-radio" value="{{ pkg.pk }}" aria-label="Select {{ pkg.name }}">
+                  <input type="checkbox" name="sale_plan_pick" class="form-check-input js-plan-radio" value="{{ pkg.pk }}" aria-label="Select {{ pkg.name }}">
                 </td>
                 <td>{{ pkg.name }}</td>
                 <td>{{ pkg.get_duration_display_label }}</td>
@@ -365,6 +365,7 @@
         } else {
             endDate = addMonths(startDate, value);
         }
+    endDate.setDate(endDate.getDate() - 1);
     return endDate.getFullYear() + '-' + pad(endDate.getMonth() + 1) + '-' + pad(endDate.getDate());
   }
   function hasExistingPp() {
@@ -374,9 +375,19 @@
   function selectedRow() {
     return form.querySelector('.js-plan-row.is-selected');
   }
+  function selectedRows() {
+    return Array.prototype.slice.call(form.querySelectorAll('.js-plan-row.is-selected'));
+  }
   function programOf(row) {
     var raw = row ? (row.getAttribute('data-program') || 'GP') : 'GP';
     return String(raw).toUpperCase() === 'PP' ? 'PP' : 'GP';
+  }
+  function selectedByProgram(program) {
+    var rows = selectedRows();
+    for (var i = 0; i < rows.length; i++) {
+      if (programOf(rows[i]) === program) return rows[i];
+    }
+    return null;
   }
   function setRowEnabled(row, on) {
     var trainer = row.querySelector('.js-plan-trainer');
@@ -420,6 +431,35 @@
       if (addPp) addPp.value = '';
     }
   }
+  function syncCombinedPrograms() {
+    var gp = selectedByProgram('GP');
+    var pp = selectedByProgram('PP');
+    if (gp && pp) {
+      var gpStartEl = gp.querySelector('.js-plan-start');
+      var gpTrainer = gp.querySelector('.js-plan-trainer');
+      applyProgram('GP', gp.getAttribute('data-package-id'), gpStartEl ? gpStartEl.value : '', gpTrainer ? gpTrainer.value : '');
+      var ppStartEl = pp.querySelector('.js-plan-start');
+      if (ppPackage) ppPackage.value = pp.getAttribute('data-package-id');
+      if (ppStart) ppStart.value = (ppStartEl && ppStartEl.value) || todayStr();
+      if (ppEnd) ppEnd.value = calcEnd(ppPackage.value, ppStart.value);
+      if (ppPlan) {
+        var ppMeta = PACKAGE_META[String(ppPackage.value)];
+        if (ppMeta && ppMeta.legacy_plan) ppPlan.value = ppMeta.legacy_plan;
+      }
+      var hasPP = hasExistingPp();
+      if (renewPp) renewPp.value = hasPP ? 'on' : '';
+      if (addPp) addPp.value = hasPP ? '' : 'on';
+    } else if (pp) {
+      var onlyPpStart = pp.querySelector('.js-plan-start');
+      applyProgram('PP', pp.getAttribute('data-package-id'), onlyPpStart ? onlyPpStart.value : '', '');
+    } else if (gp) {
+      var onlyGpStart = gp.querySelector('.js-plan-start');
+      var onlyGpTrainer = gp.querySelector('.js-plan-trainer');
+      applyProgram('GP', gp.getAttribute('data-package-id'), onlyGpStart ? onlyGpStart.value : '', onlyGpTrainer ? onlyGpTrainer.value : '');
+    } else {
+      applyProgram('GP', '', '', '');
+    }
+  }
   function clearPlanSelection() {
     form.querySelectorAll('.js-plan-radio').forEach(function (r) { r.checked = false; });
     form.querySelectorAll('.js-plan-row').forEach(function (row) {
@@ -436,33 +476,38 @@
     if (gpEnd) gpEnd.value = '';
     refreshSale();
   }
-  function selectPlan(row) {
+  function selectPlan(row, keepOthers) {
+    var program = programOf(row);
+    var box = row.querySelector('.js-plan-radio');
+    var turningOff = !!(box && !box.checked && row.classList.contains('is-selected') && !keepOthers);
     form.querySelectorAll('.js-plan-row').forEach(function (r) {
-      var on = r === row;
+      if (programOf(r) !== program) return;
+      var on = r === row && !turningOff;
       r.classList.toggle('is-selected', on);
       setRowEnabled(r, on);
+      var input = r.querySelector('.js-plan-radio');
+      if (input) input.checked = on;
       if (!on) {
         var t = r.querySelector('.js-plan-trainer');
         if (t) t.value = '';
       }
     });
-    var radio = row.querySelector('.js-plan-radio');
-    if (radio) radio.checked = true;
-    var pkgId = row.getAttribute('data-package-id');
-    var trainer = row.querySelector('.js-plan-trainer');
-    var start = row.querySelector('.js-plan-start');
-    applyProgram(programOf(row), pkgId, start ? start.value : '', trainer ? trainer.value : '');
+    syncCombinedPrograms();
     refreshSale();
   }
   function listTotal() {
-    var row = selectedRow();
-    if (!row) return 0;
-    return parseFloat(row.getAttribute('data-rate') || '0') || 0;
+    var total = 0;
+    selectedRows().forEach(function (row) {
+      total += parseFloat(row.getAttribute('data-rate') || '0') || 0;
+    });
+    return total;
   }
   function floorTotal() {
-    var row = selectedRow();
-    if (!row) return 0;
-    return parseFloat(row.getAttribute('data-base-rate') || '0') || 0;
+    var total = 0;
+    selectedRows().forEach(function (row) {
+      total += parseFloat(row.getAttribute('data-base-rate') || '0') || 0;
+    });
+    return total;
   }
   function round2(n) { return Math.round(n * 100) / 100; }
   function paidFromModes() {
@@ -531,19 +576,26 @@
     var paid = paidFromModes();
     lastPayable = payable;
     var remaining = Math.max(0, round2(payable - paid));
-    var program = selectedRow() ? programOf(selectedRow()) : 'GP';
-    if (program === 'PP') {
+    var gpSel = selectedByProgram('GP');
+    var ppSel = selectedByProgram('PP');
+    if (ppSel && !gpSel) {
       if (ppAmount) ppAmount.value = paid ? paid.toFixed(2) : '';
       if (ppRem) ppRem.value = remaining.toFixed(2);
       if (ppMethod && methodInput) ppMethod.value = methodInput.value || 'OTHER';
       if (ppNotes && notesEl) ppNotes.value = notesEl.value;
       if (paidEl) paidEl.value = '';
       if (remEl) remEl.value = '';
-            } else {
+    } else {
       if (paidEl) paidEl.value = paid ? paid.toFixed(2) : '';
       if (remEl) remEl.value = remaining.toFixed(2);
-      if (ppAmount) ppAmount.value = '';
-      if (ppRem) ppRem.value = '';
+      if (gpSel && ppSel && list > 0) {
+        var ppShare = round2(payable * ((parseFloat(ppSel.getAttribute('data-rate') || '0') || 0) / list));
+        if (ppAmount) ppAmount.value = ppShare.toFixed(2);
+        if (ppRem) ppRem.value = '';
+      } else {
+        if (ppAmount) ppAmount.value = '';
+        if (ppRem) ppRem.value = '';
+      }
     }
     var listEl = document.getElementById('saleListTotal');
     if (listEl) listEl.textContent = rupee(list);
@@ -669,7 +721,10 @@
   form.querySelectorAll('.js-plan-start').forEach(function (inp) {
     inp.addEventListener('change', function () {
       var row = inp.closest('.js-plan-row');
-      if (row && row.classList.contains('is-selected')) selectPlan(row);
+      if (row && row.classList.contains('is-selected')) {
+        syncCombinedPrograms();
+        refreshSale();
+      }
     });
   });
   var clearBtn = document.getElementById('saleClearPlans');
@@ -712,7 +767,21 @@
       if (rowStart && startHidden && startHidden.value) rowStart.value = startHidden.value;
       var rowTrainer = existing.querySelector('.js-plan-trainer');
       if (rowTrainer && trainerInput && trainerInput.value) rowTrainer.value = trainerInput.value;
-      selectPlan(existing);
+      var existingBox = existing.querySelector('.js-plan-radio');
+      if (existingBox) existingBox.checked = true;
+      selectPlan(existing, true);
+    }
+  }
+  var addPpFlag = addPp && addPp.value;
+  var renewPpFlag = renewPp && renewPp.value;
+  if ((addPpFlag || renewPpFlag) && ppPackage && ppPackage.value) {
+    var existingPp = form.querySelector('.js-plan-row[data-package-id="' + ppPackage.value + '"]');
+    if (existingPp) {
+      var ppBox = existingPp.querySelector('.js-plan-radio');
+      if (ppBox) ppBox.checked = true;
+      var ppRowStart = existingPp.querySelector('.js-plan-start');
+      if (ppRowStart && ppStart && ppStart.value) ppRowStart.value = ppStart.value;
+      selectPlan(existingPp, true);
     }
   }
   syncPayModes();

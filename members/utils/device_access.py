@@ -483,7 +483,13 @@ def _membership_allows_door_access(membership) -> bool:
     status = getattr(membership, 'status', None) or ''
     # ACTIVE covers current and not-yet-started periods (refresh_status only
     # expires after end_date). Firmware does not enforce soft start dates.
-    return status == MemberMembership.STATUS_ACTIVE
+    if status == MemberMembership.STATUS_ACTIVE:
+        return True
+    member = getattr(membership, 'member', None)
+    if member is None:
+        return False
+    from members.utils.combined_programme import member_has_active_programme
+    return member_has_active_programme(member)
 
 
 def sync_member_reader_after_sale(

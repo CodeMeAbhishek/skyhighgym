@@ -171,6 +171,7 @@ def create_member_from_cleaned_data(
     sale_line_specs: list[dict] = []
     primary_period = None
     primary_payment_type = 'GYM'
+    combined_money = None
     gp_amount = cleaned.get('amount')
     gp_rem = cleaned.get('rem_amount') if cleaned.get('rem_amount') not in [None, ''] else 0
     pp_amount = None
@@ -208,6 +209,30 @@ def create_member_from_cleaned_data(
             ).first()
             primary_period = gp_period
             primary_payment_type = 'GYM'
+            combined_money = None
+            if (
+                selected_program == 'GP'
+                and cleaned.get('add_pp')
+                and gp_period
+            ):
+                from members.utils.combined_programme import combined_sale_money
+
+                pp_pkg_for_money = cleaned.get('pp_package')
+                if pp_pkg_for_money is None and cleaned.get('pp_package_id'):
+                    pp_pkg_for_money = MembershipPackage.objects.filter(
+                        pk=cleaned['pp_package_id']
+                    ).first()
+                combined_money = combined_sale_money(
+                    gp_package=package,
+                    pp_package=pp_pkg_for_money,
+                    amount=gp_amount,
+                    rem_amount=gp_rem,
+                    pp_amount=cleaned.get('pp_amount'),
+                    pp_rem_amount=cleaned.get('pp_rem_amount'),
+                    discount=cleaned.get('discount_amount') or 0,
+                )
+                gp_amount = combined_money['gp_line']
+                gp_rem = Decimal('0')
             if gp_amount not in [None, ''] and gp_period:
                 sale_line_specs.append(
                     line_spec_from_period(
@@ -276,25 +301,52 @@ def create_member_from_cleaned_data(
                 end_date=pp_end_date,
                 status=MemberMembership.STATUS_ACTIVE,
             )
-            pp_amount = cleaned.get('pp_amount')
-            pp_rem = cleaned.get('pp_rem_amount') if cleaned.get('pp_rem_amount') not in [None, ''] else 0
-            if pp_amount not in [None, '']:
-                sale_line_specs.append(
-                    line_spec_from_period(
-                        period=pp_membership,
-                        amount=pp_amount,
-                        package=pp_package,
-                        line_no=len(sale_line_specs) + 1,
-                    )
+            if combined_money is None:
+                from members.utils.combined_programme import combined_sale_money
+
+                combined_money = combined_sale_money(
+                    gp_package=package,
+                    pp_package=pp_package,
+                    amount=cleaned.get('amount'),
+                    rem_amount=cleaned.get('rem_amount'),
+                    pp_amount=cleaned.get('pp_amount'),
+                    pp_rem_amount=cleaned.get('pp_rem_amount'),
+                    discount=cleaned.get('discount_amount') or 0,
                 )
+            pp_amount = combined_money['pp_line']
+            pp_rem = Decimal('0')
+            sale_line_specs.append(
+                line_spec_from_period(
+                    period=pp_membership,
+                    amount=pp_amount,
+                    package=pp_package,
+                    line_no=len(sale_line_specs) + 1,
+                )
+            )
 
     # One PaymentHistory + N invoice lines (shared Bill No).
     if sale_line_specs:
         generate_invoice = cleaned.get('generate_invoice', True)
         if generate_invoice is None:
             generate_invoice = True
-        charged = sum((Decimal(str(s['amount'])) for s in sale_line_specs), Decimal('0'))
-        rem_total = Decimal(str(gp_rem or 0)) + Decimal(str(pp_rem or 0))
+        if cleaned.get('add_pp') and selected_program == 'GP':
+            from members.utils.combined_programme import combined_sale_money
+
+            if 'combined_money' not in locals() or combined_money is None:
+                combined_money = combined_sale_money(
+                    gp_package=package,
+                    pp_package=cleaned.get('pp_package'),
+                    amount=cleaned.get('amount'),
+                    rem_amount=cleaned.get('rem_amount'),
+                    pp_amount=cleaned.get('pp_amount'),
+                    pp_rem_amount=cleaned.get('pp_rem_amount'),
+                    discount=cleaned.get('discount_amount') or 0,
+                )
+            charged = combined_money['paid']
+            rem_total = combined_money['rem']
+        else:
+            charged = sum((Decimal(str(s['amount'])) for s in sale_line_specs), Decimal('0'))
+            rem_total = Decimal(str(gp_rem or 0)) + Decimal(str(pp_rem or 0))
         pay_date = cleaned.get('payment_date') or timezone.now().date()
         invoice_date = cleaned.get('invoice_date') or pay_date
         notes = staff_comments

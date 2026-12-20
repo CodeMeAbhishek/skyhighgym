@@ -2871,12 +2871,29 @@ def renew_member(request, pk):
                             stamp_payment_coupon(invoice_payment, renewal_coupon, renewal_discount)
                         invoice_payment.save()
                         from members.utils.invoice_lines import create_invoice_lines, line_spec_from_period
+                        gp_line_amount = amount
+                        if form.cleaned_data.get('add_pp') or form.cleaned_data.get('renew_pp'):
+                            from members.utils.combined_programme import combined_sale_money
+
+                            _combo = combined_sale_money(
+                                gp_package=package,
+                                pp_package=form.cleaned_data.get('pp_package'),
+                                amount=amount,
+                                rem_amount=rem_amount,
+                                pp_amount=form.cleaned_data.get('pp_amount'),
+                                pp_rem_amount=form.cleaned_data.get('pp_rem_amount'),
+                                discount=form.cleaned_data.get('discount_amount') or 0,
+                            )
+                            gp_line_amount = _combo['gp_line']
+                            invoice_payment.amount = _combo['paid']
+                            invoice_payment.rem_amount = _combo['rem']
+                            invoice_payment.save(update_fields=['amount', 'rem_amount'])
                         create_invoice_lines(
                             invoice_payment,
                             [
                                 line_spec_from_period(
                                     period=new_gp_period,
-                                    amount=amount,
+                                    amount=gp_line_amount,
                                     package=package,
                                     line_no=1,
                                 )
@@ -2948,21 +2965,28 @@ def renew_member(request, pk):
                                 line_no=1,
                             )
                         ]
-                        # Recompute line 1 amount from GP charged (before PP merge).
-                        gp_charged = _D(str(amount or 0))
-                        existing_specs[0]['amount'] = gp_charged
+                        from members.utils.combined_programme import combined_sale_money
+
+                        _combo = combined_sale_money(
+                            gp_package=package,
+                            pp_package=pp_package,
+                            amount=amount,
+                            rem_amount=rem_amount,
+                            pp_amount=pp_amount,
+                            pp_rem_amount=pp_rem_amount,
+                            discount=form.cleaned_data.get('discount_amount') or 0,
+                        )
+                        existing_specs[0]['amount'] = _combo['gp_line']
                         existing_specs.append(
                             line_spec_from_period(
                                 period=new_pp_period,
-                                amount=pp_amount,
+                                amount=_combo['pp_line'],
                                 package=pp_package,
                                 line_no=2,
                             )
                         )
-                        invoice_payment.amount = gp_charged + _D(str(pp_amount))
-                        invoice_payment.rem_amount = (
-                            _D(str(rem_amount or 0)) + _D(str(pp_rem_amount or 0))
-                        )
+                        invoice_payment.amount = _combo['paid']
+                        invoice_payment.rem_amount = _combo['rem']
                         invoice_payment.apply_taxes = False
                         invoice_payment.cgst_amount = None
                         invoice_payment.sgst_amount = None
@@ -3891,8 +3915,12 @@ def convert_membership(request, pk, membership_pk):
             'program_type': membership.program_type,
         }
         
-        # Get all payments linked to this membership
-        linked_payments = PaymentHistory.objects.filter(period=membership)
+        # Get all payments linked to this membership (period or invoice line)
+        from members.utils.combined_programme import (
+            membership_has_other_programme_lines,
+            payments_linked_to_membership,
+        )
+        linked_payments = payments_linked_to_membership(membership)
         payment_count = linked_payments.count()
         
         # Convert membership
@@ -3911,16 +3939,28 @@ def convert_membership(request, pk, membership_pk):
         
         membership.save()
         
-        # Update all linked payments to match the new membership type
+        # Update payments that belong only to this membership.
+        # Combined bills keep their original payment type and the other plan line.
+        converted_payments = 0
         if payment_count > 0:
-            # Update payment types
-            linked_payments.update(payment_type=new_payment_type)
-            
-            # Also update all refunds linked to these payments
             for payment in linked_payments:
+                if membership_has_other_programme_lines(payment, membership):
+                    payment.invoice_lines.filter(period=membership).update(
+                        program_type=membership.program_type,
+                        program_label=(
+                            'Personal Programme (PP)'
+                            if membership.program_type == 'PP'
+                            else 'General Programme (GP)'
+                        ),
+                    )
+                    continue
+                payment.payment_type = new_payment_type
+                payment.save(update_fields=['payment_type'])
+                converted_payments += 1
                 refunds = PaymentHistory.objects.filter(refers_to=payment)
                 if refunds.exists():
                     refunds.update(payment_type=new_payment_type)
+            payment_count = converted_payments
         
         # Log the conversion
         log_audit(
@@ -4026,24 +4066,39 @@ def transfer_membership(request, pk, membership_pk):
             )
             
             # Transfer linked payments to the new membership
-            linked_payments = PaymentHistory.objects.filter(period=membership)
-            payment_ids = list(linked_payments.values_list('pk', flat=True))
-            payment_count = len(payment_ids)
+            from members.models import PaymentInvoiceLine
+            from members.utils.combined_programme import (
+                membership_has_other_programme_lines,
+                payments_linked_to_membership,
+                remaining_period_on_payment,
+            )
+            linked_payments = list(payments_linked_to_membership(membership))
+            payment_ids = []
+            payment_count = 0
             
-            if payment_count > 0:
-                # Update payments to link to new membership
-                linked_payments.update(period=new_membership, member=target_member)
-
-                # Keep invoice line period in sync with the moved payment rows
-                # (face snapshots for plan/dates stay; FK must match payment.period).
-                from members.models import PaymentInvoiceLine
-                PaymentInvoiceLine.objects.filter(payment_id__in=payment_ids).update(
-                    period_id=new_membership.pk,
-                )
-                
-                # Also update all refunds linked to these payments
-                for payment_id in payment_ids:
-                    refunds = PaymentHistory.objects.filter(refers_to_id=payment_id)
+            if linked_payments:
+                for payment in linked_payments:
+                    if membership_has_other_programme_lines(payment, membership):
+                        # Shared bill: keep the payment with the member who paid.
+                        PaymentInvoiceLine.objects.filter(
+                            payment=payment, period=membership,
+                        ).update(period_id=new_membership.pk)
+                        if payment.period_id == membership.pk:
+                            remaining = remaining_period_on_payment(payment, membership)
+                            if remaining is not None:
+                                payment.period = remaining
+                                payment.save(update_fields=['period'])
+                        payment_count += 1
+                        continue
+                    payment.period = new_membership
+                    payment.member = target_member
+                    payment.save(update_fields=['period', 'member'])
+                    PaymentInvoiceLine.objects.filter(payment=payment).update(
+                        period_id=new_membership.pk,
+                    )
+                    payment_ids.append(payment.pk)
+                    payment_count += 1
+                    refunds = PaymentHistory.objects.filter(refers_to_id=payment.pk)
                     if refunds.exists():
                         refunds.update(member=target_member)
 
@@ -4170,15 +4225,23 @@ def transfer_membership(request, pk, membership_pk):
                             requested_by=request.user,
                             detail=f'auto: membership transferred from {member.name}',
                         )
-                    if member.terminal_pin:
+                    from members.utils.combined_programme import (
+                        covering_membership,
+                        member_has_active_programme,
+                    )
+                    source_still_active = member_has_active_programme(member)
+                    if member.terminal_pin and not source_still_active:
                         queue_device_command(
                             member,
                             action=DeviceCommandLog.ACTION_DELETE,
                             requested_by=request.user,
                             detail=f'auto: membership transferred to {target_member.name}',
                         )
-                # Cancel source member's scheduled block; schedule one for target
+                # Cancel source member's scheduled block; schedule remaining / target
                 cancel_scheduled_blocks(member, reason='membership transferred out')
+                remaining = covering_membership(member)
+                if remaining is not None:
+                    schedule_block_for_membership(remaining)
                 schedule_block_for_membership(new_membership)
             except Exception:
                 pass  # Never block transfer on device errors
@@ -5370,8 +5433,13 @@ def delete_membership(request, pk, membership_pk):
     
     if request.method == 'POST':
         # Get all related payment records linked to this membership
-        related_payments = PaymentHistory.objects.filter(period=membership)
-        payment_count = related_payments.count()
+        from members.utils.combined_programme import (
+            membership_has_other_programme_lines,
+            payments_linked_to_membership,
+            remaining_period_on_payment,
+        )
+        related_payments = list(payments_linked_to_membership(membership))
+        payment_count = len(related_payments)
         
         # Capture data before deletion for audit
         before_data = {
@@ -5384,9 +5452,24 @@ def delete_membership(request, pk, membership_pk):
             'related_payments_count': payment_count,
         }
         
-        # Delete all related payment records (this will cascade delete PaymentAuditLog records)
+        # Delete payments that belong only to this membership.
+        # Combined bills keep the shared payment and the other programme line.
+        deleted_payments = 0
         if payment_count > 0:
-            related_payments.delete()
+            from members.models import PaymentInvoiceLine
+            for payment in related_payments:
+                if membership_has_other_programme_lines(payment, membership):
+                    PaymentInvoiceLine.objects.filter(
+                        payment=payment, period=membership,
+                    ).delete()
+                    if payment.period_id == membership.pk:
+                        remaining = remaining_period_on_payment(payment, membership)
+                        payment.period = remaining
+                        payment.save(update_fields=['period'])
+                    continue
+                payment.delete()
+                deleted_payments += 1
+            payment_count = deleted_payments
         
         # Log the deletion before actually deleting the membership
         log_audit(
@@ -5465,7 +5548,8 @@ def delete_membership(request, pk, membership_pk):
         return redirect('members:member_detail', pk=pk)
     
     # For GET request, show confirmation page with related information
-    related_payments = PaymentHistory.objects.filter(period=membership)
+    from members.utils.combined_programme import payments_linked_to_membership
+    related_payments = payments_linked_to_membership(membership)
     return render(request, 'members/membership_confirm_delete.html', {
         'member': member,
         'membership': membership,
@@ -5794,6 +5878,11 @@ def _build_invoice_context(payment, balance_mode='issued'):
         balance_mode = 'issued'
     from django.db.models import Sum
     from decimal import Decimal
+    from members.utils.combined_programme import (
+        is_superseded_payment,
+        strip_combined_internal_notes,
+        superseded_log_rows,
+    )
 
     member = payment.member
     is_refund = payment.refers_to is not None
@@ -5990,6 +6079,8 @@ def _build_invoice_context(payment, balance_mode='issued'):
                 payment_type=payment.payment_type,
                 refers_to__isnull=True,
             ).exclude(pk=payment.pk):
+                if is_superseded_payment(row):
+                    continue
                 if getattr(row, 'clears_payment_id', None) == payment.pk:
                     if row not in later_sale_payments:
                         later_sale_payments.append(row)
@@ -6012,6 +6103,13 @@ def _build_invoice_context(payment, balance_mode='issued'):
 
     from members.utils.payment_splits import split_tax_rows
     payment_log = []
+    prior_rows = superseded_log_rows(payment)
+    prior_paid = Decimal('0')
+    for prior in prior_rows:
+        try:
+            prior_paid += Decimal(str(prior.get('amount_paid') or '0').replace(',', ''))
+        except Exception:
+            pass
     for row in log_payments:
         row_date = row.payment_date or inv_date
         row_bill = (row.invoice_number or '').strip() or f'{row.pk:03d}'
@@ -6021,10 +6119,22 @@ def _build_invoice_context(payment, balance_mode='issued'):
             'date': row_date.strftime('%d-%m-%Y') if hasattr(row_date, 'strftime') else str(row_date or ''),
             'received_by': _invoice_received_by(row),
         }
-        for split_row in split_tax_rows(row):
+        split_rows = split_tax_rows(row)
+        if prior_paid > 0 and len(split_rows) == 1:
+            this_paid = max(Decimal('0'), Decimal(str(row.amount or 0)) - prior_paid)
+            split_rows = [dict(split_rows[0])]
+            money = f'{this_paid:,.2f}'
+            split_rows[0]['amount'] = money
+            split_rows[0]['amount_paid'] = money
+        for split_row in split_rows:
             entry = dict(base_meta)
             entry.update(split_row)
             payment_log.append(entry)
+    for prior in prior_rows:
+        if not prior.get('received_by'):
+            prior['received_by'] = _invoice_received_by(prior.get('payment') or payment)
+        prior.pop('payment', None)
+        payment_log.insert(0, prior)
     invoice_data['show_payment_log'] = True
     invoice_data['payment_log'] = payment_log
 
@@ -6097,7 +6207,7 @@ def _build_invoice_context(payment, balance_mode='issued'):
     )
     from members.utils.gymowl_notes import strip_gymowl_audit_notes
 
-    raw_notes = strip_gymowl_audit_notes(payment.notes)
+    raw_notes = strip_combined_internal_notes(strip_gymowl_audit_notes(payment.notes))
     comments = '' if raw_notes in INTERNAL_PAYMENT_NOTES else humanize_payment_notes(raw_notes)
 
     def _bill_of(row):
@@ -6276,6 +6386,11 @@ def _build_invoice_context(payment, balance_mode='issued'):
     invoice_data['payable_amount'] = _inr(payable)
     invoice_data['amount_paid'] = _inr(paid)
     invoice_data['balance_amount'] = _inr(balance)
+    due = getattr(payment, 'rem_amount_due_date', None)
+    if (not is_refund) and balance > 0 and due:
+        invoice_data['due_date_display'] = due.strftime('%d-%m-%Y')
+    else:
+        invoice_data['due_date_display'] = ''
     invoice_data['gst_half_label'] = '0'
 
     lines = invoice_data.get('invoice_lines') or []

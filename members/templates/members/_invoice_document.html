@@ -149,6 +149,9 @@
                     <tr><td>Payable Amount:</td><td><strong>₹{{ payable_amount|default:grand_total }}</strong></td></tr>
                     <tr><td>Amount Paid:</td><td><strong>₹{{ amount_paid|default:invoice_amount }}</strong></td></tr>
                     <tr><td>Balance Amount:</td><td><strong>₹{{ balance_amount|default:"0.00" }}</strong></td></tr>
+                    {% if due_date_display %}
+                    <tr><td>Due Date:</td><td><strong>{{ due_date_display }}</strong></td></tr>
+                    {% endif %}
                 </table>
             </td>
         </tr>

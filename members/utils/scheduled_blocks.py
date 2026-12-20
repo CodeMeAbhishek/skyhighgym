@@ -56,6 +56,14 @@ def schedule_block_for_membership(membership, *, cancel_existing: bool = True):
     if not member.terminal_pin:
         return None
 
+    from members.utils.combined_programme import covering_membership
+
+    covering = covering_membership(member) or membership
+    if covering.end_date and (
+        not membership.end_date or covering.end_date >= membership.end_date
+    ):
+        membership = covering
+
     if not membership.end_date:
         return None
 
@@ -117,20 +125,9 @@ _member_has_overdue_remaining = member_has_overdue_payment_due
 
 
 def _member_has_active_membership(member) -> bool:
-    from members.models import MemberMembership
+    from members.utils.combined_programme import member_has_active_programme
 
-    latest = (
-        MemberMembership.all_objects.filter(member=member)
-        .order_by('-start_date', '-pk')
-        .first()
-    )
-    if not latest:
-        return False
-    latest.refresh_status(save=True)
-    return latest.status in (
-        MemberMembership.STATUS_ACTIVE,
-        MemberMembership.STATUS_FROZEN,
-    )
+    return member_has_active_programme(member)
 
 
 def maybe_unblock_after_dues_cleared(member, *, requested_by=None, detail: str = '') -> object | None:
@@ -330,23 +327,29 @@ def execute_pending_scheduled_blocks(*, dry_run: bool = False) -> dict:
             skipped += 1
             continue
 
-        latest = (
-            MemberMembership.all_objects.filter(member=member)
-            .order_by('-start_date', '-pk')
-            .first()
+        from members.utils.combined_programme import (
+            covering_membership,
+            latest_programme_end_date,
+            member_has_active_programme,
         )
-        if latest:
-            latest.refresh_status(save=True)
-        if latest and latest.status in (MemberMembership.STATUS_ACTIVE, MemberMembership.STATUS_FROZEN):
+
+        if member_has_active_programme(member):
             row.status = ScheduledDeviceBlock.STATUS_CANCELLED
             row.save(update_fields=['status'])
+            covering = covering_membership(member)
+            if covering is not None:
+                try:
+                    schedule_block_for_membership(covering)
+                except Exception:
+                    pass
             skipped += 1
             continue
 
-        if latest and latest.end_date:
+        latest_end = latest_programme_end_date(member)
+        if latest_end:
             from datetime import timedelta
             cutoff = timezone.now().date() - timedelta(days=grace_days)
-            if latest.end_date >= cutoff:
+            if latest_end >= cutoff:
                 skipped += 1
                 continue
 

@@ -30,6 +30,8 @@ def strip_gymowl_audit_notes(notes: str | None) -> str:
     kept = [
         ln.rstrip()
         for ln in str(notes).splitlines()
-        if ln.strip() and not is_gymowl_audit_note_line(ln)
+        if ln.strip()
+        and not is_gymowl_audit_note_line(ln)
+        and '[combined-into:' not in ln
     ]
     return '\n'.join(kept).strip()

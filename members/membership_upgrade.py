@@ -19,14 +19,32 @@ def _q(amount) -> Decimal:
 
 def period_paid_total(membership: MemberMembership) -> Decimal:
     """Net positive payments on this period (excludes FREEZE and negative/refund rows)."""
-    qs = PaymentHistory.all_objects.filter(period=membership).exclude(payment_type='FREEZE')
+    from members.utils.combined_programme import payments_linked_to_membership
+
+    qs = payments_linked_to_membership(
+        membership, manager=PaymentHistory.all_objects
+    ).exclude(payment_type='FREEZE')
     paid = ZERO
-    for p in qs.only('amount', 'rem_amount'):
+    for p in qs:
         amt = _q(p.amount)
         if amt < 0:
             continue  # skip refunds stored as negative
         rem = _q(p.rem_amount)
-        paid += max(ZERO, amt - rem)
+        net = max(ZERO, amt - rem)
+        lines = list(p.invoice_lines.all())
+        if len(lines) > 1:
+            line_total = sum((_q(line.amount) for line in lines), ZERO)
+            mine = sum(
+                (_q(line.amount) for line in lines if line.period_id == membership.pk),
+                ZERO,
+            )
+            if line_total > ZERO:
+                net = (net * mine / line_total).quantize(Decimal('0.01'))
+            else:
+                net = ZERO
+        elif lines and lines[0].period_id and lines[0].period_id != membership.pk:
+            continue
+        paid += net
     return paid
 
 

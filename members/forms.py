@@ -2655,6 +2655,9 @@ class MemberRegistrationPlanForm(forms.Form):
             if not ok:
                 self.add_error('membership_end_date', msg)
 
+        raw_add_pp = self.data.get('add_pp') if hasattr(self, 'data') else None
+        if raw_add_pp in ('on', 'true', 'True', '1', 'yes'):
+            cleaned['add_pp'] = True
         if cleaned.get('add_pp') or program == 'PP':
             pp_package = cleaned.get('pp_package')
             if program == 'PP' and package:
