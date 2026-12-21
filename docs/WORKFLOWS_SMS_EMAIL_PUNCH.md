@@ -31,7 +31,7 @@ Templates: `_TEMPLATES` in `member_sms.py`. Plain text only — no invoice link 
 | Renewal reminder (`due`) | 09:00 IST, 15 / 7 / 1 days before `end_date` (3 SMS) | `run_due_sms` via pg_cron |
 | Birthday (`birthday`) | 09:00 IST on DOB, once a year | `run_birthday_sms` via pg_cron |
 
-- Payment SMS carry amount, plan, duration, start and end dates.
+- Payment SMS carry amount, plan, duration, start and end dates. From 2026-12-12 a new end date is one day before the same date next period (see `docs/MEMBERSHIP_END_DATE.md`); SMS shows the stored end date.
 - Due reminders key on the old membership's `end_date`, so a member who already renewed can still get them ("Ignore if done").
 - No SMS for add-on days, freeze, transfer, or the expiry day itself.
 - Each SMS is sent once (`MemberSmsLog` dedupe on member + kind + `ref_key`).

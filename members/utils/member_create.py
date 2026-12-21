@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
 from typing import Any, Optional
 
-from dateutil.relativedelta import relativedelta
 from django.contrib import messages
 from django.db import transaction
 from django.urls import reverse
@@ -31,17 +29,9 @@ def allocate_reg_no(selected_series: str) -> str:
 
 
 def _end_date_for_plan(plan: str, start_date, months_duration: Optional[int]):
-    if plan == '1 Day':
-        return start_date + timedelta(days=1)
-    if plan == 'Monthly':
-        return start_date + relativedelta(months=1)
-    if plan == 'Quarterly':
-        return start_date + relativedelta(months=3)
-    if plan == 'Annual':
-        return start_date + relativedelta(months=12)
-    if plan == 'Custom':
-        return start_date + relativedelta(months=months_duration or 1)
-    return start_date + relativedelta(months=1)
+    from members.utils.membership_dates import end_date_for_plan
+
+    return end_date_for_plan(plan, start_date, months_duration)
 
 
 @transaction.atomic

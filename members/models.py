@@ -866,21 +866,15 @@ class MembershipPackage(models.Model):
         return 'Custom'
 
     def compute_end_date(self, start_date, add_on_days: int = 0):
-        """Return end_date from start_date using package duration (+ optional add-on days)."""
-        from datetime import timedelta
-        from dateutil.relativedelta import relativedelta
+        """Return inclusive end_date: last usable day is one before the next anniversary."""
+        from members.utils.membership_dates import end_date_for_duration
 
-        if not start_date:
-            return None
-        if self.duration_unit == self.UNIT_DAYS:
-            end = start_date + timedelta(days=self.duration_value)
-        elif self.duration_unit == self.UNIT_WEEKS:
-            end = start_date + timedelta(weeks=self.duration_value)
-        else:
-            end = start_date + relativedelta(months=self.duration_value)
-        if add_on_days:
-            end = end + timedelta(days=int(add_on_days))
-        return end
+        return end_date_for_duration(
+            start_date,
+            self.duration_value,
+            self.duration_unit,
+            add_on_days=add_on_days,
+        )
 
     def tax_split(self, amount):
         """Return (cgst, sgst) for a taxable amount using package tax rate."""
@@ -1033,7 +1027,9 @@ class MemberMembership(models.Model):
     # --- Centralized validation helpers ---
     @staticmethod
     def validate_date_range(start_date, end_date):
-        """Ensure the provided date range is valid: start_date < end_date.
+        """Ensure the provided date range is valid: start_date <= end_date.
+
+        Same-day start and end is allowed (1-day plans).
 
         Args:
             start_date: date object
@@ -1044,10 +1040,10 @@ class MemberMembership(models.Model):
         """
         if not start_date or not end_date:
             return False, "Both start date and end date are required."
-        if end_date <= start_date:
+        if end_date < start_date:
             from members.utils.client_messages import format_display_date
             return False, (
-                f"End date ({format_display_date(end_date)}) must be after "
+                f"End date ({format_display_date(end_date)}) must be on or after "
                 f"start date ({format_display_date(start_date)})."
             )
         return True, None

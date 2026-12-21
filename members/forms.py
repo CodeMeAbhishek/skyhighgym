@@ -1370,21 +1370,9 @@ class EditMembershipForm(forms.ModelForm):
         # Only fill a missing end_date from plan duration. Never overwrite a
         # desk-entered end date (e.g. Custom plan shortened to a specific day).
         if start_date and plan and not end_date:
-            from datetime import timedelta
-            from dateutil.relativedelta import relativedelta
+            from members.utils.membership_dates import end_date_for_plan
 
-            if plan == '1 Day':
-                calculated_end_date = start_date + timedelta(days=1)
-            elif plan == 'Monthly':
-                calculated_end_date = start_date + relativedelta(months=1)
-            elif plan == 'Quarterly':
-                calculated_end_date = start_date + relativedelta(months=3)
-            elif plan == 'Annual':
-                calculated_end_date = start_date + relativedelta(months=12)
-            elif plan == 'Custom':
-                calculated_end_date = start_date + relativedelta(months=months_duration or 1)
-            else:
-                calculated_end_date = start_date + relativedelta(months=1)
+            calculated_end_date = end_date_for_plan(plan, start_date, months_duration)
             cleaned_data['end_date'] = calculated_end_date
             end_date = calculated_end_date
         
@@ -2633,22 +2621,13 @@ class MemberRegistrationPlanForm(forms.Form):
             cleaned['suggested_amount'] = package.rack_rate
             cleaned['suggested_floor'] = package.base_rate
         elif cleaned.get('membership_plan') and start and not cleaned.get('membership_end_date'):
-            from dateutil.relativedelta import relativedelta
-            from datetime import timedelta
+            from members.utils.membership_dates import end_date_for_plan
 
-            plan = cleaned.get('membership_plan')
-            if plan == '1 Day':
-                cleaned['membership_end_date'] = start + timedelta(days=1)
-            elif plan == 'Monthly':
-                cleaned['membership_end_date'] = start + relativedelta(months=1)
-            elif plan == 'Quarterly':
-                cleaned['membership_end_date'] = start + relativedelta(months=3)
-            elif plan == 'Annual':
-                cleaned['membership_end_date'] = start + relativedelta(months=12)
-            elif plan == 'Custom':
-                cleaned['membership_end_date'] = start + relativedelta(
-                    months=cleaned.get('months_duration') or 1
-                )
+            cleaned['membership_end_date'] = end_date_for_plan(
+                cleaned.get('membership_plan'),
+                start,
+                cleaned.get('months_duration'),
+            )
 
         if start and cleaned.get('membership_end_date'):
             ok, msg = MemberMembership.validate_date_range(start, cleaned['membership_end_date'])

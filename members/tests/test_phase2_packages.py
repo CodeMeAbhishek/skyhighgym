@@ -53,8 +53,8 @@ class MembershipPackageModelTests(TestCase):
     def test_compute_end_date_and_tax_split(self):
         gp, _ = _seed_packages()
         start = date(2026, 1, 15)
-        self.assertEqual(gp.compute_end_date(start), date(2026, 2, 15))
-        self.assertEqual(gp.compute_end_date(start, add_on_days=5), date(2026, 2, 20))
+        self.assertEqual(gp.compute_end_date(start), date(2026, 2, 14))
+        self.assertEqual(gp.compute_end_date(start, add_on_days=5), date(2026, 2, 19))
         self.assertEqual(gp.legacy_plan_label(), 'Monthly')
         cgst, sgst = gp.tax_split(Decimal('1180.00'))
         self.assertEqual(cgst + sgst, Decimal('180.00'))

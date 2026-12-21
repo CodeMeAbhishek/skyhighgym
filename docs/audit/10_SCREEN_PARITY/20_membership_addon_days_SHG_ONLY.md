@@ -13,7 +13,7 @@ Row actions: Edit, Delete, Convert, Transfer, Upgrade, Resale, Freeze, WhatsApp
 
 ## Data model support
 
-- `MemberMembership.add_on_days` (`PositiveIntegerField`, default 0) — used at **sale/renew/registration** when computing end date via `MembershipPackage.compute_end_date(..., add_on_days=)`
+- `MemberMembership.add_on_days` (`PositiveIntegerField`, default 0) — used at **sale/renew/registration** when computing end date via `MembershipPackage.compute_end_date(..., add_on_days=)`. From 2026-12-12 that end date is inclusive (one day before the next period date), then add-on days are added. See `docs/MEMBERSHIP_END_DATE.md`.
 - No `add_on_days_remark` field
 - No dedicated post-sale add-on / remove-addon view or URL
 

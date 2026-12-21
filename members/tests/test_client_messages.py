@@ -93,10 +93,14 @@ class MembershipOverlapMessageTests(TestCase):
         from members.models import MemberMembership
 
         ok, msg = MemberMembership.validate_date_range(
-            date(2026, 1, 1), date(2026, 1, 1)
+            date(2026, 1, 2), date(2026, 1, 1)
         )
         self.assertFalse(ok)
         self.assertIn('01-01-2026', msg)
+        same_day_ok, _ = MemberMembership.validate_date_range(
+            date(2026, 1, 1), date(2026, 1, 1)
+        )
+        self.assertTrue(same_day_ok)
         self.assertNotIn('ImportError', msg or '')
 
     def test_overlap_message_uses_dd_mm_yyyy_and_is_client_friendly(self):

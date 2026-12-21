@@ -53,7 +53,7 @@
 | Sessions on plan row | `75` | Shown when `package.session_limit` set; hidden when all rows `—` | **closed** |
 | **ID** column | `1414033` | Multi `39`/`40` (`/members/35/payment/18/invoice/`); single `27` (`…/29/…/2/…`) | **closed** |
 | **Plan Name** | `GYM WORKOUT` | Multi package names; Particulars = `Reg. No - …` only | **closed** |
-| **Start Date** / **End Date** | `27-11-2026` · `26-02-27` | Multi `27-11-2026` · `27-12-26`; single `23-11-2026` · `23-12-26` | **closed** |
+| **Start Date** / **End Date** | `27-11-2026` · `26-02-27` | Multi `27-11-2026` · `27-12-26`; single `23-11-2026` · `23-12-26` | **closed** — those SHG samples were captured before 2026-12-12, when a new end date became one day before the same date next period (`docs/MEMBERSHIP_END_DATE.md`). A 3-month plan starting 27-11-2026 now ends 26-02-2027, matching GymOWl. |
 | Multi-line loop | Multi cart schema | 2 `PaymentInvoiceLine` rows on payment 18 | **closed** |
 | Headers (SHG) | ID · Plan Name · Duration · Sessions · Start Date · End Date · Plan Amount | `#` · **ID** · **Plan Name** · Particulars · Duration · (Sessions*) · **Start Date** · **End Date** · SAC/HSN · Rate · Amount | **closed** |
 

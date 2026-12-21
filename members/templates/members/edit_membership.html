@@ -269,7 +269,9 @@ document.addEventListener('DOMContentLoaded', function() {
             else if (plan === 'Custom') months = parseInt(monthsInput ? monthsInput.value : 1) || 1;
             endDate = addMonths(startDate, months);
         }
-        
+        // Inclusive end: last usable day is one before the next anniversary.
+        endDate.setDate(endDate.getDate() - 1);
+
         // Set the calculated end date
         endDateInput.value = endDate.getFullYear() + '-' + pad(endDate.getMonth() + 1) + '-' + pad(endDate.getDate());
     }

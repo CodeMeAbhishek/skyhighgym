@@ -53,7 +53,7 @@ Read-only discovery, conducted through the authorized Comet tab at `http://local
 | Referred by | searchable combobox | No | existing members | Reward rule shown below control. |
 | GP Plan | combobox | Yes | 1 Day, Monthly, Quarterly, Annual, Custom | Current label says Plan*. |
 | Start Date | date | Yes | defaulted to current date in capture | — |
-| End Date | date | No asterisk | defaulted one month later in capture | Auto-calculation behavior UNKNOWN. |
+| End Date | date | No asterisk | defaulted one month later in capture | Auto-calculation behavior UNKNOWN. Current rule (2026-12-12): one day before the same date next period — `docs/MEMBERSHIP_END_DATE.md`. |
 | Amount | numeric spinbutton | Yes | — | — |
 | Remaining Amount | numeric spinbutton | No | — | Semantics/validation UNKNOWN. |
 | Payment Method | combobox | Yes | Cash/Card/UPI/Bank Transfer | — |
