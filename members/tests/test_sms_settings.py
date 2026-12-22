@@ -11,6 +11,7 @@ from members.utils.textbee import (
     TextBeeDevice,
     TextBeeResult,
     _device_link_code_parts,
+    dashboard_login,
     send_sms,
     textbee_api_v1,
 )
@@ -129,3 +130,39 @@ class TextBeeBaseUrlTests(TestCase):
         self.assertIsInstance(result, TextBeeResult)
         url = mock_post.call_args.args[0]
         self.assertEqual(url, 'https://sms.skyhighgym.fitness/api/v1/gateway/send-sms')
+
+    @override_settings(
+        TEXTBEE_EMAIL='gym@example.com',
+        TEXTBEE_PASSWORD='secret',
+        TEXTBEE_LOGIN_BYPASS_SECRET='a' * 32,
+        TEXTBEE_BASE_URL='https://sms.skyhighgym.fitness',
+    )
+    @patch('members.utils.textbee.requests.post')
+    def test_dashboard_login_uses_bypass_header(self, mock_post):
+        mock_post.return_value.status_code = 200
+        mock_post.return_value.content = b'{"data":{"accessToken":"jwt"}}'
+        mock_post.return_value.json.return_value = {'data': {'accessToken': 'jwt'}}
+        token, err = dashboard_login()
+        self.assertEqual(token, 'jwt')
+        self.assertEqual(err, '')
+        headers = mock_post.call_args.kwargs['headers']
+        payload = mock_post.call_args.kwargs['json']
+        self.assertEqual(headers['x-textbee-login-bypass'], 'a' * 32)
+        self.assertNotIn('turnstileToken', payload)
+
+    @override_settings(
+        TEXTBEE_EMAIL='gym@example.com',
+        TEXTBEE_PASSWORD='secret',
+        TEXTBEE_LOGIN_BYPASS_SECRET='',
+        TEXTBEE_BASE_URL='https://sms.skyhighgym.fitness',
+    )
+    @patch('members.utils.textbee.requests.post')
+    def test_dashboard_login_keeps_dummy_token_without_bypass(self, mock_post):
+        mock_post.return_value.status_code = 200
+        mock_post.return_value.content = b'{"data":{"accessToken":"jwt"}}'
+        mock_post.return_value.json.return_value = {'data': {'accessToken': 'jwt'}}
+        token, err = dashboard_login()
+        self.assertEqual(token, 'jwt')
+        self.assertEqual(err, '')
+        payload = mock_post.call_args.kwargs['json']
+        self.assertEqual(payload['turnstileToken'], 'XXXX.DUMMY.TOKEN.XXXX')

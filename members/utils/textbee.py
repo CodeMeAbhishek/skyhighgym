@@ -12,6 +12,7 @@ Env:
   TEXTBEE_DEVICE_ID — optional; omit to use default / latest heartbeat device
   TEXTBEE_TIMEOUT   — HTTP timeout seconds (default 30)
   TEXTBEE_EMAIL / TEXTBEE_PASSWORD — optional; only for device-link approve (JWT)
+  TEXTBEE_LOGIN_BYPASS_SECRET — optional shared secret so server login skips Turnstile
 """
 
 from __future__ import annotations
@@ -277,15 +278,23 @@ def dashboard_login() -> tuple[str, str]:
     password = (getattr(settings, 'TEXTBEE_PASSWORD', '') or '').strip()
     if not email or not password:
         return '', 'Set TEXTBEE_EMAIL and TEXTBEE_PASSWORD to approve phone pairing codes.'
+    headers = _api_headers(api_key=False)
+    payload = {
+        'email': email,
+        'password': password,
+    }
+    bypass = (getattr(settings, 'TEXTBEE_LOGIN_BYPASS_SECRET', '') or '').strip()
+    if bypass:
+        headers['x-textbee-login-bypass'] = bypass
+    else:
+        # Current production still accepts the Cloudflare dummy token until the
+        # real Turnstile secret is installed and this bypass secret is set.
+        payload['turnstileToken'] = 'XXXX.DUMMY.TOKEN.XXXX'
     try:
         resp = requests.post(
             textbee_api_v1('/auth/login'),
-            json={
-                'email': email,
-                'password': password,
-                'turnstileToken': 'XXXX.DUMMY.TOKEN.XXXX',
-            },
-            headers=_api_headers(api_key=False),
+            json=payload,
+            headers=headers,
             timeout=_timeout(),
         )
     except requests.RequestException as exc:

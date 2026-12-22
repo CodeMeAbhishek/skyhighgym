@@ -3,6 +3,17 @@
 Self-host TextBee API at **https://sms.skyhighgym.fitness** (Cloudflare → Render `skyhigh-textbee-api`).  
 SHG day-to-day UI: **Setting → SMS settings** (`/members/sms-settings/`). No TextBee web dashboard required.
 
+## Production lock (2026-12-22)
+
+This is a private gym gateway, not a public TextBee product.
+
+- Swagger / OpenAPI at `/` is **off** in production (`SWAGGER_ENABLED` unset). Cloudflare WAF also blocks `/` and Swagger assets on `sms.skyhighgym.fitness`.
+- Public signup is **off** (`REGISTRATION_ENABLED` unset). `POST /api/v1/auth/register` and Google account creation return 403. WAF also blocks those POSTs on the custom host.
+- Keep open: `/api/v1/health`, `/api/v1/gateway/*`, `/api/v1/auth/login`, password reset, `/api/v1/auth/device-links*`.
+- Login / password-reset are throttled to 10 / 5 requests per minute per IP. Gateway phone traffic stays on the existing 500/min cap.
+- Do **not** put Cloudflare Access in front of the whole `sms.` host — the Android phone cannot complete a browser challenge.
+- Production must **not** use Cloudflare Turnstile test keys (`1x0000…AA`). Pairing login from SHG uses `TEXTBEE_LOGIN_BYPASS_SECRET` (≥32 chars) on both TextBee and SHG, header `x-textbee-login-bypass`.
+
 ## Status (2026-12-18)
 
 | Item | Value |
@@ -13,9 +24,9 @@ SHG day-to-day UI: **Setting → SMS settings** (`/members/sms-settings/`). No T
 | TextBee account | `skyhigh.gymfitness@gmail.com` |
 | API key | SHG `.env` / Render `TEXTBEE_API_KEY` (do not commit) |
 
-## Render (TextBee API — other Gmail account)
+## Render (TextBee API — Abhishek's workspace)
 
-MCP only sees alphapeakmode — confirm on the TextBee API service:
+The API lives on Abhishek's Render workspace, not alphapeakmode / `skyhigh-gym`. Confirm on `skyhigh-textbee-api`:
 
 - `API_PUBLIC_URL` / `FRONTEND_URL` / `APP_PUBLIC_URL` = `https://sms.skyhighgym.fitness`
 - `DEVICE_LINKS_ENABLED=true`
@@ -56,6 +67,7 @@ TEXTBEE_BASE_URL=https://sms.skyhighgym.fitness
 TEXTBEE_API_KEY=txb_…
 TEXTBEE_EMAIL=skyhigh.gymfitness@gmail.com
 TEXTBEE_PASSWORD=…   # only for pairing-code approve in SMS settings
+TEXTBEE_LOGIN_BYPASS_SECRET=…  # same value as TextBee API; pairing login skips Turnstile
 TEXTBEE_DEVICE_ID=6b25555ef051df4a8ebc25c8
 SMS_LIVE=False
 SMS_TEST_PHONES=

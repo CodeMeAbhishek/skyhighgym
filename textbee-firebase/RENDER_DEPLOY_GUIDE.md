@@ -1,8 +1,8 @@
-# TextBee → Render deploy (other Gmail)
+# TextBee → Render deploy (Abhishek's workspace)
 
-**Already done locally:** Firebase, Upstash Redis (claimed), Atlas Mongo (claimed), Resend mail, filled envs in `textbee-selfhost/`.
+**Already done locally:** Firebase, Redis (now Render Key Value — see `SMS_GATEWAY_RUNBOOK.md` § Redis), Atlas Mongo (claimed), Resend mail, filled envs in `textbee-selfhost/`.
 
-**You do:** deploy on the **other** Render account → paste both URLs here → we add `sms.skyhighgym.fitness`.
+**You do:** deploy on Abhishek's Render workspace → paste both URLs here → we add `sms.skyhighgym.fitness`.
 
 Do **not** put this on alphapeakmode / `skyhigh-gym`.
 
@@ -10,7 +10,7 @@ Do **not** put this on alphapeakmode / `skyhigh-gym`.
 
 ## A. Put the code on GitHub
 
-1. Create a **private** repo on the GitHub linked to the other Render account.
+1. Create a **private** repo on the GitHub linked to Abhishek's Render workspace.
 2. Push folder `c:\Clients\skyhighgym\textbee-selfhost` (or fork [textbee/textbee](https://github.com/textbee/textbee) and copy our `.env` values).
 
 Do **not** commit `.env` files. Keep secrets in Render Environment only.
@@ -82,6 +82,9 @@ Optional: also add the custom domain in the Render dashboard. SHG uses Setting �
 - `DEVICE_LINKS_ENABLED` = `true`
 - `DEVICE_LINKS_IN_DASHBOARD` = `true`
 - `TRUSTED_PROXY` = `cloudflare`
+- Leave `SWAGGER_ENABLED` and `REGISTRATION_ENABLED` unset (production defaults off)
+- `CLOUDFLARE_TURNSTILE_SECRET_KEY` = real widget secret, never the `1x0000…AA` test key
+- `TEXTBEE_LOGIN_BYPASS_SECRET` = same ≥32 char secret as SHG Render `TEXTBEE_LOGIN_BYPASS_SECRET`
 
 **PORT:** Render injects `PORT`. Don’t hardcode unless the deploy fails; if it fails on bind, set `PORT` to whatever Render documents for that service.
 
@@ -118,7 +121,7 @@ From `textbee-selfhost\web\.env`:
 
 ## D. After API + DNS are live
 
-1. Register a TextBee user via API (or use bootstrap account) → create API key.
+1. Use the existing gym TextBee account. Do **not** open public registration; production signup is closed.
 2. Point SHG `TEXTBEE_BASE_URL` + `TEXTBEE_API_KEY` at `https://sms.skyhighgym.fitness`.
 3. Pair Android APK; manage phones from SHG **SMS settings** (see `SMS_GATEWAY_RUNBOOK.md`).
 4. Skip the separate Render web service unless you want the upstream TextBee dashboard.
@@ -132,13 +135,13 @@ Onrender: https://skyhigh-textbee-api.onrender.com
 
 ## E. Checklist
 
-- [x] Upstash Redis claimed (Singapore)
+- [x] Redis: Render Key Value in the API's workspace (Upstash removed 2026-12-10)
 - [x] Atlas Mongo claimed (password required; `0.0.0.0/0` OK for Render)
 - [x] Firebase + `google-services.json`
 - [x] Private GitHub repo with TextBee code (no `.env` committed)
 - [x] Render API Docker service + env
 - [x] Cloudflare `sms.skyhighgym.fitness`
-- [ ] Update Render `API_PUBLIC_URL` / `FRONTEND_URL` / `APP_PUBLIC_URL` to custom domain (other Gmail dashboard)
+- [ ] Update Render `API_PUBLIC_URL` / `FRONTEND_URL` / `APP_PUBLIC_URL` to custom domain (Abhishek's Render dashboard)
 - [ ] Android APK installed + phone listed on SMS settings
 - [ ] Skip Render Web unless you explicitly want the dashboard
 
@@ -149,7 +152,7 @@ Onrender: https://skyhigh-textbee-api.onrender.com
 | Symptom | Fix |
 |---------|-----|
 | API can’t reach Mongo | Atlas Network Access allows `0.0.0.0/0` (or Render IPs); `MONGO_URI` correct |
-| Queue / Redis errors | `REDIS_URL` is `rediss://…` (TLS) from Upstash; `USE_SMS_QUEUE=true` |
+| Queue / Redis errors | `REDIS_URL` = Key Value **internal** URL from the same workspace; `USE_SMS_QUEUE=true`; keep the Bull polling env defaults |
 | Web calls wrong API | Fix `NEXT_PUBLIC_API_BASE_URL` → clear cache → redeploy web |
 | Email verify fails | Resend `MAIL_*` + verified `skyhighgym.fitness` From |
 | Free service “down” | Cold start — hit the URL once and wait ~30–60s |

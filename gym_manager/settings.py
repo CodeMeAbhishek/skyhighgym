@@ -624,6 +624,7 @@ TEXTBEE_API_KEY = os.environ.get('TEXTBEE_API_KEY', '').strip()
 TEXTBEE_DEVICE_ID = os.environ.get('TEXTBEE_DEVICE_ID', '').strip()
 TEXTBEE_EMAIL = os.environ.get('TEXTBEE_EMAIL', '').strip()
 TEXTBEE_PASSWORD = os.environ.get('TEXTBEE_PASSWORD', '').strip()
+TEXTBEE_LOGIN_BYPASS_SECRET = os.environ.get('TEXTBEE_LOGIN_BYPASS_SECRET', '').strip()
 TEXTBEE_TIMEOUT = int(os.environ.get('TEXTBEE_TIMEOUT', '30') or 30)
 # SMS_LIVE=True → all members. Payment/thank-you still need Config Allow SMS.
 # Birthday and due-reminder SMS ignore Allow SMS.
@@ -767,6 +768,7 @@ if _RUNNING_TESTS:
     TEXTBEE_DEVICE_ID = ''
     TEXTBEE_EMAIL = ''
     TEXTBEE_PASSWORD = ''
+    TEXTBEE_LOGIN_BYPASS_SECRET = ''
     SMS_LIVE = False
     SMS_TEST_PHONES = ''
 

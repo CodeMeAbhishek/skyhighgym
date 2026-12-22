@@ -14,7 +14,7 @@ Cloud Messaging: `fcm.googleapis.com` enabled on the project.
 | `.env.firebase.local` | Same fields split into TextBee `FIREBASE_*` (run `fill-firebase-env.ps1`) |
 | `google-services.json` | Put at `android/app/src/prod/google-services.json` when building the APK |
 
-## TextBee API Render env (other Gmail account)
+## TextBee API Render env (Abhishek's workspace)
 
 Paste from `.env.firebase.local` (names match [textbee `api/.env.example`](https://github.com/textbee/textbee/blob/main/api/.env.example)):
 
@@ -36,22 +36,23 @@ Note: TextBee’s key is spelled `FIREBASE_CLIENT_C509_CERT_URL` (maps from JSON
 | `FIREBASE_*` | Filled from `skyhigh-textbee` service account |
 | `MAIL_*` / `ADMIN_EMAIL` | Resend SMTP (`smtp.resend.com`) using SHG `RESEND_*` / `ADMIN_EMAIL` |
 | `JWT_SECRET` | Generated |
-| `REDIS_URL` | **Upstash** agent Redis (`rediss://…`) — **claim within 3 days** or it expires: see `CLAIM_UPSTASH.txt` |
+| `REDIS_URL` | Render Key Value (internal `redis://red-dcd3s7k0916s73b9dfo0:6379`, same workspace as the API). Upstash deleted 2026-12-10 — see `SMS_GATEWAY_RUNBOOK.md` § Redis |
 | `USE_SMS_QUEUE` | `true` |
 | `MONGO_URI` | **Docker** `skyhigh-textbee-mongo` on `127.0.0.1:27017` (user `textbeeAdmin`) — ping OK |
-| `FRONTEND_URL` / `API_PUBLIC_URL` | `https://sms.skyhighgym.fitness` (Cloudflare CNAME live; update Render env on other Gmail) |
+| `FRONTEND_URL` / `API_PUBLIC_URL` | `https://sms.skyhighgym.fitness` (Cloudflare CNAME live; confirm on Abhishek's Render workspace) |
 
-Also created Render Key Value **`skyhigh-textbee-redis`** (`red-dcbnrdm8bjmc739ostag`, free, Singapore, alphapeakmode) as a same-account backup. Cross-account TextBee API should use the Upstash URL.
+The alphapeakmode Key Value **`skyhigh-textbee-redis`** (`red-dcbnrdm8bjmc739ostag`) is unused — a Key Value's internal URL only works inside its own workspace. Safe to delete.
 
-**Cloud caveat:** Docker Mongo is local-only. When TextBee API runs on the other Render account, swap `MONGO_URI` to Atlas M0 (or any public Mongo). Redis is already cloud (Upstash) after you claim it.
+**Cloud caveat:** Docker Mongo is local-only. When TextBee API runs on Abhishek's Render workspace, swap `MONGO_URI` to Atlas M0 (or any public Mongo).
 
 ## Phase 2 — done / remaining
 
-1. [x] Deploy TextBee API on the **other** Render account (`skyhigh-textbee-api.onrender.com`).
+1. [x] Deploy TextBee API on Abhishek's Render workspace (`skyhigh-textbee-api.onrender.com`).
 2. [x] Cloudflare CNAME `sms.skyhighgym.fitness` → that hostname.
 3. [x] SHG `TEXTBEE_BASE_URL` + API key; SMS settings UI; phone paired; gateway SMS OK (2026-12-08).
 4. [ ] Confirm TextBee Render `API_PUBLIC_URL` / `FRONTEND_URL` / `APP_PUBLIC_URL` on other-account dashboard if not already.
 5. [x] APK installed + paired. **Member SMS still off:** `SMS_LIVE=False`, empty `SMS_TEST_PHONES` until go-live.
+6. [x] Production lock (2026-12-22): Swagger off, public registration off, Cloudflare WAF on `sms.` for `/` and signup POSTs. Pairing still uses email/password login. Replace Turnstile test key only after `TEXTBEE_LOGIN_BYPASS_SECRET` is set on **both** TextBee API and SHG.
 
 ## Console links
 
