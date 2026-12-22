@@ -2473,6 +2473,7 @@ class MemberSmsLog(models.Model):
     KIND_THANK_YOU = 'thank_you'
     KIND_DUE = 'due'
     KIND_BIRTHDAY = 'birthday'
+    KIND_FOLLOWUP = 'followup'
     KIND_CHOICES = (
         (KIND_NEW, 'New membership payment'),
         (KIND_RENEW, 'Renew / resale payment'),
@@ -2481,6 +2482,7 @@ class MemberSmsLog(models.Model):
         (KIND_THANK_YOU, 'Thank you for visiting'),
         (KIND_DUE, 'Membership due reminder'),
         (KIND_BIRTHDAY, 'Birthday wish'),
+        (KIND_FOLLOWUP, 'Attendance follow-up reminder'),
     )
 
     member = models.ForeignKey(
@@ -2546,6 +2548,7 @@ class MemberNotifyLog(models.Model):
     KIND_THANK_YOU = MemberSmsLog.KIND_THANK_YOU
     KIND_DUE = MemberSmsLog.KIND_DUE
     KIND_BIRTHDAY = MemberSmsLog.KIND_BIRTHDAY
+    KIND_FOLLOWUP = MemberSmsLog.KIND_FOLLOWUP
     KIND_SALE_JOB = 'sale_job'
     KIND_CHOICES = MemberSmsLog.KIND_CHOICES + (
         (KIND_SALE_JOB, 'Sale notify job'),

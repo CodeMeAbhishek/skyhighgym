@@ -26,6 +26,7 @@ KIND_BALANCE = 'balance'
 KIND_THANK_YOU = 'thank_you'
 KIND_DUE = 'due'
 KIND_BIRTHDAY = 'birthday'
+KIND_FOLLOWUP = 'followup'
 
 _TEMPLATES = {
     KIND_NEW: (
@@ -60,7 +61,18 @@ _TEMPLATES = {
         'Dear {NAME}, Happy Birthday from Sky High Gym and Fitness! '
         'Wishing you a strong year ahead.'
     ),
+    KIND_FOLLOWUP: (
+        'Dear {NAME}, we missed you at Skyhigh Gym and Fitness. '
+        'It has been {DAYS} days since your last visit. '
+        'Come back this week and keep going. Call the front desk if you need help.'
+    ),
 }
+
+_FOLLOWUP_NEVER_TEMPLATE = (
+    'Dear {NAME}, we have not seen you yet at Skyhigh Gym and Fitness. '
+    'Your membership is active. Come train with us this week. '
+    'Call the front desk if you need help.'
+)
 
 
 @dataclass
@@ -163,6 +175,8 @@ def gym_phone_display() -> str:
 def render_member_sms(kind: str, context: dict[str, Any]) -> str:
     """Canonical member message body (SMS and member email use the same text)."""
     template = _TEMPLATES.get(kind)
+    if kind == KIND_FOLLOWUP and context.get('NEVER'):
+        template = _FOLLOWUP_NEVER_TEMPLATE
     if not template:
         return ''
     safe = {
@@ -174,6 +188,7 @@ def render_member_sms(kind: str, context: dict[str, Any]) -> str:
         'END': str(context.get('END') or ''),
         'GYM_PHONE': str(context.get('GYM_PHONE') or gym_phone_display()),
         'DUE_DATE': str(context.get('DUE_DATE') or ''),
+        'DAYS': str(context.get('DAYS') or ''),
     }
     try:
         return template.format(**safe)
@@ -194,6 +209,7 @@ def member_email_subject(kind: str, context: dict[str, Any] | None = None) -> st
         KIND_THANK_YOU: 'Thank you for visiting Skyhigh Gym and Fitness',
         KIND_DUE: f'Membership due reminder — {plan}',
         KIND_BIRTHDAY: 'Happy Birthday from Sky High Gym and Fitness',
+        KIND_FOLLOWUP: 'Attendance follow-up reminder',
     }
     return subjects.get(kind, 'Skyhigh Gym and Fitness')
 

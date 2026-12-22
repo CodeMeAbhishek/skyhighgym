@@ -13,7 +13,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.http import JsonResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
@@ -410,8 +410,82 @@ def attendance_followup(request):
             'followup_match_count': data['followup_needed_count'],
             'followup_cutoff': data['followup_cutoff'],
             'unmapped_punch_count': _unmapped_punch_count(),
+            'can_send_followup_sms': has_model_permission(
+                request.user, 'AttendanceRecord', 'send_sms'
+            ),
         },
     )
+
+
+def _followup_sms_payload(member, row):
+    from members.utils.attendance_followup_sms import (
+        followup_episode_key,
+        latest_followup_sms,
+    )
+
+    episode = followup_episode_key(row.get('last_present'))
+    prior = latest_followup_sms(member, episode)
+    sent_at = ''
+    source = ''
+    if prior is not None:
+        local = timezone.localtime(prior.sent_at)
+        sent_at = local.strftime('%d-%m-%Y at %I:%M %p').replace(' 0', ' ')
+        source = 'automatic' if (prior.ref_key or '').startswith('fu:a:') else 'manual'
+    return {
+        'ok': True,
+        'member_name': member.name,
+        'already_sent': prior is not None,
+        'sent_at': sent_at,
+        'source': source,
+    }
+
+
+@login_required
+@require_POST
+def attendance_followup_sms(request, member_id):
+    """Preview or send one Need follow-up reminder SMS."""
+    if not has_model_permission(request.user, 'AttendanceRecord', 'send_sms'):
+        raise PermissionDenied('You do not have permission to send follow-up SMS.')
+
+    from members.utils.attendance_followup_sms import (
+        current_followup_row,
+        send_manual_followup_sms,
+    )
+
+    member = get_object_or_404(Member.objects, pk=member_id)
+    row = current_followup_row(member.pk)
+    if row is None:
+        return JsonResponse(
+            {'ok': False, 'message': 'This member is no longer on the follow-up list.'},
+            status=400,
+        )
+    if not (member.phone or '').strip():
+        return JsonResponse(
+            {'ok': False, 'message': 'This member has no phone number.'},
+            status=400,
+        )
+
+    preview = _followup_sms_payload(member, row)
+    if (request.POST.get('confirm') or '') != '1':
+        return JsonResponse(preview)
+
+    result = send_manual_followup_sms(member, row)
+    if result.ok:
+        return JsonResponse(
+            {
+                'ok': True,
+                'sent': True,
+                'message': f'Reminder SMS sent to {member.name}.',
+            }
+        )
+    reason = result.reason or 'send_failed'
+    friendly = {
+        'sms_gate_off': 'SMS is turned off in Configuration, so this reminder was not sent.',
+        'no_phone': 'This member has no phone number.',
+        'not_on_allowlist': 'SMS is not live for this number yet, so the reminder was not sent.',
+        'textbee_unconfigured': 'The SMS gateway is not set up, so the reminder was not sent.',
+    }.get(reason, 'The reminder SMS could not be sent. Please try again.')
+    return JsonResponse({'ok': False, 'sent': False, 'message': friendly}, status=400)
 
 
 @login_required

@@ -35,6 +35,7 @@ SMS_KIND_LABELS = {
     'thank_you': 'Thank you for visiting',
     'due': 'Membership due reminder',
     'birthday': 'Birthday wish',
+    'followup': 'Attendance follow-up reminder',
 }
 
 

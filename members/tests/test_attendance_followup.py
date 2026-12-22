@@ -2,19 +2,30 @@
 
 from datetime import timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from members.enhanced_permissions import (
+    assign_role_to_user,
+    ensure_attendance_followup_sms_permissions,
+    seed_job_role_roles,
+)
 from members.models import (
     AttendanceRecord,
     GymProfileSettings,
     Member,
     MemberMembership,
+    MemberSmsLog,
     MembershipPackage,
+    Role,
 )
+from members.utils.attendance_followup_sms import run_followup_sms
+from members.utils.member_sms import KIND_FOLLOWUP, render_member_sms
+from members.utils.textbee import TextBeeResult
 
 User = get_user_model()
 
@@ -163,3 +174,169 @@ class AttendanceFollowupTests(TestCase):
         self.assertIn('shg-nav-sticker--nudge', html)
         cfg = self.client.get(reverse('members:gym_configuration_settings')).content.decode()
         self.assertIn('Attendance → Need follow-up', cfg)
+
+
+@override_settings(
+    SECURE_SSL_REDIRECT=False,
+    TEXTBEE_API_KEY='test-key',
+    TEXTBEE_DEVICE_ID='dev-1',
+    SMS_LIVE=True,
+    SMS_TEST_PHONES='',
+)
+class AttendanceFollowupSmsTests(TestCase):
+    def setUp(self):
+        seed_job_role_roles()
+        ensure_attendance_followup_sms_permissions()
+        self.owner = User.objects.create_superuser(
+            'fu_sms_owner', 'fu_sms_owner@example.com', 'pass'
+        )
+        self.client = Client()
+        self.client.force_login(self.owner)
+        self.today = timezone.localdate()
+        self.profile = GymProfileSettings.load()
+        self.profile.attendance_followup_days = 7
+        self.profile.allow_sms = True
+        self.profile.save(update_fields=['attendance_followup_days', 'allow_sms', 'updated_at'])
+        self.pkg = MembershipPackage.objects.create(
+            name='FU SMS Pkg',
+            duration_value=1,
+            duration_unit=MembershipPackage.UNIT_MONTHS,
+            base_rate=Decimal('1000'),
+            rack_rate=Decimal('1000'),
+            is_active=True,
+        )
+        self.member = self._active('Quiet Member', '+919900001111', 'FUS01')
+
+    def _active(self, name, phone, reg):
+        member = Member.objects.create(name=name, phone=phone, reg_no=reg)
+        MemberMembership.objects.create(
+            member=member,
+            package=self.pkg,
+            plan='Monthly',
+            membership_type='Gym',
+            start_date=self.today - timedelta(days=60),
+            end_date=self.today + timedelta(days=30),
+            status=MemberMembership.STATUS_ACTIVE,
+        )
+        return member
+
+    def _staff_client(self, role_name, username):
+        user = User.objects.create_user(username, f'{username}@example.com', 'pass', is_staff=True)
+        assign_role_to_user(user, role_name)
+        client = Client()
+        client.force_login(user)
+        return client
+
+    def test_followup_templates_are_personalised(self):
+        never = render_member_sms(KIND_FOLLOWUP, {'NAME': 'Quiet Member', 'NEVER': True})
+        inactive = render_member_sms(
+            KIND_FOLLOWUP, {'NAME': 'Quiet Member', 'NEVER': False, 'DAYS': '12'}
+        )
+        self.assertIn('Quiet Member', never)
+        self.assertIn('have not seen you yet', never)
+        self.assertIn('12 days', inactive)
+
+    def test_owner_sees_sms_button(self):
+        page = self.client.get(reverse('members:attendance_followup'))
+        self.assertContains(page, 'followup-sms-btn')
+        self.assertContains(page, 'Send reminder SMS to Quiet Member')
+
+    def test_receptionist_sees_sms_button(self):
+        client = self._staff_client('Receptionist', 'fu_recep')
+        page = client.get(reverse('members:attendance_followup'))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'followup-sms-btn')
+
+    def test_trainer_without_tick_cannot_see_or_send(self):
+        client = self._staff_client('Personal Trainer', 'fu_trainer')
+        page = client.get(reverse('members:attendance_followup'))
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, 'followup-sms-btn')
+        resp = client.post(
+            reverse('members:attendance_followup_sms', args=[self.member.pk]),
+            {'confirm': '1'},
+        )
+        self.assertEqual(resp.status_code, 403)
+
+    def test_missing_send_sms_does_not_inherit_attendance_change(self):
+        role = Role.objects.create(
+            name='FU Change Only',
+            permissions={
+                'AttendanceRecord': {
+                    'view': True, 'add': False, 'change': True, 'delete': False,
+                }
+            },
+        )
+        user = User.objects.create_user('fu_change', 'fu_change@example.com', 'pass', is_staff=True)
+        assign_role_to_user(user, role.name)
+        client = Client()
+        client.force_login(user)
+        page = client.get(reverse('members:attendance_followup'))
+        self.assertNotContains(page, 'followup-sms-btn')
+        resp = client.post(reverse('members:attendance_followup_sms', args=[self.member.pk]))
+        self.assertEqual(resp.status_code, 403)
+
+    @patch('members.utils.member_sms.send_sms')
+    def test_automatic_sends_once_per_absence_episode(self, mock_send):
+        mock_send.return_value = TextBeeResult(ok=True, batch_id='b1', message='ok')
+        first = run_followup_sms()
+        second = run_followup_sms()
+        self.assertEqual(first['sent'], 1)
+        self.assertEqual(second['sent'], 0)
+        self.assertEqual(mock_send.call_count, 1)
+        self.assertEqual(
+            MemberSmsLog.objects.filter(member=self.member, kind=KIND_FOLLOWUP).count(),
+            1,
+        )
+        body = mock_send.call_args[0][1]
+        self.assertIn('Quiet Member', body)
+
+        AttendanceRecord.objects.create(
+            member=self.member,
+            date=self.today,
+            status=AttendanceRecord.STATUS_PRESENT,
+        )
+        AttendanceRecord.objects.filter(member=self.member, date=self.today).update(
+            date=self.today - timedelta(days=10)
+        )
+        third = run_followup_sms()
+        self.assertEqual(third['sent'], 1)
+        self.assertEqual(mock_send.call_count, 2)
+
+    @patch('members.utils.member_sms.send_sms')
+    def test_manual_click_shows_prior_automatic_send_then_resends(self, mock_send):
+        mock_send.return_value = TextBeeResult(ok=True, batch_id='b1', message='ok')
+        run_followup_sms()
+        preview = self.client.post(
+            reverse('members:attendance_followup_sms', args=[self.member.pk])
+        )
+        self.assertEqual(preview.status_code, 200)
+        data = preview.json()
+        self.assertTrue(data['already_sent'])
+        self.assertEqual(data['source'], 'automatic')
+        self.assertIn('Quiet Member', data['member_name'])
+        self.assertEqual(mock_send.call_count, 1)
+
+        resent = self.client.post(
+            reverse('members:attendance_followup_sms', args=[self.member.pk]),
+            {'confirm': '1'},
+        )
+        self.assertEqual(resent.status_code, 200)
+        self.assertTrue(resent.json()['sent'])
+        self.assertEqual(mock_send.call_count, 2)
+        self.assertEqual(
+            MemberSmsLog.objects.filter(member=self.member, kind=KIND_FOLLOWUP).count(),
+            2,
+        )
+
+    @patch('members.utils.member_sms.send_sms')
+    def test_allow_sms_off_skips_automatic_and_does_not_retry(self, mock_send):
+        self.profile.allow_sms = False
+        self.profile.save(update_fields=['allow_sms'])
+        first = run_followup_sms()
+        self.profile.allow_sms = True
+        self.profile.save(update_fields=['allow_sms'])
+        second = run_followup_sms()
+        self.assertEqual(first['sent'], 0)
+        self.assertEqual(second['sent'], 0)
+        mock_send.assert_not_called()

@@ -263,6 +263,14 @@
                                 <i class="fab fa-whatsapp" aria-hidden="true"></i>
                             </a>
                             {% endif %}
+                            {% if can_send_followup_sms %}
+                            <button type="button" class="btn btn-sm btn-outline-primary followup-sms-btn"
+                                    data-sms-url="{% url 'members:attendance_followup_sms' row.member.pk %}"
+                                    data-member-name="{{ row.member.name }}"
+                                    title="Send reminder SMS" aria-label="Send reminder SMS to {{ row.member.name }}">
+                                <i class="fas fa-sms" aria-hidden="true"></i>
+                            </button>
+                            {% endif %}
                             {% else %}
                             <span class="text-muted small">No phone</span>
                             {% endif %}
@@ -312,4 +320,107 @@
         {% endif %}
     </div>
 </div>
+
+{% if can_send_followup_sms %}
+<div class="modal fade" id="followupSmsModal" tabindex="-1" aria-labelledby="followupSmsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="followupSmsModalLabel">Send reminder SMS</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cancel"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-0" id="followupSmsModalBody"></p>
+                <p class="small text-muted mt-2 mb-0" id="followupSmsModalStatus" role="status"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="followupSmsConfirm">Send SMS</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extrajs %}
+{% if can_send_followup_sms %}
+<script>
+(function () {
+    var modalEl = document.getElementById('followupSmsModal');
+    if (!modalEl || !window.bootstrap) return;
+    var modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+    var bodyEl = document.getElementById('followupSmsModalBody');
+    var statusEl = document.getElementById('followupSmsModalStatus');
+    var confirmBtn = document.getElementById('followupSmsConfirm');
+    var activeUrl = '';
+    var csrf = '{{ csrf_token }}';
+
+    function postSms(url, confirm) {
+        var data = new FormData();
+        data.append('csrfmiddlewaretoken', csrf);
+        if (confirm) data.append('confirm', '1');
+        return fetch(url, {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body: data,
+            credentials: 'same-origin'
+        }).then(function (resp) {
+            return resp.json().then(function (payload) {
+                payload._status = resp.status;
+                return payload;
+            });
+        });
+    }
+
+    document.querySelectorAll('.followup-sms-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            activeUrl = btn.getAttribute('data-sms-url');
+            statusEl.textContent = '';
+            confirmBtn.disabled = true;
+            bodyEl.textContent = 'Checking the last reminder…';
+            modal.show();
+            postSms(activeUrl, false).then(function (payload) {
+                confirmBtn.disabled = false;
+                if (!payload.ok) {
+                    bodyEl.textContent = payload.message || 'This reminder cannot be sent.';
+                    confirmBtn.classList.add('d-none');
+                    return;
+                }
+                confirmBtn.classList.remove('d-none');
+                if (payload.already_sent) {
+                    var how = payload.source === 'automatic' ? 'an automatic reminder SMS' : 'a reminder SMS';
+                    bodyEl.textContent = payload.member_name + ' already received ' + how + ' on ' + payload.sent_at + '. Send it again?';
+                    confirmBtn.textContent = 'Send again';
+                } else {
+                    bodyEl.textContent = 'Send a reminder SMS to ' + payload.member_name + '?';
+                    confirmBtn.textContent = 'Send SMS';
+                }
+            }).catch(function () {
+                confirmBtn.disabled = false;
+                confirmBtn.classList.add('d-none');
+                bodyEl.textContent = 'Could not check the last reminder. Please try again.';
+            });
+        });
+    });
+
+    confirmBtn.addEventListener('click', function () {
+        if (!activeUrl) return;
+        confirmBtn.disabled = true;
+        statusEl.textContent = 'Sending…';
+        postSms(activeUrl, true).then(function (payload) {
+            statusEl.textContent = payload.message || (payload.ok ? 'Reminder SMS sent.' : 'The reminder SMS could not be sent.');
+            if (payload.ok) {
+                confirmBtn.classList.add('d-none');
+            } else {
+                confirmBtn.disabled = false;
+            }
+        }).catch(function () {
+            confirmBtn.disabled = false;
+            statusEl.textContent = 'The reminder SMS could not be sent. Please try again.';
+        });
+    });
+})();
+</script>
+{% endif %}
 {% endblock %}

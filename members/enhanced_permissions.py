@@ -133,7 +133,13 @@ def has_model_permission(user, model, action):
                 allowed_by_json = True
             else:
                 denied_explicitly = True
-        elif action in EXTENDED_FALLBACK and EXTENDED_FALLBACK[action] in perms:
+        elif (
+            action in EXTENDED_FALLBACK
+            and EXTENDED_FALLBACK[action] in perms
+            and not (model_name == 'AttendanceRecord' and action == 'send_sms')
+        ):
+            # Attendance follow-up SMS is an explicit Access Control tick.
+            # It must not inherit AttendanceRecord.change.
             if perms.get(EXTENDED_FALLBACK[action]):
                 allowed_by_json = True
 
@@ -162,7 +168,11 @@ def has_model_permission(user, model, action):
         return _store(permission_matrix.filter(can_change=True).exists())
 
     # Legacy roles: no model key in JSON → inherit from matrix parent
-    if permission_matrix.exists() and action in EXTENDED_FALLBACK:
+    if (
+        permission_matrix.exists()
+        and action in EXTENDED_FALLBACK
+        and not (model_name == 'AttendanceRecord' and action == 'send_sms')
+    ):
         parent = EXTENDED_FALLBACK[action]
         if parent in MATRIX_ACTIONS:
             return _store(permission_matrix.filter(**{f'can_{parent}': True}).exists())
@@ -1011,7 +1021,7 @@ _JOB_ROLE_PERMISSIONS = {
         'Expense':         {'view': _F, 'add': _F, 'change': _F, 'delete': _F},
         'Coupon':          {'view': _F, 'add': _F, 'change': _F, 'delete': _F},
         'MemberReportCard':{'view': _F, 'add': _F, 'change': _F, 'delete': _F},
-        'AttendanceRecord':{'view': _F, 'add': _F, 'change': _F, 'delete': _F},
+        'AttendanceRecord':{'view': _F, 'add': _F, 'change': _F, 'delete': _F, 'send_sms': _F},
         'AuditLog':        {'view': _F, 'export': _F},
         'ActivityLog':     {'view': _F, 'export': _F},
         'Role':            {'manage': _F},
@@ -1029,7 +1039,7 @@ _JOB_ROLE_PERMISSIONS = {
         'Expense':         {'view': _F, 'add': _F, 'change': _F, 'delete': _N},
         'Coupon':          {'view': _F, 'add': _F, 'change': _F, 'delete': _N},
         'MemberReportCard':{'view': _F, 'add': _F, 'change': _F, 'delete': _N},
-        'AttendanceRecord':{'view': _F, 'add': _F, 'change': _F, 'delete': _N},
+        'AttendanceRecord':{'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'send_sms': _F},
         'AuditLog':        {'view': _F},
         'ActivityLog':     {'view': _F},
     },
@@ -1041,7 +1051,7 @@ _JOB_ROLE_PERMISSIONS = {
         'MemberPlan':      {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'generate': _N, 'email': _N},
         'Lead':            {'view': _F, 'add': _F, 'change': _F, 'delete': _N, 'export': _N, 'manage': _N},
         'Employee':        {'view': _F, 'add': _N, 'change': _N, 'delete': _N},
-        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'send_sms': _F},
         'StaffShift':      {'view': _F, 'add': _N, 'change': _N},
         'Coupon':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N},  # view only — apply during renewals
         'MemberReportCard':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
@@ -1055,7 +1065,7 @@ _JOB_ROLE_PERMISSIONS = {
         'MembershipPackage':{'view': _N, 'add': _N, 'change': _N, 'delete': _N},
         'MemberPlan':      {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'generate': _N, 'email': _N},
         'Lead':            {'view': _F, 'add': _F, 'change': _N, 'delete': _N, 'export': _N, 'manage': _N, 'sale': _N, 'schedule_followup': _N, 'followup_done': _N, 'followup_response': _N, 'bulk_assign': _N, 'send_sms': _N},
-        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'send_sms': _F},
         'Coupon':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N},  # view only — apply during renewals
         'Employee':        {'view': _N, 'add': _N, 'change': _N, 'delete': _N},
         'Expense':         {'view': _N, 'add': _N, 'change': _N, 'delete': _N},
@@ -1074,7 +1084,7 @@ _JOB_ROLE_PERMISSIONS = {
             'sale': _F, 'schedule_followup': _F, 'followup_done': _F, 'followup_response': _F,
             'bulk_assign': _F, 'send_sms': _N,
         },
-        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'send_sms': _F},
         'MemberReportCard':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'Coupon':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N},
         'Employee':        {'view': _N, 'add': _N, 'change': _N, 'delete': _N},
@@ -1083,25 +1093,25 @@ _JOB_ROLE_PERMISSIONS = {
     'Diet Consultant': {
         'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N, 'change_reg_no': _N},
         'MemberReportCard':{'view': _F, 'add': _F, 'change': _F, 'delete': _N},
-        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'send_sms': _N},
     },
     # SHG Personal Trainer ∪ GymOWl Personal trainer (`attendance report`).
     # Keep SHG member view + report card + shifts; GymOWl only added attendance.
     'Personal Trainer': {
         'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N, 'change_reg_no': _N},
         'MemberReportCard':{'view': _F, 'add': _F, 'change': _F, 'delete': _N},
-        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'send_sms': _N},
         'StaffShift':      {'view': _F, 'add': _N, 'change': _N},
         'Employee':        {'view': _N, 'add': _N, 'change': _N, 'delete': _N},
         'Expense':         {'view': _N, 'add': _N, 'change': _N, 'delete': _N},
     },
     'General Trainer': {
         'Member':          {'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'export': _N, 'audit': _N, 'renew': _N, 'edit_profile': _N, 'bulk_email': _N, 'change_reg_no': _N},
-        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'send_sms': _N},
         'StaffShift':      {'view': _F, 'add': _N, 'change': _N},
     },
     'Housekeeping': {
-        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N},
+        'AttendanceRecord':{'view': _F, 'add': _N, 'change': _N, 'delete': _N, 'send_sms': _N},
     },
 }
 
@@ -1189,6 +1199,33 @@ def ensure_membership_ops_permissions() -> int:
         if not changed:
             continue
         perms['MemberMembership'] = mm
+        role.permissions = perms
+        role.save(update_fields=['permissions'])
+        updated += 1
+    return updated
+
+
+def ensure_attendance_followup_sms_permissions() -> int:
+    """Fill AttendanceRecord.send_sms only when the key is missing.
+
+    Explicit True/False from Access Control is never overwritten.
+    """
+    desk_on = {
+        'Gym Owner',
+        'Admin',
+        'Branch Manager',
+        'Front Desk',
+        'Receptionist',
+        'Sales Consultant',
+    }
+    updated = 0
+    for role in Role.objects.all():
+        perms = dict(role.permissions or {})
+        att = dict(perms.get('AttendanceRecord') or {})
+        if not att or 'send_sms' in att:
+            continue
+        att['send_sms'] = role.name in desk_on
+        perms['AttendanceRecord'] = att
         role.permissions = perms
         role.save(update_fields=['permissions'])
         updated += 1
@@ -1328,6 +1365,7 @@ def ensure_default_roles(*, assign_users: bool = True) -> dict:
     ensure_lead_role_permissions()
     ensure_payment_sale_permissions()
     ensure_membership_ops_permissions()
+    ensure_attendance_followup_sms_permissions()
     # Do not force-sync job-role JSON here — owner Access Control edits for all
     # staff roles must persist across migrate / ensure_default_roles.
 

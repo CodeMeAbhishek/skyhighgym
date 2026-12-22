@@ -742,6 +742,9 @@ def maybe_run_member_sms_daily() -> dict[str, Any]:
             return out
         out['due'] = run_due_sms()  # 15, 7, 1 days before expiry
         out['birthday'] = run_birthday_sms()
+        from members.utils.attendance_followup_sms import run_followup_sms
+
+        out['followup'] = run_followup_sms()
     except Exception:
         logger.exception('maybe_run_member_sms_daily failed')
         out['skipped'] = True

@@ -46,6 +46,7 @@ SMS_KIND_TO_EVENT = {
     'thank_you': 'thank_you',
     'due': 'expiry',
     'birthday': 'birthday',
+    'followup': None,
 }
 
 # Always-on member SMS/email: birthday + due reminders.

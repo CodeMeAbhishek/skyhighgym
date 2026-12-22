@@ -30,9 +30,11 @@ Templates: `_TEMPLATES` in `member_sms.py`. Plain text only — no invoice link 
 | Balance payment (`balance`) | When pending dues are collected | pay-balance view |
 | Renewal reminder (`due`) | `DUE_SMS_HOUR_IST` (default 09:00 IST), 15 / 7 / 1 days before `end_date` (3 SMS) | `run_due_sms` via pg_cron `shg-expiry-reminders` |
 | Birthday (`birthday`) | `BIRTHDAY_SMS_HOUR_IST` (default 00:00 IST) on DOB, once a year | `run_birthday_sms` via pg_cron `shg-birthday-wishes` |
+| Attendance follow-up (`followup`) | Once when an active member first reaches Configuration follow-up days with no check-in. A later absence after a visit can send once again. Need follow-up can resend after staff confirm. | `run_followup_sms` on the 9 AM job; manual POST from Need follow-up |
 
 - Payment SMS carry amount, plan, duration, start and end dates. From 2026-12-12 a new end date is one day before the same date next period (see `docs/MEMBERSHIP_END_DATE.md`); SMS shows the stored end date.
 - Due reminders key on the old membership's `end_date`, so a member who already renewed can still get them ("Ignore if done").
+- Attendance follow-up SMS follows Allow SMS. The Need follow-up button is shown only with Access Control Attendance Send SMS. Owners have that permission. If a reminder was already delivered, the button asks before sending again.
 - No SMS for add-on days, freeze, transfer, or the expiry day itself.
 - Each SMS is sent once (`MemberSmsLog` dedupe on member + kind + `ref_key`).
 - Gate off = `skipped`, never sent later.

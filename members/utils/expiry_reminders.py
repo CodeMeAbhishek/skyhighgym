@@ -52,6 +52,15 @@ def run_expiry_reminders_job(*, write: WriteFn | None = None) -> dict[str, Any]:
 
     sms_due = run_due_sms()
     out['sms_due'] = sms_due
+    from members.utils.attendance_followup_sms import run_followup_sms
+
+    sms_followup = run_followup_sms()
+    out['sms_followup'] = sms_followup
+    summary_lines.append(
+        f"Follow-up SMS: sent={sms_followup.get('sent', 0)} skipped={sms_followup.get('skipped', 0)} "
+        f"failed={sms_followup.get('failed', 0)}"
+    )
+    w(f'Follow-up SMS: {sms_followup}')
     summary_lines.append(
         f"Due SMS (15/7/1): sent={sms_due.get('sent', 0)} skipped={sms_due.get('skipped', 0)} "
         f"failed={sms_due.get('failed', 0)}"
