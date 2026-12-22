@@ -24,6 +24,7 @@ Django gym management system. Dual deploy:
 | Domain | Points to |
 |--------|-----------|
 | `app.skyhighgym.fitness` | Render web service (Django) |
+| `invoice.skyhighgym.fitness` | Same Render web — public invoice SMS share only (`/i/…`; root hardened) |
 | `adms.skyhighgym.fitness` | Cloudflare Worker `adms-proxy` → Render |
 | `skyhighgym.fitness` / `www` | (future) Vercel marketing site |
 
@@ -300,7 +301,8 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 ## TextBee / SMS (as of 2026-12-08)
 - **Self-host API:** `https://sms.skyhighgym.fitness` (Cloudflare → Render TextBee Nest). SHG: `TEXTBEE_BASE_URL` + `TEXTBEE_API_KEY` (+ optional `TEXTBEE_DEVICE_ID`). Runbook: `textbee-firebase/SMS_GATEWAY_RUNBOOK.md`. UI: Setting → **SMS settings**
 - Code: `textbee.py`, `member_sms.py`, `member_notify.py`, `member_email.py`, `notify_gates.py`, `expiry_reminders.py`; `manage.py send_textbee_test`
-- Auto pack: new / renew / upgrade / balance payment, thank-you (new join only), due **15/7/1** (`DUE_SMS_HOUR_IST`, default 09:00 IST), birthday (`BIRTHDAY_SMS_HOUR_IST`, default 00:00 IST) — **no add-on / freeze / transfer / expiry-day SMS**, **no invoice link** (share-link feature removed, migration 0089). Clocks SSOT: `members/utils/notify_schedule.py`. Full list + client wording: `docs/WORKFLOWS_SMS_EMAIL_PUNCH.md` § What members receive
+- Auto pack: new / renew / upgrade / balance payment, thank-you (new join only), due **15/7/1** (`DUE_SMS_HOUR_IST`, default 09:00 IST), birthday (`BIRTHDAY_SMS_HOUR_IST`, default 00:00 IST) — **no add-on / freeze / transfer / expiry-day SMS**. Clocks SSOT: `members/utils/notify_schedule.py`. Full list + client wording: `docs/WORKFLOWS_SMS_EMAIL_PUNCH.md` § What members receive
+- **Invoice URL in payment SMS (restored 2026-12-22):** `new`/`renew`/`upgrade`/`balance` append `Invoice: https://invoice.skyhighgym.fitness/i/<token>/` (dedicated host; root ≠ login). `InvoiceShareToken` 30d; HTML+PDF = `_build_invoice_context` SSOT. Soft-fail omits URL. Not on due/birthday/thank-you/follow-up. Env: `INVOICE_SHARE_BASE_URL`, `INVOICE_SHARE_DAYS`. Ops: CF CNAME + Render custom domain for `invoice.`
 - Config masters default **False**: `allow_sms` / `allow_email` / `allow_owner_email` / `allow_owner_login_email`
 - **Web schedule:** pg_cron `shg-birthday-wishes` (default 00:00 IST) → `cron_birthday_wishes` → `run_birthday_sms()`. pg_cron `shg-expiry-reminders` (default 09:00 IST) → `cron_expiry_reminders` → `run_expiry_reminders_job()` (due SMS + 7-day member email + owner digest; birthday counts only, no re-send). Apply clocks with `manage.py sync_notify_cron`. Login on Render does **not** run desk WhatsApp/SMS dailies
 - **Desk/EXE only:** `maybe_run_member_sms_daily` / `maybe_run_whatsapp_daily` when `not IS_ON_RENDER`

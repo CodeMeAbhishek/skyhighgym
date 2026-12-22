@@ -28,26 +28,32 @@ KIND_DUE = 'due'
 KIND_BIRTHDAY = 'birthday'
 KIND_FOLLOWUP = 'followup'
 
+_PAYMENT_SMS_KINDS = frozenset({KIND_NEW, KIND_RENEW, KIND_UPGRADE, KIND_BALANCE})
+
 _TEMPLATES = {
     KIND_NEW: (
         'Dear {NAME}, this is to confirm that we have received a payment of Rs. {AMOUNT} '
         'Plan Name: {PLAN}, Duration: {DURATION}, Start Date: {START}, End Date: {END} '
-        'Regards Skyhigh Gym and Fitness.'
+        'Regards Skyhigh Gym and Fitness.\n'
+        'Invoice: {INVOICE_URL}'
     ),
     KIND_RENEW: (
         'Dear {NAME}, this is to confirm that we have received a payment of Rs. {AMOUNT}(Renew) '
         'Plan Name: {PLAN}, Duration: {DURATION}, Start Date: {START}, End Date: {END} '
-        'Regards Skyhigh Gym and Fitness.'
+        'Regards Skyhigh Gym and Fitness.\n'
+        'Invoice: {INVOICE_URL}'
     ),
     KIND_UPGRADE: (
         'Dear {NAME}, Your payment of Rs. {AMOUNT} received for upgrade membership plan. '
         'Plan Name: {PLAN}, Duration: {DURATION}, Start Date: {START}, End Date: {END}. '
-        'Regards Skyhigh Gym and Fitness.'
+        'Regards Skyhigh Gym and Fitness.\n'
+        'Invoice: {INVOICE_URL}'
     ),
     KIND_BALANCE: (
         'Dear {NAME}, this is to confirm that we have received your balance payment of '
         'Rs. {AMOUNT}. Plan Name: {PLAN}, Duration: {DURATION}. '
-        'Regards Skyhigh Gym and Fitness.'
+        'Regards Skyhigh Gym and Fitness.\n'
+        'Invoice: {INVOICE_URL}'
     ),
     KIND_THANK_YOU: (
         'Dear {NAME}, Thank you for visiting Skyhigh Gym and Fitness. '
@@ -179,6 +185,7 @@ def render_member_sms(kind: str, context: dict[str, Any]) -> str:
         template = _FOLLOWUP_NEVER_TEMPLATE
     if not template:
         return ''
+    invoice_url = str(context.get('INVOICE_URL') or '').strip()
     safe = {
         'NAME': str(context.get('NAME') or ''),
         'AMOUNT': str(context.get('AMOUNT') or ''),
@@ -189,12 +196,17 @@ def render_member_sms(kind: str, context: dict[str, Any]) -> str:
         'GYM_PHONE': str(context.get('GYM_PHONE') or gym_phone_display()),
         'DUE_DATE': str(context.get('DUE_DATE') or ''),
         'DAYS': str(context.get('DAYS') or ''),
+        'INVOICE_URL': invoice_url,
     }
     try:
-        return template.format(**safe)
+        body = template.format(**safe)
     except Exception:
         logger.exception('SMS template render failed for kind=%s', kind)
         return ''
+    # Soft-fail: drop trailing Invoice line when share URL was not issued
+    if kind in _PAYMENT_SMS_KINDS and not invoice_url:
+        body = re.sub(r'\nInvoice:\s*$', '', body).rstrip()
+    return body
 
 
 def member_email_subject(kind: str, context: dict[str, Any] | None = None) -> str:
@@ -219,7 +231,7 @@ def context_from_sale(member, membership=None, payment=None, *, kind: str = '') 
     amount = getattr(payment, 'amount', None) if payment is not None else None
     start = getattr(membership, 'start_date', None) if membership is not None else None
     end = getattr(membership, 'end_date', None) if membership is not None else None
-    return {
+    ctx = {
         'NAME': (getattr(member, 'name', None) or '').strip() or 'Member',
         'AMOUNT': _fmt_amount(amount),
         'PLAN': plan or 'Membership',
@@ -228,7 +240,20 @@ def context_from_sale(member, membership=None, payment=None, *, kind: str = '') 
         'END': _fmt_date(end),
         'GYM_PHONE': gym_phone_display(),
         'DUE_DATE': _fmt_date(end),
+        'INVOICE_URL': '',
     }
+    if payment is not None and kind in _PAYMENT_SMS_KINDS:
+        try:
+            from members.utils.invoice_share import issue_invoice_share_url
+
+            ctx['INVOICE_URL'] = issue_invoice_share_url(payment)
+        except Exception:
+            logger.exception(
+                'Invoice share URL issue failed payment=%s',
+                getattr(payment, 'pk', None),
+            )
+            ctx['INVOICE_URL'] = ''
+    return ctx
 
 
 def message_body_for_sms_log(log, *, persist: bool = False) -> str:
@@ -349,6 +374,22 @@ def _send_member_sms_attempt(
 
         if context is not None:
             ctx = dict(context)
+            # Ensure payment SMS get a share URL unless caller already set one
+            if (
+                kind in _PAYMENT_SMS_KINDS
+                and payment is not None
+                and not str(ctx.get('INVOICE_URL') or '').strip()
+            ):
+                try:
+                    from members.utils.invoice_share import issue_invoice_share_url
+
+                    ctx['INVOICE_URL'] = issue_invoice_share_url(payment)
+                except Exception:
+                    logger.exception(
+                        'Invoice share URL issue failed payment=%s',
+                        getattr(payment, 'pk', None),
+                    )
+                    ctx['INVOICE_URL'] = ''
         else:
             ctx = context_from_sale(
                 member, membership=membership, payment=payment, kind=kind

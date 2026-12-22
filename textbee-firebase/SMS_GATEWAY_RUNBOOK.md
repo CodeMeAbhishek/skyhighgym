@@ -37,7 +37,7 @@ New jobs still run immediately (Bull wakes on add). Free Key Value has no persis
 
 ## What members receive
 
-See `docs/WORKFLOWS_SMS_EMAIL_PUNCH.md` § What members receive (7 SMS kinds, timings, client wording). Payment SMS are plain text — no invoice link.
+See `docs/WORKFLOWS_SMS_EMAIL_PUNCH.md` § What members receive (SMS kinds, timings, client wording). Payment SMS include a public invoice PDF link.
 
 ## Allow SMS off
 
@@ -90,6 +90,12 @@ Primary runner is **not** desk login / EXE.
 3. Set Render `SMS_LIVE=True` (leave `SMS_TEST_PHONES` empty for all members)
 4. Redeploy SHG web so env applies
 5. Never use owner phones as agent/test recipients
+
+Payment confirmation SMS (`new` / `renew` / `upgrade` / `balance`) include
+`Invoice: https://invoice.skyhighgym.fitness/i/<token>/` (~30 days, no login).
+Ops: Cloudflare CNAME `invoice` → Render web; Render custom domain; env
+`INVOICE_SHARE_BASE_URL=https://invoice.skyhighgym.fitness`, `INVOICE_SHARE_DAYS`.
+On that host, `/` is a bland 404 (not staff login).
 
 ## Safety
 
