@@ -342,6 +342,21 @@ class ApiClient {
     return (data['unread_count'] as num?)?.toInt() ?? 0;
   }
 
+  Future<int> markNotificationUnread(int id) async {
+    final resp = await _http.post(
+      _uri('/notifications/$id/unread/'),
+      headers: _headers(),
+    );
+    final data = _decode(resp);
+    if (resp.statusCode != 200 || data['ok'] != true) {
+      throw ApiException(
+        (data['error'] as String?) ?? 'Could not update notification.',
+        statusCode: resp.statusCode,
+      );
+    }
+    return (data['unread_count'] as num?)?.toInt() ?? 0;
+  }
+
   Future<void> markAllNotificationsRead() async {
     final resp = await _http.post(
       _uri('/notifications/read-all/'),

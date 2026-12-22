@@ -1,12 +1,12 @@
 # Staff Member Photo APK
 
-Current release: **1.1.6+9** (`mobile/member_photo/build/app/outputs/flutter-apk/app-release.apk`).
+Current release: **1.1.7+10** (`mobile/member_photo/build/app/outputs/flutter-apk/app-release.apk`).
 
 Android app for desk staff: search members on `https://app.skyhighgym.fitness`, capture or pick a photo, save it as the Cloudinary **profile photo**, and queue **USERPIC** (verify-screen portrait) to both door readers.
 
 Owner vault (5 taps on the search title): Select tab lists **all visible members** with ₹1 / UQ filters off by default; filters only narrow. Details: `docs/audit/10_SCREEN_PARITY/57_hidden_member_vault.md`.
 
-Owner / developer notification bell (home AppBar, left of Account): login/logout logs, owner OTP codes for web downloads, and every member SMS sent/skipped/failed. Staff never see the bell. OTP and login-alert Gmail copies are stopped; codes are read in this app and typed on the web desk.
+Owner / developer notification bell (home AppBar, left of Account): login/logout logs, owner OTP codes for web downloads, and every member SMS sent/skipped/failed. Staff never see the bell. OTP and login-alert Gmail copies are stopped; codes are read in this app and typed on the web desk. Tap a row to open the full message. Long-press to mark read or unread. On first owner/developer open, Android asks for notification permission so new alerts can appear in the phone notification bar while SHG Photos is running.
 
 ## What it does / does not do
 
@@ -60,6 +60,7 @@ Mounted at `/api/mobile/` on the web app (Render):
 | GET | `/api/mobile/notifications/` | Bearer; owner/developer only (404 otherwise) |
 | GET | `/api/mobile/notifications/unread-count/` | Bearer; owner/developer only |
 | POST | `/api/mobile/notifications/<id>/read/` | Bearer; owner/developer only |
+| POST | `/api/mobile/notifications/<id>/unread/` | Bearer; owner/developer only |
 | POST | `/api/mobile/notifications/read-all/` | Bearer; owner/developer only |
 
 Permissions match web edit profile:

@@ -40,8 +40,11 @@ ThemeData buildShgTheme(BrandInfo brand, {bool reduceMotion = false}) {
     onPrimary: onAccent,
     secondary: ShgColors.primaryLight,
     onSecondary: ShgColors.textLight,
+    secondaryContainer: accent.withValues(alpha: 0.22),
+    onSecondaryContainer: ShgColors.textDark,
     surface: ShgColors.bgLight,
     onSurface: ShgColors.textDark,
+    onSurfaceVariant: const Color(0xFF334155),
     error: ShgColors.danger,
   );
 
@@ -61,9 +64,18 @@ ThemeData buildShgTheme(BrandInfo brand, {bool reduceMotion = false}) {
       indicatorColor: accent,
     ),
     chipTheme: ChipThemeData(
-      selectedColor: accent.withValues(alpha: 0.16),
-      checkmarkColor: accent,
-      side: const BorderSide(color: Color(0xFFCBD5E1)),
+      backgroundColor: Colors.white,
+      selectedColor: accent,
+      checkmarkColor: onAccent,
+      labelStyle: const TextStyle(
+        color: ShgColors.textDark,
+        fontWeight: FontWeight.w600,
+      ),
+      secondaryLabelStyle: TextStyle(
+        color: onAccent,
+        fontWeight: FontWeight.w700,
+      ),
+      side: const BorderSide(color: Color(0xFF94A3B8)),
     ),
     checkboxTheme: CheckboxThemeData(
       fillColor: WidgetStateProperty.resolveWith(

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../api_client.dart';
 import '../models.dart';
+import '../owner_alerts.dart';
 import '../session.dart';
 import '../widgets/member_photo_image.dart';
 import '../widgets/shg_logo.dart';
@@ -48,6 +49,9 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
     _load(reset: true);
     _refreshUnread();
     _notifyPoll = Timer.periodic(const Duration(seconds: 30), (_) => _refreshUnread());
+    if (widget.session.canViewNotifications) {
+      OwnerAlerts.requestPermission();
+    }
   }
 
   @override
@@ -75,6 +79,7 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
       final count = await widget.session.api.notificationUnreadCount();
       if (!mounted) return;
       setState(() => _unreadCount = count);
+      await OwnerAlerts.syncUnread(widget.session.api);
     } catch (_) {}
   }
 

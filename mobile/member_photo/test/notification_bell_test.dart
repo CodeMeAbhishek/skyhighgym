@@ -48,6 +48,9 @@ ApiClient _client({required List<Map<String, dynamic>> notifications}) {
       if (path.contains('/notifications/') && path.endsWith('/read/')) {
         return _json({'ok': true, 'unread_count': 2});
       }
+      if (path.contains('/notifications/') && path.endsWith('/unread/')) {
+        return _json({'ok': true, 'unread_count': 3});
+      }
       if (path.endsWith('/notifications/read-all/')) {
         return _json({'ok': true, 'unread_count': 0});
       }
@@ -167,7 +170,40 @@ void main() {
 
     await tester.tap(find.text('Excel download OTP'));
     await tester.pumpAndSettle();
+    expect(find.text('Notification'), findsOneWidget);
+    expect(find.text('Verification code'), findsOneWidget);
     expect(find.text('654321'), findsOneWidget);
     expect(find.text('Copy'), findsOneWidget);
+  });
+
+  testWidgets('long press offers mark as read', (tester) async {
+    final session = _session(
+      owner: true,
+      api: _client(
+        notifications: [
+          {
+            'id': 21,
+            'kind': 'sms',
+            'event': 'sms_sent',
+            'status': 'sent',
+            'title': 'SMS delivered: Test Member',
+            'detail': 'Birthday wish',
+            'surface': '',
+            'created_at': DateTime.now().toIso8601String(),
+            'read': false,
+            'otp_live': false,
+            'otp_code': '',
+          },
+        ],
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: NotificationsScreen(session: session)),
+    );
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('SMS delivered: Test Member'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mark as read'), findsOneWidget);
+    expect(find.text('Open'), findsOneWidget);
   });
 }

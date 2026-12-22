@@ -365,6 +365,19 @@ class OwnerNotificationTests(TestCase):
         owner_row.refresh_from_db()
         self.assertIsNotNone(owner_row.read_at)
 
+        unread = self.client.post(
+            reverse('mobile_api:notifications_mark_unread', kwargs={'pk': owner_row.pk}),
+            HTTP_AUTHORIZATION=f'Bearer {self._token(self.owner)}',
+        )
+        self.assertEqual(unread.status_code, 200)
+        owner_row.refresh_from_db()
+        self.assertIsNone(owner_row.read_at)
+        other_unread = self.client.post(
+            reverse('mobile_api:notifications_mark_unread', kwargs={'pk': owner_row.pk}),
+            HTTP_AUTHORIZATION=f'Bearer {self._token(self.developer)}',
+        )
+        self.assertEqual(other_unread.status_code, 404)
+
     def test_web_login_and_logout_write_event_log(self):
         mail.outbox.clear()
         login = self.client.post(

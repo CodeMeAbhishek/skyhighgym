@@ -123,6 +123,22 @@ def notifications_mark_read(request, pk):
 @csrf_exempt
 @require_POST
 @_notify_owner
+def notifications_mark_unread(request, pk):
+    row = OwnerNotification.objects.filter(pk=pk, recipient=request.user).first()
+    if row is None:
+        raise Http404()
+    if row.read_at is not None:
+        row.read_at = None
+        row.save(update_fields=['read_at'])
+    return JsonResponse({
+        'ok': True,
+        'unread_count': unread_badge_count(request.user),
+    })
+
+
+@csrf_exempt
+@require_POST
+@_notify_owner
 def notifications_read_all(request):
     OwnerNotification.objects.filter(
         recipient=request.user, read_at__isnull=True

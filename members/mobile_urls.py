@@ -27,4 +27,5 @@ urlpatterns = [
     path('notifications/unread-count/', mobile_notify_api.notifications_unread_count, name='notifications_unread_count'),
     path('notifications/read-all/', mobile_notify_api.notifications_read_all, name='notifications_read_all'),
     path('notifications/<int:pk>/read/', mobile_notify_api.notifications_mark_read, name='notifications_mark_read'),
+    path('notifications/<int:pk>/unread/', mobile_notify_api.notifications_mark_unread, name='notifications_mark_unread'),
 ]

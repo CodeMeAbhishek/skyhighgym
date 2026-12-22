@@ -123,6 +123,22 @@ class OwnerNotificationItem {
       otpCode: (json['otp_code'] as String?) ?? '',
     );
   }
+
+  OwnerNotificationItem copyWith({bool? read}) {
+    return OwnerNotificationItem(
+      id: id,
+      kind: kind,
+      event: event,
+      status: status,
+      title: title,
+      detail: detail,
+      surface: surface,
+      createdAt: createdAt,
+      read: read ?? this.read,
+      otpLive: otpLive,
+      otpCode: otpCode,
+    );
+  }
 }
 
 class OwnerNotificationPage {

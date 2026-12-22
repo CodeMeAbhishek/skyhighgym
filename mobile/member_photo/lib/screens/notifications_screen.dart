@@ -1,11 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../api_client.dart';
 import '../models.dart';
 import '../session.dart';
+import '../theme.dart';
+import 'notification_detail_screen.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key, required this.session});
@@ -115,65 +116,76 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Future<void> _openItem(OwnerNotificationItem item) async {
-    if (!item.read) {
-      try {
-        await widget.session.api.markNotificationRead(item.id);
-      } catch (_) {}
-    }
+    final updated = await Navigator.of(context).push<OwnerNotificationItem>(
+      MaterialPageRoute(
+        builder: (_) => NotificationDetailScreen(
+          session: widget.session,
+          item: item,
+        ),
+      ),
+    );
     if (!mounted) return;
-    await showModalBottomSheet<void>(
+    if (updated != null) {
+      setState(() {
+        _items = [
+          for (final row in _items)
+            if (row.id == updated.id) updated else row,
+        ];
+      });
+    }
+    await _load(reset: true);
+  }
+
+  Future<void> _toggleRead(OwnerNotificationItem item) async {
+    try {
+      if (item.read) {
+        await widget.session.api.markNotificationUnread(item.id);
+      } else {
+        await widget.session.api.markNotificationRead(item.id);
+      }
+      if (!mounted) return;
+      setState(() {
+        _items = [
+          for (final row in _items)
+            if (row.id == item.id) row.copyWith(read: !item.read) else row,
+        ];
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  Future<void> _onLongPress(OwnerNotificationItem item) async {
+    final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+        return SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(item.title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              Text(item.detail),
-              const SizedBox(height: 8),
-              Text(
-                '${item.status.toUpperCase()} · ${_formatTime(item.createdAt)}',
-                style: Theme.of(context).textTheme.bodySmall,
+              ListTile(
+                leading: Icon(item.read ? Icons.mark_email_unread_outlined : Icons.mark_email_read_outlined),
+                title: Text(item.read ? 'Mark as unread' : 'Mark as read'),
+                onTap: () => Navigator.of(context).pop('toggle'),
               ),
-              if (item.otpLive && item.otpCode.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Text('Verification code', style: Theme.of(context).textTheme.labelLarge),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Text(
-                      item.otpCode,
-                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 4,
-                          ),
-                    ),
-                    const Spacer(),
-                    TextButton.icon(
-                      onPressed: () async {
-                        await Clipboard.setData(ClipboardData(text: item.otpCode));
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Code copied')),
-                          );
-                        }
-                      },
-                      icon: const Icon(Icons.copy),
-                      label: const Text('Copy'),
-                    ),
-                  ],
-                ),
-              ],
+              ListTile(
+                leading: const Icon(Icons.open_in_new),
+                title: const Text('Open'),
+                onTap: () => Navigator.of(context).pop('open'),
+              ),
             ],
           ),
         );
       },
     );
-    if (mounted) _load(reset: true);
+    if (!mounted || action == null) return;
+    if (action == 'toggle') {
+      await _toggleRead(item);
+    } else if (action == 'open') {
+      await _openItem(item);
+    }
   }
 
   String _formatTime(String iso) {
@@ -200,12 +212,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final appBarFg = Theme.of(context).appBarTheme.foregroundColor ?? ShgColors.textLight;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Notifications'),
         actions: [
           TextButton(
             onPressed: _items.isEmpty ? null : _markAll,
+            style: TextButton.styleFrom(
+              foregroundColor: appBarFg,
+              disabledForegroundColor: appBarFg.withValues(alpha: 0.45),
+            ),
             child: const Text('Mark all read'),
           ),
         ],
@@ -292,11 +309,24 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Widget _chip(String label, {required bool selected, required VoidCallback onTap}) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final onAccent = Theme.of(context).colorScheme.onPrimary;
     return Padding(
       padding: const EdgeInsets.only(right: 8, bottom: 8),
       child: FilterChip(
-        label: Text(label),
+        label: Text(
+          label,
+          style: TextStyle(
+            color: selected ? onAccent : ShgColors.textDark,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+          ),
+        ),
         selected: selected,
+        showCheckmark: true,
+        checkmarkColor: onAccent,
+        selectedColor: accent,
+        backgroundColor: Colors.white,
+        side: BorderSide(color: selected ? accent : const Color(0xFF64748B)),
         onSelected: (_) => onTap(),
       ),
     );
@@ -390,6 +420,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         child: Icon(Icons.circle, size: 10, color: Theme.of(context).colorScheme.primary),
                       ),
                 onTap: () => _openItem(item),
+                onLongPress: () => _onLongPress(item),
               ),
             ],
           );
