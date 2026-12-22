@@ -5,7 +5,7 @@
 {% block body_class %} shg-print-doc{% endblock %}
 
 {% block extra_css %}
-<link href="{% static 'shg_invoice.css' %}?v=20261208d" rel="stylesheet">
+<link href="{% static 'shg_invoice.css' %}?v=20261222a" rel="stylesheet">
 <style>
     {# Named @page rules are unreliable in Chromium; emit the active size inline. #}
     {# Real paper margins (match .invoice-page screen padding) keep content off the printer's unprintable edge. #}
@@ -164,6 +164,12 @@
     {% if whatsapp_send_error %}
     <div class="invoice-toast-error">{{ whatsapp_send_error }}</div>
     {% endif %}
+    {% if sms_send_success %}
+    <div class="invoice-toast-success">Invoice SMS sent to {{ sms_send_success }}</div>
+    {% endif %}
+    {% if sms_send_error %}
+    <div class="invoice-toast-error">{{ sms_send_error }}</div>
+    {% endif %}
 
     <div class="invoice-actions no-print">
         <a href="{% url 'members:member_profile_section' member.pk 'payments' %}" class="action-button print" style="background:#6c757d;">
@@ -174,10 +180,21 @@
         </button>
         {% if member_email %}
             <button type="button" class="action-button" id="openSendInvoiceConfirm">
-                Send Invoice
+                Email Invoice
             </button>
         {% else %}
-            <button type="button" class="action-button" disabled title="Member has no email on file">Send Invoice</button>
+            <button type="button" class="action-button" disabled title="Member has no email on file">Email Invoice</button>
+        {% endif %}
+        {% if invoice_sms_kind and not is_refund %}
+            {% if member_phone %}
+            <button type="button" class="action-button sms" id="openSendSmsConfirm">
+                SMS Invoice
+            </button>
+            {% else %}
+            <button type="button" class="action-button sms" disabled title="Member has no phone on file">
+                SMS Invoice
+            </button>
+            {% endif %}
         {% endif %}
         {% if whatsapp_api_ready and member_phone and not is_refund %}
             <button type="button" class="action-button whatsapp" id="openSendWhatsAppConfirm">
@@ -211,9 +228,9 @@
     {% if member_email %}
     <div class="confirm-overlay" id="sendInvoiceOverlay" role="dialog" aria-modal="true" aria-labelledby="sendInvoiceTitle">
         <div class="confirm-dialog">
-            <div class="confirm-dialog-header" id="sendInvoiceTitle">Send Invoice</div>
+            <div class="confirm-dialog-header" id="sendInvoiceTitle">Email Invoice</div>
             <div class="confirm-dialog-body">
-                Send this invoice PDF to <strong>{{ member_email }}</strong> from the gym email account?
+                Email this invoice PDF to <strong>{{ member_email }}</strong> from the gym email account?
             </div>
             <div class="confirm-dialog-actions">
                 <button type="button" class="confirm-btn cancel" id="cancelSendInvoice"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
@@ -221,9 +238,37 @@
                    class="confirm-btn send"
                    id="confirmSendInvoice"
                    style="text-decoration:none; display:inline-block;">
-                    <i class="fas fa-paper-plane" aria-hidden="true"></i> Send Invoice
+                    <i class="fas fa-envelope" aria-hidden="true"></i> Email Invoice
                 </a>
             </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if invoice_sms_kind and member_phone and not is_refund %}
+    <div class="confirm-overlay" id="sendSmsOverlay" role="dialog" aria-modal="true" aria-labelledby="sendSmsTitle">
+        <div class="confirm-dialog">
+            <div class="confirm-dialog-header" id="sendSmsTitle">SMS Invoice</div>
+            <div class="confirm-dialog-body">
+                {% if invoice_sms_already_sent %}
+                This invoice SMS was already sent{% if invoice_sms_already_sent_at %} on <strong>{{ invoice_sms_already_sent_at }}</strong>{% endif %}.
+                Send it again to <strong>{{ member_phone }}</strong> with the invoice link?
+                {% else %}
+                Send the payment SMS with this invoice link to <strong>{{ member_phone }}</strong>?
+                {% endif %}
+            </div>
+            <form method="post" action="{% url 'members:send_invoice_sms' member.pk payment.pk %}" id="smsInvoiceForm" class="confirm-dialog-actions">
+                {% csrf_token %}
+                <input type="hidden" name="balance" value="{{ balance_mode|default:'issued' }}">
+                {% if invoice_sms_already_sent %}
+                <input type="hidden" name="confirm_resend" value="1">
+                {% endif %}
+                <button type="button" class="confirm-btn cancel" id="cancelSendSms"><i class="fas fa-times" aria-hidden="true"></i> Cancel</button>
+                <button type="submit" class="confirm-btn send" id="confirmSendSms">
+                    <i class="fas fa-sms" aria-hidden="true"></i>
+                    {% if invoice_sms_already_sent %}Send again{% else %}SMS Invoice{% endif %}
+                </button>
+            </form>
         </div>
     </div>
     {% endif %}
@@ -418,6 +463,36 @@
                 openBtn.disabled = true;
             });
         }
+    })();
+    {% endif %}
+
+    {% if invoice_sms_kind and member_phone and not is_refund %}
+    (function () {
+        var overlay = document.getElementById('sendSmsOverlay');
+        var openBtn = document.getElementById('openSendSmsConfirm');
+        var cancelBtn = document.getElementById('cancelSendSms');
+        var form = document.getElementById('smsInvoiceForm');
+        var sendBtn = document.getElementById('confirmSendSms');
+        if (!overlay || !openBtn || !form) return;
+        var sending = false;
+        function openDialog() { if (!sending) overlay.classList.add('is-open'); }
+        function closeDialog() { if (!sending) overlay.classList.remove('is-open'); }
+        openBtn.addEventListener('click', openDialog);
+        if (cancelBtn) cancelBtn.addEventListener('click', closeDialog);
+        overlay.addEventListener('click', function (e) { if (e.target === overlay) closeDialog(); });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDialog(); });
+        form.addEventListener('submit', function () {
+            if (sending) return false;
+            sending = true;
+            if (sendBtn) {
+                sendBtn.classList.add('is-loading');
+                sendBtn.setAttribute('aria-busy', 'true');
+                sendBtn.disabled = true;
+                sendBtn.innerHTML = '<span class="btn-spinner" aria-hidden="true"><\/span>Sending...';
+            }
+            if (cancelBtn) cancelBtn.disabled = true;
+            openBtn.disabled = true;
+        });
     })();
     {% endif %}
 

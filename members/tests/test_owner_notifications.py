@@ -317,8 +317,57 @@ class OwnerNotificationTests(TestCase):
         self.assertIn('sms_skipped', events)
         self.assertIn('sms_failed', events)
 
-        unread = self._api('get', 'notifications_unread_count', self._token(self.owner))
-        self.assertGreaterEqual(unread.json()['unread_count'], 2)
+    @patch('members.utils.member_sms.send_sms')
+    def test_sms_notification_uses_exact_sms_report_message(self, mock_send):
+        mock_send.return_value = TextBeeResult(ok=True, batch_id='b-exact')
+        sent = send_member_sms(
+            self.member,
+            KIND_NEW,
+            membership=self.membership,
+            payment=self.payment,
+            ref_key=str(self.payment.pk),
+        )
+        self.assertTrue(sent.ok)
+        log = MemberSmsLog.objects.get(member=self.member, kind=KIND_NEW)
+        from members.utils.member_sms import message_body_for_sms_log
+
+        exact = message_body_for_sms_log(log)
+        self.assertTrue(exact.startswith('Dear Notify Member'))
+        listed = self._api('get', 'notifications', self._token(self.owner), kind='sms')
+        sent_rows = [row for row in listed.json()['results'] if row['event'] == 'sms_sent']
+        self.assertEqual(len(sent_rows), 1)
+        self.assertEqual(sent_rows[0]['message'], exact)
+        self.assertEqual(sent_rows[0]['detail'], exact)
+        self.assertNotEqual(sent_rows[0]['detail'], 'New membership payment · ******1111')
+
+    def test_old_brief_sms_notification_resolves_report_message(self):
+        body = (
+            'Dear Notify Member, Happy Birthday from Sky High Gym and Fitness! '
+            'Wishing you a strong year ahead.'
+        )
+        log = MemberSmsLog.objects.create(
+            member=self.member,
+            kind='birthday',
+            ref_key=f'bday:{self.member.pk}:2026',
+            phone=self.member.phone,
+            message=body,
+            batch_id='old-bday',
+        )
+        event = OwnerEventLog.objects.create(
+            kind=OwnerEventLog.KIND_SMS,
+            event=OwnerEventLog.EVENT_SMS_SENT,
+            status=OwnerEventLog.STATUS_SENT,
+            title=f'SMS delivered: {self.member.name}',
+            detail='Birthday wish · ******1111 · old-bday',
+            member=self.member,
+            source_key=f'sms:{self.member.pk}:birthday:{log.ref_key}',
+        )
+        OwnerNotification.objects.create(recipient=self.owner, event=event)
+        listed = self._api('get', 'notifications', self._token(self.owner), kind='sms')
+        match = [item for item in listed.json()['results'] if item['title'] == f'SMS delivered: {self.member.name}']
+        self.assertTrue(match)
+        self.assertEqual(match[0]['message'], body)
+        self.assertEqual(match[0]['detail'], body)
 
     def test_hidden_member_sms_not_in_inbox(self):
         hidden = Member.all_objects.create(

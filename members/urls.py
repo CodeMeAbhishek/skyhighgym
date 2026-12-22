@@ -41,6 +41,7 @@ from .views import (
     activity_log_view,
     generate_invoice,
     send_invoice_email,
+    send_invoice_sms,
     send_invoice_whatsapp,
     request_otp_for_excel_download,
     verify_otp_and_download_excel,
@@ -270,6 +271,11 @@ urlpatterns = [
     path('<int:pk>/payment/<int:payment_pk>/refund/', add_refund, name='add_refund'),
     path('<int:pk>/payment/<int:payment_pk>/invoice/', generate_invoice, name='generate_invoice'),
     path('<int:pk>/payment/<int:payment_pk>/invoice/send-email/', send_invoice_email, name='send_invoice_email'),
+    path(
+        '<int:pk>/payment/<int:payment_pk>/invoice/send-sms/',
+        send_invoice_sms,
+        name='send_invoice_sms',
+    ),
     path(
         '<int:pk>/payment/<int:payment_pk>/invoice/send-whatsapp/',
         send_invoice_whatsapp,

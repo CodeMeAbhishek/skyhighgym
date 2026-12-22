@@ -36,6 +36,7 @@ Templates: `_TEMPLATES` in `member_sms.py`. Payment SMS append a public invoice 
 - Payment SMS carry amount, plan, duration, start and end dates, then `Invoice: https://invoice.skyhighgym.fitness/i/<token>/` so the member can open the invoice and download the PDF without logging in. From 2026-12-12 a new end date is one day before the same date next period (see `docs/MEMBERSHIP_END_DATE.md`); SMS shows the stored end date.
 - Due reminders key on the old membership's `end_date`, so a member who already renewed can still get them ("Ignore if done").
 - Attendance follow-up SMS follows Allow SMS. The Need follow-up button is shown only with Access Control Attendance Send SMS. Owners have that permission. If a reminder was already delivered, the button asks before sending again.
+- Invoice page: **Email Invoice** sends the PDF by email. **SMS Invoice** sends the matching payment SMS with the 7-day invoice link. Same Access Control invoice permission as viewing the bill. If that payment SMS already went out, staff confirm before a resend. Allow SMS still applies.
 - No SMS for add-on days, freeze, transfer, or the expiry day itself.
 - Each SMS is sent once (`MemberSmsLog` dedupe on member + kind + `ref_key`).
 - Gate off = `skipped`, never sent later.

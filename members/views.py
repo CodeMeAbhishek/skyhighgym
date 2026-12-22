@@ -6436,8 +6436,20 @@ def generate_invoice(request, pk, payment_pk):
     invoice_data['email_send_error'] = request.session.pop('invoice_email_error', None)
     invoice_data['whatsapp_send_success'] = request.session.pop('invoice_whatsapp_sent', None)
     invoice_data['whatsapp_send_error'] = request.session.pop('invoice_whatsapp_error', None)
+    invoice_data['sms_send_success'] = request.session.pop('invoice_sms_sent', None)
+    invoice_data['sms_send_error'] = request.session.pop('invoice_sms_error', None)
     invoice_data['whatsapp_api_ready'] = whatsapp_api_ready()
     invoice_data['member_phone'] = member.phone or ''
+    from members.utils.invoice_sms import invoice_sms_kind_for_payment, latest_invoice_sms
+
+    invoice_data['invoice_sms_kind'] = invoice_sms_kind_for_payment(payment)
+    prior_sms = latest_invoice_sms(member, payment) if invoice_data['invoice_sms_kind'] else None
+    invoice_data['invoice_sms_already_sent'] = prior_sms is not None
+    invoice_data['invoice_sms_already_sent_at'] = (
+        timezone.localtime(prior_sms.sent_at).strftime('%d-%m-%Y %H:%M')
+        if prior_sms is not None and prior_sms.sent_at
+        else ''
+    )
     invoice_data['invoice_is_renewal'] = (
         False if payment.refers_to_id else is_renewal_invoice(member, payment)
     )
@@ -6716,6 +6728,116 @@ def send_invoice_whatsapp(request, pk, payment_pk):
             'Could not send the WhatsApp invoice. Please try again.'
         )
 
+    return redirect(redirect_to)
+
+
+@login_required
+@require_POST
+def send_invoice_sms(request, pk, payment_pk):
+    """Send the payment SMS for this invoice, with the public invoice link."""
+    if not has_model_permission(request.user, 'PaymentHistory', 'invoice'):
+        raise PermissionDenied('You do not have permission to send invoices.')
+
+    from members.utils.invoice_sms import (
+        invoice_sms_kind_for_payment,
+        send_invoice_payment_sms,
+    )
+    from members.utils.member_notify import _record_notify
+    from members.models import MemberNotifyLog
+
+    payment = get_object_or_404(
+        PaymentHistory.objects.select_related('member', 'period', 'period__package'),
+        pk=payment_pk,
+        member_id=pk,
+    )
+    member = payment.member
+    redirect_to = reverse('members:generate_invoice', args=[pk, payment_pk])
+    if _invoice_balance_mode(request) == 'current':
+        redirect_to += '?balance=current'
+
+    kind = invoice_sms_kind_for_payment(payment)
+    if not kind:
+        request.session['invoice_sms_error'] = (
+            'SMS invoice is for membership payments only, not refunds or fee receipts.'
+        )
+        return redirect(redirect_to)
+
+    if not (member.phone or '').strip():
+        request.session['invoice_sms_error'] = 'Member has no phone number on file.'
+        return redirect(redirect_to)
+
+    resend = (request.POST.get('confirm_resend') or '') == '1'
+    result = send_invoice_payment_sms(member, payment, resend=resend)
+    if result.ok:
+        _record_notify(
+            member=member,
+            channel=MemberNotifyLog.CHANNEL_SMS,
+            kind=kind,
+            status=MemberNotifyLog.STATUS_SENT,
+            ref_key=str(payment.pk),
+            recipient=member.phone or '',
+            detail=getattr(result, 'batch_id', '') or 'desk_invoice_sms',
+            payment_id=payment.pk,
+            membership_id=payment.period_id,
+        )
+        log_activity(
+            user=request.user,
+            action='Invoice SMS',
+            description=(
+                f'Sent invoice SMS for payment #{payment.pk} to '
+                f'{member.name} ({member.phone})'
+            ),
+            request=request,
+        )
+        request.session['invoice_sms_sent'] = member.phone
+        request.session.pop('invoice_sms_error', None)
+        return redirect(redirect_to)
+
+    reason = result.reason or 'send_failed'
+    if result.skipped or reason in {
+        'sms_gate_off',
+        'no_phone',
+        'not_on_allowlist',
+        'textbee_unconfigured',
+        'already_sent',
+        'unsupported',
+        'empty_body',
+    }:
+        _record_notify(
+            member=member,
+            channel=MemberNotifyLog.CHANNEL_SMS,
+            kind=kind,
+            status=MemberNotifyLog.STATUS_SKIPPED,
+            ref_key=str(payment.pk),
+            recipient=member.phone or '',
+            detail=reason,
+            payment_id=payment.pk,
+            membership_id=payment.period_id,
+        )
+    else:
+        _record_notify(
+            member=member,
+            channel=MemberNotifyLog.CHANNEL_SMS,
+            kind=kind,
+            status=MemberNotifyLog.STATUS_FAILED,
+            ref_key=str(payment.pk),
+            recipient=member.phone or '',
+            detail=reason,
+            payment_id=payment.pk,
+            membership_id=payment.period_id,
+        )
+
+    friendly = {
+        'sms_gate_off': 'SMS is turned off in Configuration, so this invoice SMS was not sent.',
+        'no_phone': 'Member has no phone number on file.',
+        'not_on_allowlist': 'SMS is not live for this number yet, so the invoice SMS was not sent.',
+        'textbee_unconfigured': 'The SMS gateway is not set up, so the invoice SMS was not sent.',
+        'already_sent': 'This invoice SMS was already sent. Confirm if you want to send it again.',
+        'unsupported': 'SMS invoice is for membership payments only, not refunds or fee receipts.',
+        'empty_body': 'Could not build the invoice SMS. Please try again.',
+    }.get(reason, 'Could not send the invoice SMS. Please try again.')
+    request.session['invoice_sms_error'] = friendly
+    request.session.pop('invoice_sms_sent', None)
     return redirect(redirect_to)
 
 

@@ -115,10 +115,13 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
             const SizedBox(height: 16),
             Text(_formatTime(_item.createdAt), style: theme.textTheme.bodyMedium),
             const SizedBox(height: 20),
-            Text('Details', style: theme.textTheme.titleSmall),
+            Text(
+              _item.kind == 'sms' ? 'Message' : 'Details',
+              style: theme.textTheme.titleSmall,
+            ),
             const SizedBox(height: 8),
             SelectableText(
-              _item.detail.isNotEmpty ? _item.detail : 'No extra detail.',
+              _smsOrDetailText(),
               style: theme.textTheme.bodyLarge,
             ),
             if (_item.otpLive && _item.otpCode.isNotEmpty) ...[
@@ -154,6 +157,14 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
         ),
       ),
     );
+  }
+
+  String _smsOrDetailText() {
+    if (_item.kind == 'sms' && _item.message.trim().isNotEmpty) {
+      return _item.message;
+    }
+    if (_item.detail.trim().isNotEmpty) return _item.detail;
+    return 'No extra detail.';
   }
 
   Widget _metaChip(String label) {

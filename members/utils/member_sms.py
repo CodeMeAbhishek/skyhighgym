@@ -87,6 +87,7 @@ class MemberSmsResult:
     skipped: bool = False
     reason: str = ''
     batch_id: str = ''
+    message: str = ''
 
 
 def _digits(phone: str) -> str:
@@ -314,6 +315,28 @@ def message_body_for_sms_log(log, *, persist: bool = False) -> str:
     return body
 
 
+def intended_sms_body(member, kind: str, ref_key: str = '') -> str:
+    """Exact SMS text from the same SSOT as SMS Report (`message_body_for_sms_log`)."""
+    from members.models import MemberSmsLog
+
+    key = (ref_key or '').strip()
+    log = None
+    if member is not None and getattr(member, 'pk', None) and key:
+        log = (
+            MemberSmsLog.objects.filter(member_id=member.pk, kind=kind, ref_key=key)
+            .select_related('member')
+            .first()
+        )
+    if log is None:
+        log = MemberSmsLog(
+            member=member,
+            kind=kind,
+            ref_key=key,
+            message='',
+        )
+    return message_body_for_sms_log(log, persist=False)
+
+
 def send_member_sms(
     member,
     kind: str,
@@ -359,18 +382,25 @@ def _send_member_sms_attempt(
     from members.utils.notify_gates import member_sms_allowed_for_kind
 
     try:
+        key = (ref_key or '').strip() or f'{kind}:{getattr(member, "pk", "")}'
+        preview = intended_sms_body(member, kind, key)
+
         if not member_sms_allowed_for_kind(kind):
-            return MemberSmsResult(ok=False, skipped=True, reason='sms_gate_off')
+            return MemberSmsResult(ok=False, skipped=True, reason='sms_gate_off', message=preview)
 
         if not textbee_configured():
-            return MemberSmsResult(ok=False, skipped=True, reason='textbee_unconfigured')
+            return MemberSmsResult(
+                ok=False, skipped=True, reason='textbee_unconfigured', message=preview
+            )
 
         phone = (getattr(member, 'phone', None) or '').strip()
         if not phone:
-            return MemberSmsResult(ok=False, skipped=True, reason='no_phone')
+            return MemberSmsResult(ok=False, skipped=True, reason='no_phone', message=preview)
 
         if not phone_allowed_for_sms(phone):
-            return MemberSmsResult(ok=False, skipped=True, reason='not_on_allowlist')
+            return MemberSmsResult(
+                ok=False, skipped=True, reason='not_on_allowlist', message=preview
+            )
 
         if context is not None:
             ctx = dict(context)
@@ -396,11 +426,13 @@ def _send_member_sms_attempt(
             )
         body = render_member_sms(kind, ctx)
         if not body:
-            return MemberSmsResult(ok=False, skipped=True, reason='empty_body')
+            return MemberSmsResult(ok=False, skipped=True, reason='empty_body', message=preview)
 
-        key = (ref_key or '').strip() or f'{kind}:{getattr(member, "pk", "")}'
         if MemberSmsLog.objects.filter(member_id=member.pk, kind=kind, ref_key=key).exists():
-            return MemberSmsResult(ok=False, skipped=True, reason='already_sent')
+            stored = intended_sms_body(member, kind, key) or body
+            return MemberSmsResult(
+                ok=False, skipped=True, reason='already_sent', message=stored
+            )
 
         result = send_sms(phone, body)
         if not result.ok:
@@ -410,7 +442,12 @@ def _send_member_sms_attempt(
                 kind,
                 result.message,
             )
-            return MemberSmsResult(ok=False, skipped=False, reason=result.message or 'send_failed')
+            return MemberSmsResult(
+                ok=False,
+                skipped=False,
+                reason=result.message or 'send_failed',
+                message=body,
+            )
 
         try:
             MemberSmsLog.objects.create(
@@ -422,9 +459,12 @@ def _send_member_sms_attempt(
                 batch_id=result.batch_id or '',
             )
         except IntegrityError:
-            return MemberSmsResult(ok=False, skipped=True, reason='already_sent')
+            stored = intended_sms_body(member, kind, key) or body
+            return MemberSmsResult(
+                ok=False, skipped=True, reason='already_sent', message=stored
+            )
 
-        return MemberSmsResult(ok=True, batch_id=result.batch_id or '')
+        return MemberSmsResult(ok=True, batch_id=result.batch_id or '', message=body)
     except Exception as exc:
         logger.exception('Member SMS unexpected error kind=%s: %s', kind, exc)
         return MemberSmsResult(ok=False, skipped=False, reason=str(exc)[:200])

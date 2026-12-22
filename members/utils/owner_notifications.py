@@ -271,6 +271,63 @@ def _mask_phone(phone: str) -> str:
     return phone or ''
 
 
+def _sms_body_from_result(member, kind: str, result, ref_key: str = '') -> str:
+    body = (getattr(result, 'message', None) or '').strip()
+    if body:
+        return body
+    try:
+        from members.utils.member_sms import intended_sms_body
+
+        return (intended_sms_body(member, kind, ref_key) or '').strip()
+    except Exception:
+        logger.exception('Failed to resolve SMS body for owner log')
+        return ''
+
+
+def parse_sms_source_key(source_key: str) -> tuple[str, str, str] | None:
+    raw = (source_key or '').strip()
+    if not raw.startswith('sms:'):
+        return None
+    parts = raw[4:].split(':', 2)
+    if len(parts) < 3:
+        return None
+    return parts[0], parts[1], parts[2]
+
+
+def sms_report_message_for_event(event) -> str:
+    """Exact SMS Report body for an owner SMS event."""
+    from members.models import MemberSmsLog, OwnerEventLog
+    from members.utils.member_sms import intended_sms_body, message_body_for_sms_log
+
+    if getattr(event, 'kind', '') != OwnerEventLog.KIND_SMS:
+        return ''
+    parsed = parse_sms_source_key(getattr(event, 'source_key', '') or '')
+    member = getattr(event, 'member', None)
+    kind = ''
+    ref_key = ''
+    if parsed:
+        _member_id, kind, ref_key = parsed
+    if member is not None and kind and ref_key:
+        log = (
+            MemberSmsLog.objects.filter(member_id=member.pk, kind=kind, ref_key=ref_key)
+            .select_related('member')
+            .first()
+        )
+        if log is not None:
+            return (message_body_for_sms_log(log, persist=True) or '').strip()
+        return (intended_sms_body(member, kind, ref_key) or '').strip()
+
+    stored = (getattr(event, 'detail', None) or '').strip()
+    if stored.startswith('Dear '):
+        return stored
+    if member is not None:
+        label_to_kind = {label: key for key, label in SMS_KIND_LABELS.items()}
+        for label, mapped in label_to_kind.items():
+            if stored.startswith(label):
+                return (intended_sms_body(member, mapped, '') or '').strip()
+    return ''
+
+
 def record_sms_outcome(member, kind: str, result, *, ref_key: str = '') -> None:
     """Log every SMS attempt and fan it out unless the member is hidden."""
     from members.models import OwnerEventLog
@@ -281,23 +338,26 @@ def record_sms_outcome(member, kind: str, result, *, ref_key: str = '') -> None:
     name = (getattr(member, 'name', None) or '').strip() or 'Member'
     label = SMS_KIND_LABELS.get(kind, kind)
     phone = _mask_phone(getattr(member, 'phone', '') or '')
+    body = _sms_body_from_result(member, kind, result, ref_key)
     if getattr(result, 'ok', False):
         event = OwnerEventLog.EVENT_SMS_SENT
         status = OwnerEventLog.STATUS_SENT
         title = f'SMS delivered: {name}'
-        detail = f'{label} · {phone}'
-        if getattr(result, 'batch_id', ''):
+        detail = body or f'{label} · {phone}'
+        if not body and getattr(result, 'batch_id', ''):
             detail = f'{detail} · {result.batch_id}'
     elif getattr(result, 'skipped', False):
         event = OwnerEventLog.EVENT_SMS_SKIPPED
         status = OwnerEventLog.STATUS_SKIPPED
         title = f'SMS skipped: {name}'
-        detail = f'{label} · {getattr(result, "reason", "") or "skipped"} · {phone}'
+        reason = f'{label} · {getattr(result, "reason", "") or "skipped"} · {phone}'
+        detail = f'{reason}\n\n{body}' if body else reason
     else:
         event = OwnerEventLog.EVENT_SMS_FAILED
         status = OwnerEventLog.STATUS_FAILED
         title = f'SMS failed: {name}'
-        detail = f'{label} · {getattr(result, "reason", "") or "failed"} · {phone}'
+        reason = f'{label} · {getattr(result, "reason", "") or "failed"} · {phone}'
+        detail = f'{reason}\n\n{body}' if body else reason
 
     source_key = ''
     if event == OwnerEventLog.EVENT_SMS_SENT:
@@ -318,13 +378,25 @@ def record_sms_outcome(member, kind: str, result, *, ref_key: str = '') -> None:
 def serialize_notification(row) -> dict[str, Any]:
     event = row.event
     live = event.otp_is_live()
+    detail = event.detail
+    message = ''
+    from members.models import OwnerEventLog
+
+    if event.kind == OwnerEventLog.KIND_SMS:
+        message = sms_report_message_for_event(event)
+        if message:
+            if event.event == OwnerEventLog.EVENT_SMS_SENT:
+                detail = message
+            elif message not in (detail or ''):
+                detail = f'{detail}\n\n{message}'.strip() if detail else message
     payload = {
         'id': row.pk,
         'kind': event.kind,
         'event': event.event,
         'status': event.status,
         'title': event.title,
-        'detail': event.detail,
+        'detail': detail,
+        'message': message,
         'surface': event.surface,
         'created_at': timezone.localtime(event.created_at).isoformat(),
         'read': row.read_at is not None,

@@ -70,7 +70,8 @@ def notifications_list(request):
             | Q(event__detail__icontains=q)
             | Q(event__event__icontains=q)
             | Q(event__actor__username__icontains=q)
-        )
+            | Q(event__member__sms_logs__message__icontains=q)
+        ).distinct()
 
     try:
         page = max(int(request.GET.get('page') or 1), 1)

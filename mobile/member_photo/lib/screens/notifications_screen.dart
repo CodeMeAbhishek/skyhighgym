@@ -407,7 +407,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   [
                     if (!item.read) 'Unread',
                     item.status,
-                    item.detail,
+                    if (item.kind == 'sms' && item.message.trim().isNotEmpty)
+                      item.message
+                    else
+                      item.detail,
                     _formatTime(item.createdAt),
                   ].where((part) => part.trim().isNotEmpty).join(' · '),
                   maxLines: 3,

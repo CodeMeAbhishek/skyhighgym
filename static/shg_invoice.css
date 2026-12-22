@@ -457,6 +457,10 @@
     background: #25d366;
 }
 
+.invoice-actions .action-button.sms {
+    background: #0f766e;
+}
+
 .invoice-actions .action-button:disabled {
     opacity: 0.5;
     cursor: not-allowed;

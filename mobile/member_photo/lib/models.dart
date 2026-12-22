@@ -88,6 +88,7 @@ class OwnerNotificationItem {
   final String status;
   final String title;
   final String detail;
+  final String message;
   final String surface;
   final String createdAt;
   final bool read;
@@ -101,6 +102,7 @@ class OwnerNotificationItem {
     required this.status,
     required this.title,
     required this.detail,
+    required this.message,
     required this.surface,
     required this.createdAt,
     required this.read,
@@ -116,6 +118,7 @@ class OwnerNotificationItem {
       status: (json['status'] as String?) ?? '',
       title: (json['title'] as String?) ?? '',
       detail: (json['detail'] as String?) ?? '',
+      message: (json['message'] as String?) ?? '',
       surface: (json['surface'] as String?) ?? '',
       createdAt: (json['created_at'] as String?) ?? '',
       read: json['read'] == true,
@@ -132,6 +135,7 @@ class OwnerNotificationItem {
       status: status,
       title: title,
       detail: detail,
+      message: message,
       surface: surface,
       createdAt: createdAt,
       read: read ?? this.read,
