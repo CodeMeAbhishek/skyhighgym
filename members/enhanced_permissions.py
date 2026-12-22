@@ -106,14 +106,9 @@ def has_model_permission(user, model, action):
         perm_cache[cache_key] = value
         return value
 
-    # Gym Admin superusers keep full access. Developer accounts always use Access Levels.
+    # Superusers keep full access: gym owners and the developer admin login.
     if user.is_superuser:
-        try:
-            from gym_manager.brand import is_developer_account
-            if not is_developer_account(user):
-                return _store(True)
-        except Exception:
-            return _store(True)
+        return _store(True)
 
     # Get user roles (list, request-cached)
     user_roles = get_user_roles(user)
@@ -212,14 +207,9 @@ def has_field_permission(user, model, field, action):
     if not user.is_authenticated:
         return False
 
-    # Gym Admin superusers keep full access. Developer accounts use Access Levels.
+    # Superusers keep full access: gym owners and the developer admin login.
     if user.is_superuser:
-        try:
-            from gym_manager.brand import is_developer_account
-            if not is_developer_account(user):
-                return True
-        except Exception:
-            return True
+        return True
     
     # Get model name
     if isinstance(model, type) and issubclass(model, models.Model):
@@ -262,14 +252,9 @@ def has_data_permission(user, obj, action):
     if not user.is_authenticated:
         return False
 
-    # Gym Admin superusers keep full access. Developer accounts use Access Levels.
+    # Superusers keep full access: gym owners and the developer admin login.
     if user.is_superuser:
-        try:
-            from gym_manager.brand import is_developer_account
-            if not is_developer_account(user):
-                return True
-        except Exception:
-            return True
+        return True
     
     # Check basic model permission first
     if not has_model_permission(user, obj.__class__, action):
@@ -318,20 +303,12 @@ def get_user_permissions(user):
     if not user.is_authenticated:
         return {}
 
-    # Gym Admin superusers keep full access. Developer accounts report role permissions.
+    # Superusers keep full access: gym owners and the developer admin login.
     if user.is_superuser:
-        try:
-            from gym_manager.brand import is_developer_account
-            if not is_developer_account(user):
-                return {
-                    'is_superuser': True,
-                    'permissions': {}
-                }
-        except Exception:
-            return {
-                'is_superuser': True,
-                'permissions': {}
-            }
+        return {
+            'is_superuser': True,
+            'permissions': {}
+        }
     
     user_roles = get_user_roles(user)
     permissions = {}
@@ -1375,7 +1352,8 @@ def ensure_default_roles(*, assign_users: bool = True) -> dict:
     from gym_manager.brand import is_developer_account
     from members.models import Employee
 
-    # Assign Access Levels to all active users (including developers — no permission bypass)
+    # Assign Access Levels to all active users.
+    # Developer superuser access comes from the superuser bypass; MACWINSTAFF stays Staff.
     for user in User.objects.filter(is_active=True):
         try:
             profile = getattr(user, 'profile', None)

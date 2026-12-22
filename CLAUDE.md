@@ -103,9 +103,9 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 - **Ankita Pathak** — `skyhigh.gymfitness@gmail.com`, is_superuser=True, Employee pk=19
 - Both appear on Staff page; no Delete or Deactivate buttons (protected)
 
-## Developer accounts (as of 2026-12-01)
-- **macwinadmin** — `macwinproductions@gmail.com`, is_superuser=True
-- **macwinstaff** — `alphapeakmode@gmail.com`, is_staff=True
+## Developer accounts (as of 2026-12-01; owner-access update 2026-12-22)
+- **macwinadmin** — `macwinproductions@gmail.com`, is_superuser=True. Same permission access as a gym owner, including owner screens and the Need follow-up SMS button.
+- **macwinstaff** — `alphapeakmode@gmail.com`, is_staff=True. Stays on Staff permissions so desk screens can still be tested.
 - Not shown as Employee records; skip all notification emails/OTPs
 - `is_developer_account()` in `gym_manager/brand.py` identifies them
 

@@ -11,7 +11,13 @@ from django.utils import timezone
 
 from members.enhanced_permissions import (
     assign_role_to_user,
+    create_default_roles,
     ensure_attendance_followup_sms_permissions,
+    ensure_permission_matrices,
+    get_user_permissions,
+    has_data_permission,
+    has_field_permission,
+    has_model_permission,
     seed_job_role_roles,
 )
 from members.models import (
@@ -340,3 +346,103 @@ class AttendanceFollowupSmsTests(TestCase):
         self.assertEqual(first['sent'], 0)
         self.assertEqual(second['sent'], 0)
         mock_send.assert_not_called()
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class DeveloperOwnerAccessTests(TestCase):
+    """Developer superuser matches gym-owner access; staff developer stays Staff."""
+
+    def setUp(self):
+        create_default_roles()
+        ensure_permission_matrices()
+        seed_job_role_roles()
+        ensure_attendance_followup_sms_permissions()
+        self.today = timezone.localdate()
+        self.profile = GymProfileSettings.load()
+        self.profile.attendance_followup_days = 7
+        self.profile.save(update_fields=['attendance_followup_days', 'updated_at'])
+        self.pkg = MembershipPackage.objects.create(
+            name='Dev FU Pkg',
+            duration_value=1,
+            duration_unit=MembershipPackage.UNIT_MONTHS,
+            base_rate=Decimal('1000'),
+            rack_rate=Decimal('1000'),
+            is_active=True,
+        )
+        self.member = Member.objects.create(
+            name='Quiet Member', phone='+919900001111', reg_no='DEVFU1',
+        )
+        MemberMembership.objects.create(
+            member=self.member,
+            package=self.pkg,
+            plan='Monthly',
+            membership_type='Gym',
+            start_date=self.today - timedelta(days=60),
+            end_date=self.today + timedelta(days=30),
+            status=MemberMembership.STATUS_ACTIVE,
+        )
+        self._deny_admin_followup_sms()
+        self._deny_staff_followup_sms()
+
+    def _deny_admin_followup_sms(self):
+        role = Role.objects.get(name='Admin')
+        perms = dict(role.permissions or {})
+        perms.pop('AttendanceRecord', None)
+        role.permissions = perms
+        role.save(update_fields=['permissions'])
+
+    def _deny_staff_followup_sms(self):
+        role = Role.objects.get(name='Staff')
+        perms = dict(role.permissions or {})
+        att = dict(perms.get('AttendanceRecord') or {})
+        att.update({
+            'view': True, 'add': True, 'change': True, 'delete': False, 'send_sms': False,
+        })
+        perms['AttendanceRecord'] = att
+        role.permissions = perms
+        role.save(update_fields=['permissions'])
+
+    def _login(self, user):
+        client = Client()
+        client.force_login(user)
+        return client
+
+    def test_developer_superuser_matches_owner_permissions(self):
+        developer = User.objects.create_superuser(
+            'macwinadmin', 'macwinproductions@gmail.com', 'pass'
+        )
+        assign_role_to_user(developer, 'Admin')
+        self.assertTrue(has_model_permission(developer, 'AttendanceRecord', 'send_sms'))
+        self.assertTrue(has_model_permission(developer, 'Employee', 'delete'))
+        self.assertTrue(has_field_permission(developer, 'Member', 'phone', 'edit'))
+        self.assertTrue(has_data_permission(developer, self.member, 'change'))
+        packed = get_user_permissions(developer)
+        self.assertTrue(packed['is_superuser'])
+
+        owner = User.objects.create_superuser(
+            'fu_owner_bypass', 'fu_owner_bypass@example.com', 'pass'
+        )
+        self.assertTrue(has_model_permission(owner, 'AttendanceRecord', 'send_sms'))
+        self.assertTrue(get_user_permissions(owner)['is_superuser'])
+
+        page = self._login(developer).get(reverse('members:attendance_followup'))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'followup-sms-btn')
+
+    def test_developer_staff_follows_staff_send_sms_tick(self):
+        developer_staff = User.objects.create_user(
+            'macwinstaff', 'alphapeakmode@gmail.com', 'pass', is_staff=True
+        )
+        assign_role_to_user(developer_staff, 'Staff')
+        self.assertFalse(has_model_permission(developer_staff, 'AttendanceRecord', 'send_sms'))
+        self.assertFalse(get_user_permissions(developer_staff)['is_superuser'])
+
+        client = self._login(developer_staff)
+        page = client.get(reverse('members:attendance_followup'))
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, 'followup-sms-btn')
+        resp = client.post(
+            reverse('members:attendance_followup_sms', args=[self.member.pk]),
+            {'confirm': '1'},
+        )
+        self.assertEqual(resp.status_code, 403)
