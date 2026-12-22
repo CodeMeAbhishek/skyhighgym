@@ -37,7 +37,7 @@ from members.utils.textbee import TextBeeResult
     SECURE_SSL_REDIRECT=False,
     PUBLIC_SITE_URL='https://app.skyhighgym.fitness',
     INVOICE_SHARE_BASE_URL='https://invoice.skyhighgym.fitness',
-    INVOICE_SHARE_DAYS=30,
+    INVOICE_SHARE_DAYS=7,
     TEXTBEE_API_KEY='test-key',
     TEXTBEE_DEVICE_ID='dev-1',
     SMS_LIVE=False,
@@ -99,6 +99,9 @@ class InvoiceShareTokenTests(TestCase):
         row = InvoiceShareToken.objects.get(token=token)
         self.assertEqual(row.payment_id, self.payment.pk)
         self.assertTrue(row.is_active)
+        remaining = row.expires_at - timezone.now()
+        self.assertGreater(remaining, timedelta(days=6, hours=23))
+        self.assertLessEqual(remaining, timedelta(days=7, minutes=1))
 
     def test_invoice_host_root_is_bland_404_not_login(self):
         resp = self.client.get('/', HTTP_HOST='invoice.skyhighgym.fitness')

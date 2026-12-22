@@ -23,9 +23,9 @@ _DEFAULT_SHARE_BASE = 'https://invoice.skyhighgym.fitness'
 
 def invoice_share_days() -> int:
     try:
-        days = int(getattr(settings, 'INVOICE_SHARE_DAYS', 30) or 30)
+        days = int(getattr(settings, 'INVOICE_SHARE_DAYS', 7) or 7)
     except (TypeError, ValueError):
-        days = 30
+        days = 7
     return max(1, days)
 
 

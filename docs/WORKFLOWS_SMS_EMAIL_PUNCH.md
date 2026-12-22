@@ -14,7 +14,7 @@ Canonical short map (logic → code). Detailed Notion Memory: [Sky High Gym — 
 4. Web clocks (SSOT `members/utils/notify_schedule.py`): pg_cron `shg-birthday-wishes` → `cron_birthday_wishes`; pg_cron `shg-expiry-reminders` → `cron_expiry_reminders` → `run_expiry_reminders_job` (due only; does not re-send birthday)
 5. Desk login only (not Render): `maybe_run_member_sms_daily` backup
 6. Logs: `MemberSmsLog`, `MemberNotifyLog` (sale + due/birthday SMS; **also** 7-day due email + owner digest from cron)
-7. Payment SMS (`new` / `renew` / `upgrade` / `balance`) append `Invoice: https://invoice.skyhighgym.fitness/i/<token>/` — dedicated host (not `app`; root hardened, no login). 30-day `InvoiceShareToken`; HTML + PDF = `_build_invoice_context` SSOT. Soft-fail omits URL if issue fails. Env: `INVOICE_SHARE_BASE_URL`. Not on due / birthday / thank-you / attendance follow-up.
+7. Payment SMS (`new` / `renew` / `upgrade` / `balance`) append `Invoice: https://invoice.skyhighgym.fitness/i/<token>/` — dedicated host (not `app`; root hardened, no login). 7-day `InvoiceShareToken`; HTML + PDF = `_build_invoice_context` SSOT. Soft-fail omits URL if issue fails. Env: `INVOICE_SHARE_BASE_URL`. Not on due / birthday / thank-you / attendance follow-up.
 Gates: `SMS_LIVE` + `SMS_TEST_PHONES` (empty + False = no member SMS). Payment / thank-you / new-join SMS also need Config Allow SMS and the matching Gym Details event. Birthday and due SMS ignore those UI switches. A gated-off SMS is logged `skipped` and never retried — turning SMS on does not send past actions.
 Gateway: TextBee queue on Render Key Value (Upstash removed 2026-12-10) + phone recovery poll; details in the runbook § Redis.
 

@@ -649,9 +649,9 @@ INVOICE_SHARE_BASE_URL = (
     or 'https://invoice.skyhighgym.fitness'
 )
 try:
-    INVOICE_SHARE_DAYS = max(1, int(os.environ.get('INVOICE_SHARE_DAYS', '30') or 30))
+    INVOICE_SHARE_DAYS = max(1, int(os.environ.get('INVOICE_SHARE_DAYS', '7') or 7))
 except (TypeError, ValueError):
-    INVOICE_SHARE_DAYS = 30
+    INVOICE_SHARE_DAYS = 7
 # Allow the invoice share Host header (desk/DEBUG; Render already uses '*')
 if ALLOWED_HOSTS != ['*']:
     from urllib.parse import urlparse as _urlparse_invoice
