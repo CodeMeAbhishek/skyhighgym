@@ -122,6 +122,8 @@ def get_system_connection(**kwargs):
     Render (or no SMTP password): Anymail HTTPS API when configured.
     """
     timeout = kwargs.pop('timeout', getattr(settings, 'EMAIL_TIMEOUT', 20))
+    if _using_locmem_email():
+        return get_connection(backend=settings.EMAIL_BACKEND, timeout=timeout, **kwargs)
     if use_system_smtp():
         return get_connection(
             backend='django.core.mail.backends.smtp.EmailBackend',

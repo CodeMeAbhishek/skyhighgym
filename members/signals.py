@@ -82,83 +82,16 @@ def update_excel_file():
 # Login/Logout notification signals
 from django.contrib.auth.signals import user_logged_in, user_logged_out
 from django.dispatch import receiver
-from django.utils import timezone
 import logging
 
-from gym_manager.brand import (
-    gym_accent_color,
-    gym_branch,
-    gym_name,
-    login_notify_emails,
-    should_skip_login_notification,
-)
-from members.utils.mail import send_client_templated_mail
-
-
 def send_login_logout_notification_email(user, action, request=None):
-    """Send HTML email notification for login/logout (includes branch name)."""
-    if should_skip_login_notification(user):
-        logging.info(f"Skipping login/logout notification for user: {getattr(user, 'username', None)}")
-        return
-
-    from members.utils.notify_gates import owner_login_email_allowed
-
-    if not owner_login_email_allowed():
-        logging.info('Skipping login/logout alert: Configuration → Allow Login Alerts is off')
-        return
-
-    recipients = login_notify_emails()
-    if not recipients:
-        logging.warning('LOGIN_NOTIFY_EMAIL / ADMIN_EMAIL not configured; skipping login alert')
-        return
+    """Record login/logout in the owner mobile inbox. Never emails owners."""
+    from members.utils.owner_notifications import record_login_event
 
     try:
-        # Display in configured local timezone (Asia/Kolkata), not UTC
-        current_time = timezone.localtime(timezone.now())
-        time_label = current_time.strftime('%d-%m-%Y %H:%M:%S')
-        tz_name = current_time.tzname() or str(timezone.get_current_timezone())
-        user_type = 'Superuser' if user.is_superuser else ('Staff' if user.is_staff else 'User')
-        ip_address = 'Unknown'
-        brand = gym_name()
-        branch = gym_branch()
-
-        if request:
-            ip_address = request.META.get('REMOTE_ADDR', 'Unknown')
-            x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
-            if x_forwarded_for:
-                ip_address = x_forwarded_for.split(',')[0].strip()
-
-        action_label = 'Login' if action == 'LOGIN' else 'Logout'
-        subject = f'{action_label} Alert: {user.username} @ {brand} ({branch} branch)'
-        context = {
-            'action': action,
-            'action_label': action_label,
-            'gym_name': brand,
-            'branch': branch,
-            'accent': gym_accent_color(),
-            'username': user.username,
-            'email': user.email or 'Not provided',
-            'user_type': user_type,
-            'time_label_name': f'{action_label} time',
-            'time_label': time_label,
-            'tz_name': tz_name,
-            'ip_address': ip_address,
-        }
-
-        # Domain From (noreply@skyhighgym.fitness). fail_silently: never block login.
-        send_client_templated_mail(
-            subject=subject,
-            template_base='emails/login_alert',
-            context=context,
-            recipient_list=recipients,
-            fail_silently=True,
-        )
-        logging.info(
-            f"Login/logout notification email sent to {recipients} for {action} "
-            f"by {user.username} ({branch} branch)"
-        )
+        record_login_event(user, action, request, surface='web')
     except Exception as e:
-        logging.exception(f"Failed to send login/logout notification email: {e}")
+        logging.exception(f"Failed to record login/logout notification: {e}")
 
 
 @receiver(user_logged_in)

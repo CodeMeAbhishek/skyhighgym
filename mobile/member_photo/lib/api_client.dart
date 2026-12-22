@@ -269,6 +269,93 @@ class ApiClient {
     );
   }
 
+  // ── Owner notifications (/api/mobile/notifications/) ─────────────────────
+
+  Future<int> notificationUnreadCount() async {
+    final resp = await _http.get(
+      _uri('/notifications/unread-count/'),
+      headers: _headers(),
+    );
+    final data = _decode(resp);
+    if (resp.statusCode != 200 || data['ok'] != true) {
+      throw ApiException(
+        (data['error'] as String?) ?? 'Could not load notifications.',
+        statusCode: resp.statusCode,
+      );
+    }
+    return (data['unread_count'] as num?)?.toInt() ?? 0;
+  }
+
+  Future<OwnerNotificationPage> listNotifications({
+    String kind = '',
+    String status = '',
+    bool unread = false,
+    String q = '',
+    int page = 1,
+    int pageSize = 25,
+  }) async {
+    final query = <String, String>{
+      'page': '$page',
+      'page_size': '$pageSize',
+    };
+    if (kind.isNotEmpty) query['kind'] = kind;
+    if (status.isNotEmpty) query['status'] = status;
+    if (unread) query['unread'] = '1';
+    if (q.isNotEmpty) query['q'] = q;
+    final resp = await _http.get(
+      _uri('/notifications/', query),
+      headers: _headers(),
+    );
+    final data = _decode(resp);
+    if (resp.statusCode != 200 || data['ok'] != true) {
+      throw ApiException(
+        (data['error'] as String?) ?? 'Could not load notifications.',
+        statusCode: resp.statusCode,
+      );
+    }
+    final list = (data['results'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(OwnerNotificationItem.fromJson)
+        .toList();
+    return OwnerNotificationPage(
+      results: list,
+      page: (data['page'] as num?)?.toInt() ?? page,
+      pageSize: (data['page_size'] as num?)?.toInt() ?? pageSize,
+      total: (data['total'] as num?)?.toInt() ?? list.length,
+      hasMore: data['has_more'] == true,
+      unreadCount: (data['unread_count'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  Future<int> markNotificationRead(int id) async {
+    final resp = await _http.post(
+      _uri('/notifications/$id/read/'),
+      headers: _headers(),
+    );
+    final data = _decode(resp);
+    if (resp.statusCode != 200 || data['ok'] != true) {
+      throw ApiException(
+        (data['error'] as String?) ?? 'Could not update notification.',
+        statusCode: resp.statusCode,
+      );
+    }
+    return (data['unread_count'] as num?)?.toInt() ?? 0;
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    final resp = await _http.post(
+      _uri('/notifications/read-all/'),
+      headers: _headers(),
+    );
+    final data = _decode(resp);
+    if (resp.statusCode != 200 || data['ok'] != true) {
+      throw ApiException(
+        (data['error'] as String?) ?? 'Could not update notifications.',
+        statusCode: resp.statusCode,
+      );
+    }
+  }
+
   // ── Owner vault (/api/mobile/vault/) ──────────────────────────────────────
 
   Map<String, dynamic> _vaultCheck(http.Response resp, String fallback) {

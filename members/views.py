@@ -3574,26 +3574,20 @@ def get_whatsapp_reminder_link(member):
 # New OTP Views for Excel Download (Single set of these views now)
 @login_required(login_url='/admin/login/')
 def request_otp_for_excel_download(request):
-    from members.utils.owner_export import is_gym_owner_exporter, owner_export_otp_recipients
+    from members.utils.owner_export import is_gym_owner_exporter
 
     if not is_gym_owner_exporter(request.user):
         raise PermissionDenied("Only gym owners can download member data.")
-    # Generate OTP and send to owner emails only
-    EXCEL_OTP_EMAILS = owner_export_otp_recipients() or excel_otp_emails() or get_admin_emails()
-    otp = random.randint(100000, 999999)
+    from members.utils.owner_notifications import OTP_BELL_COPY, PURPOSE_EXCEL, issue_owner_otp
+
+    try:
+        otp = issue_owner_otp(request=request, purpose=PURPOSE_EXCEL, actor=request.user)
+    except Exception:
+        messages.error(request, 'Could not create the OTP. Please try again in a moment.')
+        return redirect('members:member_list')
     request.session['excel_otp'] = str(otp)
     request.session['excel_otp_time'] = timezone.now().isoformat()
-    try:
-        send_system_mail(
-            subject='Your OTP for Excel Download',
-            message=f'Your OTP for downloading member data is: {otp}',
-            recipient_list=EXCEL_OTP_EMAILS,
-            fail_silently=False,
-        )
-        messages.info(request, f'An OTP has been sent to the configured email addresses.')
-    except Exception as e:
-        messages.error(request, 'Could not send the OTP. Please try again in a moment.')
-        return redirect('members:member_list') # Or dashboard
+    messages.info(request, OTP_BELL_COPY)
     return render(request, 'members/excel_otp_form.html')
 
 @login_required(login_url='/admin/login/')
@@ -3606,6 +3600,8 @@ def verify_otp_and_download_excel(request):
         entered_otp = request.POST.get('otp')
         session_otp = request.session.get('excel_otp')
         otp_time_str = request.session.get('excel_otp_time')
+
+        from members.utils.owner_notifications import PURPOSE_EXCEL, log_otp_outcome
 
         if not session_otp or not otp_time_str:
             messages.error(request, 'OTP not found or session expired. Please request a new OTP.')
@@ -3623,15 +3619,18 @@ def verify_otp_and_download_excel(request):
 
         # from datetime import timedelta # Moved to top
         if timezone.now() - otp_time > timedelta(minutes=5):
+            log_otp_outcome(request=request, purpose=PURPOSE_EXCEL, outcome='expired')
             messages.error(request, 'OTP expired. Please request a new OTP.')
             if 'excel_otp' in request.session: del request.session['excel_otp']
             if 'excel_otp_time' in request.session: del request.session['excel_otp_time']
             return redirect('members:download_excel')
 
         if entered_otp != session_otp:
+            log_otp_outcome(request=request, purpose=PURPOSE_EXCEL, outcome='failed')
             messages.error(request, 'Invalid OTP. Please try again.')
             return render(request, 'members/excel_otp_form.html') # Re-render OTP form with error
 
+        log_otp_outcome(request=request, purpose=PURPOSE_EXCEL, outcome='verified')
         request.session['excel_authorized'] = True
         # OTP for ZIP password is no longer stored here as it's hardcoded
 

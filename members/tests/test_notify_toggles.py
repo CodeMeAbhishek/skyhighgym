@@ -36,17 +36,28 @@ class NotifyToggleTests(TestCase):
         text = ' '.join(str(m) for m in get_messages(resp.wsgi_request))
         self.assertIn('sent successfully', text.lower())
 
-    @patch('members.signals.send_client_templated_mail')
-    def test_login_alert_skipped_when_config_off(self, mock_mail):
+    def test_login_alert_skipped_when_config_off(self):
+        from django.core import mail
+
+        from members.models import OwnerEventLog, OwnerNotification
+
+        mail.outbox.clear()
         self.profile.allow_owner_login_email = False
         self.profile.save(update_fields=['allow_owner_login_email'])
         send_login_logout_notification_email(self.admin, 'LOGIN', request=None)
-        mock_mail.assert_not_called()
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertTrue(OwnerEventLog.objects.filter(kind='login', actor=self.admin).exists())
+        self.assertFalse(OwnerNotification.objects.filter(event__kind='login').exists())
 
-    @patch('members.signals.send_client_templated_mail')
-    def test_login_alert_sent_when_config_on(self, mock_mail):
+    def test_login_alert_sent_when_config_on(self):
+        from django.core import mail
+
+        from members.models import OwnerNotification
+
+        mail.outbox.clear()
         self.profile.allow_owner_login_email = True
         self.profile.save(update_fields=['allow_owner_login_email'])
         send_login_logout_notification_email(self.admin, 'LOGIN', request=None)
-        mock_mail.assert_called_once()
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertTrue(OwnerNotification.objects.filter(event__kind='login').exists())
 

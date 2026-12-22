@@ -1744,7 +1744,7 @@ class GymProfileSettings(models.Model):
     )
     allow_owner_login_email = models.BooleanField(
         default=False,
-        help_text='Email owners when staff/admin log in or log out. Off by default.',
+        help_text='Show login and logout alerts in the owner mobile notification bell. Off by default.',
     )
     # ── Terms & attendance ──────────────────────────────────────────────────────
     terms_and_conditions = models.TextField(
@@ -4056,3 +4056,117 @@ class MemberDocument(models.Model):
 
     def __str__(self):
         return f'{self.get_doc_type_display()} for {self.member_id}'
+
+
+class OwnerEventLog(models.Model):
+    """Durable owner-visible log for login, OTP, and SMS outcomes."""
+
+    KIND_LOGIN = 'login'
+    KIND_OTP = 'otp'
+    KIND_SMS = 'sms'
+    KIND_CHOICES = (
+        (KIND_LOGIN, 'Login'),
+        (KIND_OTP, 'OTP'),
+        (KIND_SMS, 'SMS'),
+    )
+
+    EVENT_LOGIN = 'login'
+    EVENT_LOGOUT = 'logout'
+    EVENT_OTP_ISSUED = 'otp_issued'
+    EVENT_OTP_VERIFIED = 'otp_verified'
+    EVENT_OTP_FAILED = 'otp_failed'
+    EVENT_OTP_EXPIRED = 'otp_expired'
+    EVENT_SMS_SENT = 'sms_sent'
+    EVENT_SMS_SKIPPED = 'sms_skipped'
+    EVENT_SMS_FAILED = 'sms_failed'
+
+    STATUS_INFO = 'info'
+    STATUS_SENT = 'sent'
+    STATUS_SKIPPED = 'skipped'
+    STATUS_FAILED = 'failed'
+    STATUS_VERIFIED = 'verified'
+    STATUS_EXPIRED = 'expired'
+
+    SURFACE_WEB = 'web'
+    SURFACE_MOBILE = 'mobile'
+
+    kind = models.CharField(max_length=16, choices=KIND_CHOICES)
+    event = models.CharField(max_length=24)
+    status = models.CharField(max_length=16, default=STATUS_INFO)
+    title = models.CharField(max_length=200)
+    detail = models.TextField(blank=True, default='')
+    actor = models.ForeignKey(
+        'auth.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='owner_event_logs',
+    )
+    member = models.ForeignKey(
+        'Member',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='owner_event_logs',
+    )
+    surface = models.CharField(max_length=16, blank=True, default='')
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.TextField(blank=True, default='')
+    source_key = models.CharField(max_length=96, blank=True, default='', db_index=True)
+    otp_purpose = models.CharField(max_length=24, blank=True, default='')
+    otp_code = models.CharField(max_length=12, blank=True, default='')
+    otp_consumed_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        indexes = [
+            models.Index(fields=['kind', 'created_at']),
+            models.Index(fields=['event', 'created_at']),
+            models.Index(fields=['otp_purpose', 'created_at']),
+        ]
+
+    def __str__(self):
+        return f'{self.kind}/{self.event} {self.title}'
+
+    def otp_is_live(self) -> bool:
+        if self.kind != self.KIND_OTP or not self.otp_code:
+            return False
+        if self.otp_consumed_at:
+            return False
+        if self.expires_at and timezone.now() >= self.expires_at:
+            return False
+        return True
+
+
+class OwnerNotification(models.Model):
+    """Per-recipient inbox row for the owner/developer mobile bell."""
+
+    recipient = models.ForeignKey(
+        'auth.User',
+        on_delete=models.CASCADE,
+        related_name='owner_notifications',
+    )
+    event = models.ForeignKey(
+        OwnerEventLog,
+        on_delete=models.CASCADE,
+        related_name='notifications',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['recipient', 'event'],
+                name='uniq_owner_notification_recipient_event',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['recipient', 'read_at', 'created_at']),
+        ]
+
+    def __str__(self):
+        return f'OwnerNotification {self.recipient_id} event={self.event_id}'

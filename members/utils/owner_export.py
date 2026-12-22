@@ -24,7 +24,7 @@ def is_gym_owner_exporter(user) -> bool:
     True for users who may see download UI and start OTP-gated file exports.
 
     - Gym owners (Django superuser, or RBAC ``Gym Owner``)
-    - MacWin developer accounts (UI only; OTP still emails owner inboxes)
+    - MacWin developer accounts (OTP codes go to the owner mobile notification bell)
 
     Desk staff never qualify even with PaymentHistory.export / Member.export.
     """

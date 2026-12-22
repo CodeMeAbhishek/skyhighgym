@@ -582,6 +582,16 @@ def run_due_sms(*, days_before: int | tuple[int, ...] | list[int] | None = None)
                 )
             elif res.skipped:
                 result['skipped'] += 1
+                _record_notify(
+                    member=member,
+                    channel='sms',
+                    kind=KIND_DUE,
+                    status='skipped',
+                    ref_key=ref,
+                    recipient=member.phone or '',
+                    detail=getattr(res, 'reason', '') or 'skipped',
+                    membership_id=membership.pk,
+                )
             else:
                 result['failed'] += 1
                 _record_notify(
@@ -640,7 +650,7 @@ def run_birthday_sms() -> dict[str, int]:
 
     for member in qs:
         ctx = {'NAME': (member.name or '').strip() or 'Member'}
-        if sms_ok and (member.phone or '').strip() and member.pk not in already:
+        if sms_ok and member.pk not in already:
             res = send_member_sms(
                 member,
                 KIND_BIRTHDAY,
@@ -660,6 +670,15 @@ def run_birthday_sms() -> dict[str, int]:
                 )
             elif res.skipped:
                 result['skipped'] += 1
+                _record_notify(
+                    member=member,
+                    channel='sms',
+                    kind=KIND_BIRTHDAY,
+                    status='skipped',
+                    ref_key=str(year),
+                    recipient=member.phone or '',
+                    detail=getattr(res, 'reason', '') or 'skipped',
+                )
             else:
                 result['failed'] += 1
                 _record_notify(

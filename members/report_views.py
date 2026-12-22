@@ -124,50 +124,24 @@ def _begin_file_export(request):
 def report_export_request_otp(request):
     """Send OTP to owner emails, then show verify form."""
     require_owner_exporter(request.user)
-    recipients = owner_export_otp_recipients()
-    if not recipients:
-        messages.error(
-            request,
-            'No owner email is configured for download verification. '
-            'Set EXCEL_OTP_EMAIL / admin emails first.',
-        )
-        return redirect('members:dashboard')
-
-    otp = f'{random.randint(100000, 999999)}'
-    request.session[REPORT_EXPORT_OTP] = otp
-    request.session[REPORT_EXPORT_OTP_TIME] = timezone.now().isoformat()
+    from members.utils.owner_notifications import OTP_BELL_COPY, PURPOSE_REPORT, issue_owner_otp
 
     try:
-        send_system_mail(
-            subject='Your OTP for report download',
-            message=(
-                f'Your verification code for downloading a report is: {otp}\n\n'
-                f'This code expires in {OTP_TTL_MINUTES} minutes. '
-                f'Only gym owners receive this code.'
-            ),
-            recipient_list=recipients,
-            fail_silently=False,
-        )
-        messages.info(
-            request,
-            'An OTP has been sent to the owner email addresses. Enter it below to download.',
-        )
+        otp = issue_owner_otp(request=request, purpose=PURPOSE_REPORT, actor=request.user)
     except Exception:
-        logger.exception('Report export OTP email failed')
-        if not settings.DEBUG:
-            clear_report_export_otp(request)
-            messages.error(request, 'Could not send the OTP. Please try again in a moment.')
-            return redirect('members:dashboard')
-        messages.warning(
-            request,
-            'Email could not be sent. For local testing, your code is shown below.',
-        )
+        logger.exception('Report export OTP inbox write failed')
+        messages.error(request, 'Could not create the OTP. Please try again in a moment.')
+        return redirect('members:dashboard')
+
+    request.session[REPORT_EXPORT_OTP] = otp
+    request.session[REPORT_EXPORT_OTP_TIME] = timezone.now().isoformat()
+    messages.info(request, OTP_BELL_COPY)
 
     return render(
         request,
         'members/report_export_otp.html',
         {
-            'debug_otp': otp if settings.DEBUG else None,
+            'debug_otp': None,
             'next_url': safe_export_next_url(
                 request.session.get(REPORT_EXPORT_NEXT),
                 reverse('members:dashboard'),
@@ -203,12 +177,16 @@ def report_export_verify_otp(request):
         messages.error(request, 'Invalid OTP session. Please request a new OTP.')
         return redirect('members:report_export_request_otp')
 
+    from members.utils.owner_notifications import PURPOSE_REPORT, log_otp_outcome
+
     if timezone.now() - otp_time > timedelta(minutes=OTP_TTL_MINUTES):
+        log_otp_outcome(request=request, purpose=PURPOSE_REPORT, outcome='expired')
         clear_report_export_otp(request)
         messages.error(request, 'OTP expired. Please request a new OTP.')
         return redirect('members:report_export_request_otp')
 
     if entered != session_otp:
+        log_otp_outcome(request=request, purpose=PURPOSE_REPORT, outcome='failed')
         messages.error(request, 'Invalid OTP. Please try again.')
         return render(
             request,
@@ -216,6 +194,7 @@ def report_export_verify_otp(request):
             {'next_url': next_url, 'debug_otp': None},
         )
 
+    log_otp_outcome(request=request, purpose=PURPOSE_REPORT, outcome='verified')
     mark_report_export_authorized(request)
     request.session.pop(REPORT_EXPORT_NEXT, None)
     messages.success(request, 'OTP verified. Starting download…')

@@ -46,6 +46,7 @@ class StaffUser {
   final bool canViewStaff;
   final bool canEditStaffPhoto;
   final bool canOpenVault;
+  final bool canViewNotifications;
 
   const StaffUser({
     required this.id,
@@ -59,6 +60,7 @@ class StaffUser {
     this.canViewStaff = false,
     this.canEditStaffPhoto = false,
     this.canOpenVault = false,
+    this.canViewNotifications = false,
   });
 
   factory StaffUser.fromJson(Map<String, dynamic> json) {
@@ -74,8 +76,71 @@ class StaffUser {
       canViewStaff: json['can_view_staff'] == true,
       canEditStaffPhoto: json['can_edit_staff_photo'] == true,
       canOpenVault: json['can_open_vault'] == true,
+      canViewNotifications: json['can_view_notifications'] == true || json['can_open_vault'] == true,
     );
   }
+}
+
+class OwnerNotificationItem {
+  final int id;
+  final String kind;
+  final String event;
+  final String status;
+  final String title;
+  final String detail;
+  final String surface;
+  final String createdAt;
+  final bool read;
+  final bool otpLive;
+  final String otpCode;
+
+  const OwnerNotificationItem({
+    required this.id,
+    required this.kind,
+    required this.event,
+    required this.status,
+    required this.title,
+    required this.detail,
+    required this.surface,
+    required this.createdAt,
+    required this.read,
+    required this.otpLive,
+    required this.otpCode,
+  });
+
+  factory OwnerNotificationItem.fromJson(Map<String, dynamic> json) {
+    return OwnerNotificationItem(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      kind: (json['kind'] as String?) ?? '',
+      event: (json['event'] as String?) ?? '',
+      status: (json['status'] as String?) ?? '',
+      title: (json['title'] as String?) ?? '',
+      detail: (json['detail'] as String?) ?? '',
+      surface: (json['surface'] as String?) ?? '',
+      createdAt: (json['created_at'] as String?) ?? '',
+      read: json['read'] == true,
+      otpLive: json['otp_live'] == true,
+      otpCode: (json['otp_code'] as String?) ?? '',
+    );
+  }
+}
+
+class OwnerNotificationPage {
+  final List<OwnerNotificationItem> results;
+  final int page;
+  final int pageSize;
+  final int total;
+  final bool hasMore;
+  final int unreadCount;
+
+  const OwnerNotificationPage({
+    required this.results,
+    required this.page,
+    required this.pageSize,
+    required this.total,
+    required this.hasMore,
+    required this.unreadCount,
+  });
 }
 
 class StaffCard {

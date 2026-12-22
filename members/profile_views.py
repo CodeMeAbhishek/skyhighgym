@@ -164,40 +164,26 @@ def profile_view(request):
             messages.info(request, 'No changes to save.')
             return redirect('user_profile')
 
-        recipients = _verification_emails()
-        if not recipients:
-            messages.error(request, 'Admin OTP email is not configured. Cannot verify profile changes.')
-            return redirect('user_profile')
-
-        otp = str(random.randint(100000, 999999))
-        request.session['profile_pending'] = pending
-        request.session['profile_otp'] = otp
-        request.session['profile_otp_time'] = timezone.now().isoformat()
+        from members.utils.owner_notifications import OTP_BELL_COPY, PURPOSE_PROFILE, issue_owner_otp
 
         change_summary = ', '.join(sorted(pending.keys()))
         try:
-            send_system_mail(
-                subject=f'{gym_name()} — Profile change OTP ({user.username})',
-                message=(
-                    f'User "{user.username}" requested a profile update.\n\n'
-                    f'Fields: {change_summary}\n\n'
-                    f'OTP: {otp}\n'
-                    f'This code expires in 5 minutes.\n'
-                    f'If this was not expected, secure the account immediately.\n'
-                ),
-                recipient_list=recipients,
+            otp = issue_owner_otp(
+                request=request,
+                purpose=PURPOSE_PROFILE,
+                actor=user,
+                extra_detail=f'Fields: {change_summary}.',
             )
-            messages.info(
-                request,
-                f'An OTP was sent to the admin verification email ({_mask_email(recipients[0])}). '
-                f'Enter it to apply your changes.',
-            )
-            return redirect('user_profile_verify')
         except Exception as e:
-            logging.exception('Failed to send profile OTP: %s', e)
-            _clear_profile_session(request)
-            messages.error(request, 'Could not send verification OTP. Try again later.')
+            logging.exception('Failed to create profile OTP: %s', e)
+            messages.error(request, 'Could not create verification OTP. Try again later.')
             return redirect('user_profile')
+
+        request.session['profile_pending'] = pending
+        request.session['profile_otp'] = otp
+        request.session['profile_otp_time'] = timezone.now().isoformat()
+        messages.info(request, OTP_BELL_COPY)
+        return redirect('user_profile_verify')
 
     return render(request, 'profile.html', _profile_context(
         user,
@@ -225,16 +211,19 @@ def profile_verify_view(request):
             messages.error(request, 'Invalid OTP session. Please try again.')
             return redirect('user_profile')
 
+        from members.utils.owner_notifications import PURPOSE_PROFILE, log_otp_outcome
+
         if timezone.now() - otp_time > timezone.timedelta(minutes=5):
+            log_otp_outcome(request=request, purpose=PURPOSE_PROFILE, outcome='expired')
             _clear_profile_session(request)
             messages.error(request, 'OTP expired. Please submit your changes again.')
             return redirect('user_profile')
 
         if entered != session_otp:
+            log_otp_outcome(request=request, purpose=PURPOSE_PROFILE, outcome='failed')
             messages.error(request, 'Invalid OTP. Please try again.')
             return render(request, 'profile_verify.html', {
                 'pending_fields': sorted(pending.keys()),
-                'masked_email': _mask_email((_verification_emails() or [''])[0]),
             })
 
         user = request.user
@@ -269,6 +258,7 @@ def profile_verify_view(request):
                 else:
                     upsert_env_value('EXCEL_PASSWORD', pending['excel_password'])
 
+            log_otp_outcome(request=request, purpose=PURPOSE_PROFILE, outcome='verified')
             _clear_profile_session(request)
             if excel_skipped_render:
                 messages.warning(
@@ -286,5 +276,4 @@ def profile_verify_view(request):
 
     return render(request, 'profile_verify.html', {
         'pending_fields': sorted(pending.keys()),
-        'masked_email': _mask_email((_verification_emails() or [''])[0]),
     })

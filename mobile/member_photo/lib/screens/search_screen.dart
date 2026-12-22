@@ -9,6 +9,7 @@ import '../widgets/member_photo_image.dart';
 import '../widgets/shg_logo.dart';
 import 'account_screen.dart';
 import 'member_detail_screen.dart';
+import 'notifications_screen.dart';
 import 'staff_list_screen.dart';
 import 'vault_pin_screen.dart';
 
@@ -36,6 +37,8 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
   bool _hasMore = true;
   int _total = 0;
   final List<DateTime> _titleTaps = [];
+  Timer? _notifyPoll;
+  int _unreadCount = 0;
 
   @override
   void initState() {
@@ -43,11 +46,14 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
     WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(_onScroll);
     _load(reset: true);
+    _refreshUnread();
+    _notifyPoll = Timer.periodic(const Duration(seconds: 30), (_) => _refreshUnread());
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _notifyPoll?.cancel();
     _debounce?.cancel();
     _controller.dispose();
     _focus.dispose();
@@ -59,7 +65,17 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _load(reset: true, q: _controller.text.trim());
+      _refreshUnread();
     }
+  }
+
+  Future<void> _refreshUnread() async {
+    if (!widget.session.canViewNotifications) return;
+    try {
+      final count = await widget.session.api.notificationUnreadCount();
+      if (!mounted) return;
+      setState(() => _unreadCount = count);
+    } catch (_) {}
   }
 
   void _onScroll() {
@@ -251,6 +267,25 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
               )
             : titleText,
         actions: [
+          if (widget.session.canViewNotifications)
+            IconButton(
+              tooltip: _unreadCount > 0
+                  ? 'Notifications, $_unreadCount unread'
+                  : 'Notifications',
+              onPressed: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => NotificationsScreen(session: widget.session),
+                  ),
+                );
+                _refreshUnread();
+              },
+              icon: Badge(
+                isLabelVisible: _unreadCount > 0,
+                label: Text(_unreadCount > 9 ? '9+' : '$_unreadCount'),
+                child: const Icon(Icons.notifications_outlined),
+              ),
+            ),
           IconButton(
             tooltip: 'Account',
             icon: const Icon(Icons.person_outline),

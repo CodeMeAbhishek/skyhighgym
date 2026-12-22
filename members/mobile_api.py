@@ -124,6 +124,7 @@ def _user_payload(user, emp) -> dict:
         'can_view_staff': _can_view_staff(user),
         'can_edit_staff_photo': _can_edit_staff_photo(user),
         'can_open_vault': can_open_vault(user),
+        'can_view_notifications': can_open_vault(user),
     }
 
 
@@ -153,6 +154,27 @@ def mobile_login(request):
 
     token = MobileStaffToken.issue_for_user(user)
     emp = employee_for_user(user)
+    try:
+        from members.audit_utils import log_audit
+        from members.utils.owner_notifications import record_login_event
+
+        log_audit(
+            model_name='User',
+            object_id=user.pk,
+            action='LOGIN',
+            after_data={
+                'username': user.username,
+                'is_superuser': user.is_superuser,
+                'is_staff': user.is_staff,
+                'login_type': 'mobile',
+            },
+            user=user,
+            request=request,
+            reason='Mobile photo app login',
+        )
+        record_login_event(user, 'LOGIN', request, surface='mobile')
+    except Exception:
+        pass
     return JsonResponse({
         'ok': True,
         'token': token.key,
@@ -166,6 +188,28 @@ def mobile_login(request):
 @mobile_login_required
 def mobile_logout(request):
     token = getattr(request, 'mobile_token', None)
+    user = request.user
+    try:
+        from members.audit_utils import log_audit
+        from members.utils.owner_notifications import record_login_event
+
+        log_audit(
+            model_name='User',
+            object_id=user.pk,
+            action='LOGOUT',
+            after_data={
+                'username': user.username,
+                'is_superuser': user.is_superuser,
+                'is_staff': user.is_staff,
+                'login_type': 'mobile',
+            },
+            user=user,
+            request=request,
+            reason='Mobile photo app logout',
+        )
+        record_login_event(user, 'LOGOUT', request, surface='mobile')
+    except Exception:
+        pass
     if token is not None and token.revoked_at is None:
         token.revoked_at = timezone.now()
         token.save(update_fields=['revoked_at'])

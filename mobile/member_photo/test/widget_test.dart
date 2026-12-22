@@ -13,4 +13,17 @@ void main() {
     expect(brand.gymName, 'Sky High Gym');
     expect(brand.accentColor, '#F97316');
   });
+
+  test('StaffUser reads notification flag', () {
+    final owner = StaffUser.fromJson({
+      'id': 1,
+      'can_view_notifications': true,
+    });
+    final staff = StaffUser.fromJson({
+      'id': 2,
+      'can_view_members': true,
+    });
+    expect(owner.canViewNotifications, isTrue);
+    expect(staff.canViewNotifications, isFalse);
+  });
 }

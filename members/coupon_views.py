@@ -304,60 +304,26 @@ def coupon_export_request_otp(request):
     if not _can_export_coupons(request.user):
         raise PermissionDenied('Only gym owners can export coupons.')
 
-    recipients = _coupon_export_recipients(request)
-    if not recipients:
+    from members.utils.owner_notifications import OTP_BELL_COPY, PURPOSE_COUPON, issue_owner_otp
+
+    try:
+        otp = issue_owner_otp(request=request, purpose=PURPOSE_COUPON, actor=request.user)
+    except Exception:
+        logger.exception('Coupon catalog export OTP inbox write failed')
         messages.error(
             request,
-            'No email is configured for verification codes. '
-            'Add your email on your staff profile, or set the OTP email setting.',
+            'Could not create the verification code. Please try again in a moment.',
         )
         return redirect('members:coupon_list')
 
-    otp = f'{random.randint(100000, 999999)}'
     request.session[COUPON_EXPORT_OTP_SESSION] = otp
     request.session[COUPON_EXPORT_OTP_TIME_SESSION] = timezone.now().isoformat()
-
-    email_sent = False
-    try:
-        send_system_mail(
-            subject='Verification code for coupon catalog export',
-            message=(
-                f'Your verification code for downloading the coupon catalog is: {otp}\n\n'
-                f'This code expires in {COUPON_EXPORT_OTP_TTL_MINUTES} minutes.'
-            ),
-            recipient_list=recipients,
-            fail_silently=False,
-        )
-        email_sent = True
-        messages.info(
-            request,
-            'We sent a verification code to your email. Enter it below to download the catalog.',
-        )
-    except Exception:
-        logger.exception('Coupon catalog export OTP email failed')
-        if not settings.DEBUG:
-            _clear_coupon_export_otp(request)
-            messages.error(
-                request,
-                'Could not send the verification code. Please try again in a moment.',
-            )
-            return redirect('members:coupon_list')
-        messages.warning(
-            request,
-            'Email could not be sent. For local testing, your code is shown below.',
-        )
-
-    if settings.DEBUG:
-        logger.info('DEBUG coupon export OTP=%s recipients=%s sent=%s', otp, recipients, email_sent)
-        messages.warning(
-            request,
-            f'For local testing, your code is {otp}.',
-        )
+    messages.info(request, OTP_BELL_COPY)
 
     return render(
         request,
         'members/coupons/export_otp.html',
-        {'otp_pending': True, 'debug_otp': otp if settings.DEBUG else None},
+        {'otp_pending': True, 'debug_otp': None},
     )
 
 
@@ -389,19 +355,24 @@ def coupon_export_verify(request):
         messages.error(request, 'The verification session is invalid. Request a new code.')
         return redirect('members:coupon_export_request_otp')
 
+    from members.utils.owner_notifications import PURPOSE_COUPON, log_otp_outcome
+
     if timezone.now() - otp_time > timedelta(minutes=COUPON_EXPORT_OTP_TTL_MINUTES):
+        log_otp_outcome(request=request, purpose=PURPOSE_COUPON, outcome='expired')
         _clear_coupon_export_otp(request)
         messages.error(request, 'That code has expired. Request a new one to continue.')
         return redirect('members:coupon_export_request_otp')
 
     if entered != session_otp:
-        messages.error(request, 'That code is incorrect. Check the email and try again.')
+        log_otp_outcome(request=request, purpose=PURPOSE_COUPON, outcome='failed')
+        messages.error(request, 'That code is incorrect. Check the notification bell and try again.')
         return render(
             request,
             'members/coupons/export_otp.html',
             {'otp_pending': True},
         )
 
+    log_otp_outcome(request=request, purpose=PURPOSE_COUPON, outcome='verified')
     _clear_coupon_export_otp(request)
     row_count = Coupon.objects.count()
     log_audit(

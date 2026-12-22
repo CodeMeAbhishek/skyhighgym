@@ -285,7 +285,35 @@ def send_member_sms(
     """
     Gate (SSOT): notify_gates.member_sms_allowed_for_kind + TextBee + SMS_LIVE/allowlist.
     Soft-fail: never raises into sale UX.
+    Every outcome is written to the owner event log.
     """
+    key = (ref_key or '').strip() or f'{kind}:{getattr(member, "pk", "")}'
+    result = _send_member_sms_attempt(
+        member,
+        kind,
+        context=context,
+        ref_key=key,
+        membership=membership,
+        payment=payment,
+    )
+    try:
+        from members.utils.owner_notifications import record_sms_outcome
+
+        record_sms_outcome(member, kind, result, ref_key=key)
+    except Exception:
+        logger.exception('Failed to record owner SMS log member=%s kind=%s', getattr(member, 'pk', None), kind)
+    return result
+
+
+def _send_member_sms_attempt(
+    member,
+    kind: str,
+    *,
+    context: dict[str, Any] | None = None,
+    ref_key: str = '',
+    membership=None,
+    payment=None,
+) -> MemberSmsResult:
     from members.models import MemberSmsLog
     from members.utils.notify_gates import member_sms_allowed_for_kind
 

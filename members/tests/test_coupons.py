@@ -161,9 +161,12 @@ class CouponHubTests(TestCase):
         self.assertContains(resp, 'PCT10')
         self.assertContains(resp, 'Coupon Member')
 
-    @override_settings(DEBUG=True)
-    @patch('members.coupon_views.send_system_mail', side_effect=Exception('smtp down'))
-    def test_catalog_export_otp_gate(self, _mock_mail):
+    @override_settings(DEBUG=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_catalog_export_otp_gate(self):
+        from django.core import mail
+
+        from members.models import OwnerEventLog
+
         Coupon.objects.create(
             code='EXPORT1',
             description='Export me',
@@ -176,11 +179,17 @@ class CouponHubTests(TestCase):
         list_resp = self.client.get(reverse('members:coupon_list'))
         self.assertContains(list_resp, 'Export Catalog CSV')
 
+        mail.outbox.clear()
         req = self.client.get(reverse('members:coupon_export_request_otp'))
         self.assertEqual(req.status_code, 200)
         self.assertContains(req, 'Verification code')
+        self.assertContains(req, 'notification bell')
         otp = self.client.session[COUPON_EXPORT_OTP_SESSION]
         self.assertEqual(len(otp), 6)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertTrue(
+            OwnerEventLog.objects.filter(otp_purpose='coupon', event='otp_issued', otp_code=otp).exists()
+        )
 
         bad = self.client.post(reverse('members:coupon_export_verify'), {'otp': '000000'})
         self.assertEqual(bad.status_code, 200)
