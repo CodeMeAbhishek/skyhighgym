@@ -553,6 +553,9 @@ ADMS_PROXY_SECRET_SHA256 = os.environ.get('ADMS_PROXY_SECRET_SHA256', '').strip(
 
 # Secret token for the internal cron webhook called by Supabase pg_cron
 CRON_SECRET_TOKEN = os.environ.get('CRON_SECRET_TOKEN', '').strip()
+# Daily SMS clocks (IST hour 0-23). pg_cron UTC is derived in notify_schedule.
+BIRTHDAY_SMS_HOUR_IST = int(os.environ.get('BIRTHDAY_SMS_HOUR_IST', '0') or 0)
+DUE_SMS_HOUR_IST = int(os.environ.get('DUE_SMS_HOUR_IST', '9') or 9)
 
 # Login OTP email: True on desk/EXE; on Render Free without Brevo/Resend, password-only
 # (SMTP is blocked). Set LOGIN_OTP_VIA_EMAIL=True|False to override.
@@ -621,7 +624,8 @@ TEXTBEE_DEVICE_ID = os.environ.get('TEXTBEE_DEVICE_ID', '').strip()
 TEXTBEE_EMAIL = os.environ.get('TEXTBEE_EMAIL', '').strip()
 TEXTBEE_PASSWORD = os.environ.get('TEXTBEE_PASSWORD', '').strip()
 TEXTBEE_TIMEOUT = int(os.environ.get('TEXTBEE_TIMEOUT', '30') or 30)
-# SMS_LIVE=True → all members (Config Allow SMS still required).
+# SMS_LIVE=True → all members. Payment/thank-you still need Config Allow SMS.
+# Birthday and due-reminder SMS ignore Allow SMS.
 # SMS_LIVE=False → only SMS_TEST_PHONES (empty = nobody). Tests force False below.
 _sms_live = os.environ.get('SMS_LIVE', 'False').strip().lower()
 SMS_LIVE = _sms_live in ('1', 'true', 'yes', 'on')

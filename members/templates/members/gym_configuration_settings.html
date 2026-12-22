@@ -179,8 +179,9 @@
                                    {% if profile.allow_sms %}checked{% endif %}>
                             <label class="form-check-label" for="allow_sms">Allow SMS</label>
                             <div class="form-text">
-                                Text members for payments, thank-you, due reminders, and birthdays
+                                Text members for payments and thank-you
                                 (phone on <a href="{% url 'members:sms_settings' %}">SMS settings</a>).
+                                Birthday wishes and due reminders always send.
                             </div>
                         </div>
                     </div>
@@ -191,8 +192,8 @@
                                    {% if profile.allow_email %}checked{% endif %}>
                             <label class="form-check-label" for="allow_email">Allow Email</label>
                             <div class="form-text">
-                                Email members when a message type is turned on in Gym Details
-                                (welcome, payment, due, birthday). Sale emails can include the invoice.
+                                Email members for welcome and payment when those types are on in Gym Details.
+                                Sale emails can include the invoice. Birthday wishes and due reminders always email.
                             </div>
                         </div>
                     </div>

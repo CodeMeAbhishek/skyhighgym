@@ -524,7 +524,7 @@ DUE_SMS_DAYS_BEFORE = (15, 7, 1)
 
 def run_due_sms(*, days_before: int | tuple[int, ...] | list[int] | None = None) -> dict[str, int]:
     """
-    TextBee due SMS for memberships ending in exactly N days.
+    TextBee due SMS for memberships ending in exactly N days (always on; not gated by Allow SMS).
 
     Default ``days_before`` is ``DUE_SMS_DAYS_BEFORE`` (15, 7, 1).
     Each stage uses its own ``ref_key`` so all three can send once per membership.
@@ -598,7 +598,7 @@ def run_due_sms(*, days_before: int | tuple[int, ...] | list[int] | None = None)
 
 
 def run_birthday_sms() -> dict[str, int]:
-    """Birthday SMS (allow_sms) + professional email (allow_email), via notify_gates."""
+    """Birthday SMS and email (always on), via notify_gates. Deduped per member per year."""
     from django.db.models import Q
 
     from members.models import Member, MemberSmsLog
@@ -621,16 +621,26 @@ def run_birthday_sms() -> dict[str, int]:
     ):
         dob_q = dob_q | Q(dob__month=2, dob__day=29)
 
-    already = MemberSmsLog.objects.filter(
-        kind=KIND_BIRTHDAY, ref_key=str(year)
-    ).values_list('member_id', flat=True)
+    from members.models import MemberNotifyLog
+
+    already = set(
+        MemberSmsLog.objects.filter(
+            kind=KIND_BIRTHDAY, ref_key=str(year)
+        ).values_list('member_id', flat=True)
+    )
+    already_emailed = set(
+        MemberNotifyLog.objects.filter(
+            channel=MemberNotifyLog.CHANNEL_EMAIL,
+            kind=KIND_BIRTHDAY,
+            status=MemberNotifyLog.STATUS_SENT,
+            ref_key=str(year),
+        ).values_list('member_id', flat=True)
+    )
     qs = Member.all_objects.filter(dob_q)
-    if sms_ok:
-        qs = qs.exclude(Q(phone__isnull=True) | Q(phone='')).exclude(pk__in=already)
 
     for member in qs:
         ctx = {'NAME': (member.name or '').strip() or 'Member'}
-        if sms_ok and (member.phone or '').strip():
+        if sms_ok and (member.phone or '').strip() and member.pk not in already:
             res = send_member_sms(
                 member,
                 KIND_BIRTHDAY,
@@ -661,7 +671,7 @@ def run_birthday_sms() -> dict[str, int]:
                     recipient=member.phone or '',
                     detail=getattr(res, 'reason', '') or 'failed',
                 )
-        if email_ok and _member_email(member):
+        if email_ok and _member_email(member) and member.pk not in already_emailed:
             email_res = _safe(send_member_notify_email, member, KIND_BIRTHDAY, context=ctx)
             if email_res is True:
                 result['email_sent'] += 1
@@ -689,7 +699,7 @@ def run_birthday_sms() -> dict[str, int]:
 def maybe_run_member_sms_daily() -> dict[str, Any]:
     """
     Optional desk/EXE backup for due + birthday notify.
-    On Render (web), skip — production schedule is cron_expiry_reminders (pg_cron).
+    On Render (web), skip — production uses pg_cron (due + birthday clocks in notify_schedule).
     Safe to call often; MemberSmsLog dedupes SMS.
     """
     from django.conf import settings as dj_settings

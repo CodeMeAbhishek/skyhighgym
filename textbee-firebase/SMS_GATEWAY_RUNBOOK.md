@@ -3,15 +3,14 @@
 Self-host TextBee API at **https://sms.skyhighgym.fitness** (Cloudflare → Render `skyhigh-textbee-api`).  
 SHG day-to-day UI: **Setting → SMS settings** (`/members/sms-settings/`). No TextBee web dashboard required.
 
-## Status (2026-12-08)
+## Status (2026-12-18)
 
 | Item | Value |
 |------|--------|
 | Custom domain | `sms.skyhighgym.fitness` CNAME → `skyhigh-textbee-api.onrender.com` (proxied) |
 | Health | `GET /api/v1/health` → mongo/redis ok |
-| Phone | Paired Android (“Developer” vivo); gateway SMS received OK |
-| SHG gates | `SMS_LIVE=False`, `SMS_TEST_PHONES=` **empty** (off until go-live) |
-| TextBee account | `macwinproductions@gmail.com` (developer; not gym owner inbox) |
+| Phone | Gym F15 `SM-E156B` named **Gym SMS phone**; device id `6b25555ef051df4a8ebc25c8` |
+| TextBee account | `skyhigh.gymfitness@gmail.com` |
 | API key | SHG `.env` / Render `TEXTBEE_API_KEY` (do not commit) |
 
 ## Render (TextBee API — other Gmail account)
@@ -20,15 +19,44 @@ MCP only sees alphapeakmode — confirm on the TextBee API service:
 
 - `API_PUBLIC_URL` / `FRONTEND_URL` / `APP_PUBLIC_URL` = `https://sms.skyhighgym.fitness`
 - `DEVICE_LINKS_ENABLED=true`
+- `REDIS_URL=redis://red-dcd3s7k0916s73b9dfo0:6379` — Render Key Value (free) in the **same** workspace; internal URL only
+- `USE_SMS_QUEUE=true`, `RECOVERY_POLL_ENABLED=true`
+
+## Redis (2026-12-10)
+
+Upstash was removed: Bull's default idle polling (every few seconds × 3 queues) used ~260k commands/day and hit the 500k free cap → "Failed to add SMS to queue". Repo `CodeMeAbhishek/skyhigh-textbee` commit `c9358d6` slows polling in `api/src/app.module.ts` (env-tunable):
+
+| Env | Default |
+|-----|---------|
+| `BULL_DRAIN_DELAY_SEC` | 300 |
+| `BULL_GUARD_INTERVAL_MS` | 60000 |
+| `BULL_STALLED_INTERVAL_MS` | 300000 |
+| `BULL_RETRY_PROCESS_DELAY_MS` | 30000 |
+
+New jobs still run immediately (Bull wakes on add). Free Key Value has no persistence; SMS rows are saved in Mongo first, and recovery lets the phone claim anything still waiting after 30 min (72 h window, 3 tries).
+
+## What members receive
+
+See `docs/WORKFLOWS_SMS_EMAIL_PUNCH.md` § What members receive (7 SMS kinds, timings, client wording). Payment SMS are plain text — no invoice link.
+
+## Allow SMS off
+
+Payment, thank-you, and new-join SMS are **skipped** (`sms_gate_off`), not queued. Turning Allow SMS on later does not send them.
+
+Birthday wishes and due reminders **always send** by SMS and member email (SMS still needs `SMS_LIVE` and a working gateway phone). Welcome / payment email still follow Allow Email.
+
+## Phone (gym F15) settings
+
+TextBee → Battery **Allow / Unrestricted**, **Autostart** on, lock in recents. Otherwise FCM pushes wait until the app wakes (2026-12-10 test: dispatched 06:03 UTC, delivered 06:09).
 
 ## SHG env (alphapeakmode / local)
 
 ```env
 TEXTBEE_BASE_URL=https://sms.skyhighgym.fitness
 TEXTBEE_API_KEY=txb_…
-TEXTBEE_EMAIL=macwinproductions@gmail.com
+TEXTBEE_EMAIL=skyhigh.gymfitness@gmail.com
 TEXTBEE_PASSWORD=…   # only for pairing-code approve in SMS settings
-TEXTBEE_DEVICE_ID=…  # optional fixed device
+TEXTBEE_DEVICE_ID=6b25555ef051df4a8ebc25c8
 SMS_LIVE=False
 SMS_TEST_PHONES=
 ```
@@ -46,16 +74,19 @@ Do **not** commit secrets. Same keys on SHG Render web service.
 
 Primary runner is **not** desk login / EXE.
 
-- Endpoint: `POST /members/internal/cron/<CRON_SECRET_TOKEN>/expiry-reminders/`
-- Job: `run_expiry_reminders_job()` — due SMS **15/7/1**, birthday SMS, 7-day member emails, owner digest
-- Supabase pg_cron `shg-expiry-reminders`: `30 3 * * *` UTC (= **09:00 IST**), `active=true`, `timeout_milliseconds=120000`
+- Clocks SSOT: `members/utils/notify_schedule.py` (`BIRTHDAY_SMS_HOUR_IST` default 0, `DUE_SMS_HOUR_IST` default 9). Apply with `manage.py sync_notify_cron`.
+- Due endpoint: `POST /members/internal/cron/<CRON_SECRET_TOKEN>/expiry-reminders/` — `run_expiry_reminders_job()` due SMS **15/7/1**, 7-day member emails, owner digest. Does **not** send birthday.
+- Birthday endpoint: `POST /members/internal/cron/<CRON_SECRET_TOKEN>/birthday-wishes/` — `run_birthday_sms()` only
+- pg_cron `shg-expiry-reminders`: derived UTC for 09:00 IST (`30 3 * * *` at default)
+- pg_cron `shg-birthday-wishes`: derived UTC for 00:00 IST (`30 18 * * *` at default)
+- timeout_milliseconds=120000
 - Web login does **not** run desk WhatsApp/SMS dailies (`IS_ON_RENDER`)
 - Smoke via `skyhigh-gym.onrender.com` (Cloudflare may **1010** non-browser hits on `app.skyhighgym.fitness`)
 
 ## Turn on member SMS (ops go-live)
 
-1. Configuration → **Allow SMS**
-2. Gym Details → notify events (incl. membership expiry)
+1. Configuration → **Allow SMS** (payments / thank-you; birthday and due SMS do not wait on this)
+2. Gym Details → notify events for payment / welcome email and SMS
 3. Set Render `SMS_LIVE=True` (leave `SMS_TEST_PHONES` empty for all members)
 4. Redeploy SHG web so env applies
 5. Never use owner phones as agent/test recipients

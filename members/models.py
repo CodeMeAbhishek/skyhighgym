@@ -1728,11 +1728,11 @@ class GymProfileSettings(models.Model):
     # ── Global notification masters (Configuration → Notifications) ─────────────
     allow_sms = models.BooleanField(
         default=False,
-        help_text='Master: auto SMS to members (payment / thank-you / due / birthday). Off by default.',
+        help_text='Master: auto SMS to members for payment / thank-you / new join. Birthday and due SMS always send. Off by default.',
     )
     allow_email = models.BooleanField(
         default=False,
-        help_text='Master: auto email to members (gated further by notify_* flags). Off by default.',
+        help_text='Master: auto email to members for welcome / payment. Birthday and due emails always send. Off by default.',
     )
     allow_owner_sms = models.BooleanField(
         default=False,

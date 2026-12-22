@@ -7,6 +7,12 @@ Configuration (masters):
 Gym Details (per-event):
   notify_new_member, notify_payment_received, notify_membership_expiry
 
+Birthday and due-reminder SMS always send (SMS_LIVE / TextBee still apply).
+Birthday and due-reminder member email always send (mail backend still applies).
+Allow SMS / Allow Email and Gym Details due flags do not stop those messages.
+Payment, welcome, and thank-you email still need Allow Email and notify_*.
+Owner digest email stays gated by Allow Owner Email and notify_*.
+
 Delivery allowlist (SMS only) stays in ``member_sms.phone_allowed_for_sms``.
 Desk-ops staff gates stay in ``gym_config.gym_config_allows`` — do not mix.
 
@@ -42,6 +48,10 @@ SMS_KIND_TO_EVENT = {
     'birthday': 'birthday',
 }
 
+# Always-on member SMS/email: birthday + due reminders.
+ALWAYS_ON_SMS_EVENTS = frozenset({'birthday', 'expiry'})
+ALWAYS_ON_EMAIL_EVENTS = frozenset({'birthday', 'expiry'})
+
 
 def _profile():
     from members.models import GymProfileSettings
@@ -75,7 +85,12 @@ def notify_event_enabled(event: Event) -> bool:
 
 
 def member_sms_allowed(event: Event | None = None) -> bool:
-    """Config allow_sms, and notify_* when ``event`` is provided."""
+    """Config allow_sms, and notify_* when ``event`` is provided.
+
+    Birthday and due-reminder SMS ignore Allow SMS and Gym Details expiry.
+    """
+    if event in ALWAYS_ON_SMS_EVENTS:
+        return True
     try:
         if not bool(_profile().allow_sms):
             return False
@@ -88,7 +103,12 @@ def member_sms_allowed(event: Event | None = None) -> bool:
 
 
 def member_email_allowed(event: Event) -> bool:
-    """Config allow_email ∧ Gym Details notify_* for the event."""
+    """Config allow_email ∧ Gym Details notify_* for the event.
+
+    Birthday and due-reminder member email ignore Allow Email and Gym Details expiry.
+    """
+    if event in ALWAYS_ON_EMAIL_EVENTS:
+        return True
     try:
         if not bool(_profile().allow_email):
             return False

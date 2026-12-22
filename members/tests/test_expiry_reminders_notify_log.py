@@ -63,18 +63,15 @@ class ExpiryRemindersNotifyLogTests(TestCase):
     @patch('members.utils.expiry_reminders.send_client_mail', return_value=1)
     @patch('members.utils.expiry_reminders.send_member_notify_email', return_value=True)
     @patch(
-        'members.utils.expiry_reminders.run_birthday_sms',
-        return_value={'sent': 0, 'skipped': 0, 'failed': 0},
-    )
-    @patch(
         'members.utils.expiry_reminders.run_due_sms',
         return_value={'sent': 0, 'skipped': 0, 'failed': 0},
     )
     def test_logs_member_due_email_and_owner_digest(
-        self, _due, _bday, mock_email, mock_client_mail, _admins
+        self, _due, mock_email, mock_client_mail, _admins
     ):
         out = run_expiry_reminders_job()
 
+        self.assertEqual(out['sms_birthday']['reason'], 'birthday_runs_on_own_cron')
         self.assertEqual(out['member_email']['sent'], 1)
         self.assertTrue(out['owner_digest']['sent'])
         mock_email.assert_called()
@@ -96,29 +93,31 @@ class ExpiryRemindersNotifyLogTests(TestCase):
         self.assertTrue(digest.get().ref_key.startswith('owner-digest:'))
 
     @patch(
-        'members.utils.expiry_reminders.run_birthday_sms',
-        return_value={'sent': 0, 'skipped': 0, 'failed': 0},
-    )
-    @patch(
         'members.utils.expiry_reminders.run_due_sms',
         return_value={'sent': 0, 'skipped': 0, 'failed': 0},
     )
-    def test_logs_skipped_when_email_gates_off(self, _due, _bday):
+    @patch('members.utils.expiry_reminders.send_member_notify_email', return_value=True)
+    def test_due_member_email_sends_when_allow_email_off(self, mock_email, _due):
         profile = GymProfileSettings.load()
         profile.allow_email = False
         profile.allow_owner_email = False
+        profile.notify_membership_expiry = False
         profile.save()
 
         out = run_expiry_reminders_job()
-        self.assertTrue(out['member_email']['skipped'])
+        self.assertEqual(out['sms_birthday']['reason'], 'birthday_runs_on_own_cron')
+        self.assertFalse(out['member_email']['skipped'])
+        self.assertEqual(out['member_email']['sent'], 1)
         self.assertTrue(out['owner_digest']['skipped'])
+        mock_email.assert_called()
 
         self.assertTrue(
             MemberNotifyLog.objects.filter(
+                member=self.member,
                 channel='email',
                 kind='due',
-                status='skipped',
-                ref_key__startswith='due-email-gate:',
+                status='sent',
+                ref_key__startswith='due-email:',
             ).exists()
         )
         self.assertTrue(
@@ -129,3 +128,7 @@ class ExpiryRemindersNotifyLogTests(TestCase):
                 ref_key__startswith='owner-digest:',
             ).exists()
         )
+
+        out2 = run_expiry_reminders_job()
+        self.assertEqual(out2['member_email']['sent'], 0)
+        self.assertEqual(mock_email.call_count, 1)

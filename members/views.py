@@ -1697,8 +1697,7 @@ def send_single_reminder(request, pk):
     if not member_email_allowed('expiry'):
         messages.warning(
             request,
-            'Membership due emails are turned off '
-            '(Configuration → Allow Email and/or Gym Details → notify membership expiry).',
+            'Membership due emails could not be sent.',
         )
         referer_url = request.META.get('HTTP_REFERER', reverse_lazy('members:member_list'))
         return redirect(referer_url)

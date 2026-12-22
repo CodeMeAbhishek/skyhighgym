@@ -3,7 +3,7 @@
 ## Project
 Django gym management system. Dual deploy:
 - **Desk EXE** — PyInstaller, local SQLite, Windows offline
-- **Web (Render)** — Gunicorn + Supabase Postgres, live at `https://app.skyhighgym.fitness`
+- **Web (Render)** — Gunicorn (`--workers 2`) + Supabase Postgres, live at `https://app.skyhighgym.fitness`
 
 ## Stack
 - Django 5.0 / Python 3.11
@@ -51,9 +51,9 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 - **UNBLOCK/ENROLL = `DATA UPDATE USERINFO` then each saved `DATA UPDATE BIODATA <raw_line>`** via `push_member_access()` — proven on Nayan 2026-12-02 (no re-scan when a face is on file)
 - Permanent **DELETE** (remove registration / phone change / member delete) still forgets stored templates
 - Soft dates (`Expires` / `StartDatetime` / `EndDatetime`) are stored by the reader but **do not deny access** on this firmware (tested live)
-- Hourly cron also runs `reconcile_device_access`: batch-delete blocked members still on a roster; push active members missing from one door (name + saved face)
+- Hourly cron also runs `reconcile_device_access`: batch-delete blocked members still on a roster; push active members missing from one door (name + saved face); also retries `PendingSaleDeviceSync` and covers zero-reader actives after a missed sale push
 - Add-on days, upgrade, unfreeze, referral extensions call `schedule_block_for_membership` so the scheduled BLOCK tracks the real end date
-- **Auto push on sale (2026-12-04):** `sync_member_reader_after_sale()` in `members/utils/device_access.py` — after new-member / renew / upgrade invoice: schedule expiry + payment-due blocks, then ENROLL (or UNBLOCK if already blocked). No wait for Biometric → Push to reader. Gated by `allow_push_fingerprint` + `auto_enroll_new_members` / `auto_enroll_on_renewal`. Skips push when overdue rem, frozen, expired, or no PIN. Wired from `member_create`, renewal, upgrade.
+- **Auto push on sale (2026-12-04; durable outbox 2026-12-15):** create / renew / upgrade call `schedule_reader_sync_after_sale()` → `PendingSaleDeviceSync` row + `transaction.on_commit` → `sync_member_reader_after_sale(..., include_userpic=False)`. Save returns after queueing USERINFO + saved BIODATA only (no Cloudinary USERPIC wait on the receipt request). Profile portrait USERPIC stays on Biometric / photo-app push. Same gates: `allow_push_fingerprint` + `auto_enroll_new_members` / `auto_enroll_on_renewal`; skips overdue rem, frozen, expired, or no PIN. Write-up: `docs/RECEIPT_SALE_DEVICE_SYNC.md`
 - **Access status UI (2026-12-04):** `member.is_device_blocked` → **Blocked** / **Unblocked** badges on profile Biometric tab, full biometric page, and Memberships pane (green “Door access unblocked” / red “Door access blocked”)
 - **Face relay (2026-12-02):** devices do NOT sync templates to each other. After a face enrollment the device itself POSTs `cdata.aspx?table=BIODATA` (**uppercase**, `text/plain`), line `BIODATA Pin=..\tNo=..\tIndex=..\tValid=..\tDuress=..\tType=9\tMajorVer=..\tMinorVer=..\tFormat=..\tTmp=..`. `_handle_biodata` stores it and relays to other active devices (blocked members never relayed). Bulk dumps during `DATA QUERY` are stored but not relayed
 - **Reader roster (fixed 2026-12-02):** the old `C:DATA:USERINFO` / `C:DATA:ATTLOG` `pending_command` values were malformed (ADMS = `C:<numeric id>:<command>`) — removed with the unauthenticated `/iclock/trigger-*` endpoints. Now: Roster → **Refresh from reader** queues `DATA QUERY USERINFO`; the reader answers with `table=OPERLOG` lines `USER PIN=..\tName=..\tPri=..\tCard=..` → `DevicePinUser` (matched to members by `client_id` / phone digits). `Pri=14` = admin. Devices page → **Re-send punches** queues `DATA QUERY ATTLOG StartTime=..\tEndTime=..` (last 30 d)
@@ -257,7 +257,7 @@ Parity notes numbered 01–53+ in `docs/audit/10_SCREEN_PARITY/`.
 - Sign-in with correct password but login off → "Your login is turned off…" (`login_turned_off`, web + mobile)
 - ⋮ **Delete** (confirm modal) removes the staff row, its linked User, saved faces + roster rows for the PIN, and queues `DATA DELETE USERINFO` to every reader (`remove_employee_from_readers`). Skips readers when the PIN is also a member's `client_id` / phone
 - `employee_create_invite` URL aliases `employee_create_login` (no Resend email)
-- Edit staff syncs linked User email/password
+- Edit staff syncs linked User email/password for desk staff only. Owner and developer passwords are never reset to the mobile number
 - **Staff audit (2026-12-10):** every add / edit / create login / activate-deactivate login / Essl add-block-unblock / delete writes `AuditLog(model_name='Employee')` with before/after snapshot (`_employee_snapshot`: name, phone, email, job_roles, type, activities, is_active, login_active, is_device_blocked) + changed_by, IP, user agent, reason. Visible on Audit Log page. Before this, staff edits were only traceable from Render request logs (~7-day retention)
 - Old `/staff/accept-invite/` and `/resend-invite/` show retired message only
 
@@ -274,7 +274,7 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 - `allow_freeze_membership` → SSOT `MembershipSettings` (Config + Membership Settings stay in sync)
 - `allow_push_fingerprint` → master gate for enroll/push; automation details on Door access
 - Other ops: `allow_edit_member_profile`, `allow_upgrade_membership`, `allow_addon_days`, `allow_transfer_membership`, `allow_delete_membership`, `allow_referral`
-- Door automation flags → `device_access.sync_member_reader_after_sale`, scheduled expiry blocks, freeze/unfreeze, transfer, member delete
+- Door automation flags → `device_access.schedule_reader_sync_after_sale` (sale outbox), scheduled expiry blocks, freeze/unfreeze, transfer, member delete
 - Invoice terms → `GymTaxSettings.terms_all` via `_build_invoice_context` / `terms_for_program`
 
 ## Configuration IA (as of 2026-12-05)
@@ -300,23 +300,23 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 ## TextBee / SMS (as of 2026-12-08)
 - **Self-host API:** `https://sms.skyhighgym.fitness` (Cloudflare → Render TextBee Nest). SHG: `TEXTBEE_BASE_URL` + `TEXTBEE_API_KEY` (+ optional `TEXTBEE_DEVICE_ID`). Runbook: `textbee-firebase/SMS_GATEWAY_RUNBOOK.md`. UI: Setting → **SMS settings**
 - Code: `textbee.py`, `member_sms.py`, `member_notify.py`, `member_email.py`, `notify_gates.py`, `expiry_reminders.py`; `manage.py send_textbee_test`
-- Auto pack: new / renew / upgrade / balance payment, thank-you (new join only), due **15/7/1** (09:00 IST), birthday (09:00 IST) — **no add-on / freeze / transfer / expiry-day SMS**, **no invoice link** (share-link feature removed, migration 0089). Full list + client wording: `docs/WORKFLOWS_SMS_EMAIL_PUNCH.md` § What members receive
+- Auto pack: new / renew / upgrade / balance payment, thank-you (new join only), due **15/7/1** (`DUE_SMS_HOUR_IST`, default 09:00 IST), birthday (`BIRTHDAY_SMS_HOUR_IST`, default 00:00 IST) — **no add-on / freeze / transfer / expiry-day SMS**, **no invoice link** (share-link feature removed, migration 0089). Clocks SSOT: `members/utils/notify_schedule.py`. Full list + client wording: `docs/WORKFLOWS_SMS_EMAIL_PUNCH.md` § What members receive
 - Config masters default **False**: `allow_sms` / `allow_email` / `allow_owner_email` / `allow_owner_login_email`
-- **Web schedule:** Supabase pg_cron `shg-expiry-reminders` (09:00 IST) → `cron_expiry_reminders` → `run_expiry_reminders_job()` (due SMS + birthday + 7-day member email + owner digest). Login on Render does **not** run desk WhatsApp/SMS dailies
+- **Web schedule:** pg_cron `shg-birthday-wishes` (default 00:00 IST) → `cron_birthday_wishes` → `run_birthday_sms()`. pg_cron `shg-expiry-reminders` (default 09:00 IST) → `cron_expiry_reminders` → `run_expiry_reminders_job()` (due SMS + 7-day member email + owner digest; birthday counts only, no re-send). Apply clocks with `manage.py sync_notify_cron`. Login on Render does **not** run desk WhatsApp/SMS dailies
 - **Desk/EXE only:** `maybe_run_member_sms_daily` / `maybe_run_whatsapp_daily` when `not IS_ON_RENDER`
-- **Gates (2026-12-08):** `SMS_LIVE=False`, `SMS_TEST_PHONES=` empty (gateway proven; no allowlist). Go-live = `SMS_LIVE=True` + Config Allow SMS + Gym Details notify events
+- **Gates (2026-12-08; birthday/due always-on 2026-12-22):** `SMS_LIVE=False`, `SMS_TEST_PHONES=` empty (gateway proven; no allowlist). Payment / thank-you / new-join go-live = `SMS_LIVE=True` + Config Allow SMS + Gym Details notify events. Birthday SMS/email and due SMS always send; due member email always sends on the 9 AM job
 - Sale notify: `schedule_notify_after_sale`; logs `MemberNotifyLog` / `MemberSmsLog`
-- **Gate off = skipped, never queued:** while Allow SMS (or an event flag) is off, `send_member_sms` logs `skipped` (`sms_gate_off`) and nothing retries it later — turning SMS on does not flush old actions
+- **Gate off = skipped, never queued:** while Allow SMS (or an event flag) is off, gated kinds (`new` / `renew` / `upgrade` / `balance` / `thank_you`) log `skipped` (`sms_gate_off`) and nothing retries later. Birthday and due SMS/email ignore Allow SMS and Allow Email
 - **TextBee Redis (2026-12-10):** Render Key Value (free, same workspace as the TextBee API — "Abhishek's workspace"), internal `REDIS_URL=redis://red-…:6379`. Upstash removed (Bull's default idle polling burned ~260k commands/day → hit the 500k free cap → "Failed to add SMS to queue"). Repo `CodeMeAbhishek/skyhigh-textbee` `api/src/app.module.ts` slows Bull: `BULL_DRAIN_DELAY_SEC` 300, `BULL_GUARD_INTERVAL_MS` 60000, `BULL_STALLED_INTERVAL_MS` 300000, `BULL_RETRY_PROCESS_DELAY_MS` 30000
 - **Safety net:** free Key Value has no persistence; SMS rows live in Mongo first, and `RECOVERY_POLL_ENABLED=true` lets the phone claim messages still waiting after 30 min (on its 30-min heartbeat)
-- **Gateway phone (vivo):** set TextBee battery to Allow/Unrestricted + Autostart, or FCM pushes wait until the app wakes (test 2026-12-10 took ~6 min)
+- **Gateway phone (gym F15, 2026-12-18):** TextBee account `skyhigh.gymfitness@gmail.com`, device **Gym SMS phone** `6b25555ef051df4a8ebc25c8`. Set TextBee battery to Allow/Unrestricted + Autostart, or FCM pushes wait until the app wakes
 - **Tests / agents:** never live-notify owners/members — `no-owner-notify-in-tests.mdc`; tests force `SMS_LIVE=False`
 
 
 ## Dates (as of 2026-12-04)
 - App-wide display: `DATE_FORMAT` / `SHORT_DATE_FORMAT` = `d-m-Y` in `gym_manager/settings.py` (DD-MM-YYYY)
 - Templates and Python display helpers normalized to `d-m-Y` / `d-m-Y H:i`
-- Membership end dates are inclusive (2026-12-12): `MembershipPackage.compute_end_date` and plan fallbacks use `members.utils.membership_dates` — last valid day is one day before the same date next period (start 15 Jan, 1 month → end 14 Feb). Imported stored end dates are not rewritten. On 2026-12-12, 19 SHG-sold memberships that still used the old same-date end were moved one day earlier (invoice line + pending expiry block + AuditLog). Sale form JS subtracts the same day. Write-up: `docs/MEMBERSHIP_END_DATE.md`.
+- Membership end dates are inclusive (2026-12-12; formula wired 2026-12-21): `MembershipPackage.compute_end_date` and plan fallbacks use `members.utils.membership_dates` — last valid day is one day before the same date next period (start 15 Jan, 1 month → end 14 Feb). 1-day plans end on the start date. Add-on days apply after that inclusive end. Imported stored end dates are not rewritten. On 2026-12-12, 19 SHG-sold memberships that still used the old same-date end were moved one day earlier (invoice line + pending expiry block + AuditLog). On 2026-12-21, after the backend formula was actually wired, another 40 SHG-sold same-day ends were corrected the same way. Sale, renewal, and edit-membership JS subtract the same day. Door expiry still fires the morning after `end_date`; readers are not re-pushed for the date change because this firmware does not deny access from `EndDatetime`. Write-up: `docs/MEMBERSHIP_END_DATE.md`.
 
 ## Membership Remark column (as of 2026-12-04)
 - Full history stays in `MemberMembership.notes` (including every add/remove/import add-on line)

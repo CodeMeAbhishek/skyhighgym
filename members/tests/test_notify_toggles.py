@@ -27,16 +27,14 @@ class NotifyToggleTests(TestCase):
         )
         self.profile = GymProfileSettings.load()
 
-    def test_manual_expiry_reminder_blocked_when_toggle_off(self):
+    def test_manual_expiry_reminder_still_sends_when_toggle_off(self):
+        self.profile.allow_email = False
         self.profile.notify_membership_expiry = False
-        self.profile.save(update_fields=['notify_membership_expiry'])
+        self.profile.save(update_fields=['allow_email', 'notify_membership_expiry'])
         resp = self.client.post(reverse('members:send_single_reminder', args=[self.member.pk]))
         self.assertEqual(resp.status_code, 302)
         text = ' '.join(str(m) for m in get_messages(resp.wsgi_request))
-        self.assertTrue(
-            'turned off' in text.lower() or 'due emails are turned off' in text.lower(),
-            msg=text,
-        )
+        self.assertIn('sent successfully', text.lower())
 
     @patch('members.signals.send_client_templated_mail')
     def test_login_alert_skipped_when_config_off(self, mock_mail):

@@ -9,10 +9,11 @@ from typing import Any, Callable
 from django.utils import timezone
 
 from gym_manager.brand import gym_name
-from members.models import MemberMembership
+from members.models import MemberMembership, MemberNotifyLog
 from members.utils.mail import send_client_mail
 from members.utils.member_email import send_member_notify_email
-from members.utils.member_notify import _record_notify, run_birthday_sms, run_due_sms
+from members.utils.member_notify import _record_notify, run_due_sms
+from members.utils.notify_schedule import birthday_sms_sent_today
 from members.utils.member_sms import KIND_DUE, context_from_sale
 from members.utils.notify_gates import member_email_allowed, owner_email_allowed
 
@@ -27,20 +28,21 @@ def _default_writer(msg: str) -> None:
 
 def run_expiry_reminders_job(*, write: WriteFn | None = None) -> dict[str, Any]:
     """
-    Full daily expiry job: due SMS (15/7/1), birthday SMS, 7-day member emails,
-    optional owner digest. Used by manage.py and web cron webhook.
+    Daily due job: due SMS (15/7/1), 7-day member emails, optional owner digest.
+    Birthday wishes run on their own cron (notify_schedule). Used by manage.py
+    and the web expiry webhook.
 
     Member due emails and owner digest write ``MemberNotifyLog`` (sent/skipped/failed).
     """
     out: dict[str, Any] = {
         'sms_due': {},
-        'sms_birthday': {},
+        'sms_birthday': {'sent_today': 0, 'skipped': True, 'reason': 'birthday_runs_on_own_cron'},
         'member_email': {'skipped': False, 'sent': 0, 'failed': 0, 'reason': ''},
         'owner_digest': {'skipped': False, 'sent': False, 'reason': ''},
     }
     w = write or _default_writer
 
-    today = timezone.now().date()
+    today = timezone.localdate()
     target_expiry_date = today + timedelta(days=7)
     gate_ref = f'due-email-gate:{today.isoformat()}'
     digest_ref = f'owner-digest:{today.isoformat()}'
@@ -56,20 +58,20 @@ def run_expiry_reminders_job(*, write: WriteFn | None = None) -> dict[str, Any]:
     )
     w(f'Due SMS: {sms_due}')
 
-    sms_bday = run_birthday_sms()
-    out['sms_birthday'] = sms_bday
+    birthday_sent_today = birthday_sms_sent_today()
+    out['sms_birthday'] = {
+        'sent_today': birthday_sent_today,
+        'skipped': True,
+        'reason': 'birthday_runs_on_own_cron',
+    }
     summary_lines.append(
-        f"Birthday SMS: sent={sms_bday.get('sent', 0)} skipped={sms_bday.get('skipped', 0)} "
-        f"failed={sms_bday.get('failed', 0)}"
+        f'Birthday SMS: sent earlier today={birthday_sent_today} (own schedule; not re-sent here)'
     )
-    w(f'Birthday SMS: {sms_bday}')
+    w(f'Birthday SMS already sent today: {birthday_sent_today}')
 
     email_stats = out['member_email']
     if not member_email_allowed('expiry'):
-        message = (
-            'Skipped member emails: notify_gates '
-            '(Allow Email and/or Gym Details notify_membership_expiry off).'
-        )
+        message = 'Skipped member due emails: notify_gates.'
         w(message)
         summary_lines.append(message)
         email_stats['skipped'] = True
@@ -114,6 +116,15 @@ def run_expiry_reminders_job(*, write: WriteFn | None = None) -> dict[str, Any]:
                 member = mship.member
                 recipient_email = (member.email or '').strip()
                 ref = f'due-email:{mship.pk}:{target_expiry_date.isoformat()}'
+                if MemberNotifyLog.objects.filter(
+                    member=member,
+                    channel='email',
+                    kind=KIND_DUE,
+                    status='sent',
+                    ref_key=ref,
+                ).exists():
+                    w(f'Skipping member {member.name} (ID: {member.pk}) — due email already sent.')
+                    continue
                 if '@' not in recipient_email:
                     w(f'Skipping member {member.name} (ID: {member.pk}) — no valid email.')
                     fail_count += 1

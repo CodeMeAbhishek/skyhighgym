@@ -40,8 +40,9 @@
     </div>
     <div class="card-body">
         <p class="small text-muted mb-3">
-            Master switch: <a href="{% url 'members:gym_configuration_settings' %}">Allow SMS</a>.
-            Which events fire: <a href="{% url 'members:gym_details_settings' %}">Gym Details</a> notifications.
+            Master switch: <a href="{% url 'members:gym_configuration_settings' %}">Allow SMS</a>
+            (payments and thank-you). Birthday wishes and due reminders always send.
+            Which email events fire: <a href="{% url 'members:gym_details_settings' %}">Gym Details</a> notifications.
             Credentials stay in server env (not edited here).
         </p>
         <dl class="row small mb-0">

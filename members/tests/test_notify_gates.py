@@ -71,6 +71,32 @@ class NotifyGatesSsotTests(TestCase):
     def test_expiry_gates_sms_and_email(self):
         self.profile.notify_membership_expiry = False
         self.profile.save(update_fields=['notify_membership_expiry'])
-        self.assertFalse(member_sms_allowed('expiry'))
-        self.assertFalse(member_email_allowed('expiry'))
+        # Due SMS and due member email are always on; owner digest still uses the flag.
+        self.assertTrue(member_sms_allowed('expiry'))
+        self.assertTrue(member_sms_allowed_for_kind('due'))
+        self.assertTrue(member_email_allowed('expiry'))
         self.assertFalse(owner_email_allowed('expiry'))
+
+    def test_birthday_and_due_sms_ignore_allow_sms(self):
+        self.profile.allow_sms = False
+        self.profile.notify_membership_expiry = False
+        self.profile.save(update_fields=['allow_sms', 'notify_membership_expiry'])
+        self.assertTrue(member_sms_allowed('birthday'))
+        self.assertTrue(member_sms_allowed('expiry'))
+        self.assertTrue(member_sms_allowed_for_kind('birthday'))
+        self.assertTrue(member_sms_allowed_for_kind('due'))
+        self.assertFalse(member_sms_allowed('payment'))
+        self.assertFalse(member_sms_allowed('new_member'))
+        self.assertFalse(member_sms_allowed('thank_you'))
+        self.assertFalse(member_sms_allowed_for_kind('renew'))
+        self.assertFalse(member_sms_allowed_for_kind('new'))
+
+    def test_birthday_and_due_email_ignore_allow_email(self):
+        self.profile.allow_email = False
+        self.profile.notify_membership_expiry = False
+        self.profile.save(update_fields=['allow_email', 'notify_membership_expiry'])
+        self.assertTrue(member_email_allowed('birthday'))
+        self.assertTrue(member_email_allowed('expiry'))
+        self.assertFalse(member_email_allowed('payment'))
+        self.assertFalse(member_email_allowed('new_member'))
+        self.assertFalse(member_email_allowed('thank_you'))

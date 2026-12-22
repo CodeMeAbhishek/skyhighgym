@@ -196,6 +196,51 @@ class MemberSmsGateTests(TestCase):
         mock_send.assert_not_called()
 
     @patch('members.utils.member_sms.send_sms')
+    def test_birthday_and_due_send_when_allow_sms_off(self, mock_send):
+        mock_send.return_value = TextBeeResult(ok=True, batch_id='always-on')
+        self.profile.allow_sms = False
+        self.profile.allow_email = False
+        self.profile.notify_membership_expiry = False
+        self.profile.save(
+            update_fields=['allow_sms', 'allow_email', 'notify_membership_expiry']
+        )
+        today = timezone.localdate()
+        self.test_member.dob = today.replace(year=1990)
+        self.test_member.save(update_fields=['dob'])
+        self.membership.end_date = today + timedelta(days=7)
+        self.membership.save(update_fields=['end_date'])
+
+        payment = send_member_sms(
+            self.test_member,
+            KIND_NEW,
+            membership=self.membership,
+            payment=self.payment,
+            ref_key='off-pay',
+        )
+        self.assertTrue(payment.skipped)
+        self.assertEqual(payment.reason, 'sms_gate_off')
+        mock_send.assert_not_called()
+
+        birthday_job = run_birthday_sms()
+        due_job = run_due_sms(days_before=7)
+        self.assertEqual(birthday_job['sent'], 1)
+        self.assertEqual(birthday_job['email_sent'], 1)
+        self.assertEqual(due_job['sent'], 1)
+        self.assertEqual(mock_send.call_count, 2)
+        self.assertTrue(
+            MemberSmsLog.objects.filter(
+                member=self.test_member, kind=KIND_BIRTHDAY, ref_key=str(today.year)
+            ).exists()
+        )
+        self.assertTrue(
+            MemberSmsLog.objects.filter(
+                member=self.test_member,
+                kind=KIND_DUE,
+                ref_key=f'due:{self.membership.pk}:7:{self.membership.end_date.isoformat()}',
+            ).exists()
+        )
+
+    @patch('members.utils.member_sms.send_sms')
     def test_skip_live_member_when_not_on_allowlist(self, mock_send):
         res = send_member_sms(
             self.other_member,

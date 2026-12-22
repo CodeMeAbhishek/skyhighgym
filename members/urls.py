@@ -101,6 +101,7 @@ from .coupon_views import (
 from .ops_list_views import (
     membership_list, device_list, device_create, device_edit, device_roster, device_roster_refresh,
     device_resend_punches, device_push_all, cron_block_expired, cron_expiry_reminders,
+    cron_birthday_wishes,
     sms_settings,
 )
 from .staff_views import (
@@ -174,6 +175,11 @@ urlpatterns = [
         'internal/cron/<str:token>/expiry-reminders/',
         cron_expiry_reminders,
         name='cron_expiry_reminders',
+    ),
+    path(
+        'internal/cron/<str:token>/birthday-wishes/',
+        cron_birthday_wishes,
+        name='cron_birthday_wishes',
     ),
     path('expenses/', expense_list, name='expense_list'),
     path('expenses/add/', expense_add, name='expense_add'),

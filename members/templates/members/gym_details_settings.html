@@ -217,7 +217,8 @@
             <div class="card-body">
                 <p class="small text-muted mb-3">
                     Choose which automatic member messages are allowed.
-                    Configuration → Notifications must also be switched on for SMS or email to send.
+                    Configuration → Allow SMS / Allow Email still control payment and welcome messages.
+                    Birthday wishes and due reminders always send by SMS and email.
                 </p>
                 <div class="form-check mb-2">
                     <input class="form-check-input" type="checkbox" id="notify_new_member"
@@ -234,7 +235,7 @@
                            {% if profile.notify_membership_expiry %}checked{% endif %}>
                     <label class="form-check-label" for="notify_membership_expiry">
                         <strong>Membership due reminder</strong>
-                        <div class="text-muted small">Remind members a few days before their membership ends.</div>
+                        <div class="text-muted small">Due-reminder SMS and member email always send. This switch controls the owner due summary email.</div>
                     </label>
                 </div>
                 <div class="form-check mb-2">
