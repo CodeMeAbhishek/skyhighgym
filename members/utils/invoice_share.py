@@ -138,6 +138,9 @@ def resolve_invoice_share(token: str):
     )
     if row is None or not row.is_active:
         return None
+    member = getattr(getattr(row, 'payment', None), 'member', None)
+    if member is not None and getattr(member, 'is_hidden', False):
+        return None
     return row
 
 

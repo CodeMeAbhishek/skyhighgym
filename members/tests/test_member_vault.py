@@ -1,4 +1,4 @@
-"""Owner member vault — hidden members vanish everywhere except door / punch / numbering."""
+"""Owner member vault — hidden members vanish from desk, finance, and exports until unhide."""
 
 import json
 from datetime import date, timedelta
@@ -18,12 +18,14 @@ from members.enhanced_permissions import (
 )
 from members.models import (
     AttendanceRecord,
+    Coupon,
     Employee,
     Member,
     MemberMembership,
     MemberVisibilityLog,
     MobileStaffToken,
     PaymentHistory,
+    PaymentInvoiceLine,
     PunchLog,
     Role,
     UserRole,
@@ -71,11 +73,18 @@ class MemberVaultTests(TestCase):
                 start_date=today - timedelta(days=5), end_date=today + timedelta(days=25),
             )
         self.rs1_pay = PaymentHistory.objects.create(
-            member=self.rs1, amount=Decimal('1.00'), payment_date=today,
-            payment_type='GYM', invoice_number='SHG/2099-00/1',
+            member=self.rs1, amount=Decimal('1.00'), rem_amount=Decimal('0.50'),
+            payment_date=today, payment_type='GYM', invoice_number='SHG/2099-00/1',
+            coupon_code='HIDE1', discount_amount=Decimal('0.00'),
         )
         PaymentHistory.objects.create(member=self.plain, amount=Decimal('1500.00'), payment_date=today, payment_type='GYM')
         PaymentHistory.objects.create(member=self.uq, amount=Decimal('900.00'), payment_date=today, payment_type='GYM')
+        PaymentInvoiceLine.objects.create(
+            payment=self.rs1_pay, line_no=1, plan_name='Gym', amount=Decimal('1.00'),
+        )
+        AttendanceRecord.objects.create(
+            member=self.uq, date=today, status=AttendanceRecord.STATUS_PRESENT,
+        )
 
     # ── helpers ────────────────────────────────────────────────────────────────
     def _member(self, reg, name, phone):
@@ -246,29 +255,126 @@ class MemberVaultTests(TestCase):
         r = Client().get(reverse('mobile_api:member_detail', args=[self.uq.pk]), HTTP_AUTHORIZATION=f'Bearer {tok}')
         self.assertEqual(r.status_code, 404)
 
-    def test_staff_excel_skips_hidden_owner_backup_keeps_them(self):
+    def _backup_workbook(self, **kw):
+        from io import BytesIO
+
         from openpyxl import load_workbook
 
         from members.excel_utils import generate_excel_file
 
-        self._hide(self.uq)
+        buf = generate_excel_file(
+            all_members=True,
+            all_payments=True,
+            all_attendance=True,
+            **kw,
+        )
+        return load_workbook(BytesIO(buf.getvalue()), data_only=True)
 
-        def _db_sheet(**kw):
-            wb = load_workbook(generate_excel_file(all_members=True, **kw))
-            ws = wb['Members DB']
-            header = [c.value for c in ws[1]]
-            rows = [[c.value for c in row] for row in ws.iter_rows(min_row=2)]
-            return header, rows
+    def _sheet_regs(self, wb, sheet, col):
+        if sheet not in wb.sheetnames:
+            return set()
+        return {row[col] for row in wb[sheet].iter_rows(min_row=2, values_only=True) if row and row[col]}
 
-        header, rows = _db_sheet()
-        self.assertNotIn('is_hidden', header)
-        self.assertNotIn('UQ-7', {r[1] for r in rows})
+    def test_hidden_members_omitted_from_every_excel_export(self):
+        self._hide(self.uq, self.rs1)
 
-        header, rows = _db_sheet(include_hidden=True)
-        idx = header.index('is_hidden')
-        by_reg = {r[1]: r[idx] for r in rows}
-        self.assertEqual(by_reg['UQ-7'], 'Yes')
-        self.assertEqual(by_reg['A902'], 'No')
+        wb = self._backup_workbook()
+        self.assertNotIn('UQ-7', self._sheet_regs(wb, 'Members DB', 1))
+        self.assertNotIn('A901', self._sheet_regs(wb, 'Members DB', 1))
+        self.assertIn('A902', self._sheet_regs(wb, 'Members DB', 1))
+        self.assertNotIn('UQ-7', self._sheet_regs(wb, 'Payments DB', 2))
+        self.assertNotIn('A901', self._sheet_regs(wb, 'Payment History', 0))
+        self.assertNotIn('A901', self._sheet_regs(wb, 'Invoice Lines DB', 2))
+        self.assertNotIn('UQ-7', self._sheet_regs(wb, 'Attendance', 1))
+        self.assertIn('A902', self._sheet_regs(wb, 'Payments DB', 2))
+
+        Member.all_objects.filter(pk__in=[self.uq.pk, self.rs1.pk]).update(
+            is_hidden=False, hidden_at=None, hidden_by=None,
+        )
+        restored = self._backup_workbook()
+        self.assertIn('UQ-7', self._sheet_regs(restored, 'Members DB', 1))
+        self.assertIn('A901', self._sheet_regs(restored, 'Invoice Lines DB', 2))
+
+    def test_owner_backup_callers_do_not_request_hidden_rows(self):
+        from unittest.mock import patch
+
+        self.client.force_login(self.owner)
+        session = self.client.session
+        session['excel_authorized'] = True
+        session.save()
+        with override_settings(EXCEL_PASSWORD='vault-excel'), patch(
+            'members.views.members_utils.generate_excel_file',
+        ) as gen, patch('msoffcrypto.OfficeFile') as office:
+            from io import BytesIO
+            gen.return_value = BytesIO(b'xlsx')
+            office.return_value.encrypt.side_effect = lambda password, outfile: outfile.write(b'enc')
+            self.client.post(reverse('members:download_excel_with_options'), {'include_payment_info': 'on'})
+        self.assertTrue(gen.called)
+        self.assertFalse(gen.call_args.kwargs.get('include_hidden', False))
+
+        with patch('members.excel_utils.generate_excel_file') as gen, patch(
+            'members.excel_utils.get_backup_emails', return_value=['backup@example.com'],
+        ), patch('members.utils.mail.send_system_email_message', return_value=True):
+            from io import BytesIO
+            from members.excel_utils import email_excel_backup
+
+            gen.return_value = BytesIO(b'xlsx')
+            email_excel_backup()
+        self.assertTrue(gen.called)
+        self.assertFalse(gen.call_args.kwargs.get('include_hidden', False))
+
+    def test_hidden_payments_drop_out_of_finance_totals(self):
+        from django.core.cache import cache
+
+        from members.utils.report_queries import balance_due_rows, sales_payments_qs, sales_summary
+        from members.views import _build_dashboard_metrics
+
+        today = date.today()
+        before_sales = sales_summary(sales_payments_qs(date_from=today, date_to=today))['total_amount']
+        before_due = balance_due_rows()[1]
+        cache.clear()
+        before_revenue = _build_dashboard_metrics(today)['total_revenue']
+
+        self.client.force_login(self.owner)
+        coupon_before = self.client.get(
+            reverse('members:report_coupons'),
+            {'from': today.isoformat(), 'to': today.isoformat()},
+        )
+        self.assertContains(coupon_before, 'Rupee One Person')
+
+        self._hide(self.rs1)
+        after_sales = sales_summary(sales_payments_qs(date_from=today, date_to=today))['total_amount']
+        after_due = balance_due_rows()[1]
+        cache.clear()
+        after_revenue = _build_dashboard_metrics(today)['total_revenue']
+        self.assertEqual(after_sales, before_sales - Decimal('1.00'))
+        self.assertEqual(after_due, before_due - Decimal('0.50'))
+        self.assertEqual(Decimal(str(after_revenue)), Decimal(str(before_revenue)) - Decimal('1.00'))
+
+        coupon_after = self.client.get(
+            reverse('members:report_coupons'),
+            {'from': today.isoformat(), 'to': today.isoformat()},
+        )
+        self.assertNotContains(coupon_after, 'Rupee One Person')
+
+        Member.all_objects.filter(pk=self.rs1.pk).update(is_hidden=False, hidden_at=None, hidden_by=None)
+        restored_sales = sales_summary(sales_payments_qs(date_from=today, date_to=today))['total_amount']
+        self.assertEqual(restored_sales, before_sales)
+
+    def test_coupon_redemption_count_ignores_hidden_member(self):
+        coupon = Coupon.objects.create(
+            code='HIDE1',
+            discount_type=Coupon.DISCOUNT_FLAT,
+            value=Decimal('1.00'),
+            max_redemptions=5,
+            valid_until=date.today() + timedelta(days=30),
+        )
+        PaymentHistory.all_objects.filter(pk=self.rs1_pay.pk).update(coupon=coupon)
+        self.assertEqual(coupon.redemption_count(), 1)
+        self._hide(self.rs1)
+        coupon.refresh_from_db()
+        self.assertEqual(coupon.redemption_count(), 0)
+        self.assertEqual(coupon.remaining_redemptions(), 5)
 
     # ── things that must keep working ─────────────────────────────────────────
     def test_punch_for_hidden_member_still_matches(self):

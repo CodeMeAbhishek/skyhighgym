@@ -123,6 +123,7 @@ def run_expiry_reminders_job(*, write: WriteFn | None = None) -> dict[str, Any]:
 
             for mship in by_member.values():
                 member = mship.member
+                hidden = bool(getattr(member, 'is_hidden', False))
                 recipient_email = (member.email or '').strip()
                 ref = f'due-email:{mship.pk}:{target_expiry_date.isoformat()}'
                 if MemberNotifyLog.objects.filter(
@@ -132,11 +133,13 @@ def run_expiry_reminders_job(*, write: WriteFn | None = None) -> dict[str, Any]:
                     status='sent',
                     ref_key=ref,
                 ).exists():
-                    w(f'Skipping member {member.name} (ID: {member.pk}) — due email already sent.')
+                    if not hidden:
+                        w(f'Skipping member {member.name} (ID: {member.pk}) — due email already sent.')
                     continue
                 if '@' not in recipient_email:
-                    w(f'Skipping member {member.name} (ID: {member.pk}) — no valid email.')
-                    fail_count += 1
+                    if not hidden:
+                        w(f'Skipping member {member.name} (ID: {member.pk}) — no valid email.')
+                        fail_count += 1
                     _record_notify(
                         member=member,
                         channel='email',
@@ -159,11 +162,12 @@ def run_expiry_reminders_job(*, write: WriteFn | None = None) -> dict[str, Any]:
                         membership=mship,
                     )
                     if ok:
-                        w(
-                            f'Successfully sent reminder to {member.name} ({recipient_email})'
-                        )
-                        successful_sends.append(f'{member.name} ({recipient_email})')
-                        send_count += 1
+                        if not hidden:
+                            w(
+                                f'Successfully sent reminder to {member.name} ({recipient_email})'
+                            )
+                            successful_sends.append(f'{member.name} ({recipient_email})')
+                            send_count += 1
                         _record_notify(
                             member=member,
                             channel='email',
@@ -174,10 +178,11 @@ def run_expiry_reminders_job(*, write: WriteFn | None = None) -> dict[str, Any]:
                             membership_id=mship.pk,
                         )
                     else:
-                        fail_count += 1
-                        failed_sends.append(
-                            f'{member.name} ({recipient_email}): email not sent'
-                        )
+                        if not hidden:
+                            fail_count += 1
+                            failed_sends.append(
+                                f'{member.name} ({recipient_email}): email not sent'
+                            )
                         _record_notify(
                             member=member,
                             channel='email',
@@ -190,9 +195,10 @@ def run_expiry_reminders_job(*, write: WriteFn | None = None) -> dict[str, Any]:
                         )
                 except Exception as e:
                     logger.exception('Expiry reminder email failed for member %s', member.pk)
-                    w(f'Failed to send email to {member.name} ({recipient_email}): {e}')
-                    failed_sends.append(f'{member.name} ({recipient_email}): {e}')
-                    fail_count += 1
+                    if not hidden:
+                        w(f'Failed to send email to {member.name} ({recipient_email}): {e}')
+                        failed_sends.append(f'{member.name} ({recipient_email}): {e}')
+                        fail_count += 1
                     _record_notify(
                         member=member,
                         channel='email',

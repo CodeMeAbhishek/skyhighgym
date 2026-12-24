@@ -353,7 +353,8 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 
 ## Hidden member vault (as of 2026-12-10)
 - Owners + developer accounts, **mobile app only** (5 taps on the search-screen title + **per-account** vault PIN in `VaultPin`, own 5-try / 15-min lockout). No web route/UI. API `/api/mobile/vault/*` (`members/mobile_vault_api.py`) → plain 404 for staff/anonymous
-- `Member.is_hidden`; `Member` / `PaymentHistory` / `MemberMembership` / `AttendanceRecord` / `PunchLog` declare `all_objects` first (default manager) and filtered `objects` second. UI/reports/mobile use `objects`; door, punch, numbering, uniqueness, jobs, maintenance commands and owner full backup (`include_hidden=True`) use `all_objects`
+- `Member.is_hidden`; `Member` / `PaymentHistory` / `MemberMembership` / `AttendanceRecord` / `PunchLog` declare `all_objects` first (default manager) and filtered `objects` second. UI/reports/mobile/finance totals and every export, including the owner backup, use `objects`; door, punch, numbering, uniqueness, jobs, and maintenance commands use `all_objects`
+- Hidden members stay out of sales totals, dashboard revenue, pending dues, coupon redemption counts, public invoice share links, and the owner expiry digest text until unhide
 - New code: never feed `all_objects` into a staff-visible list/report/export; URL lookups use `get_object_or_404(Model.objects, …)`
 - PIN recovery: `py -3 manage.py reset_vault_pin [--email <login email>]`. Note: `docs/audit/10_SCREEN_PARITY/57_hidden_member_vault.md`
 

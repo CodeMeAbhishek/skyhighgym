@@ -33,7 +33,8 @@ Android member-photo app (v1.1.1+4 and later; vault list-all default from v1.1.5
 ## What "hidden" means
 
 Hidden immediately (next request, no cache) from: member list / live search / profile URL (404),
-invoice URLs (404), payments, dashboard, reports, KPIs, staff exports, Django admin lists, the normal
+desk invoice URLs and public invoice share links (404), payments, dashboard, finance totals, reports,
+KPIs, every Excel/CSV export including the owner backup, Django admin lists, the normal
 mobile search and detail (404 → app shows "Member not available").
 
 Side tables filtered at the staff-visible query (their default manager stays complete so send-dedupe
@@ -75,8 +76,8 @@ Jobs / notify: `utils/expiry_reminders.py`, `utils/member_notify.py`, `utils/mem
 Per-member helpers: `membership_utils.py`, `membership_upgrade.py`, `referral_utils.py`,
 `utils/collect_dues.py`, `utils/invoice_lines.py`, `utils/member_create.py`, `utils/reconcile_dues.py`.
 Maintenance: every `members/management/commands/*.py`, `migration_gymowl/`.
-Owner full backup: `excel_utils.generate_excel_file(include_hidden=True)` (OTP owner download +
-emailed backup) — adds an `is_hidden` column to **Members DB**; any other caller omits hidden rows.
+Owner full backup and emailed backup use the same filtered managers as every other export.
+Hidden members, their payments, invoice lines, and attendance stay out until unhide.
 
 **Review rule:** grep new code for `all_objects`; it must never feed a staff-visible list, report or export.
 
@@ -93,8 +94,10 @@ a new PIN. Other accounts keep their PINs. Hidden members stay hidden.
 ## Tests
 
 `members/tests/test_member_vault.py` — owner-only 404s, `can_open_vault` flag, no web route, PIN /
-lockout, OR filters, select-all hide + unhide logs, web + mobile surfaces, staff vs owner Excel,
-punch still matches, reg / invoice / phone not reused, no outbound mail, `reset_vault_pin`.
+lockout, OR filters, select-all hide + unhide logs, web + mobile surfaces, every Excel export including
+the owner backup, finance totals, coupon redemption counts, punch still matches, reg / invoice / phone
+not reused, no outbound mail, `reset_vault_pin`. Public share links: `test_invoice_share.py`. Digest
+names: `test_expiry_reminders_notify_log.py`.
 
 ## Rollout
 

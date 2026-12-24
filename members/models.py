@@ -3201,7 +3201,7 @@ class Coupon(models.Model):
         return False
 
     def redemption_count(self) -> int:
-        return self.payments.filter(refers_to__isnull=True).count()
+        return PaymentHistory.objects.filter(coupon=self, refers_to__isnull=True).count()
 
     def remaining_redemptions(self) -> int:
         return max(int(self.max_redemptions) - self.redemption_count(), 0)

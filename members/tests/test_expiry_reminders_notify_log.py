@@ -92,6 +92,50 @@ class ExpiryRemindersNotifyLogTests(TestCase):
         self.assertEqual(digest.get().status, 'sent')
         self.assertTrue(digest.get().ref_key.startswith('owner-digest:'))
 
+    @patch('members.utils.email_helpers.get_admin_emails', return_value=['owner@example.com'])
+    @patch('members.utils.expiry_reminders.send_client_mail', return_value=1)
+    @patch('members.utils.expiry_reminders.send_member_notify_email', return_value=True)
+    @patch(
+        'members.utils.expiry_reminders.run_due_sms',
+        return_value={'sent': 0, 'skipped': 0, 'failed': 0},
+    )
+    def test_hidden_member_omitted_from_owner_digest(
+        self, _due, _mock_email, mock_client_mail, _admins
+    ):
+        hidden = Member.all_objects.create(
+            name='Hidden Due Member',
+            phone='+919988776656',
+            email='hidden.due@example.com',
+            reg_no='DEM-HID',
+            is_hidden=True,
+        )
+        MemberMembership.all_objects.create(
+            member=hidden,
+            package=self.pkg,
+            membership_type='Gym',
+            plan='Monthly',
+            program_type='GP',
+            start_date=self.mship.start_date,
+            end_date=self.mship.end_date,
+            status=MemberMembership.STATUS_ACTIVE,
+        )
+        out = run_expiry_reminders_job()
+        summary = out.get('summary_text') or ''
+        self.assertNotIn('Hidden Due Member', summary)
+        self.assertNotIn('hidden.due@example.com', summary)
+        self.assertIn('Due Email Member', summary)
+        digest_mail = ' '.join(
+            str(call.kwargs.get('message') or (call.args[1] if len(call.args) > 1 else ''))
+            for call in mock_client_mail.call_args_list
+        )
+        self.assertNotIn('Hidden Due Member', digest_mail)
+        self.assertNotIn('hidden.due@example.com', digest_mail)
+        digest = MemberNotifyLog.objects.filter(
+            channel='owner_email', kind='due', member__isnull=True, status='sent',
+        ).latest('id')
+        self.assertNotIn('Hidden Due Member', digest.detail or '')
+        self.assertNotIn('hidden.due@example.com', digest.detail or '')
+
     @patch(
         'members.utils.expiry_reminders.run_due_sms',
         return_value={'sent': 0, 'skipped': 0, 'failed': 0},

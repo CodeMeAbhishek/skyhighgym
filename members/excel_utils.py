@@ -231,7 +231,7 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
                         all_pps=False, pp_ids=None, all_payments=False, payment_ids=None,
                         include_payment_info_in_sheets=False, all_plans=False, all_attendance=False,
                         include_hidden=False):
-    # include_hidden: owner full backup only; every other export omits vault-hidden members.
+    # Hidden members stay out of every export, including the owner backup.
     _members = Member.all_objects if include_hidden else Member.objects
     _memberships = MemberMembership.all_objects if include_hidden else MemberMembership.objects
     _payments = PaymentHistory.all_objects if include_hidden else PaymentHistory.objects
@@ -876,9 +876,16 @@ def generate_excel_file(all_members=False, member_ids=None, all_renewals=False, 
         # Invoice line items (multi-plan bills)
         line_qs = (
             PaymentInvoiceLine.objects
+            .exclude(payment__member__is_hidden=True)
             .select_related('payment', 'payment__member', 'period', 'package')
             .order_by('payment_id', 'line_no', 'pk')
         )
+        if include_hidden:
+            line_qs = (
+                PaymentInvoiceLine.objects
+                .select_related('payment', 'payment__member', 'period', 'package')
+                .order_by('payment_id', 'line_no', 'pk')
+            )
         if line_qs.exists():
             ws = wb.create_sheet(title="Invoice Lines DB")
             line_headers = [
@@ -1249,7 +1256,6 @@ def email_excel_backup():
         include_payment_info_in_sheets=True,
         all_plans=True,
         all_attendance=True,
-        include_hidden=True,
     )
     excel_buffer.seek(0)
 

@@ -141,6 +141,16 @@ class InvoiceShareTokenTests(TestCase):
         self.assertEqual(url1, url2)
         self.assertEqual(InvoiceShareToken.objects.filter(payment=self.payment).count(), 1)
 
+    def test_hidden_member_share_link_is_unavailable(self):
+        url = issue_invoice_share_url(self.payment)
+        token = url.rstrip('/').split('/')[-1]
+        Member.all_objects.filter(pk=self.member.pk).update(is_hidden=True)
+        resp = self.client.get(reverse('invoice_share_view', kwargs={'token': token}))
+        self.assertEqual(resp.status_code, 404)
+        self.assertContains(resp, 'Link expired or invalid', status_code=404)
+        pdf = self.client.get(reverse('invoice_share_pdf', kwargs={'token': token}))
+        self.assertEqual(pdf.status_code, 404)
+
     def test_public_html_200_and_bumps_access(self):
         url = issue_invoice_share_url(self.payment)
         token = url.rstrip('/').split('/')[-1]

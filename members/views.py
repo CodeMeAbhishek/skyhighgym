@@ -3678,7 +3678,6 @@ def download_excel_with_options(request):
                 include_payment_info_in_sheets=include_payment_info,
                 all_plans=True,
                 all_attendance=True,
-                include_hidden=True,
             )
             excel_buffer.seek(0)
         except Exception as e:
