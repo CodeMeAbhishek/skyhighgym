@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:member_photo/api_client.dart';
+import 'package:member_photo/external_links.dart';
 import 'package:member_photo/models.dart';
 import 'package:member_photo/screens/notifications_screen.dart';
 import 'package:member_photo/screens/search_screen.dart';
@@ -206,5 +207,124 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Mark as read'), findsOneWidget);
     expect(find.text('Open'), findsOneWidget);
+  });
+
+  testWidgets('notification detail makes invoice link tappable', (tester) async {
+    const invoiceUrl =
+        'https://invoice.skyhighgym.fitness/i/testInvoiceShareTokenValue123/';
+    Uri? opened;
+    ExternalLinks.open = (uri) async {
+      opened = uri;
+      return true;
+    };
+    addTearDown(() {
+      ExternalLinks.open = ExternalLinks.openWithLauncher;
+    });
+
+    final session = _session(
+      owner: true,
+      api: _client(
+        notifications: [
+          {
+            'id': 31,
+            'kind': 'sms',
+            'event': 'sms_sent',
+            'status': 'sent',
+            'title': 'SMS delivered: Pay Member',
+            'detail':
+                'Dear Pay Member, this is to confirm that we have received a payment of Rs. 1500 Plan Name: Gym, Duration: 1 Month, Start Date: 22-12-2026, End Date: 21-01-2027 Regards Skyhigh Gym and Fitness.\nInvoice: $invoiceUrl',
+            'message':
+                'Dear Pay Member, this is to confirm that we have received a payment of Rs. 1500 Plan Name: Gym, Duration: 1 Month, Start Date: 22-12-2026, End Date: 21-01-2027 Regards Skyhigh Gym and Fitness.\nInvoice: $invoiceUrl',
+            'surface': '',
+            'created_at': DateTime.now().toIso8601String(),
+            'read': true,
+            'otp_live': false,
+            'otp_code': '',
+          },
+        ],
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: NotificationsScreen(session: session)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SMS delivered: Pay Member'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Open invoice'), findsOneWidget);
+    expect(
+      find.textContaining(invoiceUrl, findRichText: true),
+      findsWidgets,
+    );
+
+    await tester.tap(find.text('Open invoice'));
+    await tester.pumpAndSettle();
+    expect(opened, Uri.parse(invoiceUrl));
+
+    opened = null;
+    await tester.tap(find.byKey(ValueKey('message-link-$invoiceUrl')));
+    await tester.pumpAndSettle();
+    expect(opened, Uri.parse(invoiceUrl));
+  });
+
+  testWidgets('notification preview keeps sent time at the bottom right', (tester) async {
+    const sentAt = '2026-12-24T19:25:54+05:30';
+    final session = _session(
+      owner: true,
+      api: _client(
+        notifications: [
+          {
+            'id': 41,
+            'kind': 'sms',
+            'event': 'sms_sent',
+            'status': 'sent',
+            'title': 'SMS delivered: Follow-up Member',
+            'detail':
+                'Dear Follow-up Member, we missed you at Sky High Gym. Please visit soon so we can help you stay on track with your training. This preview is long enough that a joined subtitle would hide the send time.',
+            'message':
+                'Dear Follow-up Member, we missed you at Sky High Gym. Please visit soon so we can help you stay on track with your training. This preview is long enough that a joined subtitle would hide the send time.',
+            'surface': '',
+            'created_at': sentAt,
+            'read': true,
+            'otp_live': false,
+            'otp_code': '',
+          },
+        ],
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: NotificationsScreen(session: session)),
+    );
+    await tester.pumpAndSettle();
+
+    final local = DateTime.parse(sentAt).toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final min = local.minute.toString().padLeft(2, '0');
+    final dd = local.day.toString().padLeft(2, '0');
+    final mm = local.month.toString().padLeft(2, '0');
+    final listTime = '$hh:$min';
+    final detailStampText = '$dd-$mm-${local.year} $hh:$min';
+
+    final timeFinder = find.byKey(const ValueKey('notification-time-41'));
+    expect(timeFinder, findsOneWidget);
+    expect(tester.widget<Text>(timeFinder).data, listTime);
+
+    final row = tester.getRect(find.byKey(const ValueKey(41)));
+    final time = tester.getRect(timeFinder);
+    expect(time.right, closeTo(row.right, 20));
+    expect(time.bottom, closeTo(row.bottom, 16));
+    expect(time.left, greaterThan(row.center.dx));
+
+    await tester.tap(find.text('SMS delivered: Follow-up Member'));
+    await tester.pumpAndSettle();
+    final detailTime = find.byKey(const ValueKey('notification-detail-time'));
+    expect(detailTime, findsOneWidget);
+    expect(find.text(detailStampText), findsOneWidget);
+    final detailCard = tester.getRect(find.byKey(const ValueKey('notification-detail-preview')));
+    final detailStamp = tester.getRect(detailTime);
+    expect(detailStamp.right, closeTo(detailCard.right, 20));
+    expect(detailStamp.bottom, closeTo(detailCard.bottom, 16));
   });
 }

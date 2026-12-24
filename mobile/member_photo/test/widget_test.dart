@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:member_photo/external_links.dart';
 import 'package:member_photo/theme.dart';
 import 'package:member_photo/models.dart';
 
@@ -12,6 +13,19 @@ void main() {
     const brand = BrandInfo();
     expect(brand.gymName, 'Sky High Gym');
     expect(brand.accentColor, '#F97316');
+  });
+
+  test('extractHttpUrls keeps invoice share links', () {
+    const body =
+        'Dear Member, payment received.\nInvoice: https://invoice.skyhighgym.fitness/i/abc123/.';
+    expect(
+      extractHttpUrls(body),
+      ['https://invoice.skyhighgym.fitness/i/abc123/'],
+    );
+    expect(
+      firstInvoiceShareUrl(body),
+      'https://invoice.skyhighgym.fitness/i/abc123/',
+    );
   });
 
   test('StaffUser reads notification flag', () {

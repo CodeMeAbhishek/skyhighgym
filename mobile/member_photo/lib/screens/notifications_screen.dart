@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../api_client.dart';
 import '../models.dart';
+import '../notification_time.dart';
 import '../session.dart';
 import '../theme.dart';
 import 'notification_detail_screen.dart';
@@ -188,17 +189,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
-  String _formatTime(String iso) {
-    final parsed = DateTime.tryParse(iso);
-    if (parsed == null) return iso;
-    final local = parsed.toLocal();
-    final dd = local.day.toString().padLeft(2, '0');
-    final mm = local.month.toString().padLeft(2, '0');
-    final hh = local.hour.toString().padLeft(2, '0');
-    final min = local.minute.toString().padLeft(2, '0');
-    return '$dd-$mm-${local.year} $hh:$min';
-  }
-
   String _dayLabel(String iso) {
     final parsed = DateTime.tryParse(iso)?.toLocal();
     if (parsed == null) return '';
@@ -207,7 +197,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final day = DateTime(parsed.year, parsed.month, parsed.day);
     if (day == today) return 'Today';
     if (day == today.subtract(const Duration(days: 1))) return 'Yesterday';
-    return _formatTime(iso).split(' ').first;
+    return formatNotificationStamp(iso).split(' ').first;
   }
 
   @override
@@ -395,33 +385,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
                   child: Text(day, style: Theme.of(context).textTheme.labelLarge),
                 ),
-              ListTile(
-                key: ValueKey(item.id),
-                minVerticalPadding: 12,
-                leading: Icon(_iconFor(item), color: Theme.of(context).colorScheme.primary),
-                title: Text(
-                  item.title,
-                  style: TextStyle(fontWeight: item.read ? FontWeight.w500 : FontWeight.w700),
-                ),
-                subtitle: Text(
-                  [
-                    if (!item.read) 'Unread',
-                    item.status,
-                    if (item.kind == 'sms' && item.message.trim().isNotEmpty)
-                      item.message
-                    else
-                      item.detail,
-                    _formatTime(item.createdAt),
-                  ].where((part) => part.trim().isNotEmpty).join(' · '),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: item.read
-                    ? null
-                    : Semantics(
-                        label: 'Unread',
-                        child: Icon(Icons.circle, size: 10, color: Theme.of(context).colorScheme.primary),
-                      ),
+              _NotificationPreview(
+                item: item,
+                icon: _iconFor(item),
                 onTap: () => _openItem(item),
                 onLongPress: () => _onLongPress(item),
               ),
@@ -443,5 +409,110 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       default:
         return Icons.notifications_outlined;
     }
+  }
+}
+
+class _NotificationPreview extends StatelessWidget {
+  const _NotificationPreview({
+    required this.item,
+    required this.icon,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  final OwnerNotificationItem item;
+  final IconData icon;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  String get _preview {
+    return [
+      if (!item.read) 'Unread',
+      item.status,
+      if (item.kind == 'sms' && item.message.trim().isNotEmpty)
+        item.message
+      else
+        item.detail,
+    ].where((part) => part.trim().isNotEmpty).join(' · ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final sentAt = formatNotificationClock(item.createdAt);
+    return Material(
+      color: Colors.white,
+      child: InkWell(
+        key: ValueKey(item.id),
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: theme.colorScheme.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item.title,
+                            style: TextStyle(
+                              fontWeight: item.read ? FontWeight.w500 : FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (!item.read)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 8, top: 6),
+                            child: Semantics(
+                              label: 'Unread',
+                              child: Icon(
+                                Icons.circle,
+                                size: 10,
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (_preview.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        _preview,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ],
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Semantics(
+                        label: 'Sent at $sentAt',
+                        child: Text(
+                          sentAt,
+                          key: ValueKey('notification-time-${item.id}'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: const Color(0xFF475569),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

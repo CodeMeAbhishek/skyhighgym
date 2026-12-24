@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api_client.dart';
+import '../external_links.dart';
 import '../models.dart';
+import '../notification_time.dart';
 import '../session.dart';
+import '../widgets/linkified_text.dart';
 
 class NotificationDetailScreen extends StatefulWidget {
   const NotificationDetailScreen({
@@ -57,17 +60,6 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
     }
   }
 
-  String _formatTime(String iso) {
-    final parsed = DateTime.tryParse(iso);
-    if (parsed == null) return iso;
-    final local = parsed.toLocal();
-    final dd = local.day.toString().padLeft(2, '0');
-    final mm = local.month.toString().padLeft(2, '0');
-    final hh = local.hour.toString().padLeft(2, '0');
-    final min = local.minute.toString().padLeft(2, '0');
-    return '$dd-$mm-${local.year} $hh:$min';
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -112,18 +104,56 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
                 if (_item.surface.isNotEmpty) _metaChip(_item.surface),
               ],
             ),
-            const SizedBox(height: 16),
-            Text(_formatTime(_item.createdAt), style: theme.textTheme.bodyMedium),
             const SizedBox(height: 20),
             Text(
               _item.kind == 'sms' ? 'Message' : 'Details',
               style: theme.textTheme.titleSmall,
             ),
             const SizedBox(height: 8),
-            SelectableText(
-              _smsOrDetailText(),
-              style: theme.textTheme.bodyLarge,
+            DecoratedBox(
+              key: const ValueKey('notification-detail-preview'),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    LinkifiedText(
+                      text: _smsOrDetailText(),
+                      style: theme.textTheme.bodyLarge,
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        formatNotificationStamp(_item.createdAt),
+                        key: const ValueKey('notification-detail-time'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: const Color(0xFF475569),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
+            if (firstInvoiceShareUrl(_smsOrDetailText()) != null) ...[
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                key: const ValueKey('open-invoice'),
+                onPressed: () => openHttpUrl(
+                  context,
+                  firstInvoiceShareUrl(_smsOrDetailText())!,
+                ),
+                icon: const Icon(Icons.open_in_new),
+                label: const Text('Open invoice'),
+              ),
+            ],
             if (_item.otpLive && _item.otpCode.isNotEmpty) ...[
               const SizedBox(height: 28),
               Text('Verification code', style: theme.textTheme.titleSmall),
