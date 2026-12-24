@@ -12,7 +12,7 @@ The client has decided to transition to our software. This audit provides the pr
 - **Application B (Target Product)**: `http://localhost:8000/members/`
 - **Hardware Integration Target**: `eSSL X2008` (ZAM180_TFT platform, ADMS Push Mode)
 - **Primary Operational Constraint (updated 2026-12-06)**: Reader User ID / ATTLOG PIN = `Member.client_id` = **10-digit mobile** (same digits as phone, no `+91`). Reg No is never the door PIN. Older “decouple phone from PIN” notes below are superseded for SHG ops — see `.cursor/rules/biometric-client-id.mdc` and `docs/PUNCH_INTEGRATION.md`.
-- **Live ops (updated 2026-12-08)**: Punches via Cloudflare ADMS (Fly pull removed). SMS gateway `sms.skyhighgym.fitness` proven; member SMS still gated off (`SMS_LIVE=False`). Session: `10_SCREEN_PARITY/57_session_2026-12-08.md`.
+- **Live ops (updated 2026-12-24)**: Punches via Cloudflare ADMS (Fly pull removed). SMS gateway `sms.skyhighgym.fitness` is live (`SMS_LIVE=True` on Render). Birthday, due reminders, and the automatic attendance follow-up SMS always send. Payment / thank-you SMS and the Need follow-up button follow Config Allow SMS, which is off as of 2026-12-24 evening. Allow Email is still off. Historical go-live note: `10_SCREEN_PARITY/57_session_2026-12-08.md`. Day log: `10_SCREEN_PARITY/59_session_2026-12-22.md`.
 - **Audit Execution Mode**: Strictly read-only discovery. No production data, settings, communications, or device configurations were modified.
 
 ## Master Documentation Directory Structure

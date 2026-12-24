@@ -41,7 +41,7 @@ Pattern: **data-dense + drill-down** ops dashboard (tables, filters, KPIs). CTA 
 - `/members/attendance/live/` — **Live punch feed** (newest first, live pulse)
 - `/members/attendance/leaders/` — **Leaders** (rank by Most streak or Most present)
 - Sidebar: expandable **Attendance** group owns navigation (Overview / Live punch feed / Leaders / Need follow-up / Unlinked check-ins); do not also list Unmapped under Setting
-- `/members/attendance/follow-up/` — **Need follow-up** list (Config `attendance_followup_days`; Overview KPI links here)
+- `/members/attendance/follow-up/` — **Need follow-up** list (Config `attendance_followup_days`; Overview KPI links here). The automatic 9 AM reminder ignores Allow SMS. The row SMS button needs Allow SMS and Access Control `AttendanceRecord.send_sms`; already-sent asks before resend
 - No in-page segment strip or path cards that repeat those links
 - SHG tokens only (no OLED / purple skins)
 

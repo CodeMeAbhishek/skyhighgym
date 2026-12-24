@@ -345,9 +345,11 @@ def send_member_sms(
     ref_key: str = '',
     membership=None,
     payment=None,
+    ignore_allow_sms: bool = False,
 ) -> MemberSmsResult:
     """
     Gate (SSOT): notify_gates.member_sms_allowed_for_kind + TextBee + SMS_LIVE/allowlist.
+    ignore_allow_sms is only for the automatic attendance follow-up job.
     Soft-fail: never raises into sale UX.
     Every outcome is written to the owner event log.
     """
@@ -359,6 +361,7 @@ def send_member_sms(
         ref_key=key,
         membership=membership,
         payment=payment,
+        ignore_allow_sms=ignore_allow_sms,
     )
     try:
         from members.utils.owner_notifications import record_sms_outcome
@@ -377,6 +380,7 @@ def _send_member_sms_attempt(
     ref_key: str = '',
     membership=None,
     payment=None,
+    ignore_allow_sms: bool = False,
 ) -> MemberSmsResult:
     from members.models import MemberSmsLog
     from members.utils.notify_gates import member_sms_allowed_for_kind
@@ -385,7 +389,7 @@ def _send_member_sms_attempt(
         key = (ref_key or '').strip() or f'{kind}:{getattr(member, "pk", "")}'
         preview = intended_sms_body(member, kind, key)
 
-        if not member_sms_allowed_for_kind(kind):
+        if not ignore_allow_sms and not member_sms_allowed_for_kind(kind):
             return MemberSmsResult(ok=False, skipped=True, reason='sms_gate_off', message=preview)
 
         if not textbee_configured():

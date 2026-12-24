@@ -12,7 +12,7 @@ This is a private gym gateway, not a public TextBee product.
 - Keep open: `/api/v1/health`, `/api/v1/gateway/*`, `/api/v1/auth/login`, password reset, `/api/v1/auth/device-links*`.
 - Login / password-reset are throttled to 10 / 5 requests per minute per IP. Gateway phone traffic stays on the existing 500/min cap.
 - Do **not** put Cloudflare Access in front of the whole `sms.` host — the Android phone cannot complete a browser challenge.
-- Production must **not** use Cloudflare Turnstile test keys (`1x0000…AA`). Pairing login from SHG uses `TEXTBEE_LOGIN_BYPASS_SECRET` (≥32 chars) on both TextBee and SHG, header `x-textbee-login-bypass`.
+- Production must **not** use Cloudflare Turnstile test keys (`1x0000…AA`). Pairing login from SHG uses `TEXTBEE_LOGIN_BYPASS_SECRET` (≥32 chars) on both TextBee and SHG, header `x-textbee-login-bypass`. Dummy Turnstile tokens are rejected after the 2026-12-22 secret swap.
 
 ## Status (2026-12-18)
 
@@ -50,11 +50,13 @@ New jobs still run immediately (Bull wakes on add). Free Key Value has no persis
 
 See `docs/WORKFLOWS_SMS_EMAIL_PUNCH.md` § What members receive (SMS kinds, timings, client wording). Payment SMS include a public invoice PDF link.
 
-## Allow SMS off
+## Allow SMS
 
-Payment, thank-you, and new-join SMS are **skipped** (`sms_gate_off`), not queued. Turning Allow SMS on later does not send them.
+Payment, thank-you, new-join, invoice SMS, and a reminder sent by hand from Need follow-up follow Config **Allow SMS**. When it is off they are **skipped** (`sms_gate_off`), not queued. Turning Allow SMS on later does not send them.
 
-Birthday wishes and due reminders **always send** by SMS and member email (SMS still needs `SMS_LIVE` and a working gateway phone). Welcome / payment email still follow Allow Email.
+Birthday wishes, due reminders, and the automatic attendance follow-up SMS **always send** (SMS still needs `SMS_LIVE` and a working gateway phone). Due and birthday member email also always send. Welcome / payment email still follow Allow Email.
+
+As of 2026-12-24 evening, Render `SMS_LIVE=True` and Config Allow SMS is off. Allow Email is still off. Local samples and tests keep `SMS_LIVE=False`.
 
 ## Phone (gym F15) settings
 
@@ -73,7 +75,7 @@ SMS_LIVE=False
 SMS_TEST_PHONES=
 ```
 
-Do **not** commit secrets. Same keys on SHG Render web service.
+Do **not** commit secrets. Same keys on SHG Render web service, except production Render `SMS_LIVE=True`. Keep local `SMS_LIVE=False`.
 
 ## Pair Android phone
 
@@ -97,7 +99,7 @@ Primary runner is **not** desk login / EXE.
 
 ## Turn on member SMS (ops go-live)
 
-1. Configuration → **Allow SMS** (payments / thank-you; birthday and due SMS do not wait on this)
+1. Configuration → **Allow SMS** (payments / thank-you / Need follow-up button; birthday, due, and automatic follow-up SMS do not wait on this)
 2. Gym Details → notify events for payment / welcome email and SMS
 3. Set Render `SMS_LIVE=True` (leave `SMS_TEST_PHONES` empty for all members)
 4. Redeploy SHG web so env applies

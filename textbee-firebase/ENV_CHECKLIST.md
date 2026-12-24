@@ -51,8 +51,8 @@ The alphapeakmode Key Value **`skyhigh-textbee-redis`** (`red-dcbnrdm8bjmc739ost
 2. [x] Cloudflare CNAME `sms.skyhighgym.fitness` → that hostname.
 3. [x] SHG `TEXTBEE_BASE_URL` + API key; SMS settings UI; phone paired; gateway SMS OK (2026-12-08).
 4. [ ] Confirm TextBee Render `API_PUBLIC_URL` / `FRONTEND_URL` / `APP_PUBLIC_URL` on other-account dashboard if not already.
-5. [x] APK installed + paired. **Member SMS still off:** `SMS_LIVE=False`, empty `SMS_TEST_PHONES` until go-live.
-6. [x] Production lock (2026-12-22): Swagger off, public registration off, Cloudflare WAF on `sms.` for `/` and signup POSTs. Pairing still uses email/password login. Replace Turnstile test key only after `TEXTBEE_LOGIN_BYPASS_SECRET` is set on **both** TextBee API and SHG.
+5. [x] APK installed + paired. Render `SMS_LIVE=True` as of 2026-12-22; empty `SMS_TEST_PHONES`. Payment SMS and the Need follow-up button still follow Config Allow SMS. Automatic follow-up SMS ignores Allow SMS (2026-12-24). Tests force `SMS_LIVE=False`.
+6. [x] Production lock (2026-12-22): Swagger off, public registration off, Cloudflare WAF on `sms.` for `/` and signup POSTs. Pairing still uses email/password login. `TEXTBEE_LOGIN_BYPASS_SECRET` is set on TextBee API and SHG; production Turnstile is the real widget secret, not the `1x0000…AA` test key.
 
 ## Console links
 

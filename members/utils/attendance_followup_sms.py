@@ -49,36 +49,17 @@ def latest_followup_sms(member, episode: str):
 
 
 def episode_auto_closed(member, episode: str) -> bool:
-    """True when this episode already got an automatic send or a terminal Allow SMS skip."""
-    from members.models import MemberNotifyLog, MemberSmsLog
+    """True when this absence already got its automatic follow-up SMS.
+
+    An old Allow SMS skip does not close the absence. The automatic job
+    ignores Allow SMS, so that skip can be retried once.
+    """
+    from members.models import MemberSmsLog
 
     auto_ref = followup_auto_ref(episode)
-    if MemberSmsLog.objects.filter(
+    return MemberSmsLog.objects.filter(
         member_id=member.pk, kind=KIND_FOLLOWUP, ref_key=auto_ref
-    ).exists():
-        return True
-    return MemberNotifyLog.objects.filter(
-        member_id=member.pk,
-        channel=MemberNotifyLog.CHANNEL_SMS,
-        kind=KIND_FOLLOWUP,
-        ref_key=auto_ref,
-        status=MemberNotifyLog.STATUS_SKIPPED,
-        detail='sms_gate_off',
     ).exists()
-
-
-def _record_gate_skip(member, ref_key: str) -> None:
-    from members.models import MemberNotifyLog
-
-    MemberNotifyLog.objects.create(
-        member=member,
-        channel=MemberNotifyLog.CHANNEL_SMS,
-        kind=KIND_FOLLOWUP,
-        ref_key=ref_key,
-        status=MemberNotifyLog.STATUS_SKIPPED,
-        recipient=(getattr(member, 'phone', None) or '')[:254],
-        detail='sms_gate_off',
-    )
 
 
 def current_followup_row(member_id: int) -> dict | None:
@@ -119,13 +100,12 @@ def run_followup_sms() -> dict[str, int]:
             KIND_FOLLOWUP,
             context=followup_sms_context(member, row),
             ref_key=auto_ref,
+            ignore_allow_sms=True,
         )
         if sent.ok:
             result['sent'] += 1
         elif sent.skipped:
             result['skipped'] += 1
-            if sent.reason == 'sms_gate_off':
-                _record_gate_skip(member, auto_ref)
         else:
             result['failed'] += 1
     return result

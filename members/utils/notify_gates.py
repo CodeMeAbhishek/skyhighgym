@@ -8,6 +8,8 @@ Gym Details (per-event):
   notify_new_member, notify_payment_received, notify_membership_expiry
 
 Birthday and due-reminder SMS always send (SMS_LIVE / TextBee still apply).
+The automatic attendance follow-up SMS also ignores Allow SMS.
+The Need follow-up desk button still uses Allow SMS.
 Birthday and due-reminder member email always send (mail backend still applies).
 Allow SMS / Allow Email and Gym Details due flags do not stop those messages.
 Payment, welcome, and thank-you email still need Allow Email and notify_*.

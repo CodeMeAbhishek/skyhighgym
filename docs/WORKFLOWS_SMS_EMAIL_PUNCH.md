@@ -1,24 +1,24 @@
 # SHG workflows — SMS, email, punches
 
-Canonical short map (logic → code). Detailed Notion Memory: [Sky High Gym — SMS, email & punch workflows](https://app.notion.com/p/430cdc8b049b81b78fedfed5ff876278) (2026-12-08). Also: `CLAUDE.md`, `docs/PUNCH_INTEGRATION.md`, `textbee-firebase/SMS_GATEWAY_RUNBOOK.md`.
+Canonical short map (logic → code). Detailed Notion Memory: [Sky High Gym — SMS, email & punch workflows](https://app.notion.com/p/430cdc8b049b81b78fedfed5ff876278) (updated 2026-12-24). Also: `CLAUDE.md`, `docs/PUNCH_INTEGRATION.md`, `textbee-firebase/SMS_GATEWAY_RUNBOOK.md`.
 
 ## Notify gates
 
-`members/utils/notify_gates.py` — Config masters × Gym Details `notify_*`. SMS kinds map via `SMS_KIND_TO_EVENT`. Birthday and due-reminder SMS always send (`SMS_LIVE` still required). Birthday and due-reminder member email always send. Allow SMS / Allow Email still gate payment / thank-you / new-join.
+`members/utils/notify_gates.py` — Config masters × Gym Details `notify_*`. SMS kinds map via `SMS_KIND_TO_EVENT`. Birthday and due-reminder SMS always send (`SMS_LIVE` still required). The automatic attendance follow-up SMS also ignores Allow SMS (2026-12-24). The Need follow-up desk button still needs Allow SMS. Birthday and due-reminder member email always send. Allow SMS / Allow Email still gate payment / thank-you / new-join / invoice SMS.
 
 ## SMS
 
 1. `send_member_sms` (`member_sms.py`) → gates → TextBee `textbee.py` → `sms.skyhighgym.fitness`
 2. Sales: `schedule_notify_after_sale` → `notify_after_sale` (`member_notify.py`)
-3. Due 15/7/1: `run_due_sms`. Birthday: `run_birthday_sms`
-4. Web clocks (SSOT `members/utils/notify_schedule.py`): pg_cron `shg-birthday-wishes` → `cron_birthday_wishes`; pg_cron `shg-expiry-reminders` → `cron_expiry_reminders` → `run_expiry_reminders_job` (due only; does not re-send birthday)
+3. Due 15/7/1: `run_due_sms`. Birthday: `run_birthday_sms`. Follow-up: `run_followup_sms`
+4. Web clocks (SSOT `members/utils/notify_schedule.py`): pg_cron `shg-birthday-wishes` → `cron_birthday_wishes`; pg_cron `shg-expiry-reminders` → `cron_expiry_reminders` → `run_expiry_reminders_job` (due + follow-up; does not re-send birthday)
 5. Desk login only (not Render): `maybe_run_member_sms_daily` backup
 6. Logs: `MemberSmsLog`, `MemberNotifyLog` (sale + due/birthday SMS; **also** 7-day due email + owner digest from cron)
 7. Payment SMS (`new` / `renew` / `upgrade` / `balance`) append `Invoice: https://invoice.skyhighgym.fitness/i/<token>/` — dedicated host (not `app`; root hardened, no login). 7-day `InvoiceShareToken`; HTML + PDF = `_build_invoice_context` SSOT. Soft-fail omits URL if issue fails. Env: `INVOICE_SHARE_BASE_URL`. Not on due / birthday / thank-you / attendance follow-up.
-Gates: `SMS_LIVE` + `SMS_TEST_PHONES` (empty + False = no member SMS). Payment / thank-you / new-join SMS also need Config Allow SMS and the matching Gym Details event. Birthday and due SMS ignore those UI switches. A gated-off SMS is logged `skipped` and never retried — turning SMS on does not send past actions.
+Gates: Render `SMS_LIVE=True` as of 2026-12-22 evening, empty `SMS_TEST_PHONES`. As of 2026-12-24 evening, Config Allow SMS is **off** (settings last saved 2026-12-23 19:22 IST). Allow Email is still off. Payment / thank-you / new-join / SMS Invoice need Config Allow SMS and the matching Gym Details event. The Need follow-up button also needs Allow SMS. Birthday, due, and the automatic attendance follow-up SMS ignore Allow SMS. A gated-off SMS is logged `skipped` and never retried — turning SMS on does not send past actions. An old follow-up `sms_gate_off` skip no longer closes that absence, so the automatic job can send it once. Tests still force `SMS_LIVE=False`.
 Gateway: TextBee queue on Render Key Value (Upstash removed 2026-12-10) + phone recovery poll; details in the runbook § Redis.
 
-### What members receive (as of 2026-12-10)
+### What members receive (as of 2026-12-22)
 
 Templates: `_TEMPLATES` in `member_sms.py`. Payment SMS append a public invoice PDF link (`InvoiceShareToken`, restored migration `0097`).
 
@@ -35,21 +35,22 @@ Templates: `_TEMPLATES` in `member_sms.py`. Payment SMS append a public invoice 
 
 - Payment SMS carry amount, plan, duration, start and end dates, then `Invoice: https://invoice.skyhighgym.fitness/i/<token>/` so the member can open the invoice and download the PDF without logging in. From 2026-12-12 a new end date is one day before the same date next period (see `docs/MEMBERSHIP_END_DATE.md`); SMS shows the stored end date.
 - Due reminders key on the old membership's `end_date`, so a member who already renewed can still get them ("Ignore if done").
-- Attendance follow-up SMS follows Allow SMS. The Need follow-up button is shown only with Access Control Attendance Send SMS. Owners have that permission. If a reminder was already delivered, the button asks before sending again.
+- The automatic attendance follow-up SMS ignores Allow SMS (2026-12-24). The Need follow-up button still needs Allow SMS, and is shown only with Access Control Attendance Send SMS. Owners have that permission. If a reminder was already delivered, the button asks before sending again.
 - Invoice page: **Email Invoice** sends the PDF by email. **SMS Invoice** sends the matching payment SMS with the 7-day invoice link. Same Access Control invoice permission as viewing the bill. If that payment SMS already went out, staff confirm before a resend. Allow SMS still applies.
 - No SMS for add-on days, freeze, transfer, or the expiry day itself.
 - Each SMS is sent once (`MemberSmsLog` dedupe on member + kind + `ref_key`).
 - Gate off = `skipped`, never sent later.
-- Birthday and due-reminder SMS always send (2026-12-22). Allow SMS off still skips payment, thank-you, and new-join SMS.
+- Birthday and due-reminder SMS always send (2026-12-22). Automatic attendance follow-up SMS also ignores Allow SMS (2026-12-24). Allow SMS off still skips payment, thank-you, new-join, the Need follow-up button, and SMS Invoice.
+- Owner / developer SHG Photos inbox shows the exact SMS Report body. Invoice links in that body are clickable in APK 1.1.8.
 - Birthday email goes with the midnight birthday job. Due member email stays on the 9 AM due job (7 days before end). Both always send; Allow Email off still skips welcome / payment email.
 
 Client explanation (plain words):
 
-> Our software automatically messages your members from the gym phone's SIM. After a new joining, renewal, upgrade or balance payment, the member immediately gets an SMS confirming the amount, plan and dates, with a link to open the invoice PDF; new members also get a thank-you message. Renewal reminders go 15, 7 and 1 day before the membership ends, at 9 AM. Birthday wishes go at midnight when the birthday starts. Birthday wishes and due reminders always send. Payment and thank-you SMS follow Configuration (Allow SMS) and Gym Details. While payment SMS is off those messages are not sent, and turning it on does not send old messages. Keep the gateway phone on, online and charged.
+> Our software automatically messages your members from the gym phone's SIM. After a new joining, renewal, upgrade or balance payment, the member immediately gets an SMS confirming the amount, plan and dates, with a link to open the invoice PDF; new members also get a thank-you message. Renewal reminders go 15, 7 and 1 day before the membership ends, at 9 AM. Birthday wishes go at midnight when the birthday starts. If an active member has not checked in for the follow-up days set in Configuration, one reminder SMS can go at 9 AM. Birthday wishes, due reminders, and the automatic absence reminder always send. Payment, thank-you, invoice SMS, and a reminder sent by hand from Need follow-up follow Configuration (Allow SMS) and Gym Details. While those are off, those messages are not sent, and turning them on does not send old messages. Keep the gateway phone on, online and charged.
 
 Hinglish:
 
-> Software apne aap gym ke phone ke SIM se member ko SMS bhejta hai. New joining, renewal, upgrade ya balance payment lene par member ko turant payment ka SMS jaata hai (amount, plan aur dates ke saath), aur naye member ko thank-you SMS bhi. Membership khatam hone se 15 din, 7 din aur 1 din pehle subah 9 baje renewal reminder jaata hai, aur birthday ke din raat 12 baje wish. Birthday wish aur due reminder hamesha jaate hain. Payment aur thank-you SMS Configuration (Allow SMS) aur Gym Details ke switch par depend karte hain. Payment SMS off ho to woh messages nahi jaate, aur on karne par purane SMS nahi jaate. SMS wala phone hamesha on, internet par aur charge rakhein.
+> Software apne aap gym ke phone ke SIM se member ko SMS bhejta hai. New joining, renewal, upgrade ya balance payment lene par member ko turant payment ka SMS jaata hai (amount, plan, dates aur invoice link ke saath), aur naye member ko thank-you SMS bhi. Membership khatam hone se 15 din, 7 din aur 1 din pehle subah 9 baje renewal reminder jaata hai, aur birthday ke din raat 12 baje wish. Agar member Configuration ke follow-up days tak gym nahi aaya, to 9 baje ek reminder SMS ja sakta hai. Birthday wish, due reminder aur automatic absence reminder hamesha jaate hain. Payment, thank-you, invoice SMS, aur Need follow-up se haath se bheja reminder Configuration (Allow SMS) aur Gym Details ke switch par depend karte hain. Allow SMS off ho to woh messages nahi jaate, aur on karne par purane SMS nahi jaate. SMS wala phone hamesha on, internet par aur charge rakhein.
 
 ## Email
 

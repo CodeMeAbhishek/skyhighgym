@@ -25,6 +25,7 @@ from members.models import (
     GymProfileSettings,
     Member,
     MemberMembership,
+    MemberNotifyLog,
     MemberSmsLog,
     MembershipPackage,
     Role,
@@ -212,6 +213,10 @@ class AttendanceFollowupSmsTests(TestCase):
             is_active=True,
         )
         self.member = self._active('Quiet Member', '+919900001111', 'FUS01')
+        gateway = patch('members.utils.member_sms.send_sms')
+        self.send_sms = gateway.start()
+        self.send_sms.return_value = TextBeeResult(ok=True, batch_id='fu-guard', message='ok')
+        self.addCleanup(gateway.stop)
 
     def _active(self, name, phone, reg):
         member = Member.objects.create(name=name, phone=phone, reg_no=reg)
@@ -336,16 +341,55 @@ class AttendanceFollowupSmsTests(TestCase):
         )
 
     @patch('members.utils.member_sms.send_sms')
-    def test_allow_sms_off_skips_automatic_and_does_not_retry(self, mock_send):
+    def test_automatic_sends_when_allow_sms_off(self, mock_send):
+        mock_send.return_value = TextBeeResult(ok=True, batch_id='fu-off', message='ok')
         self.profile.allow_sms = False
         self.profile.save(update_fields=['allow_sms'])
         first = run_followup_sms()
-        self.profile.allow_sms = True
-        self.profile.save(update_fields=['allow_sms'])
         second = run_followup_sms()
-        self.assertEqual(first['sent'], 0)
+        self.assertEqual(first['sent'], 1)
         self.assertEqual(second['sent'], 0)
+        self.assertEqual(mock_send.call_count, 1)
+        self.assertEqual(
+            MemberSmsLog.objects.filter(member=self.member, kind=KIND_FOLLOWUP).count(),
+            1,
+        )
+
+    @patch('members.utils.member_sms.send_sms')
+    def test_prior_allow_sms_skip_is_retried_once(self, mock_send):
+        mock_send.return_value = TextBeeResult(ok=True, batch_id='fu-retry', message='ok')
+        MemberNotifyLog.objects.create(
+            member=self.member,
+            channel=MemberNotifyLog.CHANNEL_SMS,
+            kind=KIND_FOLLOWUP,
+            ref_key='fu:a:never',
+            status=MemberNotifyLog.STATUS_SKIPPED,
+            recipient=self.member.phone,
+            detail='sms_gate_off',
+        )
+        self.profile.allow_sms = False
+        self.profile.save(update_fields=['allow_sms'])
+        first = run_followup_sms()
+        second = run_followup_sms()
+        self.assertEqual(first['sent'], 1)
+        self.assertEqual(second['sent'], 0)
+        self.assertEqual(mock_send.call_count, 1)
+
+    @patch('members.utils.member_sms.send_sms')
+    def test_manual_send_still_needs_allow_sms(self, mock_send):
+        self.profile.allow_sms = False
+        self.profile.save(update_fields=['allow_sms'])
+        resp = self.client.post(
+            reverse('members:attendance_followup_sms', args=[self.member.pk]),
+            {'confirm': '1'},
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertFalse(resp.json()['sent'])
+        self.assertIn('turned off', resp.json()['message'])
         mock_send.assert_not_called()
+        self.assertFalse(
+            MemberSmsLog.objects.filter(member=self.member, kind=KIND_FOLLOWUP).exists()
+        )
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)

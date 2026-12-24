@@ -86,6 +86,11 @@ eSSL X2008 → HTTP POST → adms.skyhighgym.fitness
 | `CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET/FOLDER` | Cloudinary for member + employee photos |
 | `DEVICE_COMMANDS_LIVE` | `True` — biometric commands are sent to the readers |
 | `ADMS_PROXY_SECRET_SHA256` | SHA-256 hex of the adms-proxy Worker secret; when set, `/iclock/` device endpoints require it |
+| `SMS_LIVE` | `True` on Render as of 2026-12-22 — tests and local agent runs still force `False` |
+| `TEXTBEE_BASE_URL` / `TEXTBEE_API_KEY` / `TEXTBEE_DEVICE_ID` | Self-host gateway `https://sms.skyhighgym.fitness` |
+| `TEXTBEE_LOGIN_BYPASS_SECRET` | Same ≥32 char secret as TextBee API; pairing login skips Turnstile |
+| `INVOICE_SHARE_BASE_URL` | `https://invoice.skyhighgym.fitness` |
+| `INVOICE_SHARE_DAYS` | `7` |
 
 ## Django settings behaviour
 - `IS_ON_RENDER = bool(os.environ.get('RENDER_EXTERNAL_HOSTNAME'))`
@@ -223,7 +228,7 @@ Header dropdown (settings managers / owners):
 - EXE build: `requirements-exe.txt` only, never mix with `requirements-web.txt`
 - Never commit `.env`, `db.sqlite3`, or secrets
 - Run `py -3 manage.py check` after every model/URL change before committing
-- **Never notify the gym owner (or live members) during tests / agent verify** — no real Resend/SMTP, TextBee SMS, or WhatsApp to owner inboxes/phones. Use `locmem` email, mocks, and `@example.com` / fake phones. Do not run live notify management commands unless the user explicitly asked for a live send. Agent rule: `.cursor/rules/no-owner-notify-in-tests.mdc` (mirrored under `.claude/rules/` and `.antigravity/rules/`).
+- **Never notify the gym owner (or live members) during tests / agent verify / local runs** — no real Resend/SMTP, TextBee SMS, or WhatsApp to owner inboxes/phones or member contacts. Use `locmem` email, mocks, and `@example.com` / fake phones. Do not run live notify management commands unless the user explicitly asked for a live send. Local `runserver`, SQLite, EXE start, and desk login can still fire live SMS if `.env` has `SMS_LIVE=True` and TextBee keys — force `SMS_LIVE=False` and disable gateway credentials before any local login. A stale `db.sqlite3` must never drive member messages. Agent rule: `.cursor/rules/no-owner-notify-in-tests.mdc` (mirrored under `.claude/rules/` and `.antigravity/rules/`).
 
 ## UI / UX rules (always apply)
 When implementing or redesigning any UI (templates, CSS, page layouts, empty states, forms):
@@ -301,18 +306,20 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 ## TextBee / SMS (as of 2026-12-08)
 - **Self-host API:** `https://sms.skyhighgym.fitness` (Cloudflare → Render TextBee Nest). SHG: `TEXTBEE_BASE_URL` + `TEXTBEE_API_KEY` (+ optional `TEXTBEE_DEVICE_ID`). Runbook: `textbee-firebase/SMS_GATEWAY_RUNBOOK.md`. UI: Setting → **SMS settings**
 - Code: `textbee.py`, `member_sms.py`, `member_notify.py`, `member_email.py`, `notify_gates.py`, `expiry_reminders.py`; `manage.py send_textbee_test`
-- Auto pack: new / renew / upgrade / balance payment, thank-you (new join only), due **15/7/1** (`DUE_SMS_HOUR_IST`, default 09:00 IST), birthday (`BIRTHDAY_SMS_HOUR_IST`, default 00:00 IST) — **no add-on / freeze / transfer / expiry-day SMS**. Clocks SSOT: `members/utils/notify_schedule.py`. Full list + client wording: `docs/WORKFLOWS_SMS_EMAIL_PUNCH.md` § What members receive
+- Auto pack: new / renew / upgrade / balance payment, thank-you (new join only), due **15/7/1** (`DUE_SMS_HOUR_IST`, default 09:00 IST), birthday (`BIRTHDAY_SMS_HOUR_IST`, default 00:00 IST), attendance follow-up once per absence episode on the 9 AM job — **no add-on / freeze / transfer / expiry-day SMS**. Clocks SSOT: `members/utils/notify_schedule.py`. Full list + client wording: `docs/WORKFLOWS_SMS_EMAIL_PUNCH.md` § What members receive
 - **Invoice URL in payment SMS (restored 2026-12-22):** `new`/`renew`/`upgrade`/`balance` append `Invoice: https://invoice.skyhighgym.fitness/i/<token>/` (dedicated host; root ≠ login). `InvoiceShareToken` 7d; HTML+PDF = `_build_invoice_context` SSOT. Soft-fail omits URL. Not on due/birthday/thank-you/follow-up. Env: `INVOICE_SHARE_BASE_URL`, `INVOICE_SHARE_DAYS`. Ops: CF CNAME + Render custom domain for `invoice.`
+- **Invoice desk actions (2026-12-22):** invoice page **Email Invoice** sends the PDF; **SMS Invoice** sends the matching payment SMS with the 7-day link. Both need `PaymentHistory.invoice`. Resend asks first. SMS Invoice still needs Allow SMS.
+- **Need follow-up SMS (2026-12-22; automatic gate lifted 2026-12-24):** one automatic SMS when an active member first reaches Config follow-up days; Need follow-up row button can resend after confirm. The automatic job ignores Allow SMS (`send_member_sms(..., ignore_allow_sms=True)`). The row button still needs Allow SMS. Button visibility = Access Control `AttendanceRecord.send_sms`. Owners and macwinadmin always see it. An old automatic `sms_gate_off` skip no longer closes the absence.
 - Config masters default **False**: `allow_sms` / `allow_email` / `allow_owner_email` / `allow_owner_login_email`
 - **Web schedule:** pg_cron `shg-birthday-wishes` (default 00:00 IST) → `cron_birthday_wishes` → `run_birthday_sms()`. pg_cron `shg-expiry-reminders` (default 09:00 IST) → `cron_expiry_reminders` → `run_expiry_reminders_job()` (due SMS + 7-day member email + owner digest; birthday counts only, no re-send). Apply clocks with `manage.py sync_notify_cron`. Login on Render does **not** run desk WhatsApp/SMS dailies
 - **Desk/EXE only:** `maybe_run_member_sms_daily` / `maybe_run_whatsapp_daily` when `not IS_ON_RENDER`
-- **Gates (2026-12-08; birthday/due always-on 2026-12-22):** `SMS_LIVE=False`, `SMS_TEST_PHONES=` empty (gateway proven; no allowlist). Payment / thank-you / new-join go-live = `SMS_LIVE=True` + Config Allow SMS + Gym Details notify events. Birthday SMS/email and due SMS always send; due member email always sends on the 9 AM job
+- **Gates (2026-12-24 evening):** Render `SMS_LIVE=True`, empty `SMS_TEST_PHONES`. Config **Allow SMS is off** (live settings last saved 2026-12-23 19:22 IST), which is why the 24 Dec 09:01 IST follow-up job skipped 193 reminders. Allow Email is still off. Payment / thank-you / new-join / SMS Invoice, and the Need follow-up button, send only when Allow SMS and the matching Gym Details event are on. Birthday SMS/email, due SMS, and the automatic attendance follow-up SMS always send; due member email always sends on the 9 AM job. Tests and local agent runs still force `SMS_LIVE=False`.
 - Sale notify: `schedule_notify_after_sale`; logs `MemberNotifyLog` / `MemberSmsLog`
-- **Gate off = skipped, never queued:** while Allow SMS (or an event flag) is off, gated kinds (`new` / `renew` / `upgrade` / `balance` / `thank_you`) log `skipped` (`sms_gate_off`) and nothing retries later. Birthday and due SMS/email ignore Allow SMS and Allow Email
+- **Gate off = skipped, never queued:** while Allow SMS (or an event flag) is off, gated kinds (`new` / `renew` / `upgrade` / `balance` / `thank_you`, plus a manual follow-up send) log `skipped` (`sms_gate_off`) and nothing retries later. Birthday and due SMS/email ignore Allow SMS and Allow Email. The automatic follow-up job also ignores Allow SMS. A successful automatic follow-up still sends only once per absence.
 - **TextBee Redis (2026-12-10):** Render Key Value (free, same workspace as the TextBee API — "Abhishek's workspace"), internal `REDIS_URL=redis://red-…:6379`. Upstash removed (Bull's default idle polling burned ~260k commands/day → hit the 500k free cap → "Failed to add SMS to queue"). Repo `CodeMeAbhishek/skyhigh-textbee` `api/src/app.module.ts` slows Bull: `BULL_DRAIN_DELAY_SEC` 300, `BULL_GUARD_INTERVAL_MS` 60000, `BULL_STALLED_INTERVAL_MS` 300000, `BULL_RETRY_PROCESS_DELAY_MS` 30000
 - **Safety net:** free Key Value has no persistence; SMS rows live in Mongo first, and `RECOVERY_POLL_ENABLED=true` lets the phone claim messages still waiting after 30 min (on its 30-min heartbeat)
 - **Gateway phone (gym F15, 2026-12-18):** TextBee account `skyhigh.gymfitness@gmail.com`, device **Gym SMS phone** `6b25555ef051df4a8ebc25c8`. Set TextBee battery to Allow/Unrestricted + Autostart, or FCM pushes wait until the app wakes
-- **Tests / agents:** never live-notify owners/members — `no-owner-notify-in-tests.mdc`; tests force `SMS_LIVE=False`
+- **Tests / agents:** never live-notify owners/members — `no-owner-notify-in-tests.mdc`; tests force `SMS_LIVE=False`. Local login is not a test: force `SMS_LIVE=False` and disable TextBee before `runserver` / SQLite / EXE checks, or desk daily SMS can text real members.
 
 
 ## Dates (as of 2026-12-04)
@@ -339,6 +346,7 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 - Comment = `PaymentHistory.notes` minus `[delta-import]` / `[import]` / `[gymowl-dues-reconcile …]` audit lines; **Print comment** checkbox (default on) → `comment=0|1` on email link / WhatsApp form (`_apply_invoice_comment_choice`)
 - Email/WhatsApp PDF (xhtml2pdf): `invoice_email.html` has its own inline styles — no CSS `var()`/`calc()` (crashes); `invoice_html_to_pdf()` maps ₹ → `Rs.`
 - Verify: Playwright Chrome `page.pdf` + PyMuPDF (pages = 1, "Authorized by" present); tests `members/tests/test_invoice_printing.py`
+- Desk buttons on the invoice page: Print, **Email Invoice**, **SMS Invoice**, WhatsApp. Email/SMS/WhatsApp need `PaymentHistory.invoice`.
 
 ## Payment Subtotal / discount (unchanged)
 - Sale UIs keep GymOWl-style **Subtotal reverse**: typing Subtotal back-calculates Discount (`list − reverse`). Partial pay still fills `rem_amount` = payable − paid. A 2026-12-04 attempt to invert that was **reverted**.
@@ -350,7 +358,8 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 - PIN recovery: `py -3 manage.py reset_vault_pin [--email <login email>]`. Note: `docs/audit/10_SCREEN_PARITY/57_hidden_member_vault.md`
 
 ## Member photo app (Flutter, `mobile/member_photo`, as of 2026-12-10)
-- Version **1.1.7+10**; theme `lib/theme.dart` `ShgColors` mirrors `templates/base.html` (slate `#2C3E50` app bar, gym accent for tabs/chips/checkboxes)
+- Version **1.1.8+11**; theme `lib/theme.dart` `ShgColors` mirrors `templates/base.html` (slate `#2C3E50` app bar, gym accent for tabs/chips/checkboxes)
+- Owner SMS notifications show the exact SMS Report body. Invoice share links in that body are tappable, with an **Open invoice** button. Install 1.1.8 to get clickable links; 1.1.7 already shows the full SMS text from the API `detail`.
 - Owner/developer notification bell on the home AppBar: login/logout, owner OTP codes, and SMS sent/skipped/failed logs. Staff never see it. OTP and login-alert Gmail copies are stopped.
 - `lib/widgets/shg_logo.dart` — gym logo (network) on login + search header, `assets/app_icon.png` fallback; the 5-tap vault gesture wraps logo + name
 - Vault Select tab lists **all visible members** with filters **off by default**; ₹1 invoice / UQ `_FilterPill` toggles only narrow the list; empty filtered result offers **Show all members** / **Search all members**
