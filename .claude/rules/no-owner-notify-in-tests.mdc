@@ -1,28 +1,46 @@
 ---
-description: Never email/SMS/WhatsApp the gym owner (or live members) during tests or agent verification
+description: Never email/SMS/WhatsApp the gym owner or live members during tests, local runs, or agent verification
 alwaysApply: true
 ---
 
-# No owner / live notifications during tests
+# No owner / live notifications during tests or agent runs
 
-Gym owners and live members must **never** be irritated by agent runs or automated tests.
+Gym owners and live members must **never** be contacted by agent runs, local checks, or automated tests.
 
 ## Hard rule
 
-While writing, running, or debugging **tests** (and any agent “verify” path that is not an explicit owner-approved live send):
+While writing, running, or debugging **tests**, and on any agent path that is not an explicit owner-approved live send:
 
-1. **Do not** send real email (Resend / SMTP), SMS (TextBee), or WhatsApp Cloud API messages to owner phones/inboxes or production member contacts.
-2. Prefer Django’s `locmem` email backend, mocks/patches of `send_*` / `textbee` / `whatsapp`, and fake recipient addresses (`@example.com`, `+9199…` test PINs).
-3. **Do not** run live management commands that notify (`send_expiry_reminders`, `send_textbee_test`, WhatsApp daily jobs, invite resend to real staff) unless the user explicitly asked for a **live** send.
+1. **Do not** send real email (Resend / SMTP), SMS (TextBee), or WhatsApp to owner phones/inboxes or production member contacts.
+2. Prefer Django `locmem` email, mocks/patches of `send_*` / `textbee` / `whatsapp`, and fake recipients (`@example.com`, `+9199…`).
+3. **Do not** run live notify commands (`send_expiry_reminders`, `send_textbee_test`, WhatsApp daily jobs, invite resend) unless the user explicitly asked for a **live** send.
 4. Never use owner emails (`ajaypathak2011@…`, `skyhigh.gymfitness@…`) or their phones as test recipients.
-5. UI / Playwright “verify” = assert in-app copy and redirects only — no click paths that fire real Resend/TextBee/WhatsApp.
+5. UI / Playwright / browser “verify” = assert in-app copy and redirects only. Do not click Send SMS / Email / WhatsApp.
+
+## Local server, SQLite, and login are not safe by default
+
+A local `runserver`, desk EXE, or `SkyhighGym_FORCE_SQLITE=1` copy can still send **live** SMS. `.env` may have `SMS_LIVE=True` and real TextBee keys. Desk login and EXE start call `maybe_run_member_sms_daily` / `maybe_run_whatsapp_daily` when not on Render. Birthday, due, and attendance follow-up can go out from that login.
+
+That already happened on 2026-12-22: a local SQLite login used stale attendance, treated regular members as never checked in, and texted real members.
+
+Before any local server, browser login, or desk-job check:
+
+1. Force `SMS_LIVE=False` in that process environment. Do not rely on `.env`.
+2. Unset or blank `TEXTBEE_API_KEY` / WhatsApp tokens for that process, or mock the send helpers.
+3. Do **not** log in on a local/SQLite server that still has live SMS enabled.
+4. Never reuse a real member phone on a fixture or UI-check member.
+5. A stale `db.sqlite3` is not the live attendance list. Do not treat it as safe to notify from.
+
+## After a local check
+
+If a local login or server ran, check whether any real SMS/email/WhatsApp left the machine before saying nothing was sent. Look at local `MemberSmsLog` and the gateway, not only production logs.
 
 ## When adding tests
 
-- Use `@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')` (or rely on project test-time defaults in `settings.py`).
-- Patch outbound helpers at the boundary (`members.utils.mail`, `textbee`, `whatsapp`) when asserting “would send”.
-- Keep `WHATSAPP_ENABLED` / TextBee credentials ineffective under `manage.py test`.
+- Use `@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')` (or project test defaults).
+- Patch outbound helpers at the boundary when asserting “would send”.
+- Keep `WHATSAPP_ENABLED` / TextBee credentials ineffective under `manage.py test`. Tests already force `SMS_LIVE=False`.
 
 ## Out of scope
 
-Explicit owner-requested live checks (e.g. “send me a test invoice email”) are allowed — ask once if unclear, then use only the address they named.
+Explicit owner-requested live checks (e.g. “send me a test invoice email”) are allowed. Ask once if unclear, then use only the address they named.

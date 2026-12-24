@@ -11,5 +11,5 @@ flat-zero.origins.side.tracelines.
 Always-on rules (`.cursor/rules/`):
 - gymowl-screen-parity.mdc — GymOWl vs SHG screen parity workflow
 - ui-ux-pro-max.mdc — UI skill before new surfaces
-- no-owner-notify-in-tests.mdc — never email/SMS/WhatsApp gym owners during tests
+- no-owner-notify-in-tests.mdc — never email/SMS/WhatsApp owners or live members during tests, local runs, or agent verify
   (mirrored in `.claude/rules/` and `.antigravity/rules/`)
