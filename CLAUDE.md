@@ -360,8 +360,9 @@ All Configuration allow switches are wired (UI + server) except `allow_happy_hou
 - PIN recovery: `py -3 manage.py reset_vault_pin [--email <login email>]`. Note: `docs/audit/10_SCREEN_PARITY/57_hidden_member_vault.md`
 
 ## Member photo app (Flutter, `mobile/member_photo`, as of 2026-12-10)
-- Version **1.1.8+11**; theme `lib/theme.dart` `ShgColors` mirrors `templates/base.html` (slate `#2C3E50` app bar, gym accent for tabs/chips/checkboxes)
+- Version **1.1.9+12**; theme `lib/theme.dart` `ShgColors` mirrors `templates/base.html` (slate `#2C3E50` app bar, gym accent for tabs/chips/checkboxes)
 - Owner SMS notifications show the exact SMS Report body. Invoice share links in that body are tappable, with an **Open invoice** button. Install 1.1.8 to get clickable links; 1.1.7 already shows the full SMS text from the API `detail`.
+- Each notification preview shows the sent time at the bottom-right, WhatsApp-style. Install 1.1.9 for that stamp. The open message shows the full date and time in the same corner.
 - Owner/developer notification bell on the home AppBar: login/logout, owner OTP codes, and SMS sent/skipped/failed logs. Staff never see it. OTP and login-alert Gmail copies are stopped.
 - `lib/widgets/shg_logo.dart` — gym logo (network) on login + search header, `assets/app_icon.png` fallback; the 5-tap vault gesture wraps logo + name
 - Vault Select tab lists **all visible members** with filters **off by default**; ₹1 invoice / UQ `_FilterPill` toggles only narrow the list; empty filtered result offers **Show all members** / **Search all members**

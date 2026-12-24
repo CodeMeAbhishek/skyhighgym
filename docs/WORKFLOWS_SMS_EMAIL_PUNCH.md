@@ -62,7 +62,7 @@ Hinglish:
 - Bounce / failed delivery still emails gym Gmail (`resend_webhooks.py`) and writes an Email Report row
 - Owner sale / expiry-digest alerts stay gated by Allow Owner Email + Gym Details, and are recorded on Email Report instead of gym Gmail
 - Password-reset and first-time setup OTPs stay on the account that requested them
-- Email Report: `/members/reports/emails/` (same view gate as SMS Report). CSV/Excel owner + OTP via SHG Photos
+- Email Report: `/members/reports/emails/` (same view gate as SMS Report). CSV/Excel owner + OTP via SHG Photos. Hidden members stay off the report until unhide.
 - Same sale/due/birthday/owner-digest entry points as above
 - Owner login: `members/signals.py` + `owner_login_email_allowed()`
 

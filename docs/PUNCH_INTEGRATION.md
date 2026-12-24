@@ -180,6 +180,21 @@ Resolve them in `/members/punches/unmapped/`.
 
 ---
 
+## Sale / renew door push (outbox, 2026-12-15)
+
+New-member sale, renew, and upgrade do **not** wait on Cloudinary USERPIC inside the receipt POST.
+
+1. Invoice + membership commit.
+2. `schedule_reader_sync_after_sale()` writes `PendingSaleDeviceSync` and runs `sync_member_reader_after_sale(..., include_userpic=False)` on `transaction.on_commit`.
+3. Readers get `DATA UPDATE USERINFO` + saved `DATA UPDATE BIODATA` via the normal `DeviceCommandQueue` / `getrequest` drain.
+4. Hourly `cron_block_expired` retries any still-`PENDING` outbox rows; `reconcile_device_access` also covers active members missing from a reader after a missed sale push.
+
+Portrait USERPIC for the verify screen is a separate path (Biometric push / member-photo app). Full write-up: [`docs/RECEIPT_SALE_DEVICE_SYNC.md`](RECEIPT_SALE_DEVICE_SYNC.md).
+
+Render web: keep gunicorn **`--workers 2`** so ADMS polls and desk Save do not serialize on one process (dashboard Start Command must match `render.yaml`).
+
+---
+
 ## Monitoring
 
 - **Cloudflare** → Workers & Pages → adms-proxy → Observability: live request log

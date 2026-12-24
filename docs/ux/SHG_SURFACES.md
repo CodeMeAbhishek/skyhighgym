@@ -42,6 +42,7 @@ Pattern: **data-dense + drill-down** ops dashboard (tables, filters, KPIs). CTA 
 - `/members/attendance/leaders/` — **Leaders** (rank by Most streak or Most present)
 - Sidebar: expandable **Attendance** group owns navigation (Overview / Live punch feed / Leaders / Need follow-up / Unlinked check-ins); do not also list Unmapped under Setting
 - `/members/attendance/follow-up/` — **Need follow-up** list (Config `attendance_followup_days`; Overview KPI links here). The automatic 9 AM reminder ignores Allow SMS. The row SMS button needs Allow SMS and Access Control `AttendanceRecord.send_sms`; already-sent asks before resend
+- `/members/reports/messages/` — **SMS Report**. `/members/reports/emails/` — **Email Report** (same view gate). CSV/Excel stay owner + OTP. Hidden members stay off both reports until unhide
 - No in-page segment strip or path cards that repeat those links
 - SHG tokens only (no OLED / purple skins)
 

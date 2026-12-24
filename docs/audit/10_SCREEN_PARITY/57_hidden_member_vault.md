@@ -2,7 +2,7 @@
 
 GBWhatsApp-style "hidden space": owners hide selected members from the whole
 software. There is **no web entry point**. The vault opens only inside the
-Android member-photo app (v1.1.1+4 and later; vault list-all default from v1.1.5+8).
+Android member-photo app (v1.1.1+4 and later; vault list-all default from v1.1.5+8). Current APK is **1.1.9+12**.
 
 ## Owner how-to (phone)
 
