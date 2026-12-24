@@ -2550,8 +2550,18 @@ class MemberNotifyLog(models.Model):
     KIND_BIRTHDAY = MemberSmsLog.KIND_BIRTHDAY
     KIND_FOLLOWUP = MemberSmsLog.KIND_FOLLOWUP
     KIND_SALE_JOB = 'sale_job'
+    KIND_INVOICE = 'invoice'
+    KIND_PLAN = 'plan'
+    KIND_BULK = 'bulk'
+    KIND_BOUNCE = 'bounce'
+    KIND_DIGEST = 'digest'
     KIND_CHOICES = MemberSmsLog.KIND_CHOICES + (
         (KIND_SALE_JOB, 'Sale notify job'),
+        (KIND_INVOICE, 'Invoice email'),
+        (KIND_PLAN, 'Fitness plan email'),
+        (KIND_BULK, 'Bulk member email'),
+        (KIND_BOUNCE, 'Bounce / failed delivery'),
+        (KIND_DIGEST, 'Owner expiry digest'),
     )
 
     member = models.ForeignKey(
@@ -2562,10 +2572,11 @@ class MemberNotifyLog(models.Model):
         blank=True,
     )
     channel = models.CharField(max_length=16, choices=CHANNEL_CHOICES)
-    kind = models.CharField(max_length=16, choices=KIND_CHOICES)
+    kind = models.CharField(max_length=32, choices=KIND_CHOICES)
     ref_key = models.CharField(max_length=64, blank=True, default='')
     status = models.CharField(max_length=16, choices=STATUS_CHOICES)
     recipient = models.CharField(max_length=254, blank=True, default='')
+    subject = models.CharField(max_length=200, blank=True, default='')
     detail = models.TextField(blank=True, default='')
     payment_id = models.PositiveIntegerField(null=True, blank=True)
     membership_id = models.PositiveIntegerField(null=True, blank=True)

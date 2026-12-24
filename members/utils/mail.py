@@ -378,13 +378,13 @@ def send_client_email_message(
 
 
 def send_invoice_email(subject, body, to, attachments=None, tags=None, metadata=None):
-    """Invoice mail: client backend, CC gym Gmail only, optional Resend tags."""
+    """Invoice mail: client backend, member To only, optional Resend tags."""
     return send_client_email_message(
         subject,
         body,
         to,
         attachments=attachments,
-        cc_gym=True,
+        cc_gym=False,
         tags=tags or ['invoice'],
         metadata=metadata,
     )

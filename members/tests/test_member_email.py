@@ -1,4 +1,4 @@
-"""Professional member notify emails: HTML copy, gym CC, invoice PDF on sales."""
+"""Professional member notify emails: HTML copy, invoice PDF on sales, no gym CC."""
 
 from datetime import timedelta
 from decimal import Decimal
@@ -104,7 +104,7 @@ class MemberNotifyEmailTests(TestCase):
         self.assertTrue(due['show_due_box'])
         self.assertFalse(due['show_payment_box'])
 
-    def test_send_includes_gym_cc_and_html(self):
+    def test_send_has_html_and_no_gym_cc(self):
         ok = send_member_notify_email(
             self.member,
             KIND_BIRTHDAY,
@@ -114,7 +114,8 @@ class MemberNotifyEmailTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         msg = mail.outbox[0]
         self.assertEqual(msg.to, ['nayan@example.com'])
-        self.assertIn('gym.inbox@example.com', msg.cc)
+        self.assertEqual(list(msg.cc or []), [])
+        self.assertNotIn('gym.inbox@example.com', msg.to)
         self.assertIn('Happy Birthday', msg.subject)
         self.assertTrue(msg.alternatives)
         self.assertEqual(msg.alternatives[0][1], 'text/html')
@@ -176,7 +177,8 @@ class MemberNotifyEmailTests(TestCase):
         self.assertTrue(any('Welcome' in s for s in subjects))
         self.assertTrue(any('Thank you' in s for s in subjects))
         for msg in mail.outbox:
-            self.assertIn('gym.inbox@example.com', msg.cc)
+            self.assertEqual(list(msg.cc or []), [])
+            self.assertNotIn('gym.inbox@example.com', msg.to)
         self.assertTrue(
             MemberNotifyLog.objects.filter(
                 member=self.member, channel='email', kind='new', status='sent'

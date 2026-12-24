@@ -745,6 +745,116 @@ def message_send_log_rows(
     return rows
 
 
+EMAIL_REPORT_KIND_LABELS = {
+    'new': 'New membership payment',
+    'renew': 'Renew / resale payment',
+    'upgrade': 'Upgrade payment',
+    'balance': 'Balance / collect dues',
+    'thank_you': 'Thank you for visiting',
+    'due': 'Membership due reminder',
+    'birthday': 'Birthday wish',
+    'followup': 'Attendance follow-up reminder',
+    'invoice': 'Invoice email',
+    'plan': 'Fitness plan email',
+    'bulk': 'Bulk member email',
+    'bounce': 'Bounce / failed delivery',
+    'digest': 'Owner expiry digest',
+}
+
+EMAIL_REPORT_STATUS_LABELS = {
+    'sent': 'Sent',
+    'skipped': 'Skipped',
+    'failed': 'Failed',
+    'queued': 'Queued',
+}
+
+
+def email_send_log_rows(
+    *,
+    date_from: date,
+    date_to: date,
+    search: str = '',
+    kind: str = '',
+    status: str = '',
+) -> list[dict[str, Any]]:
+    """
+    Desk email log: member and owner email attempts from MemberNotifyLog.
+
+    Includes sent, skipped, and failed rows. Hidden members are omitted.
+    Sale-job queue rows are omitted.
+    """
+    from datetime import datetime, time
+
+    from django.utils import timezone as dj_tz
+
+    from members.models import MemberNotifyLog
+
+    start_dt = dj_tz.make_aware(datetime.combine(date_from, time.min))
+    end_dt = dj_tz.make_aware(datetime.combine(date_to, time.max))
+    search = (search or '').strip()
+    kind = (kind or '').strip().lower()
+    status = (status or '').strip().lower()
+
+    qs = (
+        MemberNotifyLog.objects.filter(
+            created_at__gte=start_dt,
+            created_at__lte=end_dt,
+            channel__in=(
+                MemberNotifyLog.CHANNEL_EMAIL,
+                MemberNotifyLog.CHANNEL_OWNER_EMAIL,
+            ),
+        )
+        .exclude(kind=MemberNotifyLog.KIND_SALE_JOB)
+        .exclude(member__is_hidden=True)
+        .select_related('member')
+        .order_by('-created_at', '-id')
+    )
+    if kind == 'owner':
+        qs = qs.filter(channel=MemberNotifyLog.CHANNEL_OWNER_EMAIL)
+    elif kind == 'member':
+        qs = qs.filter(channel=MemberNotifyLog.CHANNEL_EMAIL)
+    elif kind:
+        qs = qs.filter(kind=kind)
+    if status in EMAIL_REPORT_STATUS_LABELS:
+        qs = qs.filter(status=status)
+    if search:
+        qs = qs.filter(
+            Q(member__name__icontains=search)
+            | Q(member__reg_no__icontains=search)
+            | Q(recipient__icontains=search)
+            | Q(subject__icontains=search)
+            | Q(detail__icontains=search)
+            | Q(kind__icontains=search)
+        )
+
+    rows: list[dict[str, Any]] = []
+    for log in qs:
+        kind_label = EMAIL_REPORT_KIND_LABELS.get(log.kind, log.kind)
+        if log.channel == MemberNotifyLog.CHANNEL_OWNER_EMAIL:
+            kind_label = f'Owner — {kind_label}'
+        subject = (log.subject or '').strip() or kind_label
+        rows.append(
+            {
+                'sent_at': log.created_at,
+                'channel': (
+                    'Owner email'
+                    if log.channel == MemberNotifyLog.CHANNEL_OWNER_EMAIL
+                    else 'Email'
+                ),
+                'kind': kind_label,
+                'kind_key': log.kind,
+                'detail': (log.detail or '').strip(),
+                'member': log.member,
+                'email': (log.recipient or (log.member.email if log.member_id else '') or ''),
+                'subject': subject,
+                'status': EMAIL_REPORT_STATUS_LABELS.get(log.status, log.status),
+                'status_key': log.status,
+                'sr_no': log.pk,
+            }
+        )
+    return rows
+
+
 def pt_sales_qs(
     *,
     date_from: date,

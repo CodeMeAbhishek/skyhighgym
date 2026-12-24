@@ -47,6 +47,7 @@ from members.utils.report_queries import (
     due_membership_summary,
     expired_member_row,
     expired_members_qs,
+    email_send_log_rows,
     message_send_log_rows,
     parse_optional_report_date,
     parse_report_date,
@@ -855,6 +856,89 @@ def message_send_log_report(request):
             'date_to': date_to,
             'search': search,
             'kind': kind,
+            'total_count': page_obj.paginator.count,
+            'can_export': _can_export_payment_reports(request.user),
+        },
+    )
+
+
+@login_required
+@require_GET
+def email_send_log_report(request):
+    """Email attempts: member mail, desk sends, owner alerts, and bounces."""
+    if not _can_view_payment_reports(request.user):
+        raise PermissionDenied('You do not have permission to view email reports.')
+
+    default_from, default_to = default_sales_range()
+    date_from = parse_report_date(request.GET.get('from'), default_from)
+    date_to = parse_report_date(request.GET.get('to'), default_to)
+    if date_from > date_to:
+        date_from, date_to = date_to, date_from
+
+    search = (request.GET.get('search') or '').strip()
+    kind = (request.GET.get('kind') or '').strip().lower()
+    status = (request.GET.get('status') or '').strip().lower()
+    rows = email_send_log_rows(
+        date_from=date_from,
+        date_to=date_to,
+        search=search,
+        kind=kind,
+        status=status,
+    )
+
+    fmt = _export_format(request)
+    if fmt in {'xlsx', 'csv'}:
+        gated = _begin_file_export(request)
+        if gated is not None:
+            return gated
+        headers = [
+            'Sr No',
+            'Email',
+            'Subject',
+            'Status',
+            'Send',
+            'Reg No',
+            'Member',
+            'Type',
+            'Channel',
+            'Reason',
+        ]
+        export_rows = [
+            [
+                r.get('sr_no') or '',
+                r.get('email') or '',
+                r.get('subject') or '',
+                r.get('status') or '',
+                r.get('sent_at') or '',
+                r['member'].reg_no if r.get('member') else '',
+                r['member'].name if r.get('member') else '',
+                r.get('kind') or '',
+                r.get('channel') or '',
+                r.get('detail') or '',
+            ]
+            for r in rows
+        ]
+        return export_tabular(
+            request=request,
+            filename_base=f'email_log_{date_from.isoformat()}_{date_to.isoformat()}',
+            headers=headers,
+            rows=export_rows,
+            fmt=fmt,
+            sheet_title='Email Log',
+        )
+
+    page_obj, page_ctx = _paginate_report(request, rows)
+
+    return render(
+        request,
+        'members/reports/emails.html',
+        {
+            **page_ctx,
+            'date_from': date_from,
+            'date_to': date_to,
+            'search': search,
+            'kind': kind,
+            'status': status,
             'total_count': page_obj.paginator.count,
             'can_export': _can_export_payment_reports(request.user),
         },

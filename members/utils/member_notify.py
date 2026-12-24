@@ -53,6 +53,7 @@ def _record_notify(
     detail: str = '',
     payment_id=None,
     membership_id=None,
+    subject: str = '',
 ):
     try:
         from members.models import MemberNotifyLog
@@ -64,6 +65,7 @@ def _record_notify(
             status=status,
             ref_key=(ref_key or '')[:64],
             recipient=(recipient or '')[:254],
+            subject=(subject or '')[:200],
             detail=(detail or '')[:4000],
             payment_id=payment_id,
             membership_id=membership_id,
@@ -77,22 +79,22 @@ def _exc_detail(exc: BaseException) -> str:
     return text[:4000]
 
 
-def _send_owner_email(subject: str, body: str) -> bool:
-    """Domain From for owner business/login-style alerts. Gate with notify_gates first."""
-    from members.utils.email_helpers import get_admin_emails
-    from members.utils.mail import client_email_ready, send_client_mail
+def _member_email_subject(kind: str, ctx=None, *, invoice_attached: bool = False) -> str:
+    from members.utils.member_email import build_member_notify_context
 
-    if not client_email_ready():
-        return False
-    recipients = get_admin_emails()
-    if not recipients:
-        return False
-    send_client_mail(
-        subject=subject,
-        message=body,
-        recipient_list=recipients,
-        fail_silently=False,
-    )
+    try:
+        return (
+            build_member_notify_context(
+                kind, ctx or {}, invoice_attached=invoice_attached
+            ).get('subject_title')
+            or ''
+        )[:200]
+    except Exception:
+        return ''
+
+
+def _send_owner_email(subject: str, body: str) -> bool:
+    """Record owner sale alerts on Email Report. Gym Gmail is not mailed."""
     return True
 
 
@@ -261,6 +263,9 @@ def notify_after_sale(
             payment=payment,
             membership=membership,
         )
+        sale_subject = _member_email_subject(
+            sms_kind, ctx, invoice_attached=payment is not None
+        )
         if email_res is True:
             out['email'] = True
             _record_notify(
@@ -270,6 +275,7 @@ def notify_after_sale(
                 status='sent',
                 ref_key=pay_key,
                 recipient=to_email,
+                subject=sale_subject,
                 detail='professional html (+invoice if sale)',
                 payment_id=payment_id,
                 membership_id=membership_id,
@@ -282,6 +288,7 @@ def notify_after_sale(
                 status='failed',
                 ref_key=pay_key,
                 recipient=to_email,
+                subject=sale_subject,
                 detail=_exc_detail(email_res),
                 payment_id=payment_id,
                 membership_id=membership_id,
@@ -294,6 +301,7 @@ def notify_after_sale(
                 status='failed',
                 ref_key=pay_key,
                 recipient=to_email,
+                subject=sale_subject,
                 detail='send_member_notify_email returned False',
                 payment_id=payment_id,
                 membership_id=membership_id,
@@ -307,6 +315,7 @@ def notify_after_sale(
                 context=ctx,
                 membership=membership,
             )
+            ty_subject = _member_email_subject(KIND_THANK_YOU, ctx)
             if ty_email is True:
                 out['thank_you_email'] = True
                 _record_notify(
@@ -316,6 +325,7 @@ def notify_after_sale(
                     status='sent',
                     ref_key=f'thank_you:{pay_key}',
                     recipient=to_email,
+                    subject=ty_subject,
                     detail='thank_you html',
                     payment_id=payment_id,
                     membership_id=membership_id,
@@ -328,6 +338,7 @@ def notify_after_sale(
                     status='failed',
                     ref_key=f'thank_you:{pay_key}',
                     recipient=to_email,
+                    subject=ty_subject,
                     detail=_exc_detail(ty_email),
                     payment_id=payment_id,
                     membership_id=membership_id,
@@ -375,7 +386,8 @@ def notify_after_sale(
                 kind=sms_kind,
                 status='sent',
                 ref_key=pay_key,
-                detail=subject,
+                subject=subject,
+                detail=owner_line,
                 payment_id=payment_id,
                 membership_id=membership_id,
             )
@@ -386,6 +398,7 @@ def notify_after_sale(
                 kind=sms_kind,
                 status='failed',
                 ref_key=pay_key,
+                subject=subject,
                 detail=_exc_detail(owner_res),
                 payment_id=payment_id,
                 membership_id=membership_id,
@@ -397,7 +410,8 @@ def notify_after_sale(
                 kind=sms_kind,
                 status='failed',
                 ref_key=pay_key,
-                detail='owner email not sent (not ready or no recipients)',
+                subject=subject,
+                detail='owner email not recorded',
                 payment_id=payment_id,
                 membership_id=membership_id,
             )
@@ -692,6 +706,7 @@ def run_birthday_sms() -> dict[str, int]:
                 )
         if email_ok and _member_email(member) and member.pk not in already_emailed:
             email_res = _safe(send_member_notify_email, member, KIND_BIRTHDAY, context=ctx)
+            bday_subject = _member_email_subject(KIND_BIRTHDAY, ctx)
             if email_res is True:
                 result['email_sent'] += 1
                 _record_notify(
@@ -701,6 +716,7 @@ def run_birthday_sms() -> dict[str, int]:
                     status='sent',
                     ref_key=str(year),
                     recipient=_member_email(member),
+                    subject=bday_subject,
                 )
             elif isinstance(email_res, BaseException):
                 _record_notify(
@@ -710,6 +726,7 @@ def run_birthday_sms() -> dict[str, int]:
                     status='failed',
                     ref_key=str(year),
                     recipient=_member_email(member),
+                    subject=bday_subject,
                     detail=_exc_detail(email_res),
                 )
     return result

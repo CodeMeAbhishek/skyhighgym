@@ -13,7 +13,7 @@ The Need follow-up desk button still uses Allow SMS.
 Birthday and due-reminder member email always send (mail backend still applies).
 Allow SMS / Allow Email and Gym Details due flags do not stop those messages.
 Payment, welcome, and thank-you email still need Allow Email and notify_*.
-Owner digest email stays gated by Allow Owner Email and notify_*.
+Owner digest stays gated by Allow Owner Email and notify_*, and is recorded on Email Report rather than gym Gmail.
 
 Delivery allowlist (SMS only) stays in ``member_sms.phone_allowed_for_sms``.
 Desk-ops staff gates stay in ``gym_config.gym_config_allows`` — do not mix.

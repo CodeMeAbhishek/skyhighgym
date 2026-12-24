@@ -10,9 +10,8 @@ from django.utils import timezone
 
 from gym_manager.brand import gym_name
 from members.models import MemberMembership, MemberNotifyLog
-from members.utils.mail import send_client_mail
 from members.utils.member_email import send_member_notify_email
-from members.utils.member_notify import _record_notify, run_due_sms
+from members.utils.member_notify import _member_email_subject, _record_notify, run_due_sms
 from members.utils.notify_schedule import birthday_sms_sent_today
 from members.utils.member_sms import KIND_DUE, context_from_sale
 from members.utils.notify_gates import member_email_allowed, owner_email_allowed
@@ -147,6 +146,7 @@ def run_expiry_reminders_job(*, write: WriteFn | None = None) -> dict[str, Any]:
                         status='skipped',
                         ref_key=ref,
                         recipient='',
+                        subject=_member_email_subject(KIND_DUE),
                         detail='no_valid_email',
                         membership_id=mship.pk,
                     )
@@ -154,6 +154,7 @@ def run_expiry_reminders_job(*, write: WriteFn | None = None) -> dict[str, Any]:
 
                 ctx = context_from_sale(member, membership=mship)
                 ctx['DUE_DATE'] = ctx.get('END') or target_expiry_date.strftime('%d-%m-%Y')
+                due_subject = _member_email_subject(KIND_DUE, ctx)
                 try:
                     ok = send_member_notify_email(
                         member,
@@ -175,6 +176,7 @@ def run_expiry_reminders_job(*, write: WriteFn | None = None) -> dict[str, Any]:
                             status='sent',
                             ref_key=ref,
                             recipient=recipient_email,
+                            subject=due_subject,
                             membership_id=mship.pk,
                         )
                     else:
@@ -190,6 +192,7 @@ def run_expiry_reminders_job(*, write: WriteFn | None = None) -> dict[str, Any]:
                             status='failed',
                             ref_key=ref,
                             recipient=recipient_email,
+                            subject=due_subject,
                             detail='email_not_sent',
                             membership_id=mship.pk,
                         )
@@ -206,6 +209,7 @@ def run_expiry_reminders_job(*, write: WriteFn | None = None) -> dict[str, Any]:
                         status='failed',
                         ref_key=ref,
                         recipient=recipient_email,
+                        subject=due_subject,
                         detail=str(e)[:4000],
                         membership_id=mship.pk,
                     )
@@ -243,9 +247,10 @@ def run_expiry_reminders_job(*, write: WriteFn | None = None) -> dict[str, Any]:
         _record_notify(
             member=None,
             channel='owner_email',
-            kind=KIND_DUE,
+            kind='digest',
             status='skipped',
             ref_key=digest_ref,
+            subject=f'{gym_name()} Membership Expiry Reminder Report',
             detail='notify_gates_off',
         )
 
@@ -259,57 +264,36 @@ def _send_admin_summary(
     write: WriteFn | None = None,
     digest_ref: str = '',
 ) -> bool:
-    from members.utils.email_helpers import get_admin_emails
-
+    """Record the owner expiry digest on Email Report. Gym Gmail is not mailed."""
     w = write or _default_writer
     ref = digest_ref or f'owner-digest:{timezone.now().date().isoformat()}'
-    recipients = get_admin_emails()
-    if not recipients:
-        w('ADMIN_EMAIL not set in settings. Cannot send summary email.')
-        _record_notify(
-            member=None,
-            channel='owner_email',
-            kind=KIND_DUE,
-            status='failed',
-            ref_key=ref,
-            detail='no_admin_recipients',
-        )
-        return False
-
     subject = (
         f"{gym_name()} Membership Expiry Reminder Report - "
         f"{timezone.now().date().strftime('%d-%m-%Y')}"
     )
-    recipient_join = ', '.join(recipients)[:254]
-
     try:
-        send_client_mail(
-            subject=subject,
-            message=summary_text,
-            recipient_list=recipients,
-            fail_silently=False,
-        )
-        w(f'Successfully sent summary report to {recipients}')
         _record_notify(
             member=None,
             channel='owner_email',
-            kind=KIND_DUE,
+            kind='digest',
             status='sent',
             ref_key=ref,
-            recipient=recipient_join,
-            detail=f'recipients={len(recipients)}',
+            recipient='',
+            subject=subject,
+            detail=(summary_text or '')[:4000],
         )
+        w('Owner expiry digest recorded on Email Report.')
         return True
     except Exception as e:
-        logger.exception('Failed to send owner expiry digest')
-        w(f'Failed to send summary email to {recipients}: {e}')
+        logger.exception('Failed to record owner expiry digest')
+        w(f'Failed to record owner expiry digest: {e}')
         _record_notify(
             member=None,
             channel='owner_email',
-            kind=KIND_DUE,
+            kind='digest',
             status='failed',
             ref_key=ref,
-            recipient=recipient_join,
+            subject=subject,
             detail=str(e)[:4000],
         )
         return False

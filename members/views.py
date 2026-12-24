@@ -42,7 +42,7 @@ from .models import Member, MemberMembership, PaymentHistory, BackupEvent, Audit
 from .forms import MemberForm, PaymentHistoryForm, RenewalForm, PaymentRefundForm, EditMembershipForm, TransferMembershipForm, TransferQuickMemberForm, UpgradeMembershipForm, AddonDaysForm, FreezeMembershipForm, MemberBodyProfileForm, BulkBccEmailForm
 from .filters import MemberFilter, DueRenewalMemberFilter, ExpiredMemberFilter, ActiveMemberFilter
 from members import excel_utils as members_utils
-from members.utils.email_helpers import get_admin_emails, get_backup_emails
+from members.utils.email_helpers import get_backup_emails
 from gym_manager.brand import gym_name, excel_otp_emails
 from .membership_utils import (
     get_membership_status_data,
@@ -1686,7 +1686,6 @@ def send_single_reminder(request, pk):
 
     member = get_object_or_404(Member.objects, pk=pk)
     recipient_email = (member.email or '').strip()
-    admin_emails = get_admin_emails()
 
     if not recipient_email or '@' not in recipient_email:
         messages.error(request, f"Cannot send reminder: Member '{member.name}' has invalid contact info ('{recipient_email}').")
@@ -1712,7 +1711,7 @@ def send_single_reminder(request, pk):
         return redirect(referer_url)
 
     try:
-        # --- Part 1: Professional due email to member (gym CC via send_member_notify_email) ---
+        # --- Part 1: Professional due email to member (no gym Gmail CC) ---
         from members.utils.member_email import send_member_notify_email
         from members.utils.member_sms import KIND_DUE, context_from_sale
 
@@ -1734,27 +1733,27 @@ def send_single_reminder(request, pk):
             raise RuntimeError('member due email not sent')
         messages.success(request, f"Member reminder sent successfully to {member.name} ({recipient_email}) via gym email.")
 
-        # --- Part 2: Email to Admins (gated by owner_email_allowed) ---
-        if admin_emails and owner_email_allowed('expiry'):
-            from members.utils.mail import send_client_mail
+        # --- Part 2: Owner alert is Email Report only (gated by owner_email_allowed) ---
+        if owner_email_allowed('expiry'):
+            from members.utils.member_notify import _record_notify
 
             admin_subject = f"Manual Reminder Sent: {member.name}"
             latest_gp = member.memberships.filter(membership_type='Gym').order_by('-end_date').first()
             latest_end = latest_gp.end_date if latest_gp else None
-            admin_message = f"An expiry reminder was manually sent to {member.name} ({recipient_email}) by user {request.user.username}. Member expires on: {latest_end}."
-            try:
-                send_client_mail(
-                    subject=admin_subject,
-                    message=admin_message,
-                    recipient_list=admin_emails,
-                    fail_silently=False,
-                )
-                messages.info(request, f"Admin notification sent successfully to {len(admin_emails)} admin(s).")
-            except Exception:
-                 messages.error(
-                     request,
-                     'Reminder sent to the member, but the admin copy could not be delivered. Please try again later.',
-                 )
+            admin_message = (
+                f"An expiry reminder was manually sent to {member.name} ({recipient_email}) "
+                f"by user {request.user.username}. Member expires on: {latest_end}."
+            )
+            _record_notify(
+                member=member,
+                channel='owner_email',
+                kind='due',
+                status='sent',
+                recipient='',
+                subject=admin_subject,
+                detail=admin_message,
+            )
+            messages.info(request, 'Owner copy recorded on Email Report.')
 
     except Exception:
         messages.error(
@@ -6516,6 +6515,19 @@ def send_invoice_email(request, pk, payment_pk):
     member = payment.member
 
     if not member.email:
+        from members.utils.member_notify import _record_notify
+
+        _record_notify(
+            member=member,
+            channel='email',
+            kind='invoice',
+            status='skipped',
+            ref_key=str(payment.pk),
+            recipient='',
+            subject=f'Invoice #{payment.pk}',
+            detail='no_valid_email',
+            payment_id=payment.pk,
+        )
         request.session['invoice_email_error'] = 'Member has no email address on file.'
         return redirect('members:generate_invoice', pk=pk, payment_pk=payment_pk)
 
@@ -6620,6 +6632,18 @@ def send_invoice_email(request, pk, payment_pk):
                 'payment_id': payment.pk,
             },
         )
+        from members.utils.member_notify import _record_notify
+
+        _record_notify(
+            member=member,
+            channel='email',
+            kind='invoice',
+            status='sent',
+            ref_key=str(payment.pk),
+            recipient=member.email,
+            subject=subject,
+            payment_id=payment.pk,
+        )
         log_activity(
             user=request.user,
             action='Invoice Emailed',
@@ -6630,6 +6654,19 @@ def send_invoice_email(request, pk, payment_pk):
         request.session.pop('invoice_email_error', None)
     except Exception as e:
         logging.exception('Failed to send invoice email: %s', e)
+        from members.utils.member_notify import _record_notify
+
+        _record_notify(
+            member=member,
+            channel='email',
+            kind='invoice',
+            status='failed',
+            ref_key=str(payment.pk),
+            recipient=member.email or '',
+            subject=f'Invoice #{payment.pk}',
+            detail=str(e)[:4000],
+            payment_id=payment.pk,
+        )
         request.session['invoice_email_error'] = (
             f'Failed to send invoice email ({friendly_client_smtp_error(e)}).'
         )
@@ -7187,6 +7224,18 @@ def member_plan_email(request, pk, plan_pk):
         return redirect('members:member_plan_detail', pk=pk, plan_pk=plan_pk)
 
     if not member.email:
+        from members.utils.member_notify import _record_notify
+
+        _record_notify(
+            member=member,
+            channel='email',
+            kind='plan',
+            status='skipped',
+            ref_key=str(plan.pk),
+            recipient='',
+            subject=f'Fitness plan #{plan.pk}',
+            detail='no_valid_email',
+        )
         request.session['plan_email_error'] = 'Member has no email address on file.'
         return redirect('members:member_plan_detail', pk=pk, plan_pk=plan_pk)
 
@@ -7228,7 +7277,7 @@ def member_plan_email(request, pk, plan_pk):
             body=body,
             to=[member.email],
             attachments=[(plan_pdf_filename(member, plan), pdf_bytes, 'application/pdf')],
-            cc_gym=True,
+            cc_gym=False,
             tags=['plan'],
             metadata={
                 'type': 'plan',
@@ -7236,6 +7285,17 @@ def member_plan_email(request, pk, plan_pk):
                 'reg_no': member.reg_no,
                 'plan_id': plan.pk,
             },
+        )
+        from members.utils.member_notify import _record_notify
+
+        _record_notify(
+            member=member,
+            channel='email',
+            kind='plan',
+            status='sent',
+            ref_key=str(plan.pk),
+            recipient=member.email,
+            subject=subject,
         )
         plan.emailed_at = timezone.now()
         plan.save(update_fields=['emailed_at'])
@@ -7266,6 +7326,18 @@ def member_plan_email(request, pk, plan_pk):
         request.session.pop('plan_email_error', None)
     except Exception as e:
         logging.exception('Failed to email member plan: %s', e)
+        from members.utils.member_notify import _record_notify
+
+        _record_notify(
+            member=member,
+            channel='email',
+            kind='plan',
+            status='failed',
+            ref_key=str(plan.pk),
+            recipient=member.email or '',
+            subject=f'Fitness plan #{plan.pk}',
+            detail=str(e)[:4000],
+        )
         request.session['plan_email_error'] = (
             'Could not send the email. The plan is still saved — please check email settings and try again.'
         )
@@ -7408,6 +7480,28 @@ def bulk_bcc_email(request):
                 subject=form.cleaned_data['subject'],
                 body=form.cleaned_data['body'],
                 bcc_emails=bcc_emails,
+            )
+            from members.utils.member_notify import _record_notify
+
+            bulk_subject = form.cleaned_data['subject']
+            if result.get('error') and result.get('sent_count', 0) == 0:
+                bulk_status = 'failed'
+            elif result.get('error'):
+                bulk_status = 'failed'
+            else:
+                bulk_status = 'sent'
+            _record_notify(
+                member=None,
+                channel='email',
+                kind='bulk',
+                status=bulk_status,
+                recipient=f'{result.get("sent_count", 0)} members',
+                subject=bulk_subject,
+                detail=(
+                    f"sent {result.get('sent_count', 0)} of {unique_email_count}; "
+                    f"skipped {skipped_no_email} without email"
+                    + (f"; {result.get('error')}" if result.get('error') else '')
+                ),
             )
             audit_payload = {
                 'subject': form.cleaned_data['subject'],

@@ -1,5 +1,5 @@
 """
-Professional member notification emails (HTML + plain), domain From, gym CC.
+Professional member notification emails (HTML + plain), domain From.
 
 SMS stays on GymOWl short copy in ``member_sms``. Emails use branded templates
 and attach invoice PDFs for sale/renew/upgrade when a payment is available.
@@ -192,7 +192,7 @@ def send_member_notify_email(
     membership=None,
 ) -> bool:
     """
-    Send professional member email from domain From, CC gym inbox.
+    Send professional member email from domain From to the member only.
     Attaches invoice PDF for new/renew/upgrade when payment is present.
     """
     from django.core.mail import EmailMultiAlternatives
@@ -203,7 +203,6 @@ def send_member_notify_email(
         client_from_email,
         email_api_configured,
         get_client_connection,
-        gym_cc_list,
     )
     from members.utils.member_sms import context_from_sale
 
@@ -227,7 +226,6 @@ def send_member_notify_email(
 
 
     to_list = [email]
-    cc_list = gym_cc_list(to_list)
     try:
         from anymail.message import AnymailMessage
         msg_cls = AnymailMessage if email_api_configured() else EmailMultiAlternatives
@@ -239,7 +237,6 @@ def send_member_notify_email(
         body=plain,
         from_email=client_from_email(),
         to=to_list,
-        cc=cc_list,
         reply_to=_client_reply_to_list(),
         connection=get_client_connection(),
     )

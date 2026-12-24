@@ -191,6 +191,7 @@ Top-right profile menu (settings managers / owners — staff without Lead.manage
 - DNS on Cloudflare: DKIM `resend._domainkey`, SPF `send`, MX `send`, CNAME `rsend`
 - `send_client_templated_mail()` in `members/utils/mail.py`
 - Legacy `EmployeeInvite` rows only — invite email/resend retired on web
+- **Email Report (2026-12-24):** `/members/reports/emails/` lists automatic and desk email attempts from `MemberNotifyLog` (same view gate as SMS Report). CSV/Excel stay owner-only and OTP-gated; the code is read in SHG Photos. Member notify / invoice / plan mail go To the member only. Gym Gmail keeps bounce/fail alerts. Owner sale and expiry-digest alerts are recorded on Email Report instead of gym Gmail. Password-reset and first-time setup OTPs stay on the requesting account.
 
 ## Member photos
 - Stored on Cloudinary under `sky-high-gym/members/photos/{REG}_{PK}`

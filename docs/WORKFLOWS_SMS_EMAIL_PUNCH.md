@@ -41,7 +41,7 @@ Templates: `_TEMPLATES` in `member_sms.py`. Payment SMS append a public invoice 
 - Each SMS is sent once (`MemberSmsLog` dedupe on member + kind + `ref_key`).
 - Gate off = `skipped`, never sent later.
 - Birthday and due-reminder SMS always send (2026-12-22). Automatic attendance follow-up SMS also ignores Allow SMS (2026-12-24). Allow SMS off still skips payment, thank-you, new-join, the Need follow-up button, and SMS Invoice.
-- Owner / developer SHG Photos inbox shows the exact SMS Report body. Invoice links in that body are clickable in APK 1.1.8.
+- Owner / developer SHG Photos inbox shows the exact SMS Report body. Invoice links in that body are clickable in APK 1.1.8. Each notification preview shows the sent time at the bottom-right in APK 1.1.9.
 - Birthday email goes with the midnight birthday job. Due member email stays on the 9 AM due job (7 days before end). Both always send; Allow Email off still skips welcome / payment email.
 
 Client explanation (plain words):
@@ -58,7 +58,11 @@ Hinglish:
 - Birthday email: same midnight job as birthday SMS (`run_birthday_sms` / `shg-birthday-wishes`)
 - Due member email: 7 days before end, on the 9 AM due job; always on
 - Welcome / payment email still need Allow Email + Gym Details
-- Owner digest stays Allow Owner Email + due flag
+- Member notify, invoice, and plan mail go To the member only. Gym Gmail is not CC'd.
+- Bounce / failed delivery still emails gym Gmail (`resend_webhooks.py`) and writes an Email Report row
+- Owner sale / expiry-digest alerts stay gated by Allow Owner Email + Gym Details, and are recorded on Email Report instead of gym Gmail
+- Password-reset and first-time setup OTPs stay on the account that requested them
+- Email Report: `/members/reports/emails/` (same view gate as SMS Report). CSV/Excel owner + OTP via SHG Photos
 - Same sale/due/birthday/owner-digest entry points as above
 - Owner login: `members/signals.py` + `owner_login_email_allowed()`
 

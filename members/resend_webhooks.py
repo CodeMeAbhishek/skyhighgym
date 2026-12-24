@@ -101,8 +101,63 @@ def _format_bounce_alert(event_type: str, data: dict) -> tuple[str, str]:
     return alert_subject, '\n'.join(lines)
 
 
+def _bounce_member(data: dict):
+    from members.models import Member
+
+    tags = data.get('tags') or {}
+    if not isinstance(tags, dict):
+        tags = {}
+    member_id = tags.get('member_id') or ''
+    try:
+        pk = int(str(member_id).strip())
+    except (TypeError, ValueError):
+        pk = None
+    if pk:
+        member = Member.all_objects.filter(pk=pk).first()
+        if member is not None:
+            return member
+    to_list = data.get('to') or []
+    if isinstance(to_list, str):
+        to_list = [to_list]
+    email = (to_list[0] if to_list else '') or ''
+    email = str(email).strip()
+    if email and '@' in email:
+        return Member.all_objects.filter(email__iexact=email).first()
+    return None
+
+
+def _record_bounce_log(event_type: str, data: dict) -> None:
+    from members.utils.member_notify import _record_notify
+
+    to_list = data.get('to') or []
+    if isinstance(to_list, str):
+        to_list = [to_list]
+    to_display = ', '.join(str(a) for a in to_list if a)[:254]
+    subject_orig = (data.get('subject') or '')[:200]
+    if event_type == 'email.bounced':
+        bounce = data.get('bounce') or {}
+        reason = bounce.get('message') or bounce.get('type') or 'Message bounced'
+    else:
+        failed = data.get('failed') or {}
+        reason = failed.get('reason') or 'Send failed'
+    _record_notify(
+        member=_bounce_member(data),
+        channel='email',
+        kind='bounce',
+        status='failed',
+        recipient=to_display,
+        subject=subject_orig or f'Email {event_type}',
+        detail=str(reason)[:4000],
+    )
+
+
 def _send_gym_bounce_alert(event_type: str, data: dict) -> None:
     from members.utils.mail import gym_notify_email, send_system_mail
+
+    try:
+        _record_bounce_log(event_type, data)
+    except Exception:
+        logger.exception('Failed to record bounce on Email Report')
 
     gym = gym_notify_email()
     if not gym:

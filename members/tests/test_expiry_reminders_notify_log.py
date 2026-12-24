@@ -59,23 +59,18 @@ class ExpiryRemindersNotifyLogTests(TestCase):
             status=MemberMembership.STATUS_ACTIVE,
         )
 
-    @patch('members.utils.email_helpers.get_admin_emails', return_value=['owner@example.com'])
-    @patch('members.utils.expiry_reminders.send_client_mail', return_value=1)
     @patch('members.utils.expiry_reminders.send_member_notify_email', return_value=True)
     @patch(
         'members.utils.expiry_reminders.run_due_sms',
         return_value={'sent': 0, 'skipped': 0, 'failed': 0},
     )
-    def test_logs_member_due_email_and_owner_digest(
-        self, _due, mock_email, mock_client_mail, _admins
-    ):
+    def test_logs_member_due_email_and_owner_digest(self, _due, mock_email):
         out = run_expiry_reminders_job()
 
         self.assertEqual(out['sms_birthday']['reason'], 'birthday_runs_on_own_cron')
         self.assertEqual(out['member_email']['sent'], 1)
         self.assertTrue(out['owner_digest']['sent'])
         mock_email.assert_called()
-        mock_client_mail.assert_called()
 
         email_logs = MemberNotifyLog.objects.filter(
             member=self.member, channel='email', kind='due'
@@ -86,22 +81,19 @@ class ExpiryRemindersNotifyLogTests(TestCase):
         self.assertTrue(row.ref_key.startswith('due-email:'))
 
         digest = MemberNotifyLog.objects.filter(
-            channel='owner_email', kind='due', member__isnull=True
+            channel='owner_email', kind='digest', member__isnull=True
         )
         self.assertEqual(digest.count(), 1)
         self.assertEqual(digest.get().status, 'sent')
         self.assertTrue(digest.get().ref_key.startswith('owner-digest:'))
+        self.assertIn('Due Email Member', digest.get().detail or '')
 
-    @patch('members.utils.email_helpers.get_admin_emails', return_value=['owner@example.com'])
-    @patch('members.utils.expiry_reminders.send_client_mail', return_value=1)
     @patch('members.utils.expiry_reminders.send_member_notify_email', return_value=True)
     @patch(
         'members.utils.expiry_reminders.run_due_sms',
         return_value={'sent': 0, 'skipped': 0, 'failed': 0},
     )
-    def test_hidden_member_omitted_from_owner_digest(
-        self, _due, _mock_email, mock_client_mail, _admins
-    ):
+    def test_hidden_member_omitted_from_owner_digest(self, _due, _mock_email):
         hidden = Member.all_objects.create(
             name='Hidden Due Member',
             phone='+919988776656',
@@ -124,17 +116,12 @@ class ExpiryRemindersNotifyLogTests(TestCase):
         self.assertNotIn('Hidden Due Member', summary)
         self.assertNotIn('hidden.due@example.com', summary)
         self.assertIn('Due Email Member', summary)
-        digest_mail = ' '.join(
-            str(call.kwargs.get('message') or (call.args[1] if len(call.args) > 1 else ''))
-            for call in mock_client_mail.call_args_list
-        )
-        self.assertNotIn('Hidden Due Member', digest_mail)
-        self.assertNotIn('hidden.due@example.com', digest_mail)
         digest = MemberNotifyLog.objects.filter(
-            channel='owner_email', kind='due', member__isnull=True, status='sent',
+            channel='owner_email', kind='digest', member__isnull=True, status='sent',
         ).latest('id')
         self.assertNotIn('Hidden Due Member', digest.detail or '')
         self.assertNotIn('hidden.due@example.com', digest.detail or '')
+        self.assertIn('Due Email Member', digest.detail or '')
 
     @patch(
         'members.utils.expiry_reminders.run_due_sms',
@@ -167,7 +154,7 @@ class ExpiryRemindersNotifyLogTests(TestCase):
         self.assertTrue(
             MemberNotifyLog.objects.filter(
                 channel='owner_email',
-                kind='due',
+                kind='digest',
                 status='skipped',
                 ref_key__startswith='owner-digest:',
             ).exists()
